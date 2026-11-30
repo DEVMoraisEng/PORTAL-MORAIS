@@ -17,7 +17,7 @@ Configuração (robos-portal.json › "correcoes", tudo opcional):
     "revit_exe": "C:\\\\Program Files\\\\Autodesk\\\\Revit 2025\\\\Revit.exe",
     "rotas_porta": 48884,
     "ia_chave_arquivo": "C:\\\\AUTOMAÇÕES MAIS CONTROLE\\\\_chaves\\\\anthropic-correcoes.txt",
-    "ia_modelo": "claude-sonnet-5-5",
+    "ia_modelo": "claude-fable-5-2",
     "ia_max_passos": 80,            # chamadas de ferramenta por pedido
     "ia_max_tokens": 3000000,       # teto de tokens (entrada + saída) por pedido
     "ia_max_min": 90                # tempo máximo da IA por pedido (minutos)
@@ -29,6 +29,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import secrets
 import shutil
 import subprocess
@@ -119,6 +120,28 @@ FERRAMENTAS = [
 ]
 
 
+# ------------------------------------------------------------------ texto vindo do Revit
+_SURR = re.compile("[\udc80-\udcff]")
+_SURR_SOLTO = re.compile("[\ud800-\udfff]")
+
+
+def reparar(t: str) -> str:
+    """O IronPython às vezes manda acento como caractere quebrado (U+DCC7 = byte 0xC7 = 'Ç' em cp1252). A API da
+    IA recusa esse texto (HTTP 400, rodada de 30/11 19:41). Volta o acento e troca o que sobrar por '?'."""
+    t = _SURR.sub(lambda m: bytes([ord(m.group(0)) - 0xDC00]).decode("cp1252", "replace"), t)
+    return _SURR_SOLTO.sub("?", t)
+
+
+def limpar(o):
+    if isinstance(o, str):
+        return reparar(o)
+    if isinstance(o, list):
+        return [limpar(x) for x in o]
+    if isinstance(o, dict):
+        return {limpar(k) if isinstance(k, str) else k: limpar(v) for k, v in o.items()}
+    return o
+
+
 # ------------------------------------------------------------------ Revit (rotas da extensão MoraisRobo)
 def token_revit() -> str:
     """Cria o token na primeira vez (a extensão lê o mesmo arquivo)."""
@@ -144,7 +167,12 @@ class Revit:
                                      headers={"Content-Type": "application/json"})
         try:
             with self._urlopen(req, timeout=tempo) as r:
-                return json.loads(r.read().decode("utf-8") or "{}")
+                bruto = r.read()
+                try:
+                    txt = bruto.decode("utf-8")
+                except UnicodeDecodeError:
+                    txt = bruto.decode("cp1252", "replace")
+                return limpar(json.loads(txt or "{}"))
         except urllib.error.HTTPError as e:
             try:
                 return json.loads(e.read().decode("utf-8") or "{}")
@@ -222,7 +250,7 @@ def chamar_ia(chave: str, corpo: dict, urlopen=urllib.request.urlopen, tentativa
     ultimo = ""
     espera = espera or time.sleep
     for t in range(tentativas):
-        req = urllib.request.Request(URL_IA, data=json.dumps(corpo).encode("utf-8"), method="POST",
+        req = urllib.request.Request(URL_IA, data=json.dumps(limpar(corpo)).encode("utf-8"), method="POST",
                                      headers={"x-api-key": chave, "anthropic-version": "2023-06-01",
                                               "content-type": "application/json"})
         try:
@@ -233,7 +261,12 @@ def chamar_ia(chave: str, corpo: dict, urlopen=urllib.request.urlopen, tentativa
                 ultimo = "HTTP %d" % e.code
                 espera(15 * (t + 1))
                 continue
-            raise RuntimeError("IA respondeu HTTP %d" % e.code)
+            try:
+                corpo_erro = json.loads(e.read().decode("utf-8", "replace") or "{}")
+                motivo = str((corpo_erro.get("error") or {}).get("message") or corpo_erro)[:400]
+            except Exception:
+                motivo = ""
+            raise RuntimeError("IA respondeu HTTP %d%s" % (e.code, (": " + motivo) if motivo else ""))
         except (urllib.error.URLError, ConnectionError, TimeoutError, OSError) as e:
             ultimo = str(e)[:120]
             if t < tentativas - 1:
@@ -407,7 +440,7 @@ def _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlope
     sessao = Sessao(revit, log=log, progresso=progresso)
     sistema = INSTRUCOES.format(obra=ped.get("obra") or "", regras=REGRAS,
                                 prefeitura="Senador Canedo" if ped.get("prefeitura") == "SC" else "Goiânia")
-    gasto = conversar(sessao, chave, cfg.get("ia_modelo") or "claude-sonnet-5-5", sistema, primeira,
+    gasto = conversar(sessao, chave, cfg.get("ia_modelo") or "claude-fable-5-2", sistema, primeira,
                       int(cfg.get("ia_max_passos") or 80), int(cfg.get("ia_max_tokens") or 3000000), urlopen=urlopen,
                       max_seg=60 * float(cfg.get("ia_max_min") or 90))
     progresso("salvando e exportando o PDF", sessao.passos)
