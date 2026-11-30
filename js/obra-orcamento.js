@@ -698,9 +698,15 @@
     const k = (s.contratos || []).find(x => "ct:" + x.id === item);
     return k ? "o contrato " + k.id + " · " + k.nome.split(" — ")[0] : "o contrato " + item.slice(3);
   }
+  /* quem pode desbloquear o envio (mo19, 30/11: Paula ou Felipe) — o servidor manda "Paula ou Felipe";
+     o servidor antigo mandava só o nome da Paula */
+  function quemDesbloqueia(s) {
+    const v = String(s.desbloqueio || "Paula ou Felipe");
+    return / ou /.test(v) ? v : v.split(" ")[0];
+  }
   function envioBloco(s, item) {
     const e = itemEnvio(s, item), rot = rotuloItem(s, item), q = "'" + item + "'";
-    const nomeP = (s.desbloqueio || "Paula").split(" ")[0];
+    const nomeP = quemDesbloqueia(s);
     if (e && e.travado) {
       const sit = SIT_ENVIO[e.situacao] || ["•", String(e.situacao || "").toLowerCase()], rb = e.robo || {};
       const mudou = s.versao && e.versao && Number(s.versao) !== Number(e.versao);
@@ -711,7 +717,7 @@
         ${rb.copia ? `<div class="oe-m">Cópia de segurança do que estava no MC: <b>${escH(rb.copia)}</b></div>` : ""}
         ${mudou ? `<div class="oe-m rd">A planilha mudou depois do envio (agora versão ${escH(s.versao)}). O Mais Controle recebe a versão ${escH(e.versao)}; para mandar a nova é preciso desbloquear.</div>` : ""}
         <div class="oe-b"><button class="bt ghost" onclick="OrcObra.envioAtualizar()">↻ Atualizar situação</button>
-          <button class="bt ghost" onclick="OrcObra.desbloquear(${q})">🔓 Desbloquear (senha da ${escH(nomeP)})</button></div>
+          <button class="bt ghost" onclick="OrcObra.desbloquear(${q})">🔓 Desbloquear (senha: ${escH(nomeP)})</button></div>
       </div>`;
     }
     const pode = s.podeSalvar !== false && s.salvoEm && !s.sujo && !s.salvando;
@@ -749,13 +755,13 @@
       <div class="om-l"><span>Obra</span><b>${escH(o.titulo || "")}</b></div>
       <div class="om-l"><span>Versão salva</span><b>${escH(s.versao)} — ${escH(s.salvoPor || "")}, ${escH(new Date(s.salvoEm).toLocaleString("pt-BR"))}</b></div>
       ${corpo}
-      <p class="om-tr">🔒 Depois de enviar, o envio ${item === "orcamento" ? "do orçamento" : "deste contrato"} fica <b>travado</b>: só a senha da ${escH(s.desbloqueio || "Paula")} desbloqueia para enviar de novo. Os outros itens continuam livres.</p>
+      <p class="om-tr">🔒 Depois de enviar, o envio ${item === "orcamento" ? "do orçamento" : "deste contrato"} fica <b>travado</b>: só a senha de quem pode desbloquear (${escH(quemDesbloqueia(s))}) libera para enviar de novo. Os outros itens continuam livres.</p>
       <div class="om-b"><button class="bt ghost" onclick="OrcObra.fecharJanela()">Cancelar</button><button class="bt envmc" id="om-ok" onclick="OrcObra.enviarConfirmado('${item}')">📤 Enviar</button></div>`);
   }
   const ERR_ENVIO = { SALVE_ANTES: "Salve a planilha antes de enviar (a versão salva mudou).", JA_ENVIADO: "Esta obra já foi enviada — o envio está travado.", NAO_SALVO: "Salve a planilha antes de enviar.",
     FALTA_COLUNA_ENVIO: "Falta preparar o Supabase para o envio (coluna envio da orc_previas).", SEM_PERMISSAO: "Sem permissão para enviar.",
     SENHA_INCORRETA: "Senha incorreta.", BLOQUEADO: "Muitas tentativas erradas — espere alguns minutos e tente de novo.", INFORME_A_SENHA: "Digite a senha.",
-    SEM_LOGIN_PAULA: "Não achei o login da Paula no portal (LOGINS).", MAIS_DE_UMA_PAULA: "Há mais de um login com Paula — falta dizer qual (Propriedade ORC_DESBLOQUEIO_LOGIN).", NAO_ENVIADO: "Este item não tem envio para desbloquear.", ITEM_INVALIDO: "Item inválido.", CONTRATO_NAO_SALVO: "Este contrato não está na versão salva — salve a planilha antes." };
+    SEM_LOGIN_PAULA: "Não achei o login da Paula nem do Felipe no portal (LOGINS).", MAIS_DE_UMA_PAULA: "Há mais de um login com Paula — falta dizer qual (Propriedade ORC_DESBLOQUEIO_LOGIN).", NAO_ENVIADO: "Este item não tem envio para desbloquear.", ITEM_INVALIDO: "Item inválido.", CONTRATO_NAO_SALVO: "Este contrato não está na versão salva — salve a planilha antes." };
   async function enviarConfirmado(o, item) {
     const s = ST[sT(o.id)]; if (!s) return;
     const b = document.getElementById("om-ok"); if (b) { b.disabled = true; b.textContent = "Enviando…"; }
@@ -767,10 +773,10 @@
   }
   function pedirDesbloqueio(o, item) {
     const s = ST[sT(o.id)]; if (!s) return;
-    const nome = s.desbloqueio || "Paula";
+    const nome = quemDesbloqueia(s), varios = / ou /.test(nome);
     janela(`<h3>🔓 Desbloquear o envio ${escH(rotuloItem(s, item).replace(/^o /, "do "))}</h3>
-      <p>Só a <b>${escH(nome)}</b> desbloqueia. Peça para ela digitar a senha dela do portal.</p>
-      <input type="password" id="om-senha" autocomplete="off" placeholder="Senha da ${escH(nome.split(" ")[0])}" onkeydown="if(event.key==='Enter')OrcObra.desbloquearConfirmado('${item}')">
+      <p>Quem desbloqueia: <b>${escH(nome)}</b>. ${varios ? "Peça para um deles digitar a própria senha do portal." : "Peça para digitar a senha do portal."}</p>
+      <input type="password" id="om-senha" autocomplete="off" placeholder="Senha (${escH(nome)})" onkeydown="if(event.key==='Enter')OrcObra.desbloquearConfirmado('${item}')">
       <div class="om-er" id="om-er"></div>
       <div class="om-b"><button class="bt ghost" onclick="OrcObra.fecharJanela()">Cancelar</button><button class="bt" id="om-ok" onclick="OrcObra.desbloquearConfirmado('${item}')">Desbloquear</button></div>`);
     setTimeout(() => { const i = document.getElementById("om-senha"); if (i) i.focus(); }, 30);
