@@ -52,7 +52,7 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-VERSAO = "c4"
+VERSAO = "c5"
 AQUI = pathlib.Path(__file__).resolve().parent
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
 CONFIG = CENTRAL / "robos-portal.json"
@@ -74,11 +74,16 @@ def agora_iso() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
 
+def limpo(t) -> str:
+    """Texto que sempre pode ser gravado em UTF-8 (o erro que vem do Revit/IronPython às vezes traz caractere quebrado)."""
+    return str(t).encode("utf-8", "replace").decode("utf-8")
+
+
 def log(msg: str) -> None:
     LOGS.mkdir(parents=True, exist_ok=True)
     linha = "%s %s" % (dt.datetime.now().strftime("%H:%M:%S"), msg)
-    with open(LOGS / ("correcoes-%s.log" % dt.date.today().isoformat()), "a", encoding="utf-8") as f:
-        f.write(linha + "\n")
+    with open(LOGS / ("correcoes-%s.log" % dt.date.today().isoformat()), "a", encoding="utf-8", errors="replace") as f:
+        f.write(limpo(linha) + "\n")
     try:
         print(linha, flush=True)
     except Exception:
@@ -402,7 +407,21 @@ def atender(supa: Supa, cfg: dict, ped: dict) -> str:
             bk = fazer_backup(rvt, dt.datetime.now())
             res["passos"].append("Cópia de segurança: %s" % str(bk.relative_to(pasta)))
             import correcoes_motor          # servidor/correcoes_motor.py (fase 2)
-            m = correcoes_motor.rodar(ped=ped, cfg=cfg, rvt=rvt, entrada=entrada, saida=saida, log=log)
+            ultimo = [0.0]
+
+            def progresso(texto: str, passos: list) -> None:
+                """O portal mostra em que passo o robô está (no máximo uma gravação a cada 20 s)."""
+                if time.time() - ultimo[0] < 20:
+                    return
+                ultimo[0] = time.time()
+                try:
+                    supa.rest("PATCH", "%s?id=eq.%s&situacao=eq.RODANDO" % (TABELA, pid),
+                              {"resultado": {"resumo": "Trabalhando: " + limpo(texto)[:200], "passos": res["passos"] + [limpo(p) for p in passos[-25:]],
+                                             "itens": [], "avisos": res["avisos"], "arquivos": []}}, prefer="return=minimal")
+                except Exception:
+                    pass
+
+            m = correcoes_motor.rodar(ped=ped, cfg=cfg, rvt=rvt, entrada=entrada, saida=saida, log=log, progresso=progresso)
             res["itens"] = m.get("itens") or []
             res["avisos"] += m.get("avisos") or []
             res["passos"] += m.get("passos") or []
@@ -413,10 +432,28 @@ def atender(supa: Supa, cfg: dict, ped: dict) -> str:
         situacao = situacao_final(res["itens"], motor_ligado)
     except Exception as e:
         situacao = "ERRO"
-        res["avisos"].append(str(e)[:500])
-        log("correções %s: ERRO %s" % (pid[:8], type(e).__name__))
-        (pasta_trab / "erro.txt").write_text(traceback.format_exc(), encoding="utf-8")
+        res["avisos"].append(limpo(e)[:500])
+        log("correções %s: ERRO %s — %s" % (pid[:8], type(e).__name__, limpo(e)[:200]))
+        try:
+            (pasta_trab / "erro.txt").write_text(limpo(traceback.format_exc()), encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 
+    try:
+        _entregar(supa, cfg, ped, res, situacao, saida, pdf_novo)
+    except Exception as e:
+        log("correções %s: falhou ao entregar — %s" % (pid[:8], limpo(e)[:200]))
+        try:   # o pedido nunca fica preso em RODANDO
+            supa.rest("PATCH", "%s?id=eq.%s" % (TABELA, pid),
+                      {"situacao": situacao, "concluido_em": agora_iso(),
+                       "resultado": json.loads(json.dumps(res, default=str, ensure_ascii=True))}, prefer="return=minimal")
+        except Exception:
+            pass
+    return situacao
+
+
+def _entregar(supa, cfg, ped, res, situacao, saida, pdf_novo) -> None:
+    pid = ped["id"]
     n_feitos = sum(1 for i in res["itens"] if str(i.get("status")).upper() == "FEITO")
     res["resumo"] = {
         "CONFERIDO": "Pedido conferido: pasta e modelo achados. A correção no Revit entra na fase 2 do robô.",
@@ -427,7 +464,7 @@ def atender(supa: Supa, cfg: dict, ped: dict) -> str:
 
     # 5. arquivos de saída, tabela e e-mail
     rel = saida / ("RELATORIO - %s.html" % re.sub(r'[\\/:*?"<>|]+', "", ped.get("obra") or "obra"))
-    rel.write_text(relatorio_html(ped, res, situacao), encoding="utf-8")
+    rel.write_text(limpo(relatorio_html(ped, res, situacao)), encoding="utf-8", errors="replace")
     subir = [(rel, "text/html")] + ([(pdf_novo, "application/pdf")] if pdf_novo and pdf_novo.exists() else [])
     for arq, tipo in subir:
         caminho = "%s/saida/%s" % (pid, re.sub(r"[^A-Za-z0-9 ._-]+", "", unicodedata.normalize("NFD", arq.name)
@@ -445,7 +482,6 @@ def atender(supa: Supa, cfg: dict, ped: dict) -> str:
               {"situacao": situacao, "concluido_em": agora_iso(), "resultado": res}, prefer="return=minimal")
     log("correções %s: %s (%d itens, %d feitos)%s" % (pid[:8], situacao, len(res["itens"]), n_feitos,
                                                      " · e-mail não foi" if falha_email else ""))
-    return situacao
 
 
 # ------------------------------------------------------------------ fila
@@ -504,7 +540,11 @@ def rodar(args) -> int:
             pego = pegar(supa, ped)
             if not pego:
                 continue
-            sit = atender(supa, cfg, pego)
+            try:
+                sit = atender(supa, cfg, pego)
+            except Exception as e:      # nunca derruba a fila inteira
+                sit = "ERRO"
+                log("correções %s: caiu — %s" % (pego["id"][:8], limpo(e)[:200]))
             saude["pedidos"].append({"id": pego["id"][:8], "situacao": sit})
             feitos += 1
         return 0
