@@ -1,0 +1,530 @@
+# -*- coding: utf-8 -*-
+"""Robô do SERVIDOR: CORREÇÕES DE PROJETO (30/11/2026, pedido do Morais).
+
+A equipe pede no portal (correcoes-projeto.html) a correção que a prefeitura devolveu: obra, prefeitura e o
+despacho anexado. O pedido fica na tabela correcoes_projeto do Supabase (situação NA FILA). Depois das 22h este
+robô pega a fila, um pedido por vez:
+
+  1. baixa os anexos (despacho, escritura) para _central\\correcoes\\<id>\\entrada;
+  2. acha a pasta do projeto na pasta PROJETO do OneDrive (pelo título da obra) e o .rvt da arquitetura;
+  3. copia o .rvt para <pasta>\\ARQ\\_backup\\AAAA-MM-DD_HHMM\\ antes de qualquer mudança;
+  4. roda o MOTOR (servidor/correcoes_motor.py: IA lê o despacho, Revit corrige e confere cada item, exporta o
+     PDF de aprovação). FASE 1: o motor ainda não existe — o pedido termina como CONFERIDO, com o relatório do
+     que foi achado (pasta, .rvt, PDF atual), para provar o caminho portal → servidor → e-mail;
+  5. sobe o PDF e o relatório para o bucket correcoes-projeto (<id>/saida/...), grava o resultado na tabela e
+     manda o e-mail com os arquivos para os endereços da configuração.
+
+Uso (Agendador de Tarefas, todo dia às 22:00):
+    python servidor\\robo_correcoes.py              # atende a fila (só entre 22h e 6h)
+    python servidor\\robo_correcoes.py --agora      # atende agora, fora do horário (teste)
+    python servidor\\robo_correcoes.py --id <uuid>  # um pedido só (com --agora fora do horário)
+    python servidor\\robo_correcoes.py --verificar  # confere configuração, Supabase, pastas e e-mail; não roda nada
+
+Configuração (FORA do repositório): C:\\AUTOMAÇÕES MAIS CONTROLE\\_central\\robos-portal.json
+    "robos": {... "vars": {"SUPABASE_URL": "..."}, "supabase_key_arquivo": "..."}     (já existe: o do escritório)
+    "correcoes": {
+        "projetos_raiz": ["C:\\\\Users\\\\<usuario>\\\\OneDrive\\\\MORAIS ENGENHARIA\\\\PROJETO"],
+        "email_usuario": "moraisengdev@gmail.com",
+        "email_senha_arquivo": "C:\\\\AUTOMAÇÕES MAIS CONTROLE\\\\_chaves\\\\gmail-robo.txt",
+        "email_para": ["felipebercan@gmail.com", "jcmorais.eng@gmail.com"],
+        "inicio": "22:00", "fim": "06:00",
+        "motor_ligado": false
+    }
+A senha de app do Gmail e as chaves o dono cola nos arquivos; o robô só lê.
+Log curto em _central\\logs\\correcoes-AAAA-MM-DD.log (sem nome de cliente nem CPF)."""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import html
+import json
+import mimetypes
+import os
+import pathlib
+import re
+import shutil
+import smtplib
+import sys
+import time
+import traceback
+import unicodedata
+import urllib.parse
+import urllib.request
+from email.message import EmailMessage
+
+VERSAO = "c1"
+AQUI = pathlib.Path(__file__).resolve().parent
+CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
+CONFIG = CENTRAL / "robos-portal.json"
+TRAVA = CENTRAL / "correcoes.trava"
+TRABALHO = CENTRAL / "correcoes"
+SAUDE = CENTRAL / "correcoes-saude.json"
+LOGS = CENTRAL / "logs"
+BUCKET = "correcoes-projeto"
+TABELA = "correcoes_projeto"
+PRESO_S = 4 * 3600            # RODANDO há mais que isto = o robô morreu no meio: volta para a fila
+MAX_TENTATIVAS = 2            # depois disso vira ERRO (não fica rodando toda noite o mesmo pedido quebrado)
+MAX_ANEXO_EMAIL = 20 * 1024 * 1024
+RE_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+RE_BACKUP_RVT = re.compile(r"\.\d{4}\.rvt$", re.I)     # cópias automáticas do Revit (ARQ - X.0001.rvt)
+
+
+# ------------------------------------------------------------------ apoio
+def agora_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def log(msg: str) -> None:
+    LOGS.mkdir(parents=True, exist_ok=True)
+    linha = "%s %s" % (dt.datetime.now().strftime("%H:%M:%S"), msg)
+    with open(LOGS / ("correcoes-%s.log" % dt.date.today().isoformat()), "a", encoding="utf-8") as f:
+        f.write(linha + "\n")
+    try:
+        print(linha, flush=True)
+    except Exception:
+        pass
+
+
+def nz(s: str) -> str:
+    """Maiúsculo, sem acento, número sem zero à esquerda, separadores viram espaço: "TB 19 QD 50 LT 09 (DIREITA)"
+    e "tb 19 - qd 50 - lt 9" ficam iguais no começo."""
+    s = unicodedata.normalize("NFD", str(s or "")).encode("ascii", "ignore").decode().upper()
+    s = re.sub(r"[^A-Z0-9]+", " ", s)
+    s = re.sub(r"\b0+(\d)", r"\1", s)
+    return " ".join(s.split())
+
+
+def dentro_da_janela(agora: dt.datetime, inicio: str = "22:00", fim: str = "06:00") -> bool:
+    """Horário em que o servidor está livre. Janela que vira a noite (22:00 → 06:00) vale dos dois lados."""
+    hi, mi = (int(x) for x in inicio.split(":"))
+    hf, mf = (int(x) for x in fim.split(":"))
+    t, a, b = agora.hour * 60 + agora.minute, hi * 60 + mi, hf * 60 + mf
+    return (a <= t < b) if a < b else (t >= a or t < b)
+
+
+def ler_config() -> dict:
+    cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
+    c = dict(cfg.get("correcoes") or {})
+    robos = cfg.get("robos") or {}
+    c["_supa_url"] = str((robos.get("vars") or {}).get("SUPABASE_URL") or os.environ.get("SUPABASE_URL") or "").rstrip("/")
+    arq = robos.get("supabase_key_arquivo")
+    c["_supa_key"] = pathlib.Path(arq).read_text(encoding="utf-8").strip() if arq and pathlib.Path(arq).exists() \
+        else os.environ.get("SUPABASE_SERVICE_KEY", "").strip()
+    return c
+
+
+# ------------------------------------------------------------------ Supabase
+class Supa:
+    def __init__(self, url: str, chave: str):
+        if not (url and chave):
+            raise RuntimeError("falta SUPABASE_URL / supabase_key_arquivo em robos-portal.json › robos")
+        self.url, self.chave = url, chave
+
+    def _h(self, extra=None) -> dict:
+        h = {"apikey": self.chave, "Authorization": "Bearer " + self.chave}
+        h.update(extra or {})
+        return h
+
+    def rest(self, metodo: str, caminho: str, corpo=None, prefer: str = "") -> list | dict | None:
+        h = self._h({"Accept": "application/json"})
+        if prefer:
+            h["Prefer"] = prefer
+        data = None
+        if corpo is not None:
+            data = json.dumps(corpo, ensure_ascii=False, default=str).encode("utf-8")
+            h["Content-Type"] = "application/json"
+        req = urllib.request.Request("%s/rest/v1/%s" % (self.url, caminho), data=data, method=metodo, headers=h)
+        with urllib.request.urlopen(req, timeout=60) as r:
+            txt = r.read().decode("utf-8")
+        return json.loads(txt) if txt else None
+
+    def baixar(self, caminho: str) -> bytes:
+        req = urllib.request.Request("%s/storage/v1/object/%s/%s" % (self.url, BUCKET, urllib.parse.quote(caminho)),
+                                     headers=self._h())
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return r.read()
+
+    def subir(self, caminho: str, dados: bytes, tipo: str) -> None:
+        req = urllib.request.Request("%s/storage/v1/object/%s/%s" % (self.url, BUCKET, urllib.parse.quote(caminho)),
+                                     data=dados, method="POST",
+                                     headers=self._h({"Content-Type": tipo, "x-upsert": "true"}))
+        urllib.request.urlopen(req, timeout=300).read()
+
+
+# ------------------------------------------------------------------ pasta e arquivos do projeto
+def achar_pastas(raizes: list, titulo: str, profundidade: int = 3) -> list[pathlib.Path]:
+    """Pastas cujo nome COMEÇA pelo título da obra (comparação nz). Ex.: obra "TB 19 QD 50 LT 09" acha
+    ".RES TERRA BELLA\\TB 19 QD 50 LT 09 (DIREITA) - JOÃO MARCOS". Não entra nas pastas achadas nem em _backup."""
+    alvo = nz(titulo)
+    if not alvo:
+        return []
+    achou: list[pathlib.Path] = []
+
+    def andar(p: pathlib.Path, nivel: int) -> None:
+        try:
+            filhos = sorted(x for x in p.iterdir() if x.is_dir())
+        except OSError:
+            return
+        for d in filhos:
+            n = nz(d.name)
+            if n == alvo or n.startswith(alvo + " "):
+                achou.append(d)
+            elif nivel < profundidade and not d.name.startswith("_"):
+                andar(d, nivel + 1)
+
+    for r in raizes:
+        rp = pathlib.Path(r)
+        if rp.is_dir():
+            andar(rp, 1)
+    return achou
+
+
+def pasta_informada(raizes: list, texto: str) -> pathlib.Path | None:
+    """A pasta digitada no portal, sempre DENTRO de uma das raízes (nada de C:\\Windows)."""
+    texto = str(texto or "").strip().strip('"')
+    if not texto:
+        return None
+    for r in raizes:
+        rp = pathlib.Path(r).resolve()
+        cand = pathlib.Path(texto)
+        cand = (cand if cand.is_absolute() else rp / cand).resolve()
+        if (cand == rp or rp in cand.parents) and cand.is_dir():
+            return cand
+    return None
+
+
+def achar_rvt(pasta: pathlib.Path) -> tuple[pathlib.Path | None, list[str]]:
+    """O .rvt da arquitetura: primeiro em <pasta>\\ARQ, depois na própria pasta e um nível abaixo. Ignora as cópias
+    automáticas (.0001.rvt) e o que estiver em _backup. Mais de um: o mais recente, com aviso."""
+    avisos: list[str] = []
+    lugares = [pasta / "ARQ", pasta] + [d for d in sorted(pasta.iterdir()) if d.is_dir() and d.name.upper() != "ARQ"
+                                         and not d.name.startswith("_")] if pasta.is_dir() else []
+    for lugar in lugares:
+        if not lugar.is_dir():
+            continue
+        cands = [f for f in lugar.glob("*.rvt") if not RE_BACKUP_RVT.search(f.name)]
+        arq = [f for f in cands if nz(f.name).startswith("ARQ")]
+        cands = arq or cands
+        if cands:
+            cands.sort(key=lambda f: f.stat().st_mtime, reverse=True)
+            if len(cands) > 1:
+                avisos.append("Mais de um .rvt em %s; usei o mais recente: %s" % (lugar.name, cands[0].name))
+            return cands[0], avisos
+    return None, avisos
+
+
+def achar_pdf_aprovacao(rvt: pathlib.Path) -> pathlib.Path | None:
+    cands = [f for f in rvt.parent.glob("*.pdf") if nz(f.name).startswith("ARQ APROVACAO")]
+    cands.sort(key=lambda f: f.stat().st_mtime, reverse=True)
+    return cands[0] if cands else None
+
+
+def fazer_backup(rvt: pathlib.Path, quando: dt.datetime) -> pathlib.Path:
+    destino = rvt.parent / "_backup" / quando.strftime("%Y-%m-%d_%H%M")
+    destino.mkdir(parents=True, exist_ok=True)
+    alvo = destino / rvt.name
+    shutil.copy2(rvt, alvo)
+    if alvo.stat().st_size != rvt.stat().st_size:
+        raise RuntimeError("a cópia de segurança do .rvt saiu com tamanho diferente")
+    return alvo
+
+
+# ------------------------------------------------------------------ resultado
+def situacao_final(itens: list[dict], motor_ligado: bool) -> str:
+    """FEITO só quando todo item de projeto foi feito; algum feito e algum não = PARCIAL; nenhum = ERRO.
+    Sem motor (fase 1) = CONFERIDO."""
+    if not motor_ligado:
+        return "CONFERIDO"
+    de_projeto = [i for i in itens if str(i.get("status")).upper() not in ("NAO_E_PROJETO", "IGNORADO")]
+    feitos = [i for i in de_projeto if str(i.get("status")).upper() == "FEITO"]
+    if de_projeto and len(feitos) == len(de_projeto):
+        return "FEITO"
+    return "PARCIAL" if feitos else "ERRO"
+
+
+ROTULO = {"FEITO": "Feito", "FALHOU": "Não deu", "CONFERIR": "Conferir", "NAO_E_PROJETO": "Não é projeto",
+          "IGNORADO": "Ignorado", "PENDENTE": "Pendente"}
+
+
+def relatorio_html(ped: dict, res: dict, situacao: str) -> str:
+    e = html.escape
+    linhas = "".join("<tr><td>%s</td><td><b>%s</b></td><td>%s</td></tr>" % (
+        e(str(i.get("pedido") or "")), e(ROTULO.get(str(i.get("status")).upper(), str(i.get("status") or ""))),
+        e(str(i.get("feito") or i.get("motivo") or ""))) for i in res.get("itens") or [])
+    passos = "".join("<li>%s</li>" % e(str(p)) for p in res.get("passos") or [])
+    avisos = "".join("<li>%s</li>" % e(str(a)) for a in res.get("avisos") or [])
+    return """<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Correção %s</title>
+<style>body{font-family:Arial,sans-serif;font-size:14px;color:#1a3347;max-width:900px;margin:20px auto;padding:0 14px}
+h1{font-size:20px;margin:0 0 4px}table{border-collapse:collapse;width:100%%}td,th{border:1px solid #b8d0da;padding:6px 8px;
+text-align:left;vertical-align:top}th{background:#dceaef}.s{display:inline-block;padding:3px 8px;border-radius:6px;
+background:#dceaef;font-weight:bold}.av{background:#fff4d6;padding:8px 12px;border-radius:8px}</style></head><body>
+<h1>Correção de projeto · %s</h1>
+<p>%s · pedido por %s em %s · <span class="s">%s</span></p>
+<p>%s</p>
+%s
+%s
+%s
+<p style="color:#5a8099;font-size:12px">Robô de correções %s · servidor da Morais Engenharia</p></body></html>""" % (
+        e(ped.get("obra") or ""), e(ped.get("obra") or ""),
+        "Senador Canedo" if ped.get("prefeitura") == "SC" else "Goiânia",
+        e(ped.get("pedido_nome") or ped.get("pedido_por") or ""), e(str(ped.get("pedido_em") or "")[:16].replace("T", " ")),
+        e(situacao), e(res.get("resumo") or ""),
+        ("<h2>Itens do despacho</h2><table><tr><th>Pedido da prefeitura</th><th>Situação</th><th>O que o robô fez</th></tr>%s</table>"
+         % linhas) if linhas else "",
+        ("<h2>Avisos</h2><ul class='av'>%s</ul>" % avisos) if avisos else "",
+        ("<h2>Passo a passo</h2><ol>%s</ol>" % passos) if passos else "", VERSAO)
+
+
+# ------------------------------------------------------------------ e-mail
+def mandar_email(cfg: dict, assunto: str, corpo_html: str, anexos: list[pathlib.Path]) -> str:
+    """Gmail com senha de app (a da conta do robô). Devolve "" se foi, ou o motivo de não ter ido."""
+    para = [x for x in (cfg.get("email_para") or []) if "@" in str(x)]
+    usuario = str(cfg.get("email_usuario") or "")
+    arq = cfg.get("email_senha_arquivo")
+    if not (para and usuario and arq and pathlib.Path(arq).exists()):
+        return "e-mail não configurado (email_usuario / email_senha_arquivo / email_para)"
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = assunto, "Robô de correções · Morais <%s>" % usuario, ", ".join(para)
+    msg.set_content("Abra este e-mail num leitor com HTML para ver o relatório.")
+    msg.add_alternative(corpo_html, subtype="html")
+    total = 0
+    for a in anexos:
+        if not a or not a.exists():
+            continue
+        tam = a.stat().st_size
+        if total + tam > MAX_ANEXO_EMAIL:
+            continue                     # o arquivo grande fica só no portal (o relatório diz)
+        tipo = (mimetypes.guess_type(a.name)[0] or "application/octet-stream").split("/")
+        msg.add_attachment(a.read_bytes(), maintype=tipo[0], subtype=tipo[1], filename=a.name)
+        total += tam
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60) as s:
+            s.login(usuario, pathlib.Path(arq).read_text(encoding="utf-8").strip())
+            s.send_message(msg)
+        return ""
+    except Exception as e:
+        return "e-mail não foi: %s" % type(e).__name__
+
+
+# ------------------------------------------------------------------ um pedido
+def pegar(supa: Supa, ped: dict) -> dict | None:
+    """Marca RODANDO só se ainda estiver NA FILA (ninguém cancelou nem pegou no meio)."""
+    r = supa.rest("PATCH", "%s?id=eq.%s&situacao=eq.%s" % (TABELA, ped["id"], urllib.parse.quote("NA FILA")),
+                  {"situacao": "RODANDO", "iniciado_em": agora_iso(), "tentativas": int(ped.get("tentativas") or 0) + 1},
+                  prefer="return=representation")
+    return r[0] if r else None
+
+
+def atender(supa: Supa, cfg: dict, ped: dict) -> str:
+    pid = ped["id"]
+    pasta_trab = TRABALHO / pid
+    entrada, saida = pasta_trab / "entrada", pasta_trab / "saida"
+    entrada.mkdir(parents=True, exist_ok=True)
+    saida.mkdir(parents=True, exist_ok=True)
+    res: dict = {"itens": [], "avisos": [], "passos": [], "arquivos": []}
+    motor_ligado = bool(cfg.get("motor_ligado"))
+    pdf_novo: pathlib.Path | None = None
+    situacao = "ERRO"
+    try:
+        # 1. anexos
+        for a in ped.get("anexos") or []:
+            nome = pathlib.Path(str(a.get("caminho") or "")).name
+            if not nome:
+                continue
+            (entrada / nome).write_bytes(supa.baixar(a["caminho"]))
+        res["passos"].append("%d anexo(s) baixado(s) do portal." % len(ped.get("anexos") or []))
+
+        # 2. pasta e .rvt
+        raizes = cfg.get("projetos_raiz") or []
+        pasta = pasta_informada(raizes, ped.get("pasta") or "")
+        if ped.get("pasta") and not pasta:
+            res["avisos"].append("A pasta informada no pedido não existe dentro da pasta PROJETO; procurei pelo nome da obra.")
+        if not pasta:
+            achadas = achar_pastas(raizes, ped.get("obra") or "")
+            if not achadas:
+                raise RuntimeError("Não achei a pasta da obra %s dentro da pasta PROJETO. Informe a pasta no pedido e peça de novo."
+                                   % ped.get("obra"))
+            if len(achadas) > 1:
+                raise RuntimeError("Achei %d pastas para %s (%s). Informe qual é no campo Pasta do projeto e peça de novo."
+                                   % (len(achadas), ped.get("obra"), "; ".join(p.name for p in achadas[:4])))
+            pasta = achadas[0]
+        res["passos"].append("Pasta do projeto: %s" % pasta.name)
+        rvt, av = achar_rvt(pasta)
+        res["avisos"] += av
+        if not rvt:
+            raise RuntimeError("Não achei o .rvt da arquitetura em %s (procurei em ARQ e na própria pasta)." % pasta.name)
+        mb = rvt.stat().st_size / 1048576
+        res["passos"].append("Modelo: %s (%.0f MB, salvo em %s)" % (
+            rvt.name, mb, dt.datetime.fromtimestamp(rvt.stat().st_mtime).strftime("%d/%m/%Y %H:%M")))
+        pdf_atual = achar_pdf_aprovacao(rvt)
+        res["passos"].append("PDF de aprovação atual: %s" % (pdf_atual.name if pdf_atual else "não achei"))
+
+        # 3 e 4. backup + motor
+        if motor_ligado:
+            bk = fazer_backup(rvt, dt.datetime.now())
+            res["passos"].append("Cópia de segurança: %s" % str(bk.relative_to(pasta)))
+            import correcoes_motor          # servidor/correcoes_motor.py (fase 2)
+            m = correcoes_motor.rodar(ped=ped, cfg=cfg, rvt=rvt, entrada=entrada, saida=saida, log=log)
+            res["itens"] = m.get("itens") or []
+            res["avisos"] += m.get("avisos") or []
+            res["passos"] += m.get("passos") or []
+            pdf_novo = pathlib.Path(m["pdf"]) if m.get("pdf") else None
+        else:
+            res["itens"] = [{"pedido": "Correção no Revit", "status": "PENDENTE",
+                             "motivo": "Motor do Revit ainda não ligado (fase 1): o robô só conferiu o pedido, a pasta e o modelo."}]
+        situacao = situacao_final(res["itens"], motor_ligado)
+    except Exception as e:
+        situacao = "ERRO"
+        res["avisos"].append(str(e)[:500])
+        log("correções %s: ERRO %s" % (pid[:8], type(e).__name__))
+        (pasta_trab / "erro.txt").write_text(traceback.format_exc(), encoding="utf-8")
+
+    n_feitos = sum(1 for i in res["itens"] if str(i.get("status")).upper() == "FEITO")
+    res["resumo"] = {
+        "CONFERIDO": "Pedido conferido: pasta e modelo achados. A correção no Revit entra na fase 2 do robô.",
+        "FEITO": "Todos os %d itens de projeto foram corrigidos e conferidos. PDF novo anexado." % n_feitos,
+        "PARCIAL": "%d item(ns) corrigido(s); os outros precisam de você (veja abaixo). PDF anexado para conferir." % n_feitos,
+        "ERRO": "O robô não conseguiu corrigir. Veja o motivo abaixo.",
+    }.get(situacao, "")
+
+    # 5. arquivos de saída, tabela e e-mail
+    rel = saida / ("RELATORIO - %s.html" % re.sub(r'[\\/:*?"<>|]+', "", ped.get("obra") or "obra"))
+    rel.write_text(relatorio_html(ped, res, situacao), encoding="utf-8")
+    subir = [(rel, "text/html")] + ([(pdf_novo, "application/pdf")] if pdf_novo and pdf_novo.exists() else [])
+    for arq, tipo in subir:
+        caminho = "%s/saida/%s" % (pid, re.sub(r"[^A-Za-z0-9 ._-]+", "", unicodedata.normalize("NFD", arq.name)
+                                              .encode("ascii", "ignore").decode()).replace(" ", "_"))
+        try:
+            supa.subir(caminho, arq.read_bytes(), tipo)
+            res["arquivos"].append({"nome": arq.name, "caminho": caminho, "tipo": tipo})
+        except Exception as e:
+            res["avisos"].append("%s não subiu para o portal (%s)." % (arq.name, type(e).__name__))
+    assunto = "[%s] Correção %s · %s" % (situacao, "SC" if ped.get("prefeitura") == "SC" else "GYN", ped.get("obra"))
+    falha_email = mandar_email(cfg, assunto, rel.read_text(encoding="utf-8"), [pdf_novo, rel] if pdf_novo else [rel])
+    if falha_email:
+        res["avisos"].append(falha_email)
+    supa.rest("PATCH", "%s?id=eq.%s" % (TABELA, pid),
+              {"situacao": situacao, "concluido_em": agora_iso(), "resultado": res}, prefer="return=minimal")
+    log("correções %s: %s (%d itens, %d feitos)%s" % (pid[:8], situacao, len(res["itens"]), n_feitos,
+                                                     " · e-mail não foi" if falha_email else ""))
+    return situacao
+
+
+# ------------------------------------------------------------------ fila
+def soltar_presos(supa: Supa) -> int:
+    """RODANDO há mais de PRESO_S: o robô morreu no meio (queda de energia, Revit travado). Volta para a fila;
+    depois de MAX_TENTATIVAS vira ERRO."""
+    limite = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=PRESO_S)).isoformat(timespec="seconds")
+    presos = supa.rest("GET", "%s?select=id,tentativas,resultado&situacao=eq.RODANDO&iniciado_em=lt.%s"
+                       % (TABELA, urllib.parse.quote(limite))) or []
+    for p in presos:
+        if int(p.get("tentativas") or 0) >= MAX_TENTATIVAS:
+            res = p.get("resultado") or {}
+            res.setdefault("avisos", []).append("O robô parou no meio %d vezes; precisa de você." % MAX_TENTATIVAS)
+            supa.rest("PATCH", "%s?id=eq.%s" % (TABELA, p["id"]),
+                      {"situacao": "ERRO", "concluido_em": agora_iso(), "resultado": res}, prefer="return=minimal")
+        else:
+            supa.rest("PATCH", "%s?id=eq.%s&situacao=eq.RODANDO" % (TABELA, p["id"]),
+                      {"situacao": "NA FILA", "iniciado_em": None}, prefer="return=minimal")
+    return len(presos)
+
+
+def travar() -> bool:
+    try:
+        if TRAVA.exists() and time.time() - TRAVA.stat().st_mtime < 10 * 3600:
+            return False
+        TRAVA.write_text(str(os.getpid()), encoding="utf-8")
+        return True
+    except OSError:
+        return False
+
+
+def rodar(args) -> int:
+    cfg = ler_config()
+    if not args.agora and not dentro_da_janela(dt.datetime.now(), cfg.get("inicio", "22:00"), cfg.get("fim", "06:00")):
+        log("correções: fora do horário (%s–%s); nada a fazer" % (cfg.get("inicio", "22:00"), cfg.get("fim", "06:00")))
+        return 0
+    if not travar():
+        log("correções: outra rodada ainda está aberta (trava)")
+        return 0
+    feitos, saude = 0, {"versao": VERSAO, "inicio": agora_iso(), "pedidos": []}
+    try:
+        supa = Supa(cfg["_supa_url"], cfg["_supa_key"])
+        soltos = soltar_presos(supa)
+        if soltos:
+            log("correções: %d pedido(s) preso(s) em RODANDO voltaram para a fila" % soltos)
+        filtro = "&id=eq.%s" % args.id if args.id else ""
+        fila = supa.rest("GET", "%s?select=*&situacao=eq.%s%s&order=pedido_em.asc"
+                         % (TABELA, urllib.parse.quote("NA FILA"), filtro)) or []
+        log("correções: %d pedido(s) na fila" % len(fila))
+        for ped in fila:
+            if not args.agora and not dentro_da_janela(dt.datetime.now(), cfg.get("inicio", "22:00"), cfg.get("fim", "06:00")):
+                log("correções: a janela da noite acabou; o resto fica para amanhã")
+                break
+            pego = pegar(supa, ped)
+            if not pego:
+                continue
+            sit = atender(supa, cfg, pego)
+            saude["pedidos"].append({"id": pego["id"][:8], "situacao": sit})
+            feitos += 1
+        return 0
+    finally:
+        saude["fim"] = agora_iso()
+        try:
+            SAUDE.write_text(json.dumps(saude, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+        try:
+            TRAVA.unlink()
+        except OSError:
+            pass
+
+
+def verificar() -> int:
+    ok = True
+    try:
+        cfg = ler_config()
+    except Exception as e:
+        print("Configuração: NÃO LIDA (%s)" % e)
+        return 1
+    print("Robô de correções %s" % VERSAO)
+    print("Janela: %s às %s" % (cfg.get("inicio", "22:00"), cfg.get("fim", "06:00")))
+    try:
+        supa = Supa(cfg["_supa_url"], cfg["_supa_key"])
+        n = supa.rest("GET", "%s?select=id&situacao=eq.%s" % (TABELA, urllib.parse.quote("NA FILA"))) or []
+        print("Supabase: ok (%d na fila)" % len(n))
+    except Exception as e:
+        ok = False
+        print("Supabase: FALHOU (%s)" % type(e).__name__)
+    for r in cfg.get("projetos_raiz") or []:
+        print("Pasta PROJETO %s: %s" % (r, "ok" if pathlib.Path(r).is_dir() else "NÃO EXISTE"))
+        ok = ok and pathlib.Path(r).is_dir()
+    if not cfg.get("projetos_raiz"):
+        ok = False
+        print("Pasta PROJETO: falta projetos_raiz")
+    arq = cfg.get("email_senha_arquivo")
+    print("E-mail: %s → %s" % (cfg.get("email_usuario") or "FALTA email_usuario",
+                               ", ".join(cfg.get("email_para") or []) or "FALTA email_para"))
+    print("Senha de app do Gmail: %s" % ("arquivo ok" if arq and pathlib.Path(arq).exists() else "FALTA o arquivo"))
+    print("Motor do Revit: %s" % ("LIGADO" if cfg.get("motor_ligado") else "desligado (fase 1: só confere o pedido)"))
+    return 0 if ok else 1
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="Robô de correções de projeto (servidor)")
+    ap.add_argument("--agora", action="store_true", help="atende fora do horário da noite")
+    ap.add_argument("--id", help="um pedido só (uuid)")
+    ap.add_argument("--verificar", action="store_true")
+    args = ap.parse_args(argv)
+    if args.id and not RE_ID.match(args.id.lower()):
+        print("id inválido")
+        return 2
+    if args.id:
+        args.id = args.id.lower()
+    if args.verificar:
+        return verificar()
+    return rodar(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
