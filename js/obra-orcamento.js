@@ -199,14 +199,14 @@
         if (!mP && !mB) return { erro: "o 3D desta obra não tem os quantitativos (publique de novo pelo Revit)" };
         const disc = {};
         Object.keys(de).forEach(d => { const m = de[d] === "obra" ? mP : de[d] === "base" ? mB : null; if (m && m.disciplinas && m.disciplinas[d]) {
-          disc[d] = m.disciplinas[d]; origemDe[d] = { de: de[d], titulo: de[d] === "base" ? B.titulo : r.titulo, em: dataDisc(m, d) }; } });
+          disc[d] = m.disciplinas[d]; origemDe[d] = { de: de[d], titulo: de[d] === "base" ? B.titulo : r.titulo, em: dataDisc(m, d), propria: dataPropria(m, d) }; } });
         const datas = [mP && mP.atualizado_em, mB && mB.atualizado_em].filter(Boolean).sort();
         j = { obra: r.titulo, atualizado_em: datas[datas.length - 1] || "", disciplinas: disc };
       } else {
         const a = (r.arquivos || []).find(x => /\.json$/i.test(x.nome));
         if (!a) return { erro: "o 3D desta obra não tem os quantitativos (publique de novo pelo Revit)" };
         j = await lerJson(obraId, a);
-        Object.keys((j && j.disciplinas && !Array.isArray(j.disciplinas) && j.disciplinas) || {}).forEach(d => { origemDe[d] = { de: r.base ? "base" : "obra", titulo: r.base ? (r.base.titulo || "") : (r.titulo || ""), em: dataDisc(j, d) }; });
+        Object.keys((j && j.disciplinas && !Array.isArray(j.disciplinas) && j.disciplinas) || {}).forEach(d => { origemDe[d] = { de: r.base ? "base" : "obra", titulo: r.base ? (r.base.titulo || "") : (r.titulo || ""), em: dataDisc(j, d), propria: dataPropria(j, d) }; });
       }
     } catch (e) { return { erro: /^não baixei/.test(String(e.message)) ? e.message : "quantitativos ilegíveis" }; }
     const out = { linhas: lerTabelas(j), areas: lerAreas(j), mo: lerMO(j), em: j.atualizado_em || j.gerado_em || "", base: (B && { id: B.id, titulo: B.titulo }) || r.base || null, titulo: r.titulo || "" };
@@ -235,8 +235,17 @@
       out.projetos = out.projetos.filter(p => !(p.disc === "HID" && !p.casa));
       out.linhas = L; out.hidPorCasa = hc.length;
     }
+    /* 30/11/26 (dono: "versão, data e alterações em cada projeto"): a assinatura do quantitativo de cada projeto — muda
+       quando qualquer quantidade, item ou tabela dele muda. É por ela que se sabe que o projeto ganhou versão nova. */
+    out.projetos.forEach(p => { p.sig = sigDe(out.linhas.filter(x => x.disc === p.disc && (p.casa ? x.casa === p.casa : !x.casa))); });
     return out;
   }
+  function sigDe(L) {
+    let h = 5381;
+    L.map(x => x.tabela + "|" + x.k + "|" + x.q).sort().forEach(t => { for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; });
+    return (h >>> 0).toString(36) + "." + L.length;
+  }
+  const dataPropria = (m, d) => { const x = (m && m.disciplinas && m.disciplinas[d]) || {}; return !!(x.atualizado_em || x.publicado_em || x.gerado_em); };
   function dataDisc(m, d) { const x = (m && m.disciplinas && m.disciplinas[d]) || {}; return x.atualizado_em || x.publicado_em || x.gerado_em || (m && (m.atualizado_em || m.gerado_em)) || ""; }
   function tabelasDe(j) {
     const T = [];
@@ -740,7 +749,7 @@
         Object.assign(s, { resolvidos: d.resolvidos || {}, alertasOk: d.alertas_ok || {}, hidCasas: d.hid_casas || [], projetos: d.projetos || [], revitVisto: d.revit_visto || "" });
         Object.assign(s, { linhas: d.linhas, apagados: d.apagados || [], mo: d.mo || [], faltando: d.faltando || [], mult: d.mult || {}, alertas: d.alertas || [], contratos: d.contratos || null, info: d.info || null, nomesEtapa: d.nomes_etapa || {}, nCasas: d.n_casas || Number(o.n_casas) || 1, versao: p.previa.versao, salvoPor: p.previa.salvo_por,
           salvoEm: p.previa.salvo_em, revitEm: d.revit_em || "", sujo: false, carregando: false, msg: "", origemTxt: "salva" });
-        lerOk(s); precificar(s); g.OrcObra.repintar(); verificarRevit(o); return s;
+        lerOk(s); lerHist(s, d.proj_hist); precificar(s); g.OrcObra.repintar(); verificarRevit(o); return s;
       }
       if (p && p.aviso) s.aviso = p.aviso;
     }
@@ -750,7 +759,7 @@
     if (rv && rv.hidErro) gx.alertas.push("Hidro por casa: " + rv.hidErro);
     Object.assign(s, { linhas: gx.linhas, mult: gx.mult, alertas: gx.alertas, info: gx.info, nomesEtapa: {}, mo: rv && rv.mo || [], faltando: gx.faltando || [], revitEm: rv && rv.em || "", sujo: true, carregando: false, msg: "", origemTxt: "gerada", nCasas: Number(o.n_casas) || 1,
       projetos: (rv && rv.projetos) || [], mudancas: null, rvNovo: null });
-    lerOk(s);
+    lerOk(s); lerHist(s, null); if (rv && !rv.erro) registrarHist(s, rv, null);
     s.contratos = gerarContratos(s);
     precificar(s); g.OrcObra.repintar(); return s;
   }
@@ -780,6 +789,7 @@
     try { await carregarModelo(); await carregarCatalogo(); } catch (e) {}
     let rv; try { rv = await carregarRevit(o.id, { hidCasas: s.hidCasas }); } catch (e) { rv = { erro: String(e.message || e) }; }
     if (!rv || rv.erro) { s.carregando = false; s.msg = ""; g.OrcObra.repintar(); g.toast && g.toast("Não li o Revit: " + ((rv && rv.erro) || "erro") + " — a planilha ficou como estava."); return; }
+    try { registrarHist(s, rv, mudancasDoRevit(s, o, rv)); } catch (e) {}      /* a versão nova guarda o que mudou ANTES de aplicar */
     const { gx, novas } = novasDoRevit(s, o, rv);
     if (rv.hidPorCasa) s.mult = Object.assign({}, s.mult, { HID: 1 });
     if (rv.hidErro) gx.alertas.push("Hidro por casa: " + rv.hidErro);
@@ -820,6 +830,7 @@
     s.verificando = false;
     if (!rv || rv.erro || s.carregando) return;
     s.mudancas = mudancasDoRevit(s, o, rv); s.rvNovo = { em: rv.em, projetos: rv.projetos || [] };
+    registrarHist(s, rv, s.mudancas);
     if (!s.projetos || !s.projetos.length) s.projetos = rv.projetos || [];
     g.OrcObra.repintar();
   }
@@ -850,9 +861,58 @@
   const dtBr = x => { const d = new Date(x); return isNaN(d) ? String(x || "") : d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }); };
   const NOME_D = { ARQ: "Arquitetura", HID: "Hidrossanitário", ELE: "Elétrico", EST: "Estrutural", TEL: "Telhado", SAN: "Sanitário" };
   function rotProjeto(p) { return (NOME_D[p.disc] || p.disc) + (p.casa ? " casa " + p.casa : "") + (p.titulo ? " de " + p.titulo : "") + (p.em ? " (publicado em " + dtBr(p.em) + ")" : ""); }
+  /* VERSÕES DOS PROJETOS (30/11/26). Cada projeto (disciplina; no hidro por casa, cada casa) tem a sua lista de versões:
+     v1 é a primeira vez que o portal viu o projeto nesta obra; a cada publicação que muda o quantitativo (ou a data
+     própria do projeto, ou a obra de onde ele vem) entra uma versão nova, com a data e o que mudou em relação à planilha.
+     Vai salvo com a planilha (dados.proj_hist) e fica também neste navegador, para valer antes de salvar. */
+  const chaveProj = p => p.disc + (p.casa ? "|" + p.casa : "");
+  function guardarHist(s) { try { localStorage.setItem("orc_ph_" + s.id, JSON.stringify(s.projHist || {})); } catch (e) {} }
+  function lerHist(s, salvo) {
+    let loc = {}; try { loc = JSON.parse(localStorage.getItem("orc_ph_" + s.id) || "{}") || {}; } catch (e) {}
+    const H = {}; [salvo || {}, loc].forEach(src => Object.keys(src).forEach(k => { if (Array.isArray(src[k]) && (!H[k] || src[k].length > H[k].length)) H[k] = src[k]; }));
+    s.projHist = H;
+  }
+  function registrarHist(s, rv, M) {
+    const H = s.projHist = s.projHist || {}, agora = new Date().toISOString(); let mudou = false;
+    (rv.projetos || []).forEach(p => {
+      const k = chaveProj(p), h = H[k] = H[k] || [], u = h[h.length - 1];
+      if (!u) { h.push({ v: 1, em: p.em || "", sig: p.sig || "", titulo: p.titulo || "", visto: agora, mud: [] }); mudou = true; return; }
+      const outraObra = (u.titulo || "") !== (p.titulo || "");
+      if (u.sig === (p.sig || "") && !outraObra && !(p.propria && p.em && u.em !== p.em)) return;
+      const mud = (M ? M.doRevit.filter(x => x.disc === p.disc).map(x => x.txt) : []).slice(0, 80);
+      if (outraObra) mud.unshift("passou a vir de " + (p.titulo || "outra obra") + " (antes: " + (u.titulo || "—") + ")");
+      h.push({ v: u.v + 1, em: p.em || agora, sig: p.sig || "", titulo: p.titulo || "", visto: agora, mud: mud });
+      if (h.length > 8) h.splice(0, h.length - 8);
+      mudou = true;
+    });
+    if (mudou) guardarHist(s);
+  }
+  /* o que a faixa "No 3D desta obra" mostra em cada projeto: versão, data do upload e alterações */
+  function infoProjetos(obraId) {
+    const s = ST[sT(obraId)]; if (!s) return null;
+    const P = (s.rvNovo && s.rvNovo.projetos && s.rvNovo.projetos.length ? s.rvNovo.projetos : s.projetos) || [], M = s.mudancas, H = s.projHist || {};
+    const visto = !!(M && s.revitVisto === M.sig), out = {};
+    P.forEach(p => {
+      const h = H[chaveProj(p)] || [], u = h[h.length - 1] || null;
+      const o = out[p.disc] = out[p.disc] || { v: 0, em: "", casas: [], pend: [], hist: [], lendo: !!s.verificando };
+      const em = (u && u.em) || p.em || "";
+      o.v = Math.max(o.v, u ? u.v : 1); if (em > o.em) o.em = em;
+      o.casas.push({ casa: p.casa || 0, v: u ? u.v : 1, em: em, titulo: p.titulo || "", de: p.de || "" });
+      h.slice().reverse().forEach(x => o.hist.push({ casa: p.casa || 0, v: x.v, em: x.em, titulo: x.titulo, mud: x.mud || [] }));
+    });
+    Object.keys(out).forEach(d => {
+      const o = out[d];
+      o.emTxt = o.em ? dtBr(o.em) : "";
+      o.pend = M ? M.projetos.filter(x => x.disc === d).map(x => x.txt).concat(M.doRevit.filter(x => x.disc === d).map(x => x.txt)) : [];
+      o.n = visto ? 0 : o.pend.length;
+      o.travada = travaEd(s);
+    });
+    return out;
+  }
+  const versaoDe = (s, p) => { const h = (s.projHist || {})[chaveProj(p)] || []; return h.length ? h[h.length - 1].v : 1; };
   function projetosHtml(s) {
     const P = s.projetos || [], M = s.mudancas, vis = M && (M.lista.length || M.projetos.length) && s.revitVisto !== M.sig;
-    let h = `<div class="orc-proj"><span class="op-t">📐 Projetos usados:</span>${P.length ? P.map(p => `<span class="op-p ${p.de === "obra" ? "pr" : ""}" title="${escH(rotProjeto(p))}"><b>${escH((NOME_D[p.disc] || p.disc) + (p.casa ? " · casa " + p.casa : ""))}</b>${p.de && p.de !== "obra" ? " de " + escH(p.titulo || "outra obra") : ""}<i>${p.em ? "upload " + escH(dtBr(p.em)) : "sem data"}</i></span>`).join("") : `<span class="mu">${s.verificando ? "lendo…" : "ainda sem a lista (abra o ⟳ Atualizar do Revit)"}</span>`}`;
+    let h = `<div class="orc-proj"><span class="op-t">📐 Projetos usados:</span>${P.length ? P.map(p => `<span class="op-p ${p.de === "obra" ? "pr" : ""}" title="${escH(rotProjeto(p))}"><b>${escH((NOME_D[p.disc] || p.disc) + (p.casa ? " · casa " + p.casa : ""))} · v${versaoDe(s, p)}</b>${p.de && p.de !== "obra" ? " de " + escH(p.titulo || "outra obra") : ""}<i>${p.em ? "upload " + escH(dtBr(p.em)) : "sem data"}</i></span>`).join("") : `<span class="mu">${s.verificando ? "lendo…" : "ainda sem a lista (abra o ⟳ Atualizar do Revit)"}</span>`}`;
     if (vis) {
       const n = M.lista.length + M.projetos.length, temProj = M.doRevit.length || M.projetos.length;
       const dica = M.projetos.map(x => x.txt).concat(M.lista.map(x => x.txt)).slice(0, 14).join("\n") + (n > 14 ? "\n… e mais " + (n - 14) : "");
@@ -878,7 +938,7 @@
       n_casas: s.nCasas || null, contratos: s.contratos || null, info: s.info || null, nomes_etapa: s.nomesEtapa || {},
       /* 30/11/26: pontos da conferência resolvidos, avisos gerais vistos, hidro por casa, datas dos projetos e a última
          publicação do Revit que alguém já conferiu (o alerta de projeto alterado some até publicarem de novo) */
-      resolvidos: s.resolvidos || {}, alertas_ok: s.alertasOk || {}, hid_casas: s.hidCasas || [], projetos: s.projetos || [], revit_visto: s.revitVisto || "" };
+      resolvidos: s.resolvidos || {}, alertas_ok: s.alertasOk || {}, hid_casas: s.hidCasas || [], projetos: s.projetos || [], revit_visto: s.revitVisto || "", proj_hist: s.projHist || {} };
     let r; try { r = await g.chamar({ action: "orcPreviaSalvar", obra_id: o.id, obra: o.titulo || "", versao: s.versao == null ? null : s.versao, dados: dados }, 60000); } catch (e) { r = { ok: false, erro: "sem conexão" }; }
     s.salvando = false;
     if (r && r.ok) { Object.assign(s, { versao: r.versao, salvoPor: r.salvo_por, salvoEm: r.salvo_em, sujo: false }); if (r.envio) s.envio = r.envio;
@@ -892,7 +952,7 @@
     const s = ST[sT(o.id)]; if (!s) return;
     const lin = [["Etapa", "Índice", "Código", "Tipo", "Descrição", "Unidade", "Quantidade", "Custo unitário", "Total", "Origem", "Aviso", "Obs."]];
     grupos(s, true).forEach(gp => gp.linhas.forEach(l => lin.push([gp.nome, l.idx, l.cod, l.cat === "C" ? "Composição" : l.cat === "I" ? "Insumo" : "", l.nome, l.un,
-      String(l.q).replace(".", ","), String(l.custo || 0).replace(".", ","), String(Math.round((l.q || 0) * (l.custo || 0) * 100) / 100).replace(".", ","), l.origem, l.aviso || "", l.obs || ""])));
+      String(l.q).replace(".", ","), String(l.custo || 0).replace(".", ","), String(Math.round((l.q || 0) * (l.custo || 0) * 100) / 100).replace(".", ","), l.origem, l.aviso || "", obsLista(l).map(x => (x.q ? dtBr(x.q) + (x.por ? " " + x.por : "") + ": " : "") + x.t).join(" | ")])));
     const csv = "﻿" + lin.map(r => r.map(c => { c = String(c == null ? "" : c); return /[;"\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(";")).join("\r\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     a.download = "Orcamento previo - " + (o.titulo || "obra") + ".csv"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
@@ -961,7 +1021,7 @@
     s.linhas.forEach(l => {
       if (!todos) {
         if (s.soAvisos && !(l.aviso || l.semCat || l.inativo || !l.cod)) return;
-        if (s.filtro) { const f = NN(s.filtro); if (NN(l.nome).indexOf(f) < 0 && NN(l.cod).indexOf(f) < 0 && NN(l.obs).indexOf(f) < 0) return; }
+        if (s.filtro) { const f = NN(s.filtro); if (NN(l.nome).indexOf(f) < 0 && NN(l.cod).indexOf(f) < 0 && NN(obsTexto(l)).indexOf(f) < 0) return; }
       }
       const k = l.etapa === "_revit" ? "_revit" : raiz(l.etapa || l.idx);
       if (!G[k]) { G[k] = { k: k, nome: nomeEt(k), linhas: [] }; ordem.push(k); }
@@ -1218,7 +1278,7 @@
           <td class="n"><input type="number" step="any" min="0" value="${escH(l.q)}" onchange="OrcObra.qtd('${l.id}',this.value)"></td>
           <td class="n mu">${l.custo ? moeda(l.custo) : "—"}</td>
           <td class="n"><b>${l.custo ? moeda((l.q || 0) * l.custo) : "—"}</b></td>
-          <td class="obs"><textarea rows="1" maxlength="500" placeholder="obs." aria-label="Observação da linha" onchange="OrcObra.obs('${l.id}',this.value)">${escH(l.obs || "")}</textarea></td>
+          <td class="obs"><span role="button" tabindex="0" class="ob-cel ${obsLista(l).length ? "tem" : ""}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();OrcObra.obsAbrir('${l.id}')}" title="${escH(obsLista(l).slice().reverse().map(x => obsQuando(x) + ": " + x.t).join("\n") || "Escrever uma observação nesta linha")}" onclick="OrcObra.obsAbrir('${l.id}')">${obsCelula(l)}</span></td>
           <td class="ac"><button title="Apagar a linha" onclick="OrcObra.apagar('${l.id}')">✕</button></td></tr>`;
         })();
       }).join("") + `<tr class="add"><td></td><td colspan="8"><button onclick="OrcObra.acrescentar('${gp.k}')">+ acrescentar item nesta etapa</button></td></tr></tbody>`;
@@ -1265,6 +1325,41 @@
     h += montar(CF);
     if (feitos.length) h += `<details class="cf-feitos"${s.verResolvidos ? " open" : ""} ontoggle="OrcObra.verResolvidos(this.open)"><summary>✓ Resolvidos (${feitos.length})</summary>${montar(feitos)}</details>`;
     return h;
+  }
+
+  /* 30/11/26 (dono: "o campo de observação igual ao das outras abas do portal — abre um cartão, tem histórico").
+     A observação da linha vira uma lista de registros [{q: quando, por: quem, t: texto}], o mais novo primeiro na tela.
+     A célula mostra o último registro e "(+n)"; clicar abre o cartão com o histórico e a caixa para o registro novo.
+     Observação antiga (texto solto) vira o primeiro registro, sem data. Só no portal — não vai para o Mais Controle. */
+  function obsLista(l) { const o = l && l.obs; if (!o) return []; if (Array.isArray(o)) return o; return [{ q: "", por: "", t: String(o) }]; }
+  const obsTexto = l => obsLista(l).map(x => x.t).join(" · ");
+  const obsQuando = x => (x.q ? dtBr(x.q) : "registro sem data") + (x.por ? " · " + x.por : "");
+  function obsCelula(l) {
+    const h = obsLista(l); if (!h.length) return `<span class="ob-vz">✎ escrever…</span>`;
+    const u = h[h.length - 1], t = u.t.length > 46 ? u.t.slice(0, 46) + "…" : u.t;
+    return `${u.q ? `<small>${escH(dtBr(u.q).split(",")[0])}</small> ` : ""}${escH(t)}${h.length > 1 ? ` <em>(+${h.length - 1})</em>` : ""}`;
+  }
+  function obsHistHtml(l) {
+    const h = obsLista(l).slice().reverse();
+    return h.length ? h.map(x => `<div class="h-it"><div class="h-q">${escH(obsQuando(x))}</div><div class="h-t">${escH(x.t)}</div></div>`).join("") : `<div class="h-vazio">Nenhum registro ainda.</div>`;
+  }
+  function obsAbrir(o, id) {
+    const s = ST[sT(o.id)], l = s && s.linhas.find(x => x.id === id); if (!l) return;
+    const ro = travaEd(s);
+    janela(`<h3>📝 Observações da linha</h3>
+      <div class="om-l"><span>${escH(l.idx || "sem índice")}${l.cod ? " · " + escH(l.cod) : ""}</span><b>${escH(l.nome)}</b></div>
+      <div class="ob-hist txt-hist" id="ob-hist">${obsHistHtml(l)}</div>
+      ${ro ? `<p class="om-tr">🔒 A planilha está travada (sincronizada com o Mais Controle): para escrever, peça a liberação.</p>`
+        : `<textarea id="ob-nova" rows="3" maxlength="1000" placeholder="Escreva a observação… (fica com a data e o seu nome; não vai para o Mais Controle)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey))OrcObra.obsSalvar('${l.id}')"></textarea>`}
+      <div class="om-b"><span class="mu" style="font-size:11.5px">${ro ? "" : "Fica gravado ao salvar a planilha (💾)."}</span><span class="sp"></span><button class="bt ghost" onclick="OrcObra.fecharJanela()">Fechar</button>${ro ? "" : `<button class="bt" onclick="OrcObra.obsSalvar('${l.id}')">Adicionar</button>`}</div>`);
+    setTimeout(() => { const t = document.getElementById("ob-nova"); if (t) t.focus(); }, 30);
+  }
+  function obsSalvar(o, id) {
+    const s = ST[sT(o.id)], l = s && s.linhas.find(x => x.id === id), t = document.getElementById("ob-nova"); if (!l || !t) return;
+    const txt = String(t.value || "").trim().slice(0, 1000); if (!txt) { fecharJanela(); return; }
+    l.obs = obsLista(l).concat([{ q: new Date().toISOString(), por: quem(), t: txt }]);
+    s.sujo = true; fecharJanela(); g.OrcObra.repintar();
+    g.toast && g.toast("Observação registrada — salve a planilha (💾) para gravar.");
   }
 
   /* 30/11/26 — HIDRO POR CASA: uma obra de N casas em que cada casa tem o seu hidrossanitário (de outra obra de mesmo
@@ -1379,7 +1474,8 @@
   }
   g.OrcObra = {
     html: html, dados: dadosHtml, abrir: abrir, gerar: gerar, _st: ST, linhasRevit: j => lerTabelas(j), refKey: x => x.disc + "|" + x.tabela + "|" + x.k + "|" + (x.arrimo ? 1 : 0),
-    repintar: () => { if (typeof g.repintarOrcamento === "function") g.repintarOrcamento(); const a = atual(); if (a.s && !a.s.carregando) guardarRascunho(a.s); },
+    infoProjetos: infoProjetos,
+    repintar: () => { if (typeof g.repintarOrcamento === "function") g.repintarOrcamento(); if (typeof g.pintarChips3d === "function") g.pintarChips3d(); const a = atual(); if (a.s && !a.s.carregando) guardarRascunho(a.s); },
     paraVisualizador: paraVisualizador, etapasModelo: () => MODELO ? MODELO.etapas : null,
     guia: v => { const a = atual(); if (!a.s) return; a.s.sub = v; g.OrcObra.repintar(); },
     indice: (id, v) => { const a = atual(); if (!a.s) return; const l = a.s.linhas.find(x => x.id === id); if (!l) return;
@@ -1431,9 +1527,8 @@
     acrescentar: k => abrirBusca({ etapa: k }),
     buscar: buscar, escolher: escolher, fecharBusca: fecharBusca, chave: chave,
     /* 30/11/26 — OBS por linha (só no portal), ✓ resolvido na conferência, nos avisos da linha e nos avisos gerais */
-    obs: (id, v) => { const a = atual(); if (!a.s) return; const l = a.s.linhas.find(x => x.id === id); if (!l) return; const t = String(v || "").trim().slice(0, 500);
-      if ((l.obs || "") === t) return; if (t) l.obs = t; else delete l.obs;
-      const era = a.s.sujo; a.s.sujo = true; if (!era) g.OrcObra.repintar(); },      /* já estava "não salva": não redesenha (o clique na próxima caixa não se perde) */
+    obsAbrir: id => { const a = atual(); if (a.o) obsAbrir(a.o, id); },
+    obsSalvar: id => { const a = atual(); if (a.o) obsSalvar(a.o, id); },
     avisoOk: id => { const a = atual(); if (!a.s) return; const l = a.s.linhas.find(x => x.id === id); if (!l || !l.aviso) return; l.avisoOk = l.aviso; a.s.sujo = true; g.OrcObra.repintar(); },
     alertaOk: k => { const a = atual(); if (!a.s) return; a.s.alertasOk = Object.assign({}, a.s.alertasOk, { [decodeURIComponent(k)]: { por: quem(), em: new Date().toISOString() } }); guardarOk(a.s); if (!travaEd(a.s)) a.s.sujo = true; g.OrcObra.repintar(); },
     resolver: (k, on) => { const a = atual(); if (!a.s) return; k = decodeURIComponent(k); const R = Object.assign({}, a.s.resolvidos);
