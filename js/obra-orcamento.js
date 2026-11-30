@@ -659,6 +659,60 @@
     a.download = "Orcamento previo - " + (o.titulo || "obra") + ".csv"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
 
+  /* 30/11/26 (dono: "você tem a opção de inserir um Excel com tudo já organizado"): a planilha no formato da
+     IMPORTAÇÃO DE ORÇAMENTO do Mais Controle (Orçamento › Importar Excel ou PDF › Planilha modelo). Parte do próprio
+     modelo do MC (orcamento/modelo-importacao-mc.xlsx) e preenche a aba "Planilha de Importação" a partir da linha 6:
+     B Índice · C Tipo (Etapa/Subetapa ou Item) · D Descrição · E Unid. · F QTDE. · G..J custo unitário por
+     Mão de obra / Material / Equipamento / Outros. Regras do MC: etapa só agrupa; unidade, quantidade e custo só no
+     Item; o total o MC calcula; no máx. 1.500 itens. A descrição leva o código do catálogo ("nome - 1234 - Próprio",
+     como no exemplo do MC). Linha com quantidade 0 fica de fora (o MC não aceita item sem quantidade). */
+  const XLSX_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+  function carregarXlsx() {
+    if (g.XLSX) return Promise.resolve(g.XLSX);
+    return new Promise((ok, falha) => { const sc = document.createElement("script"); sc.src = XLSX_URL; sc.onload = () => g.XLSX ? ok(g.XLSX) : falha(new Error("sem XLSX"));
+      sc.onerror = () => falha(new Error("não carregou o leitor de Excel")); document.head.appendChild(sc); });
+  }
+  function colunaCusto(l) {          /* 0 mão de obra · 1 material · 2 equipamento · 3 outros (pelo tipo do catálogo) */
+    const c = catDe(l.cod), t = NN(c && c[6]);
+    if (/MANPOWER|MAO DE OBRA|\bMO\b/.test(t)) return 0;
+    if (/EQUIP/.test(t)) return 2;
+    if (/OTHER|OUTRO/.test(t)) return 3;
+    return 1;
+  }
+  function linhasImportacaoMC(s) {
+    const out = [], fora = []; let nEt = 0, nIt = 0, tot = 0;
+    grupos(s, true).forEach(gp => {
+      const its = gp.linhas.filter(l => { const ok = (Number(l.q) || 0) > 0 && String(l.nome || "").trim(); if (!ok) fora.push(l); return ok; });
+      if (!its.length) return;
+      nEt = gp.k === "_revit" || !Number(gp.k) ? Math.max(nEt + 1, 1) : Math.max(Number(gp.k), nEt + 1);
+      out.push([String(nEt), "Etapa/Subetapa", gp.nome, null, null, null, null, null, null]);
+      its.forEach((l, i) => {
+        const c = catDe(l.cod), base = c && c[5] ? (/PROPRI/.test(NN(c[5])) ? "Próprio" : String(c[5])) : "Próprio";
+        const desc = String(l.nome).trim() + (l.cod ? " - " + l.cod + " - " + base : "");
+        const custo = Math.round((Number(l.custo) || 0) * 100) / 100, cols = [0, 0, 0, 0]; cols[colunaCusto(l)] = custo;
+        out.push([nEt + "." + (i + 1), "Item", desc, String(l.un || "UN").trim() || "UN", Number(l.q) || 0].concat(cols));
+        nIt++; tot += (Number(l.q) || 0) * custo;
+      });
+    });
+    return { linhas: out, etapas: out.length - nIt, itens: nIt, total: tot, fora: fora.length };
+  }
+  async function baixarMC(o) {
+    const s = ST[sT(o.id)]; if (!s) return;
+    const r = linhasImportacaoMC(s);
+    if (!r.itens) { g.toast && g.toast("A planilha não tem itens com quantidade para importar"); return; }
+    if (r.itens > 1500) { g.toast && g.toast("São " + r.itens + " itens — o MC importa no máximo 1.500 por vez"); return; }
+    g.toast && g.toast("Montando a planilha do Mais Controle…");
+    try {
+      const X = await carregarXlsx();
+      const buf = await (await fetch("orcamento/modelo-importacao-mc.xlsx?v=1")).arrayBuffer();
+      const wb = X.read(buf, { type: "array" }), ws = wb.Sheets["Planilha de Importação"];
+      if (!ws) throw new Error("o modelo do MC mudou (sem a aba Planilha de Importação)");
+      X.utils.sheet_add_aoa(ws, r.linhas, { origin: "B6" });
+      X.writeFile(wb, "Importar no MC - " + (o.titulo || "obra") + ".xlsx");
+      g.toast && g.toast(r.etapas + " etapas e " + r.itens + " itens (" + moeda(r.total) + ")" + (r.fora ? " · " + r.fora + " linha(s) com quantidade 0 ficaram de fora" : "") + ". No MC: Orçamento › Importar Excel ou PDF.");
+    } catch (e) { g.toast && g.toast("Não montou a planilha do MC: " + ((e && e.message) || e)); }
+  }
+
   /* ---------------- tela ---------------- */
   function grupos(s, todos) {
     const et = MODELO ? MODELO.etapas : [];
@@ -834,6 +888,7 @@
       <button class="bt ghost" onclick="OrcObra.atualizarRevit()" title="Puxa de novo os quantitativos do Revit e troca só as linhas que você não editou — quantidade ou código mudados na mão, linhas acrescentadas e apagadas ficam como estão">⟳ Atualizar do Revit</button>
       <button class="bt ghost" onclick="OrcObra.regerar()" title="Monta a planilha de novo pelo modelo, pelos quantitativos do Revit e pelos dados da obra (descarta as edições não salvas)">↻ Gerar de novo</button>
       <button class="bt ghost" onclick="OrcObra.baixar()" title="Baixa a planilha em CSV (abre no Excel)">⬇ Baixar planilha</button>
+      <button class="bt ghost" onclick="OrcObra.baixarMC()" title="Baixa a planilha no modelo de importação do Mais Controle — no MC: Obras › Orçamento › abrir o orçamento da obra › Importar Excel ou PDF">⬇ Planilha p/ importar no MC</button>
       <button class="bt" ${s.salvando || s.podeSalvar === false ? "disabled" : ""} onclick="OrcObra.salvar()">${s.salvando ? "Salvando…" : "💾 Salvar"}</button>
     </div>`;
     h += envioBloco(s, "orcamento");
@@ -1010,6 +1065,8 @@
     envioAtualizar: () => { const a = atual(); if (a.o) envioAtualizar(a.o); },
     fecharJanela: fecharJanela,
     baixar: () => { const a = atual(); if (a.o) baixar(a.o); },
+    baixarMC: () => { const a = atual(); if (a.o) baixarMC(a.o); },
+    linhasMC: o => { const s = ST[sT(o.id)]; return s ? linhasImportacaoMC(s) : null; },
     alternarSub: ix => { const a = atual(); if (!a.s) return; a.s.subFechado = a.s.subFechado || {}; a.s.subFechado[ix] = !a.s.subFechado[ix]; g.OrcObra.repintar(); },
     verFaltando: k => { const a = atual(); if (!a.s) return; a.s.ftAberto = a.s.ftAberto || {}; a.s.ftAberto[k] = !a.s.ftAberto[k]; g.OrcObra.repintar(); },
     atualizarRevit: () => { const a = atual(); if (a.o) atualizarRevit(a.o); },
