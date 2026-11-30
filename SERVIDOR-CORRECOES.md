@@ -107,5 +107,5 @@ python servidor\robo_correcoes.py --agora --motor --id <id do pedido>
 Conferir o PDF, o relatório e o modelo. Estando bom, ligar de vez com `"motor_ligado": true` no bloco "correcoes" do
 `robos-portal.json` (aí a tarefa das 22h já corrige).
 
-Limites por pedido (opcionais no bloco "correcoes"): `"ia_modelo": "claude-sonnet-5-5"`, `"ia_max_passos": 80`,
+Limites por pedido (opcionais no bloco "correcoes"): `"ia_modelo": "claude-fable-5-2"`, `"ia_max_passos": 80`,
 `"ia_max_tokens": 3000000`, `"revit_exe"`, `"rotas_porta": 48884`.

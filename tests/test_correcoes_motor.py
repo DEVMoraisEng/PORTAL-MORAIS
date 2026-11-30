@@ -93,7 +93,7 @@ def test_conversa_inteira_salva_e_troca_o_pdf(tmp_path):
     # a 1ª mensagem leva o despacho como imagem e as regras vão no system
     primeira = enviados[0]["messages"][0]["content"]
     assert any(b["type"] == "image" for b in primeira) and "QUARTO DE EMPREGADA" in enviados[0]["system"]
-    assert enviados[0]["model"] == "claude-sonnet-5-5"
+    assert enviados[0]["model"] == "claude-fable-5-2"
 
 
 def test_sem_item_feito_nao_salva_nem_mexe_no_pdf(tmp_path):
@@ -189,3 +189,37 @@ def test_resultados_antigos_ficam_curtos():
         {"role": "user", "content": [{"type": "tool_result", "tool_use_id": str(i), "content": "a" * 5000}]} for i in range(20)]
     M.encurtar_antigos(msgs, recentes=5, limite=100)
     assert len(msgs[1]["content"][0]["content"]) < 200 and len(msgs[-1]["content"][0]["content"]) == 5000
+
+
+def test_erro_400_da_ia_traz_o_motivo():
+    import urllib.error
+
+    def urlopen(req, timeout=0):
+        raise urllib.error.HTTPError("u", 400, "Bad Request", {}, io.BytesIO(
+            b'{"type":"error","error":{"type":"invalid_request_error","message":"messages.3.content.0: image too large"}}'))
+    try:
+        M.chamar_ia("k", {}, urlopen=urlopen, espera=lambda *_: None)
+    except RuntimeError as e:
+        assert "HTTP 400" in str(e) and "image too large" in str(e)
+    else:
+        raise AssertionError("devia dar erro")
+
+
+def test_acento_quebrado_do_ironpython_volta_e_nao_vai_para_a_ia():
+    assert M.reparar("AUTOMA\udcc7\udcd5ES") == "AUTOMAÇÕES"
+    assert M.reparar("x\ud800y") == "x?y"
+    enviado = []
+
+    class R(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout=0):
+        enviado.append(req.data)
+        return R(b'{"content": []}')
+    M.chamar_ia("k", {"messages": [{"role": "user", "content": "QUARTO DE EMPREGADA \udcc1REA"}]}, urlopen=urlopen)
+    assert "ÁREA".encode("utf-8") in enviado[0] or b"\\u00c1REA" in enviado[0]
+    assert b"\\udcc1" not in enviado[0]
