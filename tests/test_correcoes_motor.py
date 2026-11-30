@@ -223,3 +223,19 @@ def test_acento_quebrado_do_ironpython_volta_e_nao_vai_para_a_ia():
     M.chamar_ia("k", {"messages": [{"role": "user", "content": "QUARTO DE EMPREGADA \udcc1REA"}]}, urlopen=urlopen)
     assert "ÁREA".encode("utf-8") in enviado[0] or b"\\u00c1REA" in enviado[0]
     assert b"\\udcc1" not in enviado[0]
+
+
+def test_enxugar_o_historico_tira_o_raciocinio_das_respostas_seguintes(tmp_path):
+    """30/11: HTTP 400 "Invalid signature in thinking block" — o motor mexia no histórico e mantinha o raciocínio."""
+    pensa = {"type": "thinking", "thinking": "…", "signature": "s"}
+    respostas = [{"content": [dict(pensa), uso(str(i), "revit_imagem", {"id": 1})], "usage": {}} for i in range(7)]
+    respostas.append({"content": [uso("fim", "concluir", {"pranchas_pdf": [1]})], "usage": {}})
+    urlopen, enviados = ia_roteiro(respostas)
+    s = M.Sessao(RevitFalso(tmp_path), log=lambda *_: None)
+    M.conversar(s, "k", "m", "sis", [{"type": "text", "text": "oi"}], 50, 10**9, urlopen=urlopen)
+    ultimo = enviados[-1]["messages"]
+    mexida = min(i for i, m in enumerate(ultimo) if "imagem antiga removida" in json.dumps(m, ensure_ascii=False))
+    for i, m in enumerate(ultimo):
+        tem = m["role"] == "assistant" and any(b.get("type") == "thinking" for b in m["content"])
+        assert tem == (m["role"] == "assistant" and i < mexida), i
+    assert all(m["content"] for m in ultimo)

@@ -286,6 +286,16 @@ def encurtar_antigos(mensagens: list, recentes: int = 12, limite: int = 1500) ->
                 b["content"] = b["content"][:limite] + "\n[…resultado antigo encurtado]"
 
 
+def tirar_pensamento(mensagens: list, desde: int) -> None:
+    """30/11 19:55: a API recusou (HTTP 400, "Invalid signature in thinking block… bound to a different conversation").
+    O bloco de raciocínio da IA é assinado com tudo o que veio ANTES dele; quando o motor enxuga uma mensagem antiga
+    (imagem ou resultado), os blocos de raciocínio das respostas seguintes deixam de valer e têm de sair."""
+    for m in mensagens[desde + 1:]:
+        if m["role"] == "assistant" and isinstance(m["content"], list):
+            m["content"] = [b for b in m["content"] if b.get("type") not in ("thinking", "redacted_thinking")] \
+                or [{"type": "text", "text": "(continuando)"}]
+
+
 def podar_imagens(mensagens: list, manter: int = IMAGENS_NO_HISTORICO) -> None:
     """Tira do histórico as imagens de vista mais antigas (as do despacho, na 1ª mensagem, ficam)."""
     vistas = []
@@ -385,8 +395,12 @@ def conversar(sessao: Sessao, chave: str, modelo: str, sistema: str, primeira: l
             resultados.append({"type": "tool_result", "tool_use_id": b["id"],
                                "content": saida if isinstance(saida, list) else str(saida)[:15000]})
         msgs.append({"role": "user", "content": resultados})
+        copia = [json.dumps(m, sort_keys=True, default=str) for m in msgs]
         podar_imagens(msgs)
         encurtar_antigos(msgs)
+        mexidos = [i for i, m in enumerate(msgs) if json.dumps(m, sort_keys=True, default=str) != copia[i]]
+        if mexidos:
+            tirar_pensamento(msgs, min(mexidos))
     return gasto
 
 
