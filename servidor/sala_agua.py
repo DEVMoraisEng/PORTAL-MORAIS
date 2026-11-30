@@ -36,6 +36,7 @@ PASSOS = [
     ("filas", "gerar_fila", r"filas?\b"),
     ("equatorial", "coletar", r"equatorial"),
     ("sanesc", "coletar_sanesc", r"sanesc"),
+    ("saneago", "coletar_saneago", r"saneago"),          # 30/11/2026: a Saneago entra no Escritório
     ("lancar", "lancar_mc", r"lan[cç]ar"),
     ("contas", "criar_contas", r"liga[cç][õo]es novas|criar_contas"),
     ("recorrencias", "renovar_recorrencias", r"recorr"),
@@ -65,6 +66,10 @@ try:
     idx = P.indice_notion(coletor.parent); parcelas = P.carregar_parcelas(coletor.parent)
 except Exception as e:
     P, idx, parcelas = None, ({}, {}), {}
+try:                                                  # 30/11/2026: pendências no formato novo (uma por casa)
+    import pendencias as PE
+except Exception:
+    PE = None
 _, por_chave = idx
 CONC = lambda t: next((c for c in ("EQUATORIAL", "SANESC", "SANEAGO") if c in str(t or "").upper()), "")
 def conc_da_chave(ch):
@@ -121,7 +126,13 @@ for arq in sys.argv[2:]:
         causa, fazer = E.explicar_falha(f["texto"])
         falhas.append({"passo": f["passo"], "texto": f["texto"][:240], "causa": causa, "fazer": fazer})
     conta = lambda lista: {c: sum(1 for x in lista if (CONC(x.get("conc")) or conc_da_chave(x.get("chave"))) == c) for c in ("EQUATORIAL", "SANESC", "SANEAGO")}
-    saida.append({"arquivo": Path(arq).name, "grupos": out, "falhas": falhas, "pendencias": E.pendencias(grupos),
+    novo = None
+    if PE is not None:
+        try:
+            novo = PE.do_escritorio(texto, coletor.parent)
+        except Exception as e:
+            novo = {"erro": "%s: %s" % (type(e).__name__, str(e)[:160])}
+    saida.append({"arquivo": Path(arq).name, "grupos": out, "novo": novo, "falhas": falhas, "pendencias": E.pendencias(grupos),
                   "baixadas": len(r["baixadas"]), "baixadas_por": conta(r["baixadas"]),
                   "lancadas": len(r["lancamentos"]), "lancadas_por": conta(r["lancamentos"]),
                   "ja_lancadas": r["ja_lancadas"], "recorrencias": r["recorrencias"], "renovadas": r["renovadas"],
@@ -152,8 +163,8 @@ print(json.dumps({"rodadas": saida, "duplicadas": dup[:200]}, ensure_ascii=False
 
 #: ordem de procura do título: o mais específico antes ("Lançar no Mais Controle (Equatorial + Sanesc)" é o lançar,
 #: "Ligações novas: … recorrências (criar_contas.py)" é o das ligações novas)
-_PROCURA = ("lancar", "contas", "recorrencias", "notion", "filas", "equatorial", "sanesc")
-_RE_FIM_BOM = re.compile(r"encerrad|nada a lan|lidas \d+|na fila|regravada|restam|lançad|renovad|criad", re.I)
+_PROCURA = ("lancar", "contas", "recorrencias", "notion", "filas", "equatorial", "saneago", "sanesc")
+_RE_FIM_BOM = re.compile(r"encerrad|coletad|nada a lan|lidas \d+|na fila|regravada|restam|lançad|renovad|criad", re.I)
 _RE_DETALHE = re.compile(r"\[X\]|\b\w+(Error|Exception)\b:|não capturei|recusou|bloquead", re.I)
 
 

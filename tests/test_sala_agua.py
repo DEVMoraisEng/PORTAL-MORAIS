@@ -295,3 +295,39 @@ def test_casa_que_o_robo_largou_nao_segura_duvida_de_recorrencia(tmp_path):
     (pasta / "dados" / "parcelas_retrato.json").write_text(json.dumps(ret), encoding="utf-8")
     assert A.contas_publicas(pasta, hoje=dt.date(2026, 11, 9))["contas"]["111"]["st"] == "alerta"
     assert A.robo_largou_a_uc("111", None, "2026-11-06 08:30") is False                 # sem retrato
+
+# 30/11/2026 (dono): a Saneago entra no Escritório (passo próprio) e as pendências vêm no formato novo
+SANEAGO = RODADA.replace("[4/6] Lançar no Mais Controle (Equatorial + Sanesc):", """[3b/5] Saneago (água, Goiânia — API com plano B por tela):
+  fila: 48 matrículas de 6 titulares (modo auto)
+  19 coletados, 12 sem débito, 1 problema(s)
+
+[4/6] Lançar no Mais Controle (Equatorial + Sanesc + Saneago):""")
+
+
+def test_passo_saneago_lido_do_resumo(tmp_path):
+    r = A.ler_rodada(SANEAGO, "rodada_2026-11-04_0730.txt")
+    assert r["passos"]["saneago"]["titulo"].startswith("Saneago")
+    assert r["passos"]["lancar"]["titulo"].startswith("Lançar")
+    pasta = _pasta(tmp_path, saude=dict(SAUDE, passos=dict(SAUDE["passos"], coletar_saneago=0)))
+    (pasta / "relatorios" / "rodadas" / "2026-11" / "rodada_2026-11-04_0730.txt").write_text(SANEAGO, encoding="utf-8")
+    e = A.montar_sala(pasta, hoje=dt.date(2026, 11, 4))["rodadas"][0]["estados"]["saneago"]
+    assert e == {"st": "ok", "texto": "19 coletados, 12 sem débito, 1 problema(s)"}
+
+
+PEND_FALSO = '''
+def do_escritorio(texto, raiz):
+    return {"itens": [{"id": "taxa|SANESC|1|2026-11", "quem": "fin", "conc": "SANESC", "casa": "XX", "escondida": False}],
+            "avisos": [], "marcas_ok": True}
+'''
+
+
+def test_pendencias_no_formato_novo_quando_o_robo_tem_pendencias(tmp_path):
+    pasta = _pasta(tmp_path)
+    (pasta / "coletor").mkdir()
+    (pasta / "coletor" / "email_rodada.py").write_text(EMAIL_FALSO, encoding="utf-8")
+    (pasta / "coletor" / "relatorio_pdf.py").write_text(PDF_FALSO, encoding="utf-8")
+    (pasta / "coletor" / "pendencias.py").write_text(PEND_FALSO, encoding="utf-8")
+    sala = A.montar_sala(pasta, hoje=dt.date(2026, 11, 4))
+    assert sala["avisos"] == []
+    assert sala["rodadas"][0]["pend"]["novo"]["itens"][0]["id"] == "taxa|SANESC|1|2026-11"
+    assert sala["rodadas"][0]["pend"]["grupos"]            # o formato velho continua (página antiga não quebra)

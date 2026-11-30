@@ -184,3 +184,30 @@ def test_rodando_agora_ignora_marca_velha_e_processo_morto(tmp_path):
     (tmp_path / "velho.json").write_text(_json.dumps({"fase": "trabalhando", "pid": 1, "desde": "2026-11-04T10:00:00+00:00"}))
     r = ER.rodando_agora(tmp_path, agora, vivo=lambda pid: pid == 1)
     assert set(r) == {"anexos"} and r["anexos"]["fase"] == "trabalhando"
+
+
+# 30/11/2026: marcas de "resolvido" (Supabase) baixadas para o robô da água ler sem chave
+def test_baixar_marcas_grava_o_arquivo(monkeypatch, tmp_path):
+    import io
+    monkeypatch.setattr(E, "_cfg_supabase", lambda: ("https://x.supabase.co", "chave"))
+    pedidos = []
+
+    def abrir(req, timeout=0):
+        pedidos.append(req.full_url)
+        return io.BytesIO(b'[{"id": "taxa|SANESC|1|2026-11", "por": "paula", "em": "2026-11-30T09:00:00", "voltar_em": null}]')
+    monkeypatch.setattr(E.urllib.request, "urlopen", abrir)
+    destino = tmp_path / "escritorio-resolvidos.json"
+    assert E.baixar_marcas(destino) == 1
+    assert "/rest/v1/escritorio_resolvidos?select=" in pedidos[0]
+    assert json.loads(destino.read_text(encoding="utf-8"))["marcas"][0]["por"] == "paula"
+
+
+def test_baixar_marcas_falha_nao_quebra_e_nao_apaga_o_anterior(monkeypatch, tmp_path):
+    monkeypatch.setattr(E, "_cfg_supabase", lambda: ("https://x.supabase.co", "chave"))
+
+    def falha(req, timeout=0):
+        raise OSError("sem rede")
+    monkeypatch.setattr(E.urllib.request, "urlopen", falha)
+    destino = tmp_path / "escritorio-resolvidos.json"
+    destino.write_text('{"marcas": []}', encoding="utf-8")
+    assert E.baixar_marcas(destino) == -1 and destino.read_text(encoding="utf-8") == '{"marcas": []}'
