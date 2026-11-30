@@ -69,18 +69,43 @@ schtasks /Create /TN "MoraisEng - Correcoes de projeto" /SC DAILY /ST 22:00 /F `
 ```
 Log: `_central\logs\correcoes-AAAA-MM-DD.log`. Saúde: `_central\correcoes-saude.json`.
 
-## Fase 2 (depois do token de IA): o motor no Revit
+## Fase 2: o motor no Revit (servidor/correcoes_motor.py + servidor/revit/MoraisRobo.extension)
 
-`servidor/correcoes_motor.py`, ligado com `"motor_ligado": true`. Antes de qualquer mudança o robô copia o `.rvt` para
-`<pasta>\ARQ\_backup\AAAA-MM-DD_HHMM\`. Depois:
-1. **IA lê o despacho** (PDF/prints) e separa os itens: projeto × documento (documento vira "Não é projeto").
-2. **Correções prontas** para os itens que já sabemos fazer (regras ensinadas pelo Morais, memória do Analista):
-   renomear Quarto 01 → QUARTO DE EMPREGADA (e Quarto 02 → Quarto 01); setas de FACHADA FRONTAL/LATERAL na planta;
-   fachada lateral na prancha em 1:75/1:100 sem paredes da frente, sem pós habite-se, sem muros acima de 2,30 e com a
-   linha do muro a 2,30; CPF do responsável legal pela escritura; quadro de áreas; linhas fechadas e sem vertical solta.
-   Item novo: a IA escreve o código e ele roda primeiro numa cópia.
-3. **Revit pelo pyRevit**, sem o MCP (sem a janela de aprovação): `pyrevit run` com o modelo, ou uma rota do pyRevit
-   da extensão MoraisEng numa sessão do Revit aberta pela tarefa.
-4. **Conferência de cada item**: imagem da vista/prancha exportada + checagens no modelo; o que não passa é desfeito e
-   vai como "Não deu" no relatório.
-5. Salva, exporta o `ARQ APROVAÇÃO - ….pdf`, roda as regras do Analista de Projetos no PDF novo e entrega.
+Com o motor ligado, antes de qualquer mudança o robô copia o `.rvt` para `<pasta>\ARQ\_backup\AAAA-MM-DD_HHMM\`. Depois:
+1. abre o Revit do servidor (se não estiver aberto) e o modelo, pelas **rotas da extensão MoraisRobo** do pyRevit
+   (`http://127.0.0.1:48884/morais-robo/...`, com token em `_chaves\revit-robo.txt`) — sem o MCP e sem a janela de aprovação;
+2. a IA (Claude, chave em `_chaves\anthropic-correcoes.txt`) recebe o despacho e a escritura como imagens, as regras
+   do Morais (`REGRAS` no motor) e as ferramentas: rodar código no Revit, listar vistas, ver a imagem de uma
+   vista/prancha, registrar cada item e concluir;
+3. cada item só é FEITO depois de conferido na imagem; o que não der vira FALHOU/CONFERIR com o motivo;
+4. o robô salva o modelo, exporta as pranchas de aprovação num PDF e troca o `ARQ APROVAÇÃO - ….pdf` (o antigo vai
+   para o `_backup` do dia). Nenhum item feito = não salva e não mexe no PDF.
+
+### Instalar (servidor, uma vez)
+```powershell
+cd "C:\AUTOMAÇÕES MAIS CONTROLE\_portal"
+git pull https://github.com/DEVMoraisEng/PORTAL-MORAIS.git main
+pip install pymupdf pillow
+pyrevit extensions paths add "C:\AUTOMAÇÕES MAIS CONTROLE\_portal\servidor\revit"
+pyrevit configs routes enable
+```
+Sem o pyRevit no servidor: instalar pelo instalador do pyRevit (github.com/pyrevitlabs/pyRevit/releases) e rodar os
+comandos acima. Se `pyrevit configs routes enable` não existir na versão: Revit › aba pyRevit › Settings › **Routes**
+› ligar o servidor de rotas (porta 48884) › Save.
+
+### Conferir
+```powershell
+python servidor\robo_correcoes.py --verificar       # Revit, extensão, pymupdf e pillow "ok"
+python servidor\robo_correcoes.py --testar-revit    # abre o Revit, "Rotas MoraisRobo: ok", fecha
+```
+
+### Piloto (sem ligar de vez)
+Mandar um pedido no portal e rodar só ele com o motor:
+```powershell
+python servidor\robo_correcoes.py --agora --motor --id <id do pedido>
+```
+Conferir o PDF, o relatório e o modelo. Estando bom, ligar de vez com `"motor_ligado": true` no bloco "correcoes" do
+`robos-portal.json` (aí a tarefa das 22h já corrige).
+
+Limites por pedido (opcionais no bloco "correcoes"): `"ia_modelo": "claude-sonnet-5-5"`, `"ia_max_passos": 80`,
+`"ia_max_tokens": 3000000`, `"revit_exe"`, `"rotas_porta": 48884`.

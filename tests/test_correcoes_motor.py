@@ -1,0 +1,137 @@
+# -*- coding: utf-8 -*-
+"""Motor do robô de correções (servidor/correcoes_motor.py): conversa com a IA (falsa), ferramentas no Revit
+(falso), salvar e trocar o PDF de aprovação."""
+import base64
+import io
+import json
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "servidor"))
+import correcoes_motor as M  # noqa: E402
+
+PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAFUlEQVR4XmP8//8/AwwwwVkMDHg4AJZuAwUa4ET8AAAAAElFTkSuQmCC")
+
+
+class RevitFalso:
+    def __init__(self, pasta):
+        self.pasta, self.chamadas, self.fechou = pasta, [], False
+
+    def garantir(self):
+        pass
+
+    def fechar(self):
+        self.fechou = True
+
+    def chamar(self, rota, dados=None, tempo=0):
+        self.chamadas.append((rota, dados or {}))
+        if rota == "vistas":
+            return {"ok": True, "vistas": [{"id": 7020569, "nome": "01 - APROVAÇÃO", "tipo": "DrawingSheet"},
+                                           {"id": 5724134, "nome": "PLANTA BAIXA", "tipo": "FloorPlan"}]}
+        if rota == "exec":
+            return {"ok": True, "saida": "renomeado"}
+        if rota == "imagem":
+            return {"ok": True, "png": base64.b64encode(PNG).decode()}
+        if rota == "pdf":
+            (pathlib.Path(dados["pasta"]) / (dados["nome"] + ".pdf")).write_bytes(b"%PDF novo")
+            return {"ok": True}
+        return {"ok": True}
+
+
+def ia_roteiro(respostas):
+    """urlopen falso: devolve as respostas da IA em sequência e guarda o que foi enviado."""
+    enviados = []
+
+    class R(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout=0):
+        enviados.append(json.loads(req.data.decode()))
+        return R(json.dumps(respostas[len(enviados) - 1]).encode())
+    return urlopen, enviados
+
+
+def uso(id_, nome, ent):
+    return {"type": "tool_use", "id": id_, "name": nome, "input": ent}
+
+
+def test_conversa_inteira_salva_e_troca_o_pdf(tmp_path):
+    arq = tmp_path / "ARQ"
+    arq.mkdir()
+    rvt = arq / "ARQ - TB 19 QD 50 LT 09.rvt"
+    rvt.write_bytes(b"rvt")
+    (arq / "ARQ APROVAÇÃO - TB 19 QD 50 LT 09.pdf").write_bytes(b"%PDF velho")
+    entrada, saida = tmp_path / "entrada", tmp_path / "saida"
+    entrada.mkdir(), saida.mkdir()
+    (entrada / "1-despacho.png").write_bytes(PNG)
+    chave = tmp_path / "chave.txt"
+    chave.write_text("sk-ant-teste")
+    respostas = [
+        {"content": [uso("t1", "revit_vistas", {})], "usage": {"input_tokens": 100, "output_tokens": 10}},
+        {"content": [uso("t2", "revit_exec", {"para_que": "renomear quartos", "codigo": "print(1)"}),
+                     uso("t3", "revit_imagem", {"id": 7020569})], "usage": {"input_tokens": 100, "output_tokens": 10}},
+        {"content": [uso("t4", "registrar_item", {"pedido": "Rever dimensão do Quarto 01", "status": "FEITO", "feito": "renomeado"}),
+                     uso("t5", "registrar_item", {"pedido": "Recolher taxa", "status": "NAO_E_PROJETO", "motivo": "documento"})],
+         "usage": {"input_tokens": 100, "output_tokens": 10}},
+        {"content": [uso("t6", "concluir", {"pranchas_pdf": [7020569], "resumo": "1 item feito"})], "usage": {"input_tokens": 1, "output_tokens": 1}},
+    ]
+    urlopen, enviados = ia_roteiro(respostas)
+    rv = RevitFalso(arq)
+    ped = {"obra": "TB 19 QD 50 LT 09", "prefeitura": "SC", "obs": "",
+           "anexos": [{"caminho": "x/entrada/1-despacho.png", "papel": "despacho"}]}
+    r = M.rodar(ped, {"ia_chave_arquivo": str(chave)}, rvt, entrada, saida, log=lambda *_: None, revit=rv, urlopen=urlopen)
+    assert [i["status"] for i in r["itens"]] == ["FEITO", "NAO_E_PROJETO"]
+    rotas = [c[0] for c in rv.chamadas]
+    assert rotas[0] == "abrir" and "salvar" in rotas and rotas[-1] == "pdf" and rv.fechou
+    assert (arq / "ARQ APROVAÇÃO - TB 19 QD 50 LT 09.pdf").read_bytes() == b"%PDF novo"
+    assert list((arq / "_backup").rglob("*.pdf"))[0].read_bytes() == b"%PDF velho"
+    assert pathlib.Path(r["pdf"]).exists() and not (arq / "_robo_pdf.pdf").exists()
+    # a 1ª mensagem leva o despacho como imagem e as regras vão no system
+    primeira = enviados[0]["messages"][0]["content"]
+    assert any(b["type"] == "image" for b in primeira) and "QUARTO DE EMPREGADA" in enviados[0]["system"]
+    assert enviados[0]["model"] == "claude-sonnet-5-5"
+
+
+def test_sem_item_feito_nao_salva_nem_mexe_no_pdf(tmp_path):
+    arq = tmp_path / "ARQ"
+    arq.mkdir()
+    rvt = arq / "ARQ - X.rvt"
+    rvt.write_bytes(b"rvt")
+    entrada, saida = tmp_path / "e", tmp_path / "s"
+    entrada.mkdir(), saida.mkdir()
+    (entrada / "1-d.png").write_bytes(PNG)
+    chave = tmp_path / "k"
+    chave.write_text("k")
+    urlopen, _ = ia_roteiro([
+        {"content": [uso("a", "registrar_item", {"pedido": "CPF", "status": "FALHOU", "motivo": "falta a escritura"}),
+                     uso("b", "concluir", {"pranchas_pdf": [1]})], "usage": {}}])
+    rv = RevitFalso(arq)
+    r = M.rodar({"obra": "X", "prefeitura": "GYN", "anexos": []}, {"ia_chave_arquivo": str(chave)}, rvt, entrada, saida,
+                log=lambda *_: None, revit=rv, urlopen=urlopen)
+    assert r["pdf"] is None and "salvar" not in [c[0] for c in rv.chamadas] and rv.fechou
+
+
+def test_limite_de_passos_para_a_conversa(tmp_path):
+    rv = RevitFalso(tmp_path)
+    s = M.Sessao(rv, log=lambda *_: None)
+    urlopen, enviados = ia_roteiro([{"content": [uso(str(i), "revit_vistas", {})], "usage": {}} for i in range(10)])
+    g = M.conversar(s, "k", "m", "sis", [{"type": "text", "text": "oi"}], max_passos=3, max_tokens=10**9, urlopen=urlopen)
+    assert g["passos"] == 3 and not s.concluiu and len(enviados) == 3
+
+
+def test_poda_mantem_so_as_ultimas_imagens_de_vista():
+    img = {"type": "image", "source": {}}
+    msgs = [{"role": "user", "content": [img]}] + [
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": str(i), "content": [dict(img)]}]} for i in range(6)]
+    M.podar_imagens(msgs, manter=2)
+    tipos = [m["content"][0]["content"][0]["type"] for m in msgs[1:]]
+    assert tipos == ["text"] * 4 + ["image"] * 2 and msgs[0]["content"][0]["type"] == "image"
+
+
+def test_registrar_item_recusa_status_estranho():
+    s = M.Sessao(RevitFalso(pathlib.Path(".")), log=lambda *_: None)
+    assert s.ferramenta("registrar_item", {"pedido": "x", "status": "TALVEZ"}) == "status inválido" and not s.itens
