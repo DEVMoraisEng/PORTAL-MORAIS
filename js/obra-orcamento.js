@@ -577,6 +577,7 @@
       s.envio = (p && p.previa && p.previa.envio) || null; s.desbloqueio = (p && p.desbloqueio) || "";
       if (p && p.ok && p.previa && p.previa.dados && Array.isArray(p.previa.dados.linhas)) {
         const d = p.previa.dados;
+        { let k = 0; (d.linhas || []).forEach(l => { if (!l.id) l.id = "m" + Date.now().toString(36) + (++k); }); }     /* 30/11: linha que o robô trouxe do MC vem sem id */
         Object.assign(s, { linhas: d.linhas, apagados: d.apagados || [], mo: d.mo || [], faltando: d.faltando || [], mult: d.mult || {}, alertas: d.alertas || [], contratos: d.contratos || null, info: d.info || null, nomesEtapa: d.nomes_etapa || {}, nCasas: d.n_casas || Number(o.n_casas) || 1, versao: p.previa.versao, salvoPor: p.previa.salvo_por,
           salvoEm: p.previa.salvo_em, revitEm: d.revit_em || "", sujo: false, carregando: false, msg: "", origemTxt: "salva" });
         precificar(s); g.OrcObra.repintar(); return s;
@@ -644,7 +645,9 @@
       n_casas: s.nCasas || null, contratos: s.contratos || null, info: s.info || null, nomes_etapa: s.nomesEtapa || {} };
     let r; try { r = await g.chamar({ action: "orcPreviaSalvar", obra_id: o.id, obra: o.titulo || "", versao: s.versao == null ? null : s.versao, dados: dados }, 60000); } catch (e) { r = { ok: false, erro: "sem conexão" }; }
     s.salvando = false;
-    if (r && r.ok) { Object.assign(s, { versao: r.versao, salvoPor: r.salvo_por, salvoEm: r.salvo_em, sujo: false }); g.toast && g.toast("Orçamento salvo ✓"); }
+    if (r && r.ok) { Object.assign(s, { versao: r.versao, salvoPor: r.salvo_por, salvoEm: r.salvo_em, sujo: false }); if (r.envio) s.envio = r.envio;
+      g.toast && g.toast(r.retravou ? "Orçamento salvo ✓ — o robô leva ao Mais Controle em até 2 min e a planilha travou de novo" : "Orçamento salvo ✓"); }
+    else if (r && r.erro === "TRAVADO_SYNC") { if (r.envio) s.envio = r.envio; g.toast && g.toast("Não salvou: a planilha está travada (sincronizada com o MC). Peça a liberação de " + quemDesbloqueia(s) + " para editar."); }
     else if (r && r.erro === "OUTRA_VERSAO") g.toast && g.toast("Não salvou: " + (r.salvo_por || "alguém") + " salvou outra versão antes. Abra de novo para ver.");
     else g.toast && g.toast("Não salvou: " + ((r && r.erro) || "erro"));
     g.OrcObra.repintar();
@@ -747,6 +750,31 @@
   }
   const itemEnvio = (s, item) => (normEnvio(s.envio).itens || {})[item] || null;
   const travado = (s, item) => !!(itemEnvio(s, item) || {}).travado;
+  /* 30/11 (v21): portal ⇄ MC sempre iguais. Depois que o robô importou o orçamento no MC, envio.sync.ligado: o robô leva
+     ao MC o que for salvo aqui e traz para cá o que mudar lá (a última mudança vence). Editar À MÃO a planilha precisa da
+     liberação (senha de Paula ou Felipe); salvou, o robô leva ao MC e a planilha trava de novo. O que o robô traz do MC
+     não precisa de liberação. */
+  const sincro = s => ((normEnvio(s.envio).sync) || null);
+  const syncOn = s => !!(sincro(s) || {}).ligado;
+  const travaEd = s => syncOn(s) && travado(s, "orcamento");
+  function syncBloco(s) {
+    const sy = sincro(s) || {}, u = sy.ultimo || {}, e = itemEnvio(s, "orcamento") || {};
+    const dt = x => x ? new Date(x).toLocaleString("pt-BR") : "";
+    const ult = (normEnvio(s.envio).historico || []).filter(x => x.acao === "desbloqueio" && x.item === "orcamento").slice(-1)[0];
+    const feitos = (u.feitos || []).slice(0, 8), avisos = (u.avisos || []).slice(0, 6);
+    const ultTxt = u.erro ? `⚠ ${escH(u.erro)}` : u.simulado ? `só simulando — ${escH(u.msg || "falta a chave do dono no servidor")}` : feitos.length ? `${feitos.length} mudança(s)` : "nada a acertar";
+    return `<div class="orc-envio sync ${u.erro || avisos.length ? "erro" : "ok"}">
+      <div class="oe-t">🔄 <b>Sincronizado com o Mais Controle</b> desde ${escH(dt(sy.desde))}
+        <span class="oe-sit">o que for salvo aqui vai para o MC em até 2 min · o que mudar no MC vem para cá em até 10 min · vale a última mudança</span></div>
+      <div class="oe-m">Última conferência do robô: <b>${escH(dt(u.quando || sy.passada_em) || "ainda não")}</b> · ${ultTxt}</div>
+      ${feitos.length ? `<div class="oe-m">${feitos.map(escH).join("<br>")}</div>` : ""}
+      ${avisos.length ? `<div class="oe-m rd">${avisos.map(escH).join("<br>")}</div>` : ""}
+      ${e.travado ? `<div class="oe-m">🔒 A planilha está <b>travada</b>: para editar à mão, peça a liberação (senha: ${escH(quemDesbloqueia(s))}).</div>`
+        : `<div class="oe-m">✏ <b>Liberada para editar</b>${ult ? " por " + escH(ult.por || "") + " com a senha de " + escH(ult.autorizou || "") : ""}. Ao salvar, o robô leva as mudanças ao MC e a planilha trava de novo.</div>`}
+      <div class="oe-b"><button class="bt ghost" onclick="OrcObra.envioAtualizar()">↻ Atualizar situação</button>
+        ${e.travado ? `<button class="bt ghost" onclick="OrcObra.desbloquear('orcamento')">🔓 Liberar para editar (senha: ${escH(quemDesbloqueia(s))})</button>` : ""}</div>
+    </div>`;
+  }
   function rotuloItem(s, item) {
     if (item === "orcamento") return "o orçamento da obra";
     const k = (s.contratos || []).find(x => "ct:" + x.id === item);
@@ -759,6 +787,7 @@
     return / ou /.test(v) ? v : v.split(" ")[0];
   }
   function envioBloco(s, item) {
+    if (item === "orcamento" && syncOn(s)) return syncBloco(s);
     const e = itemEnvio(s, item), rot = rotuloItem(s, item), q = "'" + item + "'";
     const nomeP = quemDesbloqueia(s);
     if (e && e.travado) {
@@ -815,7 +844,7 @@
   const ERR_ENVIO = { SALVE_ANTES: "Salve a planilha antes de enviar (a versão salva mudou).", JA_ENVIADO: "Esta obra já foi enviada — o envio está travado.", NAO_SALVO: "Salve a planilha antes de enviar.",
     FALTA_COLUNA_ENVIO: "Falta preparar o Supabase para o envio (coluna envio da orc_previas).", SEM_PERMISSAO: "Sem permissão para enviar.",
     SENHA_INCORRETA: "Senha incorreta.", BLOQUEADO: "Muitas tentativas erradas — espere alguns minutos e tente de novo.", INFORME_A_SENHA: "Digite a senha.",
-    SEM_LOGIN_PAULA: "Não achei o login da Paula nem do Felipe no portal (LOGINS).", MAIS_DE_UMA_PAULA: "Há mais de um login com Paula — falta dizer qual (Propriedade ORC_DESBLOQUEIO_LOGIN).", NAO_ENVIADO: "Este item não tem envio para desbloquear.", ITEM_INVALIDO: "Item inválido.", CONTRATO_NAO_SALVO: "Este contrato não está na versão salva — salve a planilha antes." };
+    SEM_LOGIN_PAULA: "Não achei o login da Paula nem do Felipe no portal (LOGINS).", MAIS_DE_UMA_PAULA: "Há mais de um login com Paula — falta dizer qual (Propriedade ORC_DESBLOQUEIO_LOGIN).", NAO_ENVIADO: "Este item não tem envio para desbloquear.", JA_SINCRONIZADO: "O orçamento já está sincronizado com o Mais Controle — cada salvar vai sozinho.", ITEM_INVALIDO: "Item inválido.", CONTRATO_NAO_SALVO: "Este contrato não está na versão salva — salve a planilha antes." };
   async function enviarConfirmado(o, item) {
     const s = ST[sT(o.id)]; if (!s) return;
     const b = document.getElementById("om-ok"); if (b) { b.disabled = true; b.textContent = "Enviando…"; }
@@ -828,7 +857,7 @@
   function pedirDesbloqueio(o, item) {
     const s = ST[sT(o.id)]; if (!s) return;
     const nome = quemDesbloqueia(s), varios = / ou /.test(nome);
-    janela(`<h3>🔓 Desbloquear o envio ${escH(rotuloItem(s, item).replace(/^o /, "do "))}</h3>
+    janela(`<h3>🔓 ${item === "orcamento" && syncOn(s) ? "Liberar a planilha para editar" : "Desbloquear o envio " + escH(rotuloItem(s, item).replace(/^o /, "do "))}</h3>
       <p>Quem desbloqueia: <b>${escH(nome)}</b>. ${varios ? "Peça para um deles digitar a própria senha do portal." : "Peça para digitar a senha do portal."}</p>
       <input type="password" id="om-senha" autocomplete="off" placeholder="Senha (${escH(nome)})" onkeydown="if(event.key==='Enter')OrcObra.desbloquearConfirmado('${item}')">
       <div class="om-er" id="om-er"></div>
@@ -842,7 +871,7 @@
     if (b) { b.disabled = true; b.textContent = "Conferindo…"; }
     let r; try { r = await g.chamar({ action: "orcEnvioDesbloquear", obra_id: o.id, senha: senha, item: item }, 60000); } catch (e) { r = { ok: false, erro: "sem conexão" }; }
     if (i) i.value = "";
-    if (r && r.ok) { s.envio = r.envio; fecharJanela(); g.toast && g.toast("Envio desbloqueado ✓"); g.OrcObra.repintar(); return; }
+    if (r && r.ok) { s.envio = r.envio; fecharJanela(); g.toast && g.toast(item === "orcamento" && syncOn(s) ? "Planilha liberada para editar ✓ — ao salvar, o robô leva ao MC" : "Envio desbloqueado ✓"); g.OrcObra.repintar(); return; }
     if (b) { b.disabled = false; b.textContent = "Desbloquear"; }
     if (er) er.textContent = (ERR_ENVIO[r && r.erro] || (r && r.erro) || "erro") + (r && r.restantes != null ? " Restam " + r.restantes + " tentativa(s)." : "") + (r && r.nomes && r.nomes.length ? " (" + r.nomes.join(", ") + ")" : "");
   }
@@ -869,6 +898,7 @@
     }
     if (s.erro) return h + `<div class="orc-vazio">⚠ ${escH(s.erro)}</div>`;
     if (!s.contratos) s.contratos = gerarContratos(s);
+    const ro = travaEd(s);      /* 30/11 (v21): sincronizada com o MC e travada — só leitura até a liberação */
     const tot = total(s), CF = conferir(s, o), nAlto = CF.filter(x => x.nivel === "alto").length, sub = s.sub === "dados" ? "orc" : (s.sub || "orc");
     /* 17/11: guias — o orçamento da obra, a conferência e um contrato por guia */
     h += `<div class="orc-guias">
@@ -885,25 +915,25 @@
       <div class="kp"><b>${moeda(tot)}</b><span>total previsto</span></div>
       <div class="kp st"><span>${s.salvoEm ? "Salva por <b>" + escH(s.salvoPor || "") + "</b> em " + escH(new Date(s.salvoEm).toLocaleString("pt-BR")) + (s.versao ? " · versão " + s.versao : "") : "Ainda não salva"}${s.sujo ? ` <i class="sujo">• alterações não salvas</i>` : ""}</span>
         <span>${CAT_LIDO ? "Catálogo do MC lido em " + escH(new Date(CAT_LIDO).toLocaleString("pt-BR")) : CAT_ERRO ? "⚠ catálogo do MC indisponível (" + escH(CAT_ERRO) + ") — sem custos" : ""}${s.revitEm ? " · Revit publicado em " + escH(new Date(s.revitEm).toLocaleString("pt-BR")) : ""}</span></div>
-      <button class="bt ghost" onclick="OrcObra.atualizarRevit()" title="Puxa de novo os quantitativos do Revit e troca só as linhas que você não editou — quantidade ou código mudados na mão, linhas acrescentadas e apagadas ficam como estão">⟳ Atualizar do Revit</button>
-      <button class="bt ghost" onclick="OrcObra.regerar()" title="Monta a planilha de novo pelo modelo, pelos quantitativos do Revit e pelos dados da obra (descarta as edições não salvas)">↻ Gerar de novo</button>
+      ${ro ? "" : `<button class="bt ghost" onclick="OrcObra.atualizarRevit()" title="Puxa de novo os quantitativos do Revit e troca só as linhas que você não editou — quantidade ou código mudados na mão, linhas acrescentadas e apagadas ficam como estão">⟳ Atualizar do Revit</button>
+      <button class="bt ghost" onclick="OrcObra.regerar()" title="Monta a planilha de novo pelo modelo, pelos quantitativos do Revit e pelos dados da obra (descarta as edições não salvas)">↻ Gerar de novo</button>`}
       <button class="bt ghost" onclick="OrcObra.baixar()" title="Baixa a planilha em CSV (abre no Excel)">⬇ Baixar planilha</button>
       <button class="bt ghost" onclick="OrcObra.baixarMC()" title="Baixa a planilha no modelo de importação do Mais Controle — no MC: Obras › Orçamento › abrir o orçamento da obra › Importar Excel ou PDF">⬇ Planilha p/ importar no MC</button>
-      <button class="bt" ${s.salvando || s.podeSalvar === false ? "disabled" : ""} onclick="OrcObra.salvar()">${s.salvando ? "Salvando…" : "💾 Salvar"}</button>
+      ${ro ? "" : `<button class="bt" ${s.salvando || s.podeSalvar === false ? "disabled" : ""} onclick="OrcObra.salvar()">${s.salvando ? "Salvando…" : "💾 Salvar"}</button>`}
     </div>`;
     h += envioBloco(s, "orcamento");
     const marca = {}; CF.forEach(x => { if (x.id) (marca[x.id] = marca[x.id] || []).push(x); });
     h += `<div class="orc-bar">
       <input class="busca" placeholder="Buscar na planilha (nome ou código)…" value="${escH(s.filtro || "")}" oninput="OrcObra.filtrar(this.value)">
       <label class="sw ${s.soAvisos ? "on" : ""}"><input type="checkbox" ${s.soAvisos ? "checked" : ""} onchange="OrcObra.soAvisos(this.checked)" style="display:none">⚠ só o que conferir</label>
-      <span class="mults" title="Multiplicador das quantidades do Revit por disciplina (o HID costuma ser modelado com 1 casa)">${Object.keys(s.mult || {}).map(d => `${d} × <input type="number" min="0" step="1" value="${escH(s.mult[d])}" onchange="OrcObra.mult('${d}',this.value)">`).join("")}</span>
+      <span class="mults" title="Multiplicador das quantidades do Revit por disciplina (o HID costuma ser modelado com 1 casa)">${Object.keys(s.mult || {}).map(d => `${d} × <input type="number" min="0" step="1" value="${escH(s.mult[d])}" ${ro ? "disabled" : ""} onchange="OrcObra.mult('${d}',this.value)">`).join("")}</span>
       <span class="sp"></span>
-      <button class="bt ghost" onclick="OrcObra.renumerar()" title="Deixa os itens de todas as etapas em sequência (1, 2, 3…) na ordem em que estão">1·2·3 Renumerar tudo</button>
-      <button class="bt az" onclick="OrcObra.acrescentar(null)" title="Acrescenta uma linha buscando a composição ou o insumo no catálogo do Mais Controle (bases Própria e Condomínio)">+ Nova linha</button>
+      ${ro ? `<span class="mu">🔒 só leitura — sincronizada com o MC</span>` : `<button class="bt ghost" onclick="OrcObra.renumerar()" title="Deixa os itens de todas as etapas em sequência (1, 2, 3…) na ordem em que estão">1·2·3 Renumerar tudo</button>
+      <button class="bt az" onclick="OrcObra.acrescentar(null)" title="Acrescenta uma linha buscando a composição ou o insumo no catálogo do Mais Controle (bases Própria e Condomínio)">+ Nova linha</button>`}
     </div>`;
     const alx = (s.alertas || []).concat(s.aviso ? [s.aviso] : []);
     if (alx.length) h += `<div class="orc-av">${alx.map(escH).join("<br>")}</div>`;
-    h += `<div class="orc-tab"><table><colgroup><col style="width:84px"><col style="width:132px"><col><col style="width:54px"><col style="width:104px"><col style="width:104px"><col style="width:116px"><col style="width:58px"></colgroup>
+    h += `${ro ? `<fieldset class="orc-fs" disabled>` : ""}<div class="orc-tab"><table><colgroup><col style="width:84px"><col style="width:132px"><col><col style="width:54px"><col style="width:104px"><col style="width:104px"><col style="width:116px"><col style="width:58px"></colgroup>
       <thead><tr><th title="Mude o índice para mover a linha de lugar ou de etapa">Índice ✎</th><th>Código</th><th>Descrição · de onde veio</th><th>Un</th><th class="n">Qtd</th><th class="n">Custo un.</th><th class="n">Total</th><th></th></tr></thead>`;
     const GF = gruposFaltando(s), comLinha = new Set(grupos(s).map(g => g.k));
     const etSem = Object.keys(GF).filter(et => !comLinha.has(et)).sort((a, b) => a - b);
@@ -943,7 +973,7 @@
         return `<tr class="${av.length || cf.length ? "av" : ""} ${cf.some(x => x.nivel === "alto") ? "erro" : ""} ${l.editado ? "ed" : ""} ${l.padrao && !l.editado ? "pd" : ""} ${l.grupoFalta && !(Number(l.q) > 0) ? "gz" : ""}" data-id="${l.id}">
           <td><input class="ix" value="${escH(l.idx)}" placeholder="${escH(l.etapa && l.etapa !== "_revit" ? l.etapa + ".?" : "?")}" onchange="OrcObra.indice('${l.id}',this.value)" title="Índice — ex.: 8.12 leva a linha para a etapa 8, item 12"></td>
           <td><button class="cod" onclick="OrcObra.trocar('${l.id}')" title="Trocar a composição/insumo">${l.cod ? escH(l.cod) : "escolher…"}</button></td>
-          <td><div class="nm">${l.padrao && !l.editado ? `<span class="pdb" title="Quantidade padrão da base (por casa / por lote / fixa) — não veio do Revit">PADRÃO</span> ` : ""}${escH(l.nome)}</div><div class="tgs">${l.revit || l.extra ? `<span class="tg ok" title="A quantidade vem do quantitativo do Revit">✓ Revit</span>` : ""}${l.cod && !l.semCat ? `<span class="tg ok" title="${l.mcAuto ? "Item do MC achado pelo nome/medida do Revit — confira" : "Item do Mais Controle"}">✓ MC</span>` : `<span class="tg no" title="Clique no código para escolher o item do MC">✗ sem item no MC — escolha no «escolher…»</span>`}</div><div class="og">${escH(l.origem || "")}${av.length ? ` <span class="w">⚠ ${escH(av.join(" · "))}</span>` : ""}${cf.length ? ` <span class="w cf">🔎 ${escH(cf.map(x => x.txt.replace(/^[^:]*: /, "")).join(" · "))}</span>` : ""}</div></td>
+          <td><div class="nm">${l.padrao && !l.editado ? `<span class="pdb" title="Quantidade padrão da base (por casa / por lote / fixa) — não veio do Revit">PADRÃO</span> ` : ""}${escH(l.nome)}</div><div class="tgs">${l.mc ? `<span class="tg mc" title="Mudança que o robô trouxe do Mais Controle">↔ ${escH(l.mc)}</span>` : ""}${l.revit || l.extra ? `<span class="tg ok" title="A quantidade vem do quantitativo do Revit">✓ Revit</span>` : ""}${l.cod && !l.semCat ? `<span class="tg ok" title="${l.mcAuto ? "Item do MC achado pelo nome/medida do Revit — confira" : "Item do Mais Controle"}">✓ MC</span>` : `<span class="tg no" title="Clique no código para escolher o item do MC">✗ sem item no MC — escolha no «escolher…»</span>`}</div><div class="og">${escH(l.origem || "")}${av.length ? ` <span class="w">⚠ ${escH(av.join(" · "))}</span>` : ""}${cf.length ? ` <span class="w cf">🔎 ${escH(cf.map(x => x.txt.replace(/^[^:]*: /, "")).join(" · "))}</span>` : ""}</div></td>
           <td class="mu">${escH(l.un)}</td>
           <td class="n"><input type="number" step="any" min="0" value="${escH(l.q)}" onchange="OrcObra.qtd('${l.id}',this.value)"></td>
           <td class="n mu">${l.custo ? moeda(l.custo) : "—"}</td>
@@ -952,7 +982,7 @@
         })();
       }).join("") + `<tr class="add"><td></td><td colspan="7"><button onclick="OrcObra.acrescentar('${gp.k}')">+ acrescentar item nesta etapa</button></td></tr></tbody>`;
     });
-    h += `<tfoot><tr><td colspan="6"><b>TOTAL PREVISTO</b></td><td class="n"><b>${moeda(tot)}</b></td><td></td></tr></tfoot></table></div>`;
+    h += `<tfoot><tr><td colspan="6"><b>TOTAL PREVISTO</b></td><td class="n"><b>${moeda(tot)}</b></td><td></td></tr></tfoot></table></div>${ro ? "</fieldset>" : ""}`;
     h += `<div class="ajuda" style="margin:8px 0 0">Modelo: orçamento REF 127 (casa de rua). Quantidades do Revit seguem o que foi publicado no 3D; o resto sai das regras por casa/lote, do formulário de obra e dos dados da obra. Custo: catálogo do Mais Controle. Para criar uma etapa nova, ponha na linha um índice com outro número de etapa (ex.: 19.1).</div>`;
     return h;
   }

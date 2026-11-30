@@ -1544,6 +1544,8 @@ function moOrcEnviarMC_(sess, p) {
     var envio = moOrcEnvioNorm_(atual.envio);
     var ant = envio.itens[item] || {};
     if (ant.travado) return { ok: false, erro: "JA_ENVIADO", envio: envio };
+    /* mo20: já sincronizado — não manda importar de novo (o robô leva cada salvar ao MC sozinho) */
+    if (item === "orcamento" && envio.sync && envio.sync.ligado) return { ok: false, erro: "JA_SINCRONIZADO", envio: envio };
     var dados = atual.dados || {}, total = 0, nLinhas = 0, nome = "Orçamento da obra";
     if (item === "orcamento") {
       var linhas = dados.linhas || [];
@@ -1634,6 +1636,10 @@ function moOrcDesbloquear_(sess, p) {
 /* Rode no editor (Executar) para ver qual login vai desbloquear — não mostra senha. */
 function moOrcVerQuemDesbloqueia() { var a = moOrcLoginsDesbloqueio_(); console.log(a.erro ? a.erro : ("desbloqueiam: " + a.lista.map(function (x) { return x.nome + " (login " + x.login + ")"; }).join(", "))); }
 
+/* assinatura das linhas do orçamento (código, índice, quantidade) — para saber se o salvar mexeu no orçamento da obra */
+function moOrcAssinatura_(linhas) {
+  return (linhas || []).map(function (l) { return [String(l.cod || ""), String(l.idx || ""), String(l.etapa || ""), Number(l.q) || 0].join("|"); }).sort().join(";");
+}
 function moOrcPreviaSalvar_(sess, p) {
   if (!moPodeOrc_(sess) || ehTestes_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
   var id = moOrcId_(p.obra_id); if (!id) return { ok: false, erro: "OBRA_INVALIDA" };
@@ -1641,16 +1647,33 @@ function moOrcPreviaSalvar_(sess, p) {
   if (dados.linhas.length > 3000) return { ok: false, erro: "LINHAS_DEMAIS" };
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
-    var atual = (moSupa_("get", "orc_previas?select=versao,salvo_por,salvo_em&obra_id=eq." + id) || [])[0];
+    var atual;
+    try { atual = (moSupa_("get", "orc_previas?select=versao,salvo_por,salvo_em,dados,envio&obra_id=eq." + id) || [])[0]; }
+    catch (e) { atual = (moSupa_("get", "orc_previas?select=versao,salvo_por,salvo_em&obra_id=eq." + id) || [])[0]; }
     /* quem abriu uma versão velha não apaga o que outro salvou depois (a tela manda a versão que leu) */
     if (atual && p.versao != null && Number(p.versao) !== Number(atual.versao))
       return { ok: false, erro: "OUTRA_VERSAO", salvo_por: atual.salvo_por, salvo_em: atual.salvo_em };
+    /* 30/11/2026 (mo20) — orçamento SINCRONIZADO com o MC (envio.sync.ligado, o robô do servidor liga depois de importar):
+       o robô leva ao MC o que for salvo aqui. Editar À MÃO as linhas do orçamento precisa da liberação (Paula ou Felipe,
+       moOrcDesbloquear_); salvou com mudança nas linhas → trava de novo. Salvar só contratos/outras guias não precisa.
+       O que o robô traz do MC grava direto no Supabase (não passa por aqui) e não precisa de liberação (dono, 30/11). */
+    var envioAt = atual && atual.envio ? moOrcEnvioNorm_(atual.envio) : null;
+    var sincr = !!(envioAt && envioAt.sync && envioAt.sync.ligado), itOrc = envioAt && envioAt.itens.orcamento;
+    var mudouLinhas = sincr && moOrcAssinatura_((atual.dados || {}).linhas) !== moOrcAssinatura_(dados.linhas);
+    if (mudouLinhas && itOrc && itOrc.travado) return { ok: false, erro: "TRAVADO_SYNC", envio: envioAt };
     var quem = String(sess.n || sess.u || "").slice(0, 80), v = atual ? (Number(atual.versao) || 0) + 1 : 1;
     var r = moSupa_("post", "orc_previas?on_conflict=obra_id", {
       obra_id: id, obra: String(p.obra || "").slice(0, 120), dados: dados, salvo_por: quem,
       salvo_em: new Date().toISOString(), versao: v
     }, { Prefer: "resolution=merge-duplicates,return=representation" }) || [];
-    return { ok: true, versao: v, salvo_por: quem, salvo_em: (r[0] || {}).salvo_em || new Date().toISOString() };
+    var retravou = false;
+    if (mudouLinhas && itOrc) {
+      itOrc.travado = true;
+      envioAt.historico = (envioAt.historico || []).slice(-40);
+      envioAt.historico.push({ acao: "edicao", item: "orcamento", por: quem, em: new Date().toISOString(), versao: v });
+      try { moSupa_("patch", "orc_previas?obra_id=eq." + id, { envio: envioAt }); retravou = true; } catch (e) { console.log("orçamento: não retravou: " + e); }
+    }
+    return { ok: true, versao: v, salvo_por: quem, salvo_em: (r[0] || {}).salvo_em || new Date().toISOString(), retravou: retravou, envio: retravou ? envioAt : undefined };
   } finally { lock.releaseLock(); }
 }
 
