@@ -120,6 +120,16 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
 .acoes{display:flex;gap:8px;flex-wrap:wrap}
 .vazio{padding:24px;text-align:center;color:var(--text3);background:var(--sup);border:1px dashed var(--border);border-radius:12px}
 .rodape{font-size:11px;color:var(--text4);text-align:right}
+/* leitura do despacho (30/11) */
+.leit{border:1px solid var(--border2);border-radius:10px;background:var(--bg2);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.leit h3{margin:0;font-size:12.5px;color:var(--text3);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.leit ol{margin:0;padding-left:20px;font-size:13px}
+.leit li{margin:3px 0;overflow-wrap:anywhere}
+.leit li small{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.4px;padding:1px 6px;border-radius:5px;margin-left:4px;text-transform:uppercase;vertical-align:1px}
+.leit li small.doc{background:var(--na-bg);color:var(--na)} .leit li small.esc{background:var(--at-bg);color:var(--at)}
+.pedeEsc{border:2px solid var(--at);background:var(--at-bg);color:var(--at);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:13px;font-weight:600}
+.pedeEsc .solta{background:var(--sup);border-color:var(--at)}
+.pedeEsc.ok{border-color:var(--ok);background:var(--ok-bg);color:var(--ok)}
 .passos{margin:0;padding-left:18px;font-size:12.5px;color:var(--text3)}
 .passos li{margin:2px 0}
 </style>
@@ -166,6 +176,14 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
     </div>
     <input type="file" id="file" accept="application/pdf,image/jpeg,image/png" multiple hidden>
     <div class="arqs" id="arqs"></div>
+    <div class="leit hide" id="leit" aria-live="polite"></div>
+    <div class="pedeEsc hide" id="pedeEsc" aria-live="polite">
+      <div id="pedeEscTxt"></div>
+      <div class="solta" id="dropEsc" tabindex="0" role="button" aria-label="Anexar a escritura ou matrícula">
+        <b>Anexar a escritura / matrícula</b><span>PDF ou foto. Vai junto com o despacho para o robô.</span>
+      </div>
+    </div>
+    <input type="file" id="fileEsc" accept="application/pdf,image/jpeg,image/png" multiple hidden>
 
     <div class="tit"><span class="cond">4 · Observações</span></div>
     <label class="f" for="obs">O que o robô precisa saber (opcional)
@@ -195,6 +213,7 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
   </section>
 </main>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="app.js?v=47"></script>
 <script>
 "use strict";
@@ -275,16 +294,16 @@ function marcarPref(p){ S.pref=p; [...$("prefs").children].forEach(b=>b.setAttri
 $("prefs").onclick=e=>{ const b=e.target.closest(".pref"); if(b) marcarPref(b.dataset.p); };
 
 /* ---------- anexos ---------- */
-function addArquivos(lista){
+function addArquivos(lista, papelFixo){
   aviso("");
   for (const f of lista){
     if (S.arqs.length>=MAX_ARQ){ aviso(MSG.ARQUIVOS_DEMAIS); break; }
     if (TIPOS.indexOf(f.type)<0){ aviso(`"${f.name}": só PDF, JPG ou PNG.`); continue; }
     if (f.size>MAX_BYTES){ aviso(`"${f.name}" tem ${kb(f.size)}; o máximo é 15 MB por arquivo.`); continue; }
-    const papel = /escritur|matricul|certid/i.test(f.name) ? "escritura" : "despacho";
+    const papel = papelFixo || (/escritur|matricul|certid/i.test(f.name) ? "escritura" : "despacho");
     S.arqs.push({file:f, papel});
   }
-  pintarArqs(); pronto();
+  pintarArqs(); pronto(); lerDespacho();
 }
 function pintarArqs(){
   $("arqs").innerHTML = S.arqs.map((a,i)=>`<div class="arq">
@@ -296,8 +315,8 @@ function pintarArqs(){
       <option value="outro"${a.papel==="outro"?" selected":""}>Outro (referência)</option>
     </select></div>`).join("");
 }
-$("arqs").onclick=e=>{ const b=e.target.closest("[data-rm]"); if(b){ S.arqs.splice(+b.dataset.rm,1); pintarArqs(); pronto(); } };
-$("arqs").onchange=e=>{ const s=e.target.closest("[data-papel]"); if(s){ S.arqs[+s.dataset.papel].papel=s.value; pronto(); } };
+$("arqs").onclick=e=>{ const b=e.target.closest("[data-rm]"); if(b){ S.arqs.splice(+b.dataset.rm,1); pintarArqs(); pronto(); lerDespacho(); } };
+$("arqs").onchange=e=>{ const s=e.target.closest("[data-papel]"); if(s){ S.arqs[+s.dataset.papel].papel=s.value; pronto(); lerDespacho(); } };
 const drop=$("drop");
 drop.onclick=()=>$("file").click();
 drop.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); $("file").click(); } };
@@ -305,6 +324,89 @@ drop.ondragover=e=>{ e.preventDefault(); drop.classList.add("sobre"); };
 drop.ondragleave=()=>drop.classList.remove("sobre");
 drop.ondrop=e=>{ e.preventDefault(); drop.classList.remove("sobre"); addArquivos([...e.dataTransfer.files]); };
 $("file").onchange=e=>{ addArquivos([...e.target.files]); e.target.value=""; };
+const dropEsc=$("dropEsc");
+dropEsc.onclick=()=>$("fileEsc").click();
+dropEsc.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); $("fileEsc").click(); } };
+dropEsc.ondragover=e=>{ e.preventDefault(); dropEsc.classList.add("sobre"); };
+dropEsc.ondragleave=()=>dropEsc.classList.remove("sobre");
+dropEsc.ondrop=e=>{ e.preventDefault(); dropEsc.classList.remove("sobre"); addArquivos([...e.dataTransfer.files],"escritura"); };
+$("fileEsc").onchange=e=>{ addArquivos([...e.target.files],"escritura"); e.target.value=""; };
+
+/* ---------- leitura do despacho (30/11/26, pedido do Morais) ----------
+ * Ao anexar o despacho a página lê o que a prefeitura pediu: primeiro o texto do PDF (na hora, sem IA)
+ * procurando item que dependa da escritura/matrícula (CPF, proprietário, área ou medidas do lote,
+ * confrontantes, matrícula); depois a IA do Analista (analistaLer, a mesma chave da OpenAI) lê as
+ * páginas e devolve os itens. Se algum depende da escritura e ela não foi anexada, abre o lugar dela. */
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+const RE_ESC = /(cpf|cnpj|escritura|matr[ií]cula|certid[aã]o de (inteiro teor|registro|matr)|propriet[aá]ri|confronta|[aá]rea (total )?do (lote|terreno)|medidas do (lote|terreno)|dimens(ões|oes) do (lote|terreno)|testada|registro de im[oó]veis|respons[aá]vel legal)/i;
+let leituraVez = 0;
+async function jpegDeCanvas(c){ return c.toDataURL("image/jpeg",0.82).split(",")[1]; }
+async function paginasDoArquivo(f, max){
+  const out=[], textos=[];
+  if (f.type==="application/pdf"){
+    if (!window.pdfjsLib) return {imgs:out, texto:""};
+    const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
+    for (let n=1; n<=Math.min(pdf.numPages, max); n++){
+      const pg=await pdf.getPage(n);
+      try{ const t=await pg.getTextContent(); textos.push(t.items.map(i=>i.str).join(" ")); }catch(e){}
+      const v1=pg.getViewport({scale:1}), esc=Math.min(2.2, 1700/Math.max(v1.width,v1.height));
+      const vp=pg.getViewport({scale:esc}), c=document.createElement("canvas");
+      c.width=Math.round(vp.width); c.height=Math.round(vp.height);
+      await pg.render({canvasContext:c.getContext("2d"), viewport:vp}).promise;
+      out.push(await jpegDeCanvas(c));
+    }
+  } else {
+    const img=await new Promise((ok,er)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=er; i.src=URL.createObjectURL(f); });
+    const esc=Math.min(1, 1900/Math.max(img.naturalWidth,img.naturalHeight)), c=document.createElement("canvas");
+    c.width=Math.round(img.naturalWidth*esc); c.height=Math.round(img.naturalHeight*esc);
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(img.src);
+    out.push(await jpegDeCanvas(c));
+  }
+  return {imgs:out, texto:textos.join("\n")};
+}
+const PROMPT_LEITURA = `Você é o analista de projetos da Morais Engenharia. As imagens são o despacho/parecer de correção da prefeitura (Senador Canedo ou Goiânia) de um projeto arquitetônico de aprovação.
+Liste TODOS os itens que a prefeitura pediu, na ordem, cada um numa frase curta e fiel ao texto. Para cada item diga:
+- tipo: "projeto" (mudança no desenho/prancha) ou "documento" (ART/RRT, taxa, certidão, requerimento, assinatura, anexar documento);
+- escritura: true se, para corrigir, for preciso dado que está na escritura/matrícula/certidão do lote (CPF ou CNPJ do proprietário ou responsável legal, nome do proprietário, área do lote, medidas/testada/confrontações, número da matrícula); senão false.
+Responda SÓ JSON: {"itens":[{"texto":"...","tipo":"projeto|documento","escritura":true|false}],"precisa_escritura":true|false,"motivo":"frase curta dizendo qual item precisa da escritura e por quê, ou vazio"}`;
+async function lerDespacho(){
+  const vez=++leituraVez, desp=S.arqs.filter(a=>a.papel==="despacho");
+  S.leitura=null;
+  if (!desp.length){ $("leit").classList.add("hide"); pintarPedeEsc(); return; }
+  $("leit").classList.remove("hide");
+  $("leit").innerHTML=`<h3>Lendo o despacho…</h3><p class="dica">A página está lendo o que a prefeitura pediu.</p>`;
+  let imgs=[], texto="";
+  try{
+    for (const a of desp){ const r=await paginasDoArquivo(a.file, 6-imgs.length); imgs=imgs.concat(r.imgs); texto+=r.texto+"\n"; if(imgs.length>=6) break; }
+  }catch(e){ if(vez!==leituraVez) return; $("leit").innerHTML=`<h3>Não consegui abrir o despacho</h3><p class="dica">O robô lê de novo à noite. Se a correção pedir CPF, área ou medidas do lote, anexe a escritura.</p>`; return; }
+  if (vez!==leituraVez) return;
+  const m=texto.match(RE_ESC);
+  if (m){ S.leitura={precisa_escritura:true, motivo:`O despacho fala em "${m[0]}".`, itens:[]}; pintarPedeEsc(); }
+  if (!imgs.length){ $("leit").classList.add("hide"); return; }
+  try{
+    const j=await chamar({action:"analistaLer", prompt:PROMPT_LEITURA, imagens:imgs.filter(b=>b.length<2700000).slice(0,6)}, 180000);
+    if (vez!==leituraVez) return;
+    if (!j||!j.ok||!j.json){ throw new Error(j&&j.erro||"sem resposta"); }
+    const r=j.json, itens=Array.isArray(r.itens)?r.itens:[];
+    /* a IA leu: ela decide (o texto do PDF pode citar escritura só no rodapé padrão) */
+    S.leitura={ itens, precisa_escritura: !!(r.precisa_escritura || itens.some(i=>i&&i.escritura)), motivo: String(r.motivo||"") };
+    $("leit").innerHTML = itens.length ? `<h3>O que a prefeitura pediu (${itens.length})</h3><ol>${itens.map(i=>`<li>${esc(String(i.texto||""))}${i.tipo==="documento"?'<small class="doc">documento</small>':""}${i.escritura?'<small class="esc">escritura</small>':""}</li>`).join("")}</ol><p class="dica">Itens de documento não são feitos no Revit; o robô só lista no relatório.</p>`
+      : `<h3>Despacho lido</h3><p class="dica">Não achei itens de correção nas páginas.</p>`;
+  }catch(e){
+    if (vez!==leituraVez) return;
+    $("leit").innerHTML=`<h3>Leitura automática indisponível agora</h3><p class="dica">O robô lê o despacho à noite do mesmo jeito.${m?"":" Se a correção pedir CPF, área ou medidas do lote, anexe a escritura."}</p>`;
+  }
+  pintarPedeEsc();
+}
+function pintarPedeEsc(){
+  const pede=!!(S.leitura&&S.leitura.precisa_escritura), tem=S.arqs.some(a=>a.papel==="escritura");
+  $("pedeEsc").classList.toggle("hide", !pede);
+  $("pedeEsc").classList.toggle("ok", pede&&tem);
+  $("dropEsc").classList.toggle("hide", pede&&tem);
+  $("pedeEscTxt").textContent = !pede ? "" : tem ? "Escritura anexada. O robô usa os dados dela na correção."
+    : "Este despacho pede dado da escritura/matrícula. "+(S.leitura.motivo||"")+" Anexe a escritura para o robô conseguir corrigir.";
+  S.avisouEsc=false; $("enviar").textContent="Enviar para a fila";
+}
 
 function pronto(){
   const temDespacho=S.arqs.some(a=>a.papel==="despacho");
@@ -315,6 +417,10 @@ function pronto(){
 /* ---------- enviar ---------- */
 const b64De = f => new Promise((ok,er)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(",")[1]); r.onerror=er; r.readAsDataURL(f); });
 $("enviar").onclick=async ()=>{
+  if (S.leitura&&S.leitura.precisa_escritura&&!S.arqs.some(a=>a.papel==="escritura")&&!S.avisouEsc){
+    S.avisouEsc=true; $("enviar").textContent="Enviar sem a escritura? Toque de novo";
+    $("pedeEsc").scrollIntoView({behavior:"smooth",block:"center"}); return;
+  }
   const total=S.arqs.reduce((s,a)=>s+a.file.size,0);
   if (total>MAX_TOTAL){ aviso(MSG.ARQUIVOS_GRANDES); return; }
   S.enviando=true; pronto(); aviso("Enviando os arquivos…","at");
@@ -325,7 +431,7 @@ $("enviar").onclick=async ()=>{
                           obs:$("obs").value.trim(), pasta:$("pasta").value.trim(), arquivos}, 180000);
     if (!j||!j.ok){ if(j&&(j.erro==="SESSAO_INVALIDA"||j.erro==="NAO_AUTORIZADO")) sair(); aviso(texto(j&&j.erro)); return; }
     aviso(`Pedido de ${S.obra.titulo} na fila. O robô roda depois das 22h; o PDF e o relatório chegam aqui e por e-mail.`,"ok");
-    S.arqs=[]; pintarArqs(); $("obs").value=""; $("pasta").value=""; $("obraLimpar").click();
+    S.arqs=[]; pintarArqs(); leituraVez++; S.leitura=null; $("leit").classList.add("hide"); pintarPedeEsc(); $("obs").value=""; $("pasta").value=""; $("obraLimpar").click();
     carregar();
   }catch(e){ aviso("Sem resposta do Apps Script ("+(e&&e.message||"rede")+"). Confira na lista se o pedido entrou antes de mandar de novo."); }
   finally{ S.enviando=false; pronto(); }
