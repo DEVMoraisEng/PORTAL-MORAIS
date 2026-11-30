@@ -52,7 +52,7 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-VERSAO = "c2"
+VERSAO = "c3"
 AQUI = pathlib.Path(__file__).resolve().parent
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
 CONFIG = CENTRAL / "robos-portal.json"
@@ -112,15 +112,28 @@ PADRAO = {   # 30/11: o robô se configura sozinho; o bloco "correcoes" do robos
 
 
 def achar_raiz_projeto(env=None, casa=None) -> list[str]:
-    """Pasta PROJETO do OneDrive desta máquina: %OneDrive%\MORAIS ENGENHARIA\PROJETO (ou as variantes do OneDrive)."""
+    r"""Pasta PROJETO do OneDrive desta máquina. Procura em %OneDrive% (e variantes) e em toda pasta "OneDrive*" da
+    pasta do usuário (ex.: "OneDrive - Morais Engenharia"): ...\MORAIS ENGENHARIA\PROJETO, ...\PROJETO, ou
+    ...\<qualquer pasta com MORAIS no nome>\PROJETO."""
     env = os.environ if env is None else env
     casa = pathlib.Path.home() if casa is None else pathlib.Path(casa)
+    bases: list[pathlib.Path] = [pathlib.Path(b) for b in (env.get("OneDrive"), env.get("OneDriveCommercial"),
+                                                            env.get("OneDriveConsumer")) if b]
+    try:
+        bases += [d for d in sorted(casa.iterdir()) if d.is_dir() and d.name.upper().startswith("ONEDRIVE")]
+    except OSError:
+        pass
     achou: list[str] = []
-    for base in [env.get("OneDrive"), env.get("OneDriveCommercial"), env.get("OneDriveConsumer"), str(casa / "OneDrive")]:
-        if base:
-            p = pathlib.Path(base) / "MORAIS ENGENHARIA" / "PROJETO"
+    for base in bases:
+        cands = [base / "MORAIS ENGENHARIA" / "PROJETO", base / "PROJETO"]
+        try:
+            cands += [d / "PROJETO" for d in sorted(base.iterdir()) if d.is_dir() and "MORAIS" in nz(d.name)]
+        except OSError:
+            pass
+        for p in cands:
             if p.is_dir() and str(p) not in achou:
                 achou.append(str(p))
+                break
     return achou
 
 
