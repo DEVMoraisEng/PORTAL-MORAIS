@@ -151,8 +151,8 @@
         const txt = ((d.conteudo && d.conteudo.blocos) || []).map(b => b.texto).filter(Boolean).join("\n");
         h += `<div class="op-dt">${txt ? `<div class="op-tx">${escH(txt)}</div>` : ""}
           ${(d.comentarios || []).map(c => `<div class="op-c"><small><b>${escH(c.autor || "")}</b> · ${escH(dthBr(c.criadoEm))}</small>${c.texto ? `<div>${escH(c.texto)}</div>` : ""}
-            ${(c.anexos || []).length ? `<div class="op-th">${c.anexos.map(x => x.url && /^image\//.test(x.mime || "") || /\.(png|jpe?g|webp|gif)$/i.test(x.nome || "") ? `<a class="op-tm" href="${escH(x.url)}" target="_blank" rel="noopener"><img src="${escH(x.url)}" alt="${escH(x.nome || "print")}" loading="lazy"></a>` : `<a class="op-ax" href="${escH(x.url || "#")}" target="_blank" rel="noopener">📎 ${escH(x.nome || "anexo")}</a>`).join("")}</div>` : ""}</div>`).join("")}
-          <div class="op-rp"><textarea id="op-r-${a.id}" rows="2" placeholder="Responder (ex.: corrigido no Revit e publicado de novo)…">${escH((s.resp[a.id] || {}).txt || "")}</textarea>
+            ${(c.anexos || []).length ? `<div class="op-th">${c.anexos.map(x => x.url && (/^image\//.test(x.mime || "") || /\.(png|jpe?g|webp|gif)$/i.test(x.nome || "")) ? `<a class="op-tm" href="${escH(x.url)}" target="_blank" rel="noopener"><img src="${escH(x.url)}" alt="${escH(x.nome || "print")}" loading="lazy"></a>` : `<a class="op-ax" href="${escH(x.url || "#")}" target="_blank" rel="noopener">📎 ${escH(x.nome || "anexo")}</a>`).join("")}</div>` : ""}</div>`).join("")}
+          <div class="op-rp"><textarea id="op-r-${a.id}" rows="2" oninput="ObsProj.txtResp('${a.id}',this.value)" placeholder="Responder (ex.: corrigido no Revit e publicado de novo)…">${escH((s.resp[a.id] || {}).txt || "")}</textarea>
             ${thumbs((s.resp[a.id] || {}).arqs || [], a.id)}
             <div class="op-bs"><label class="bt ghost op-up">📎 Print<input type="file" accept="image/*,application/pdf" multiple onchange="ObsProj.anexar('${a.id}',this)"></label>
               <button class="bt" ${(s.resp[a.id] || {}).enviando ? "disabled" : ""} onclick="ObsProj.responder('${a.id}')">${(s.resp[a.id] || {}).enviando ? "Enviando…" : "Responder"}</button></div></div></div>`;
@@ -193,6 +193,7 @@
     recarregar: () => { const o = obra(); if (o) carregar(o, true); },
     novo: () => { const o = obra(); if (!o) return; const s = est(o); s.novo = !s.novo; pintar(); if (s.novo) setTimeout(() => { const t = document.getElementById("op-txt"); if (t) t.focus(); }, 0); },
     txt: v => { const o = obra(); if (o) est(o).txt = v; },
+    txtResp: (id, v) => { const o = obra(); if (o) { const s = est(o); s.resp[id] = Object.assign({ arqs: [] }, s.resp[id], { txt: v }); } },
     para: v => { const o = obra(); if (o) est(o).para = v; },
     criar: () => { const o = obra(); if (o) criar(o); },
     abrir: id => { const o = obra(); if (o) abrirDet(o, id); },

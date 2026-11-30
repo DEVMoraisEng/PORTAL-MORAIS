@@ -132,7 +132,7 @@
   /* ---------------- carregamentos ---------------- */
   async function carregarModelo() {
     if (MODELO) return MODELO;
-    const r = await fetch("orcamento/modelo-casa-rua.json?v=4", { cache: "no-cache" });
+    const r = await fetch("orcamento/modelo-casa-rua.json?v=5", { cache: "no-cache" });
     if (!r.ok) throw new Error("não carregou o modelo do orçamento (HTTP " + r.status + ")");
     MODELO = await r.json();
     try { const g = await fetch("orcamento/grupos-mc.json?v=1", { cache: "no-cache" }); if (g.ok) { const j = await g.json(); GRUPOS_ITENS = j.itens || {}; GRUPOS_ITENS_N = j.n || 8; } } catch (e) {}
@@ -259,8 +259,8 @@
       let iDesc = cols.findIndex(c => /DESCRI|NOME PECA|^NOME$/.test(c));
       if (iDesc < 0) iDesc = cols.findIndex(c => /^COMENTARIO/.test(c));
       /* 30/11/26: a tabela LOUÇAS E METAIS (nova no Revit) pode vir só com "Família e tipo" / "Modelo" */
-      if (iDesc < 0) iDesc = cols.findIndex(c => /FAMILIA E TIPO|^FAMILIA$|^MODELO$/.test(c));
       const loucas = ehLoucas(t);
+      if (iDesc < 0 && loucas) iDesc = cols.findIndex(c => /FAMILIA E TIPO|^FAMILIA$|^MODELO$/.test(c));
       if (iDesc < 0 && loucas && iTipo >= 0) iDesc = iTipo;
       let iQ = cols.findIndex(c => /QUANTIDADE|CONTAGEM|COMPRIMENTO|AREA DA LAJE|^AREA/.test(c));
       if (iQ < 0 && loucas) iQ = -2;      /* LOUÇAS E METAIS sem coluna de contagem: cada linha é 1 peça */
@@ -339,18 +339,25 @@
      ENGENHEIRO - <nome>" do ENGENHEIRO RT da obra (campo da obra; sem ele, o do formulário de obra). */
   const PALAVRAS_FRACAS = new Set(["DE", "DA", "DO", "DAS", "DOS", "E", "ENG", "ENGENHEIRO", "ENGENHEIRA"]);
   function nomeRT(o, f) { return String((o && o.rt) || (f && f.rt) || "").split(/[,;]/)[0].trim(); }
+  const nomesDe = t => NN(t).split(" ").filter(p => p.length > 1 && !PALAVRAS_FRACAS.has(p));
+  /* quantos nomes do RT estão no nome da placa, e se o PRIMEIRO nome está. Sobrenome sozinho não vale (família). */
+  function placaBate(rt, nomePlaca) {
+    const ps = nomesDe(rt), resto = NN(nomePlaca).replace(/^PLACA[^-]*-?/, " "), tem = p => new RegExp("\\b" + p + "\\b").test(resto);
+    const n = ps.filter(tem).length;
+    return { n: n, primeiro: !!ps.length && tem(ps[0]) };
+  }
   function placaCat(rt) {
-    if (!CAT || !rt) return null;
-    const ps = NN(rt).split(" ").filter(p => p.length > 1 && !PALAVRAS_FRACAS.has(p));
-    if (!ps.length) return null;
-    let melhor = null, nota = 0;
-    CAT.forEach(c => {
-      const n = NN(c[2]); if (!/^PLACA (DE )?(ENGENHEIR|RESPONSAVEL)/.test(n)) return;
-      const resto = n.replace(/^PLACA[^-]*-?/, " ");
-      const v = ps.filter(p => new RegExp("\\b" + p + "\\b").test(resto)).length * 10 + (c[7] ? 1 : 0);
-      if (v > nota) { nota = v; melhor = c; }
-    });
-    return nota >= 10 ? melhor : null;
+    if (!CAT || !rt || !nomesDe(rt).length) return null;
+    const placas = CAT.filter(c => /^PLACA (DE )?(ENGENHEIR|RESPONSAVEL)/.test(NN(c[2]))).map(c => ({ c: c, b: placaBate(rt, c[2]) }));
+    const ord = (a, b) => (b.b.n - a.b.n) || ((b.c[7] ? 1 : 0) - (a.c[7] ? 1 : 0));
+    const fortes = placas.filter(x => x.b.n >= 2).sort(ord);
+    if (fortes.length) return fortes[0].c;
+    /* a mesma placa pode estar nas duas bases (Própria e Condomínio): conta uma vez por nome, a ativa na frente */
+    const porNome = {}; placas.filter(x => x.b.primeiro).sort(ord).forEach(x => { const k = NN(x.c[2]); if (!porNome[k]) porNome[k] = x; });
+    const pelo1 = Object.keys(porNome).map(k => porNome[k]), ativos = pelo1.filter(x => x.c[7]);
+    if (pelo1.length === 1) return pelo1[0].c;
+    if (ativos.length === 1) return ativos[0].c;
+    return null;      // nenhum, ou mais de uma placa com o mesmo primeiro nome: a pessoa escolhe
   }
   function placaDoRT(ln, o, f) {
     const rt = nomeRT(o, f);
@@ -377,6 +384,8 @@
        planilha — fica só na lista "não vieram do Revit" da etapa, para conferir se faltou modelar/publicar */
     const falta = (it, motivo) => faltando.push({ idx: it.idx, etapa: paiDe(it.idx), cod: it.cod || "", nome: it.nome, motivo: motivo });
     (revit && revit.linhas || []).forEach(x => { if (x.dims) { const b = bancadaCat(x); x.cat = b.cod; x.perto = b.perto; } });
+    /* 30/11/26: a tabela LOUÇAS E METAIS serve só para contar (tanques) — as peças dela não viram linha da planilha */
+    (revit && revit.linhas || []).forEach(x => { if (x.loucas) usados.add(x); });
     let seq = 0;
     const nova = (it, extra) => Object.assign({ id: "l" + (++seq), etapa: paiDe(it.idx), idx: it.idx, orig: it.idx, cod: it.cod, cat: it.cat, nome: it.nome, un: it.un, q: 0, origem: "", aviso: "",
       qref: it.q_ref ? Math.round(it.q_ref / (M.casas_ref || 2) * (nC || 1) * 100) / 100 : null }, extra);
@@ -397,9 +406,10 @@
       switch (r.t) {
         case "revit": {
           const ks = new Set([chave(it0.nome), chave(it.nome)].concat((r.revit || []).map(chave)));
-          /* 30/11/26: a mesma linha do Revit não entra em dois itens do modelo (o JOELHO 50 x 90 do esgoto ia também para
-             o 13.2.18 das hidráulicas — "duplicando e jogando para o lugar errado") */
-          const rows = (revit && revit.linhas || []).filter(x => !usados.has(x) && (ks.has(x.k) || (x.cat && it.cod && String(x.cat[1]) === String(it.cod))) && (!r.disc || x.disc === r.disc) && (!!r.secao === x.arrimo));
+          /* 30/11/26: o JOELHO ESG 50 x 90 saía duas vezes porque o modelo tinha o item 13.2.18 (hidráulicas) com o mesmo
+             nome/código do 13.1.14 (esgoto) — o 13.2.18 saiu do modelo. Aqui NÃO se bloqueia linha já usada: o 18.1 (mão de
+             obra do arrimo) e o 18.4 (reboco do arrimo) usam de propósito a mesma linha do Revit. */
+          const rows = (revit && revit.linhas || []).filter(x => (ks.has(x.k) || (x.cat && it.cod && String(x.cat[1]) === String(it.cod))) && (!r.disc || x.disc === r.disc) && (!!r.secao === x.arrimo));
           if (rows.length) {
             rows.forEach(x => usados.add(x));
             const base = rows.reduce((s, x) => s + x.q, 0), m = mult[r.disc] || 1, fa = r.fator || 1;
@@ -418,9 +428,10 @@
         /* 30/11/26 (dono): acessórios de cozinha/banheiro "por bancada com pia ou com cuba — pia soma na de cozinha e
            cuba na de banheiro". Conta as bancadas do quantitativo do Revit; sem bancada no Revit, fica o padrão por casa */
         case "bancada": {
-          const bs = (revit && revit.linhas || []).filter(x => /BANCADA/.test(NN(x.desc || x.nome)));
+          const bs = (revit && revit.linhas || []).filter(x => !x.loucas && /^BANCADA\b/.test(NN(x.desc || x.nome)));
           const re = r.tipo === "pia" ? /\bPIA\b/ : /\bCUBA\b/;
-          if (bs.length) {
+          /* só vale contar se o nome das bancadas do Revit diz se é pia ou cuba; senão fica o padrão, com aviso */
+          if (bs.some(x => /\b(PIA|CUBA)\b/.test(NN(x.desc || x.nome)))) {
             const as = bs.filter(x => re.test(NN(x.desc || x.nome)));
             const qt = as.reduce((t, x) => t + x.q * (mult[x.disc] || 1), 0);
             if (!qt) { falta(it, "nenhuma bancada com " + r.tipo + " no Revit"); return; }
@@ -429,15 +440,19 @@
           } else {
             const pd = r.padrao || { t: "casa", f: 1 };
             ln.q = qtdSimples(pd, nC); ln.padrao = true; ln.origem = "PADRÃO da base: " + descr(pd, nC);
-            ln.aviso = "o Revit não tem a tabela de bancadas — ficou o padrão; confira quantas bancadas com " + r.tipo + " a obra tem";
+            ln.aviso = (bs.length ? "as bancadas do Revit não dizem se são com pia ou com cuba" : "o Revit não tem a tabela de bancadas") + " — ficou o padrão; confira quantas bancadas com " + r.tipo + " a obra tem";
           }
           break;
         }
         /* 30/11/26 (dono): acessórios de área de serviço pelo número de tanques — tabela LOUÇAS E METAIS do Revit
            (vale também tanque em outra tabela). "2 BOCAS" / "DUPLO" = tanque de 2 bocas; o resto é de 1 boca */
         case "tanque": {
-          const ts = (revit && revit.linhas || []).filter(x => /TANQUE/.test(x.txt || NN(x.nome)));
+          /* tanque = peça da LOUÇAS E METAIS com TANQUE no nome (fora torneira, sifão, válvula… "de tanque"); sem essa
+             tabela, vale a linha de outra tabela cujo nome COMEÇA com TANQUE */
+          const R0 = revit && revit.linhas || [], ACESS = /TORNEIRA|SIFAO|VALVULA|REGISTRO|ENGATE|SUPORTE|ACESSORIO/;
           const dois = x => /2\s*BOCAS|DUAS BOCAS|DUPLO/.test(x.txt || NN(x.nome));
+          let ts = R0.filter(x => x.loucas && /\bTANQUE\b/.test(x.txt || NN(x.nome)) && !ACESS.test(NN(x.nome)));
+          if (!ts.length) { ts = R0.filter(x => !x.loucas && !usados.has(x) && /^TANQUE\b/.test(NN(x.desc || x.nome))); }
           ts.forEach(x => usados.add(x));
           if (ts.length) {
             const as = ts.filter(x => r.bocas === 2 ? dois(x) : !dois(x));
@@ -497,9 +512,14 @@
       /* 30/11/26 (dono: "esse item está aparecendo duas vezes" — GRAMA ESMERALDA pela área dos ambientes e de novo pela
          tabela QUANTITATIVO EM m²): o item do MC já está na planilha por uma regra do modelo — não entra outra linha.
          Se a linha que já existe veio do Revit, a quantidade desta tabela soma nela; senão só fica anotado na origem. */
-      const ja = c && L.find(l => l.cod && String(l.cod) === String(c[1]));
+      const rz = l => String(l.etapa || l.idx || "").split(".")[0];
+      const ja = c ? L.find(l => l.cod && String(l.cod) === String(c[1]) && l.nome.indexOf(" — CASA ") < 0 && (et === "_revit" || rz(l) === String(et).split(".")[0]))
+        : L.find(l => l.extra && !l.cod && l._k === x.disc + "|" + x.tabela + "|" + x.k + "|" + (x.arrimo ? 1 : 0));
       if (ja) {
-        if (ja.revit) { ja.revit.base += x.q; ja.q = arred(ja.revit.base * m * (ja.revit.fator || 1), ja.revit.arred); ja.refs = (ja.refs || []).concat(refsDe([x]));
+        if (ja.padrao && !ja.revit) {      /* a linha era quantidade PADRÃO e o Revit traz o item: vale o Revit */
+          Object.assign(ja, { q: arred(x.q * m, /^M$|^M2|^M²/i.test(x.un) ? "teto" : "nenhum"), padrao: false, revit: { base: x.q, disc: x.disc, fator: 1, arred: /^M$|^M2|^M²/i.test(x.un) ? "teto" : "nenhum" }, refs: refsDe([x]), unRevit: x.un,
+            origem: "Revit " + x.disc + " (" + x.tabela + "): «" + x.nome + "» " + numBr(x.q) + (m !== 1 ? " × " + m : "") + " — no lugar do padrão da base" });
+        } else if (ja.revit) { ja.revit.base += x.q; ja.q = arred(ja.revit.base * m * (ja.revit.fator || 1), ja.revit.arred); ja.refs = (ja.refs || []).concat(refsDe([x]));
           ja.origem += " + «" + x.nome + "» " + numBr(x.q) + " (" + x.tabela + ")"; }
         else { ja.origem += " · o Revit também traz «" + x.nome + "» " + numBr(x.q) + " (" + x.tabela + ") — não somado"; }
         return;
@@ -507,7 +527,7 @@
       L.push({ id: "l" + (++seq), etapa: et, idx: "", cod: c ? c[1] : "", cat: c ? c[0] : "", nome: c ? c[2] : x.nome, un: c ? c[3] : x.un,
         q: arred(x.q * m, /^M$|^M2|^M²/i.test(x.un) ? "teto" : "nenhum"), revit: { base: x.q, disc: x.disc, fator: 1, arred: "teto" }, refs: refsDe([x]), unRevit: x.un,
         origem: "Revit " + x.disc + " (" + x.tabela + "): «" + x.nome + "» " + numBr(x.q) + (m !== 1 ? " × " + m : "") + (c ? " → item do MC com " + (x.dims ? "a mesma medida" : "o mesmo nome") : ""), extra: true, mcAuto: !!c,
-        nomeFixo: !!(x.dims && !c),
+        nomeFixo: !!(x.dims && !c), _k: x.disc + "|" + x.tabela + "|" + x.k + "|" + (x.arrimo ? 1 : 0),
         aviso: c ? "" : "não achei equivalente no MC" + (x.dims && x.perto && x.perto.length ? " (mais perto: " + x.perto.join(", ") + ")" : "") + " — clique em «escolher…» e indique o item do MC" });
     });
     if (!temRevit) alertas.push((revit && revit.erro ? "Quantitativos do Revit: " + revit.erro : "Sem quantitativos do Revit") + " — as linhas que dependem do Revit ficaram zeradas.");
@@ -574,10 +594,10 @@
     Object.keys(porCod).forEach(c => { if (porCod[c].length > 1) add("medio", `O código ${c} aparece ${porCod[c].length} vezes (${porCod[c].map(l => l.idx).join(", ")}) — conferir se não está em dobro`, porCod[c][0].id); });
     (I.inexistentes || []).forEach(x => add("alto", `Revit com item a verificar: ${x}`));
     /* 30/11/26: a placa de engenheiro tem que ser a do ENGENHEIRO RT da obra */
-    const rt = nomeRT(o, null), psRT = NN(rt).split(" ").filter(p => p.length > 1 && !PALAVRAS_FRACAS.has(p));
+    const rt = nomeRT(o, null);
     L.filter(l => /^PLACA (DE )?ENGENHEIR/.test(NN(l.nome))).forEach(l => {
       if (!rt) add("medio", `${l.idx ? l.idx + " · " : ""}${l.nome}: a obra está sem ENGENHEIRO RT preenchido — confira de quem é a placa`, l.id);
-      else if (!psRT.some(p => new RegExp("\\b" + p + "\\b").test(NN(l.nome)))) add("alto", `${l.idx ? l.idx + " · " : ""}${l.nome}: a placa não é do ENGENHEIRO RT da obra (${rt}) — troque o item (ou ⟳ Atualizar do Revit)`, l.id);
+      else if (!(b => b.n >= 2 || b.primeiro)(placaBate(rt, l.nome))) add("alto", `${l.idx ? l.idx + " · " : ""}${l.nome}: a placa não é do ENGENHEIRO RT da obra (${rt}) — troque o item (ou ⟳ Atualizar do Revit)`, l.id);
     });
     const aReal = (Number(o && o.area_averbada) || 0) + (Number(o && o.area_habite) || 0);
     const soma = origs => L.filter(l => origs.indexOf(l.orig) >= 0).reduce((t, l) => t + (Number(l.q) || 0), 0);
@@ -820,7 +840,8 @@
     /* disciplinas publicadas de novo / que mudaram de origem */
     const ant = {}; (s.projetos || []).forEach(p => { ant[p.disc + "|" + (p.casa || "")] = p; });
     const P = [];
-    (rv.projetos || []).forEach(p => { const a = ant[p.disc + "|" + (p.casa || "")];
+    /* planilha salva antes de 30/11 não guardou de onde veio cada projeto: sem base de comparação, não acusa "entrou" */
+    if ((s.projetos || []).length) (rv.projetos || []).forEach(p => { const a = ant[p.disc + "|" + (p.casa || "")];
       if (!a) P.push({ disc: p.disc, txt: "entrou " + rotProjeto(p) });
       else if ((p.em && a.em && p.em !== a.em) || (p.titulo || "") !== (a.titulo || "")) P.push({ disc: p.disc, txt: rotProjeto(p) + " — antes: " + (a.titulo || "") + (a.em ? " de " + dtBr(a.em) : "") }); });
     const doRevit = M.filter(x => x.disc), regras = M.filter(x => !x.disc);
@@ -1411,7 +1432,8 @@
     buscar: buscar, escolher: escolher, fecharBusca: fecharBusca, chave: chave,
     /* 30/11/26 — OBS por linha (só no portal), ✓ resolvido na conferência, nos avisos da linha e nos avisos gerais */
     obs: (id, v) => { const a = atual(); if (!a.s) return; const l = a.s.linhas.find(x => x.id === id); if (!l) return; const t = String(v || "").trim().slice(0, 500);
-      if ((l.obs || "") === t) return; if (t) l.obs = t; else delete l.obs; a.s.sujo = true; g.OrcObra.repintar(); },
+      if ((l.obs || "") === t) return; if (t) l.obs = t; else delete l.obs;
+      const era = a.s.sujo; a.s.sujo = true; if (!era) g.OrcObra.repintar(); },      /* já estava "não salva": não redesenha (o clique na próxima caixa não se perde) */
     avisoOk: id => { const a = atual(); if (!a.s) return; const l = a.s.linhas.find(x => x.id === id); if (!l || !l.aviso) return; l.avisoOk = l.aviso; a.s.sujo = true; g.OrcObra.repintar(); },
     alertaOk: k => { const a = atual(); if (!a.s) return; a.s.alertasOk = Object.assign({}, a.s.alertasOk, { [decodeURIComponent(k)]: { por: quem(), em: new Date().toISOString() } }); guardarOk(a.s); if (!travaEd(a.s)) a.s.sujo = true; g.OrcObra.repintar(); },
     resolver: (k, on) => { const a = atual(); if (!a.s) return; k = decodeURIComponent(k); const R = Object.assign({}, a.s.resolvidos);
