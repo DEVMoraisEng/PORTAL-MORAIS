@@ -106,6 +106,12 @@
     });
     return out;
   }
+  /* os ✓ resolvido também ficam neste navegador — valem mesmo com a planilha travada (sincronizada com o MC) */
+  function guardarOk(s) { try { localStorage.setItem("orc_ok_" + s.id, JSON.stringify({ r: s.resolvidos || {}, a: s.alertasOk || {}, v: s.revitVisto || "" })); } catch (e) {} }
+  function lerOk(s) { try { const x = JSON.parse(localStorage.getItem("orc_ok_" + s.id) || "null"); if (x) { s.resolvidos = Object.assign({}, x.r, s.resolvidos); s.alertasOk = Object.assign({}, x.a, s.alertasOk); if (x.v && !s.revitVisto) s.revitVisto = x.v; } } catch (e) {} }
+  const encK = k => encodeURIComponent(String(k)).replace(/'/g, "%27");
+  const hidPorCasa = s => !!(s && (s.hidCasas || []).some(Boolean));
+  const quem = () => { try { const x = g.sessao && g.sessao(); return (x && (x.nome || x.login || x.u)) || ""; } catch (e) { return ""; } };
   const escH = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   /* chave de comparação de nomes Revit × MC: sem acento, sem "PVC", sem pontuação, "3,00m" = "3m", "6.3" = "6,3" */
   function chave(s) {
@@ -126,7 +132,7 @@
   /* ---------------- carregamentos ---------------- */
   async function carregarModelo() {
     if (MODELO) return MODELO;
-    const r = await fetch("orcamento/modelo-casa-rua.json?v=3", { cache: "no-cache" });
+    const r = await fetch("orcamento/modelo-casa-rua.json?v=4", { cache: "no-cache" });
     if (!r.ok) throw new Error("não carregou o modelo do orçamento (HTTP " + r.status + ")");
     MODELO = await r.json();
     try { const g = await fetch("orcamento/grupos-mc.json?v=1", { cache: "no-cache" }); if (g.ok) { const j = await g.json(); GRUPOS_ITENS = j.itens || {}; GRUPOS_ITENS_N = j.n || 8; } } catch (e) {}
@@ -149,7 +155,8 @@
 
   /* quantitativos do Revit: a lista de arquivos vem do Apps Script (ação modelo3d — já resolve o "mesmo layout");
      o modelo3d.json vem direto do link do Notion ou, se o navegador bloquear, em pedaços pelo Apps Script */
-  async function carregarRevit(obraId) {
+  async function carregarRevit(obraId, opts) {
+    opts = opts || {};
     const r = await g.chamar({ action: "modelo3d", pageId: obraId }, 60000, true);
     if (!r || !r.ok) return { erro: r && r.erro === "SEM_COLUNA_MODELO_3D" ? "sem 3D publicado" : ("não li o 3D: " + ((r && r.erro) || "erro")) };
     /* baixa um modelo3d.json (link direto do Notion; se o navegador bloquear, em pedaços pelo Apps Script) */
@@ -174,7 +181,7 @@
        quantitativos de Arquitetura, Elétrico e Hidro da obra de mesmo layout. */
     const F = r.fontes || {}, B = r.base2 || null, eIfc = n => /\.ifc(\.txt)?$/i.test(n);
     const cod = n => { const m = String(n).toUpperCase().match(/^([A-Z]{2,4})/); return m ? m[1] : ""; };
-    let j;
+    let j, origemDe = {};
     try {
       if (B || Object.keys(F).some(d => F[d] === "nenhum")) {
         const prop = r.proprios || r.arquivos || [], daBase = B ? (B.arquivos || []) : [], so = B ? (B.so || []).map(x => String(x).toUpperCase()) : [];
@@ -191,17 +198,46 @@
         const mP = usaP && aP ? await lerJson(obraId, aP) : null, mB = usaB && aB ? await lerJson(B.id, aB) : null;
         if (!mP && !mB) return { erro: "o 3D desta obra não tem os quantitativos (publique de novo pelo Revit)" };
         const disc = {};
-        Object.keys(de).forEach(d => { const m = de[d] === "obra" ? mP : de[d] === "base" ? mB : null; if (m && m.disciplinas && m.disciplinas[d]) disc[d] = m.disciplinas[d]; });
+        Object.keys(de).forEach(d => { const m = de[d] === "obra" ? mP : de[d] === "base" ? mB : null; if (m && m.disciplinas && m.disciplinas[d]) {
+          disc[d] = m.disciplinas[d]; origemDe[d] = { de: de[d], titulo: de[d] === "base" ? B.titulo : r.titulo, em: dataDisc(m, d) }; } });
         const datas = [mP && mP.atualizado_em, mB && mB.atualizado_em].filter(Boolean).sort();
         j = { obra: r.titulo, atualizado_em: datas[datas.length - 1] || "", disciplinas: disc };
       } else {
         const a = (r.arquivos || []).find(x => /\.json$/i.test(x.nome));
         if (!a) return { erro: "o 3D desta obra não tem os quantitativos (publique de novo pelo Revit)" };
         j = await lerJson(obraId, a);
+        Object.keys((j && j.disciplinas && !Array.isArray(j.disciplinas) && j.disciplinas) || {}).forEach(d => { origemDe[d] = { de: r.base ? "base" : "obra", titulo: r.base ? (r.base.titulo || "") : (r.titulo || ""), em: dataDisc(j, d) }; });
       }
     } catch (e) { return { erro: /^não baixei/.test(String(e.message)) ? e.message : "quantitativos ilegíveis" }; }
-    return { linhas: lerTabelas(j), areas: lerAreas(j), mo: lerMO(j), em: j.atualizado_em || j.gerado_em || "", base: (B && { id: B.id, titulo: B.titulo }) || r.base || null, titulo: r.titulo || "" };
+    const out = { linhas: lerTabelas(j), areas: lerAreas(j), mo: lerMO(j), em: j.atualizado_em || j.gerado_em || "", base: (B && { id: B.id, titulo: B.titulo }) || r.base || null, titulo: r.titulo || "" };
+    /* 30/11/26 (dono: "colocar a data de upload dos projetos, de cada um deles"): de onde veio cada disciplina e quando
+       foi publicada (a data da disciplina no modelo3d.json; sem ela, a da publicação do arquivo) */
+    out.projetos = Object.keys(origemDe).sort().map(d => Object.assign({ disc: d }, origemDe[d]));
+    /* 30/11/26 (dono): "se a obra tiver hidro diferente por casa ela vai receber um vínculo por casa". Cada casa pode
+       apontar para a obra de onde vem o HID dela (vazio = o HID desta obra). As linhas do HID passam a ser a soma das
+       casas — o multiplicador do HID vira 1. */
+    const hc = (opts.hidCasas || []).slice(0, 30);
+    if (hc.some(Boolean)) {
+      const proprioHID = out.linhas.filter(x => x.disc === "HID"), cache = {};
+      let L = out.linhas.filter(x => x.disc !== "HID");
+      for (let c = 1; c <= hc.length; c++) {
+        const src = hc[c - 1];
+        let hid = proprioHID, tit = out.titulo, em = (origemDe.HID || {}).em || out.em;
+        if (src) {
+          if (!cache[src]) { try { cache[src] = await carregarRevit(src); } catch (e) { cache[src] = { erro: String(e.message || e) }; } }
+          const sub = cache[src];
+          if (sub.erro) { out.hidErro = (out.hidErro ? out.hidErro + " · " : "") + "casa " + c + ": " + sub.erro; hid = []; }
+          else { hid = sub.linhas.filter(x => x.disc === "HID"); tit = sub.titulo; em = ((sub.projetos || []).find(p => p.disc === "HID") || {}).em || sub.em; }
+        }
+        L = L.concat(hid.map(x => Object.assign({}, x, { casa: c })));
+        out.projetos.push({ disc: "HID", casa: c, de: src ? "casa" : "obra", titulo: tit, em: em });
+      }
+      out.projetos = out.projetos.filter(p => !(p.disc === "HID" && !p.casa));
+      out.linhas = L; out.hidPorCasa = hc.length;
+    }
+    return out;
   }
+  function dataDisc(m, d) { const x = (m && m.disciplinas && m.disciplinas[d]) || {}; return x.atualizado_em || x.publicado_em || x.gerado_em || (m && (m.atualizado_em || m.gerado_em)) || ""; }
   function tabelasDe(j) {
     const T = [];
     if (j && j.disciplinas && !Array.isArray(j.disciplinas)) Object.keys(j.disciplinas).forEach(d => (j.disciplinas[d].tabelas || []).forEach(t => T.push(Object.assign({ disc: d }, t))));
@@ -211,6 +247,8 @@
   /* 24/11/26 (dono): as tabelas de MÃO DE OBRA do Revit (pisos, revestimentos, rodapé) são só para quantificar o
      contrato de cerâmica (412) — não entram no orçamento da obra */
   const ehMO = t => /MAO DE OBRA/.test(NN(t.nome));
+  /* 30/11/26 (dono): "vou criar uma tabela com o nome LOUÇAS E METAIS no Revit" — de lá saem os tanques (1 ou 2 bocas) */
+  const ehLoucas = t => /LOUCAS?\b.*METAIS|LOUCAS E METAIS/.test(NN(t.nome));
   function lerTabelas(j) {
     const out = [];
     tabelasDe(j).forEach(t => {
@@ -220,27 +258,33 @@
       /* 24/11/26: a TABELA DE MADEIRAMENTO traz a peça em "Comentários" — vale quando não há Descrição/Nome */
       let iDesc = cols.findIndex(c => /DESCRI|NOME PECA|^NOME$/.test(c));
       if (iDesc < 0) iDesc = cols.findIndex(c => /^COMENTARIO/.test(c));
-      const iQ = cols.findIndex(c => /QUANTIDADE|CONTAGEM|COMPRIMENTO|AREA DA LAJE|^AREA/.test(c));
+      /* 30/11/26: a tabela LOUÇAS E METAIS (nova no Revit) pode vir só com "Família e tipo" / "Modelo" */
+      if (iDesc < 0) iDesc = cols.findIndex(c => /FAMILIA E TIPO|^FAMILIA$|^MODELO$/.test(c));
+      const loucas = ehLoucas(t);
+      if (iDesc < 0 && loucas && iTipo >= 0) iDesc = iTipo;
+      let iQ = cols.findIndex(c => /QUANTIDADE|CONTAGEM|COMPRIMENTO|AREA DA LAJE|^AREA/.test(c));
+      if (iQ < 0 && loucas) iQ = -2;      /* LOUÇAS E METAIS sem coluna de contagem: cada linha é 1 peça */
       const iUn = cols.findIndex(c => /^UNID/.test(c));
       const iDiam = cols.findIndex(c => /DIAMETRO/.test(c));
       const iProf = cols.findIndex(c => /^PROFUNDIDADE/.test(c)), iLarg = cols.findIndex(c => /^LARGURA/.test(c));
-      if (iDesc < 0 || iQ < 0) return;
+      if (iDesc < 0 || iQ === -1) return;
       let secao = "";
       (t.linhas || []).forEach(l => {
         const v = l.valores || [];
-        const q = Number(v[iQ]);
+        const q = iQ === -2 ? (String(v[iDesc] == null ? "" : v[iDesc]).trim() ? 1 : 0) : Number(v[iQ]);
         const desc = String(v[iDesc] == null ? "" : v[iDesc]).trim();
         if (!desc && typeof v[0] === "string" && v[0].trim() && !(q > 0)) { secao = v[0].trim(); return; }
         /* seção na própria coluna da descrição (ex.: "9 Mármores e granitos" na tabela de bancadas) */
         if (!(q > 0) && /^\d+(\.\d+)*\s+\S/.test(desc) && v.every((c, i) => i === iDesc || c === "" || c == null)) { secao = desc; return; }
         if (!desc || !(q > 0)) return;
-        if (iTipo >= 0 && v[iTipo] && NN(v[iTipo]) !== "ITEM") return;
+        if (!loucas && iTipo >= 0 && v[iTipo] && NN(v[iTipo]) !== "ITEM") return;
         /* 24/11/26 (dono): bancada sem a medida ia para o MC errada — Profundidade × Largura entram no nome (em cm,
            como no catálogo: "… - 50 x 120 cm") e o código sai do catálogo pela mesma medida */
         const cm = x => { let n = typeof x === "number" ? x : parseFloat(String(x == null ? "" : x).replace(",", ".")); if (!(n > 0)) return 0; if (n <= 10) n *= 100; else if (n > 500) n /= 10; return Math.round(n); };
         const dims = iProf >= 0 && iLarg >= 0 && cm(v[iProf]) && cm(v[iLarg]) ? [cm(v[iProf]), cm(v[iLarg])] : null;
         const nome = desc + (iDiam >= 0 && v[iDiam] ? " " + v[iDiam] + " mm" : "") + (dims ? " - " + dims[0] + " x " + dims[1] + " cm" : "");
-        out.push({ disc: t.disc, tabela: t.nome || "", secao: secao, arrimo: /ARRIMO/.test(NN(secao)), nome: nome, desc: desc, dims: dims, k: chave(nome), q: q, un: iUn >= 0 ? String(v[iUn] || "") : "", raw: l });
+        out.push({ disc: t.disc, tabela: t.nome || "", secao: secao, arrimo: /ARRIMO/.test(NN(secao)), nome: nome, desc: desc, dims: dims, k: chave(nome), q: q, un: iUn >= 0 ? String(v[iUn] || "") : "", raw: l,
+          loucas: loucas, txt: NN(v.filter(c => typeof c === "string").join(" ")) });
       });
     });
     return out;
@@ -290,11 +334,41 @@
     return { cod: cod, perto: perto.sort((u, v) => u.d - v.d).slice(0, 2).map(p => p.t) };
   }
 
+  /* 30/11/26 (dono: "placa de engenheiro: precisa ler do Engenheiro RT — não está puxando o RT de acordo com o
+     preenchimento da obra"). A placa do modelo era fixa (a do REF 127). Agora sai do catálogo do MC a "PLACA DE
+     ENGENHEIRO - <nome>" do ENGENHEIRO RT da obra (campo da obra; sem ele, o do formulário de obra). */
+  const PALAVRAS_FRACAS = new Set(["DE", "DA", "DO", "DAS", "DOS", "E", "ENG", "ENGENHEIRO", "ENGENHEIRA"]);
+  function nomeRT(o, f) { return String((o && o.rt) || (f && f.rt) || "").split(/[,;]/)[0].trim(); }
+  function placaCat(rt) {
+    if (!CAT || !rt) return null;
+    const ps = NN(rt).split(" ").filter(p => p.length > 1 && !PALAVRAS_FRACAS.has(p));
+    if (!ps.length) return null;
+    let melhor = null, nota = 0;
+    CAT.forEach(c => {
+      const n = NN(c[2]); if (!/^PLACA (DE )?(ENGENHEIR|RESPONSAVEL)/.test(n)) return;
+      const resto = n.replace(/^PLACA[^-]*-?/, " ");
+      const v = ps.filter(p => new RegExp("\\b" + p + "\\b").test(resto)).length * 10 + (c[7] ? 1 : 0);
+      if (v > nota) { nota = v; melhor = c; }
+    });
+    return nota >= 10 ? melhor : null;
+  }
+  function placaDoRT(ln, o, f) {
+    const rt = nomeRT(o, f);
+    if (!rt) { ln.aviso = "a obra está sem ENGENHEIRO RT — a placa ficou a do modelo; preencha o RT na aba Dados"; return; }
+    if (!CAT) { ln.aviso = "conferir: a placa tem que ser do RT " + rt; return; }
+    const c = placaCat(rt);
+    if (c) { Object.assign(ln, { cod: c[1], cat: c[0], nome: c[2], un: c[3] || ln.un, rt: rt }); ln.origem += " · placa do ENGENHEIRO RT da obra (" + rt + ")"; ln.aviso = ""; }
+    else Object.assign(ln, { cod: "", cat: "", nome: "PLACA DE ENGENHEIRO - " + rt, rt: rt, aviso: "não achei no catálogo do MC a placa de " + rt + " — clique em «escolher…» e indique o item" });
+  }
+
   /* ---------------- motor: modelo + obra + formulário + Revit -> linhas ---------------- */
   function gerar(o, ctx, revit) {
     const M = MODELO, nC = Number(o.n_casas) || 0, canedo = /CANEDO/.test(NN(o.cidade)), f = ctx.form || {};
     const mult = Object.assign({}, M.multiplicadores);
     Object.keys(mult).forEach(d => { if (mult[d] === "casas") mult[d] = nC || 1; });
+    /* 30/11/26 (dono): "se a obra tiver hidro diferente por casa ela vai receber um vínculo por casa" — com o HID
+       montado casa a casa (cada casa com o seu projeto), o HID já vem com todas as casas: multiplicador 1 */
+    if (revit && revit.hidPorCasa) mult.HID = 1;
     const temRevit = !!(revit && revit.linhas && revit.linhas.length);
     const discsRevit = {}; (revit && revit.linhas || []).forEach(r => { discsRevit[r.disc] = 1; });
     const arrimoRevit = (revit && revit.linhas || []).some(r => r.arrimo);
@@ -311,6 +385,9 @@
       if (it.so_cidade === "CANEDO" && !canedo) return;
       if (it.cidade === "GOIANIA" && canedo && it.alt && it.alt.CANEDO) it = Object.assign({}, it, it.alt.CANEDO);
       const r = it.regra || {};
+      /* 30/11/26: item que virou PADRÃO POR CASA mas que o Revit ainda traz (revestimento da ducha) — as linhas do Revit
+         com esse nome ficam "usadas" para não entrarem de novo no fim da etapa como item sem código */
+      if (r.absorve) { const re = new RegExp(r.absorve, "i"); (revit && revit.linhas || []).forEach(x => { if ((!r.disc || x.disc === r.disc) && re.test(NN(x.nome))) usados.add(x); }); }
       if (r.cond === "arrimo" && !(f.arrimoSim === true || arrimoRevit)) return;
       if (r.cond === "fossa" && !canedo && f.semEsgoto === false) return;
       const ln = nova(it);
@@ -320,7 +397,9 @@
       switch (r.t) {
         case "revit": {
           const ks = new Set([chave(it0.nome), chave(it.nome)].concat((r.revit || []).map(chave)));
-          const rows = (revit && revit.linhas || []).filter(x => (ks.has(x.k) || (x.cat && it.cod && String(x.cat[1]) === String(it.cod))) && (!r.disc || x.disc === r.disc) && (!!r.secao === x.arrimo));
+          /* 30/11/26: a mesma linha do Revit não entra em dois itens do modelo (o JOELHO 50 x 90 do esgoto ia também para
+             o 13.2.18 das hidráulicas — "duplicando e jogando para o lugar errado") */
+          const rows = (revit && revit.linhas || []).filter(x => !usados.has(x) && (ks.has(x.k) || (x.cat && it.cod && String(x.cat[1]) === String(it.cod))) && (!r.disc || x.disc === r.disc) && (!!r.secao === x.arrimo));
           if (rows.length) {
             rows.forEach(x => usados.add(x));
             const base = rows.reduce((s, x) => s + x.q, 0), m = mult[r.disc] || 1, fa = r.fator || 1;
@@ -335,6 +414,44 @@
         case "cada": {
           for (let c = 1; c <= Math.max(nC, 1); c++) L.push(Object.assign(nova(it), { nome: it.nome + " — CASA " + c, q: r.f || 1, padrao: true, origem: "PADRÃO da base: " + numBr(r.f || 1) + " por casa (1 linha por casa)", aviso: ln.aviso }));
           return;
+        }
+        /* 30/11/26 (dono): acessórios de cozinha/banheiro "por bancada com pia ou com cuba — pia soma na de cozinha e
+           cuba na de banheiro". Conta as bancadas do quantitativo do Revit; sem bancada no Revit, fica o padrão por casa */
+        case "bancada": {
+          const bs = (revit && revit.linhas || []).filter(x => /BANCADA/.test(NN(x.desc || x.nome)));
+          const re = r.tipo === "pia" ? /\bPIA\b/ : /\bCUBA\b/;
+          if (bs.length) {
+            const as = bs.filter(x => re.test(NN(x.desc || x.nome)));
+            const qt = as.reduce((t, x) => t + x.q * (mult[x.disc] || 1), 0);
+            if (!qt) { falta(it, "nenhuma bancada com " + r.tipo + " no Revit"); return; }
+            ln.q = arred(qt, "teto"); ln.revit = null; ln.refs = refsDe(as);
+            ln.origem = "Revit: " + numBr(qt) + " bancada(s) com " + r.tipo + " (" + [...new Set(as.map(x => x.desc || x.nome))].slice(0, 3).join("; ") + ")";
+          } else {
+            const pd = r.padrao || { t: "casa", f: 1 };
+            ln.q = qtdSimples(pd, nC); ln.padrao = true; ln.origem = "PADRÃO da base: " + descr(pd, nC);
+            ln.aviso = "o Revit não tem a tabela de bancadas — ficou o padrão; confira quantas bancadas com " + r.tipo + " a obra tem";
+          }
+          break;
+        }
+        /* 30/11/26 (dono): acessórios de área de serviço pelo número de tanques — tabela LOUÇAS E METAIS do Revit
+           (vale também tanque em outra tabela). "2 BOCAS" / "DUPLO" = tanque de 2 bocas; o resto é de 1 boca */
+        case "tanque": {
+          const ts = (revit && revit.linhas || []).filter(x => /TANQUE/.test(x.txt || NN(x.nome)));
+          const dois = x => /2\s*BOCAS|DUAS BOCAS|DUPLO/.test(x.txt || NN(x.nome));
+          ts.forEach(x => usados.add(x));
+          if (ts.length) {
+            const as = ts.filter(x => r.bocas === 2 ? dois(x) : !dois(x));
+            const qt = as.reduce((t, x) => t + x.q * (mult[x.disc] || 1), 0);
+            if (!qt) return;      // nenhum tanque desse tipo: a linha não entra
+            ln.q = arred(qt, "teto"); ln.refs = refsDe(as);
+            ln.origem = "Revit " + [...new Set(as.map(x => x.disc + " · " + x.tabela))].join(", ") + ": " + numBr(qt) + " tanque(s) de " + r.bocas + " boca" + (r.bocas === 2 ? "s" : "");
+          } else {
+            if (r.bocas === 2) { falta(it, "sem tanque no Revit (tabela LOUÇAS E METAIS)"); return; }
+            const pd = r.padrao || { t: "casa", f: 1 };
+            ln.q = qtdSimples(pd, nC); ln.padrao = true; ln.origem = "PADRÃO da base: " + descr(pd, nC);
+            ln.aviso = "sem tanque no Revit (tabela LOUÇAS E METAIS) — ficou 1 de 1 boca por casa; confira";
+          }
+          break;
         }
         case "padrao": {
           const v = r.m === 7 ? f.p7 : f.p5;
@@ -359,6 +476,7 @@
         default:
           if (r.variavel) { falta(it, "item variável, sem quantidade padrão"); return; }
           ln.q = qtdSimples(r, nC); ln.origem = "PADRÃO da base: " + descr(r, nC); ln.padrao = true;
+          if (r.rt) placaDoRT(ln, o, f);
       }
       L.push(ln);
     });
@@ -376,6 +494,16 @@
       const c = x.dims ? x.cat : CAT_MAP && CAT_MAP.chave[x.k];   // 25/11: item do MC com o mesmo nome (ou a mesma medida, nas bancadas)
       const et = etapaDaSecao(x.secao);
       const m = mult[x.disc] || 1;
+      /* 30/11/26 (dono: "esse item está aparecendo duas vezes" — GRAMA ESMERALDA pela área dos ambientes e de novo pela
+         tabela QUANTITATIVO EM m²): o item do MC já está na planilha por uma regra do modelo — não entra outra linha.
+         Se a linha que já existe veio do Revit, a quantidade desta tabela soma nela; senão só fica anotado na origem. */
+      const ja = c && L.find(l => l.cod && String(l.cod) === String(c[1]));
+      if (ja) {
+        if (ja.revit) { ja.revit.base += x.q; ja.q = arred(ja.revit.base * m * (ja.revit.fator || 1), ja.revit.arred); ja.refs = (ja.refs || []).concat(refsDe([x]));
+          ja.origem += " + «" + x.nome + "» " + numBr(x.q) + " (" + x.tabela + ")"; }
+        else { ja.origem += " · o Revit também traz «" + x.nome + "» " + numBr(x.q) + " (" + x.tabela + ") — não somado"; }
+        return;
+      }
       L.push({ id: "l" + (++seq), etapa: et, idx: "", cod: c ? c[1] : "", cat: c ? c[0] : "", nome: c ? c[2] : x.nome, un: c ? c[3] : x.un,
         q: arred(x.q * m, /^M$|^M2|^M²/i.test(x.un) ? "teto" : "nenhum"), revit: { base: x.q, disc: x.disc, fator: 1, arred: "teto" }, refs: refsDe([x]), unRevit: x.un,
         origem: "Revit " + x.disc + " (" + x.tabela + "): «" + x.nome + "» " + numBr(x.q) + (m !== 1 ? " × " + m : "") + (c ? " → item do MC com " + (x.dims ? "a mesma medida" : "o mesmo nome") : ""), extra: true, mcAuto: !!c,
@@ -430,7 +558,7 @@
      Procura o que parece erro antes de o orçamento ir para o MC — não muda nada, só aponta. */
   const unN = u => { const t = NN(u).replace(/[²2]/g, "2").replace(/\s/g, ""); if (/^M2$/.test(t)) return "M2"; if (/^(M|ML)$/.test(t)) return "M"; if (/^(UN|UND|PC|PECA|UNID)$/.test(t)) return "UN"; return t; };
   function conferir(s, o) {
-    const C = [], add = (nivel, txt, id) => C.push({ nivel: nivel, txt: txt, id: id || null });
+    const C = [], add = (nivel, txt, id, et) => C.push({ nivel: nivel, txt: txt, id: id || null, et: et || null });
     const I = s.info || {}, nC = s.nCasas || Number(o && o.n_casas) || 1, L = s.linhas;
     L.forEach(l => {
       const nm = (l.idx ? l.idx + " · " : "") + l.nome;
@@ -445,24 +573,34 @@
     const porCod = {}; L.forEach(l => { if (l.cod && l.nome.indexOf(" — CASA ") < 0) (porCod[l.cod] = porCod[l.cod] || []).push(l); });
     Object.keys(porCod).forEach(c => { if (porCod[c].length > 1) add("medio", `O código ${c} aparece ${porCod[c].length} vezes (${porCod[c].map(l => l.idx).join(", ")}) — conferir se não está em dobro`, porCod[c][0].id); });
     (I.inexistentes || []).forEach(x => add("alto", `Revit com item a verificar: ${x}`));
+    /* 30/11/26: a placa de engenheiro tem que ser a do ENGENHEIRO RT da obra */
+    const rt = nomeRT(o, null), psRT = NN(rt).split(" ").filter(p => p.length > 1 && !PALAVRAS_FRACAS.has(p));
+    L.filter(l => /^PLACA (DE )?ENGENHEIR/.test(NN(l.nome))).forEach(l => {
+      if (!rt) add("medio", `${l.idx ? l.idx + " · " : ""}${l.nome}: a obra está sem ENGENHEIRO RT preenchido — confira de quem é a placa`, l.id);
+      else if (!psRT.some(p => new RegExp("\\b" + p + "\\b").test(NN(l.nome)))) add("alto", `${l.idx ? l.idx + " · " : ""}${l.nome}: a placa não é do ENGENHEIRO RT da obra (${rt}) — troque o item (ou ⟳ Atualizar do Revit)`, l.id);
+    });
     const aReal = (Number(o && o.area_averbada) || 0) + (Number(o && o.area_habite) || 0);
     const soma = origs => L.filter(l => origs.indexOf(l.orig) >= 0).reduce((t, l) => t + (Number(l.q) || 0), 0);
     if (aReal) {
-      const piso = soma(["8.1", "8.2"]); if (piso) { const r = piso / aReal; if (r < 0.7 || r > 1.3) add("alto", `Pisos (8.1 + 8.2) = ${numBr(piso)} m² para ${numBr(aReal)} m² de área construída real (${Math.round(r * 100)}%) — conferir`); }
-      const laje = soma(["4.9", "4.10"]); if (laje) { const r = laje / aReal; if (r < 0.6 || r > 1.4) add("medio", `Lajes (4.9 + 4.10) = ${numBr(laje)} m² para ${numBr(aReal)} m² de área construída (${Math.round(r * 100)}%)`); }
+      const piso = soma(["8.1", "8.2"]); if (piso) { const r = piso / aReal; if (r < 0.7 || r > 1.3) add("alto", `Pisos (8.1 + 8.2) = ${numBr(piso)} m² para ${numBr(aReal)} m² de área construída real (${Math.round(r * 100)}%) — conferir`, null, "8"); }
+      const laje = soma(["4.9", "4.10"]); if (laje) { const r = laje / aReal; if (r < 0.6 || r > 1.4) add("medio", `Lajes (4.9 + 4.10) = ${numBr(laje)} m² para ${numBr(aReal)} m² de área construída (${Math.round(r * 100)}%)`, null, "4"); }
     }
-    if (I.p5 != null || I.p7 != null) { const t = (Number(I.p5) || 0) + (Number(I.p7) || 0); if (t !== nC) add("alto", `Padrões de energia: ${I.p5 || 0} de 5 m + ${I.p7 || 0} de 7 m = ${t}, mas a obra tem ${nC} casas (formulário de obra)`); }
+    if (I.p5 != null || I.p7 != null) { const t = (Number(I.p5) || 0) + (Number(I.p7) || 0); if (t !== nC) add("alto", `Padrões de energia: ${I.p5 || 0} de 5 m + ${I.p7 || 0} de 7 m = ${t}, mas a obra tem ${nC} casas (formulário de obra)`, null, "3"); }
     const mH = Number((s.mult || {}).HID) || 1;
-    if (I.hidCaixa && nC > 1) {
-      if (I.hidCaixa >= nC && mH > 1) add("alto", `O HID do Revit já tem ${I.hidCaixa} caixas d'água (parece ter as ${nC} casas) e o multiplicador está × ${mH} — ficaria em dobro`);
-      if (I.hidCaixa === 1 && mH === 1) add("alto", `O HID do Revit tem 1 caixa d'água (1 casa) e o multiplicador está × 1 — as outras ${nC - 1} casas ficam de fora`);
+    if (I.hidCaixa && nC > 1 && !hidPorCasa(s)) {
+      if (I.hidCaixa >= nC && mH > 1) add("alto", `O HID do Revit já tem ${I.hidCaixa} caixas d'água (parece ter as ${nC} casas) e o multiplicador está × ${mH} — ficaria em dobro`, null, "13");
+      if (I.hidCaixa === 1 && mH === 1) add("alto", `O HID do Revit tem 1 caixa d'água (1 casa) e o multiplicador está × 1 — as outras ${nC - 1} casas ficam de fora`, null, "13");
     }
-    if (I.arrimoForm === false && I.arrimoRevit) add("alto", "O formulário diz que NÃO tem arrimo, mas o Revit tem tabelas do arrimo");
-    if (I.arrimoForm === true && I.temRevit && !I.arrimoRevit) add("alto", "O formulário diz que tem arrimo, mas o Revit não tem as tabelas do arrimo — as linhas do arrimo ficaram sem quantidade");
+    if (I.arrimoForm === false && I.arrimoRevit) add("alto", "O formulário diz que NÃO tem arrimo, mas o Revit tem tabelas do arrimo", null, "18");
+    if (I.arrimoForm === true && I.temRevit && !I.arrimoRevit) add("alto", "O formulário diz que tem arrimo, mas o Revit não tem as tabelas do arrimo — as linhas do arrimo ficaram sem quantidade", null, "18");
     const ord = { alto: 0, medio: 1, baixo: 2 };
     const GF = gruposFaltando(s);
     Object.keys(GF).forEach(et => { const e = MODELO && MODELO.etapas.find(x => x.idx === et);
-      add("alto", `${et} · ${e ? e.nome : "etapa"}: faltando ${GF[et].map(g => g.nome).join(", ")} — costuma${GF[et].length > 1 ? "m" : ""} estar nos orçamentos de casa`, null); });
+      add("alto", `${et} · ${e ? e.nome : "etapa"}: faltando ${GF[et].map(g => g.nome).join(", ")} — costuma${GF[et].length > 1 ? "m" : ""} estar nos orçamentos de casa`, null, et); });
+    /* 30/11/26 (dono: "nem sempre que uma pendência é corrigida ela some dos alertas — coloque um botão de resolvido").
+       A chave é o próprio texto: se o problema mudar (outra quantidade, outro código), ele volta a aparecer. */
+    const R = s.resolvidos || {};
+    C.forEach(x => { x.k = x.nivel + "|" + x.txt; x.ok = R[x.k] || null; });
     return C.sort((a, b) => ord[a.nivel] - ord[b.nivel]);
   }
 
@@ -561,7 +699,8 @@
     });
   }
   function total(s) { return s.linhas.reduce((t, l) => t + (Number(l.q) || 0) * (Number(l.custo) || 0), 0); }
-  function avisos(s) { return s.linhas.filter(l => l.aviso || l.semCat || l.inativo || (!l.cod)); }
+  const avisoVivo = l => !!l.aviso && l.avisoOk !== l.aviso;
+  function avisos(s) { return s.linhas.filter(l => avisoVivo(l) || l.semCat || l.inativo || (!l.cod)); }
 
   async function abrir(o, ctx, opts) {
     const id = sT(o.id); opts = opts || {};
@@ -578,16 +717,20 @@
       if (p && p.ok && p.previa && p.previa.dados && Array.isArray(p.previa.dados.linhas)) {
         const d = p.previa.dados;
         { let k = 0; (d.linhas || []).forEach(l => { if (!l.id) l.id = "m" + Date.now().toString(36) + (++k); }); }     /* 30/11: linha que o robô trouxe do MC vem sem id */
+        Object.assign(s, { resolvidos: d.resolvidos || {}, alertasOk: d.alertas_ok || {}, hidCasas: d.hid_casas || [], projetos: d.projetos || [], revitVisto: d.revit_visto || "" });
         Object.assign(s, { linhas: d.linhas, apagados: d.apagados || [], mo: d.mo || [], faltando: d.faltando || [], mult: d.mult || {}, alertas: d.alertas || [], contratos: d.contratos || null, info: d.info || null, nomesEtapa: d.nomes_etapa || {}, nCasas: d.n_casas || Number(o.n_casas) || 1, versao: p.previa.versao, salvoPor: p.previa.salvo_por,
           salvoEm: p.previa.salvo_em, revitEm: d.revit_em || "", sujo: false, carregando: false, msg: "", origemTxt: "salva" });
-        precificar(s); g.OrcObra.repintar(); return s;
+        lerOk(s); precificar(s); g.OrcObra.repintar(); verificarRevit(o); return s;
       }
       if (p && p.aviso) s.aviso = p.aviso;
     }
     s.msg = "Lendo os quantitativos do Revit…"; g.OrcObra.repintar();
-    let rv; try { rv = await carregarRevit(o.id); } catch (e) { rv = { erro: String(e.message || e) }; }
+    let rv; try { rv = await carregarRevit(o.id, { hidCasas: s.hidCasas }); } catch (e) { rv = { erro: String(e.message || e) }; }
     const gx = gerar(o, ctx, rv && !rv.erro ? rv : { erro: rv && rv.erro });
-    Object.assign(s, { linhas: gx.linhas, mult: gx.mult, alertas: gx.alertas, info: gx.info, nomesEtapa: {}, mo: rv && rv.mo || [], faltando: gx.faltando || [], revitEm: rv && rv.em || "", sujo: true, carregando: false, msg: "", origemTxt: "gerada", nCasas: Number(o.n_casas) || 1 });
+    if (rv && rv.hidErro) gx.alertas.push("Hidro por casa: " + rv.hidErro);
+    Object.assign(s, { linhas: gx.linhas, mult: gx.mult, alertas: gx.alertas, info: gx.info, nomesEtapa: {}, mo: rv && rv.mo || [], faltando: gx.faltando || [], revitEm: rv && rv.em || "", sujo: true, carregando: false, msg: "", origemTxt: "gerada", nCasas: Number(o.n_casas) || 1,
+      projetos: (rv && rv.projetos) || [], mudancas: null, rvNovo: null });
+    lerOk(s);
     s.contratos = gerarContratos(s);
     precificar(s); g.OrcObra.repintar(); return s;
   }
@@ -601,17 +744,25 @@
     const suf = String(l.nome || "").indexOf(" — CASA ") > 0 ? String(l.nome).slice(String(l.nome).indexOf(" — CASA ")) : "";
     return l.orig ? "o|" + l.orig + "|" + suf : "";
   }
+  /* o que o Revit (e as regras do modelo) dariam hoje, com os multiplicadores que você mudou */
+  function novasDoRevit(s, o, rv) {
+    const gx = gerar(o, g.ctxOrcamento ? g.ctxOrcamento(o) : {}, rv);
+    const mu = Object.assign({}, s.mult || {}); if (rv.hidPorCasa) mu.HID = 1;
+    gx.linhas.forEach(n => { const m = n.revit && mu[n.revit.disc]; if (m != null && m !== gx.mult[n.revit.disc]) {   // mantém o multiplicador que você mudou
+      n.q = arred(n.revit.base * m * (n.revit.fator || 1), n.revit.arred); n.origem = "Revit " + n.revit.disc + ": " + numBr(n.revit.base) + (m !== 1 ? " × " + m : "") + ((n.revit.fator || 1) !== 1 ? " × " + n.revit.fator : ""); } });
+    if (CAT_MAP) precificar({ linhas: gx.linhas });
+    const novas = {}; gx.linhas.forEach(l => { const k = chaveLinha(l); if (k) novas[k] = l; });
+    return { gx: gx, novas: novas };
+  }
   async function atualizarRevit(o) {
     const s = ST[sT(o.id)]; if (!s || s.carregando) return;
     s.carregando = true; s.msg = "Lendo os quantitativos do Revit (suas edições ficam)…"; g.OrcObra.repintar();
     try { await carregarModelo(); await carregarCatalogo(); } catch (e) {}
-    let rv; try { rv = await carregarRevit(o.id); } catch (e) { rv = { erro: String(e.message || e) }; }
+    let rv; try { rv = await carregarRevit(o.id, { hidCasas: s.hidCasas }); } catch (e) { rv = { erro: String(e.message || e) }; }
     if (!rv || rv.erro) { s.carregando = false; s.msg = ""; g.OrcObra.repintar(); g.toast && g.toast("Não li o Revit: " + ((rv && rv.erro) || "erro") + " — a planilha ficou como estava."); return; }
-    const gx = gerar(o, g.ctxOrcamento ? g.ctxOrcamento(o) : {}, rv);
-    const mu = s.mult || {};
-    gx.linhas.forEach(n => { const m = n.revit && mu[n.revit.disc]; if (m != null && m !== gx.mult[n.revit.disc]) {   // mantém o multiplicador que você mudou
-      n.q = arred(n.revit.base * m * (n.revit.fator || 1), n.revit.arred); n.origem = "Revit " + n.revit.disc + ": " + numBr(n.revit.base) + (m !== 1 ? " × " + m : "") + ((n.revit.fator || 1) !== 1 ? " × " + n.revit.fator : ""); } });
-    const novas = {}; gx.linhas.forEach(l => { const k = chaveLinha(l); if (k) novas[k] = l; });
+    const { gx, novas } = novasDoRevit(s, o, rv);
+    if (rv.hidPorCasa) s.mult = Object.assign({}, s.mult, { HID: 1 });
+    if (rv.hidErro) gx.alertas.push("Hidro por casa: " + rv.hidErro);
     const apagados = new Set(s.apagados || []), vistas = new Set();
     let trocadas = 0, mantidas = 0;
     let tiradas = 0;
@@ -621,7 +772,7 @@
       vistas.add(k);
       if (l.editado) { mantidas++; return l; }
       if ((Number(n.q) || 0) !== (Number(l.q) || 0)) trocadas++;
-      return Object.assign({}, n, { id: l.id, idx: l.idx, etapa: l.etapa, somaIds: l.somaIds });
+      return Object.assign({}, n, { id: l.id, idx: l.idx, etapa: l.etapa, somaIds: l.somaIds, obs: l.obs, avisoOk: l.avisoOk });
     }).filter(Boolean);
     // itens novos que vieram do Revit (não estavam na planilha e você não apagou): entram no fim da etapa, marcados
     const faltam = Object.keys(novas).filter(k => !vistas.has(k) && !apagados.has(k));
@@ -632,17 +783,81 @@
     s.mo = rv.mo || []; s.faltando = gx.faltando || [];
     if (s.contratos) { const nv = gerarContratos(s); s.contratos = s.contratos.map(k => { const n = nv.find(x => x.id === k.id); if (!n || k.id !== "412") return k;
       n.linhas.forEach(l => { const v = k.linhas.find(x => x.casa === l.casa && x.item === l.item); if (v) l.preco = v.preco; }); return Object.assign({}, k, { linhas: n.linhas }); }); }
-    Object.assign(s, { revitEm: rv.em || s.revitEm || "", sujo: true, carregando: false, msg: "" });
+    Object.assign(s, { revitEm: rv.em || s.revitEm || "", sujo: true, carregando: false, msg: "", projetos: rv.projetos || s.projetos || [], mudancas: null, rvNovo: null });
     g.OrcObra.repintar();
     g.toast && g.toast("Revit atualizado: " + trocadas + " linha(s) com quantidade nova · " + mantidas + " editada(s) por você ficaram como estavam" + (tiradas ? " · " + tiradas + " linha(s) que não vêm mais do Revit saíram" : "") +
       (faltam.length ? " · " + faltam.length + " item(ns) novo(s) do Revit entrou(aram) marcado(s) no fim da etapa" : "") + ". Confira e salve (💾).");
+  }
+  /* 30/11/26 (dono: "alerta sobre alterações — sempre que tiver uma alteração no projeto, colocar um alerta; ao passar o
+     mouse ou clicar, listar tudo que trocou em relação à versão antiga"). Ao abrir a planilha salva, o portal lê de novo,
+     por trás, o que está publicado do Revit e compara com a planilha: quantidades que mudariam, itens novos, itens que
+     saíram, código trocado, e as disciplinas publicadas de novo (com a data). Não muda nada — o ⟳ Atualizar do Revit é
+     que aplica. "✓ Visto" esconde o alerta até a próxima mudança. */
+  async function verificarRevit(o) {
+    const s = ST[sT(o.id)]; if (!s || s.verificando) return;
+    s.verificando = true;
+    let rv; try { await carregarModelo(); await carregarCatalogo(); rv = await carregarRevit(o.id, { hidCasas: s.hidCasas }); } catch (e) { rv = { erro: String(e.message || e) }; }
+    s.verificando = false;
+    if (!rv || rv.erro || s.carregando) return;
+    s.mudancas = mudancasDoRevit(s, o, rv); s.rvNovo = { em: rv.em, projetos: rv.projetos || [] };
+    if (!s.projetos || !s.projetos.length) s.projetos = rv.projetos || [];
+    g.OrcObra.repintar();
+  }
+  function mudancasDoRevit(s, o, rv) {
+    const { novas } = novasDoRevit(s, o, rv), apagados = new Set(s.apagados || []), vistas = new Set(), M = [];
+    const discDe = l => (l && l.revit && l.revit.disc) || (l && l.refs && l.refs[0] && String(l.refs[0]).split("|")[0]) || "";
+    const nm = l => (l.idx ? l.idx + " · " : "") + l.nome;
+    s.linhas.forEach(l => {
+      const k = chaveLinha(l); if (!k) return;
+      const n = novas[k];
+      if (!n) { if (!l.editado) M.push({ t: "sai", disc: discDe(l), txt: nm(l) + " — não vem mais (" + numBr(l.q) + " " + (l.un || "") + ")" }); return; }
+      vistas.add(k);
+      const dq = (Number(n.q) || 0) !== (Number(l.q) || 0), dc = String(n.cod || "") !== String(l.cod || "");
+      if (dq || dc) M.push({ t: "muda", disc: discDe(n) || discDe(l), ed: !!l.editado,
+        txt: nm(l) + ": " + (dq ? numBr(l.q) + " → " + numBr(n.q) + " " + (n.un || l.un || "") : "") + (dc ? (dq ? " · " : "") + "código " + (l.cod || "—") + " → " + (n.cod || "—") : "") + (l.editado ? " (você editou — fica como está)" : "") });
+    });
+    Object.keys(novas).filter(k => !vistas.has(k) && !apagados.has(k)).forEach(k => { const n = novas[k]; M.push({ t: "entra", disc: discDe(n), txt: (n.nome || "") + " — " + numBr(n.q) + " " + (n.un || "") + " (" + (n.origem || "") + ")" }); });
+    /* disciplinas publicadas de novo / que mudaram de origem */
+    const ant = {}; (s.projetos || []).forEach(p => { ant[p.disc + "|" + (p.casa || "")] = p; });
+    const P = [];
+    (rv.projetos || []).forEach(p => { const a = ant[p.disc + "|" + (p.casa || "")];
+      if (!a) P.push({ disc: p.disc, txt: "entrou " + rotProjeto(p) });
+      else if ((p.em && a.em && p.em !== a.em) || (p.titulo || "") !== (a.titulo || "")) P.push({ disc: p.disc, txt: rotProjeto(p) + " — antes: " + (a.titulo || "") + (a.em ? " de " + dtBr(a.em) : "") }); });
+    const doRevit = M.filter(x => x.disc), regras = M.filter(x => !x.disc);
+    return { lista: M, doRevit: doRevit, regras: regras, projetos: P, em: rv.em || "", sig: (rv.em || "") + "|" + M.length + "|" + P.length };
+  }
+  const dtBr = x => { const d = new Date(x); return isNaN(d) ? String(x || "") : d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }); };
+  const NOME_D = { ARQ: "Arquitetura", HID: "Hidrossanitário", ELE: "Elétrico", EST: "Estrutural", TEL: "Telhado", SAN: "Sanitário" };
+  function rotProjeto(p) { return (NOME_D[p.disc] || p.disc) + (p.casa ? " casa " + p.casa : "") + (p.titulo ? " de " + p.titulo : "") + (p.em ? " (publicado em " + dtBr(p.em) + ")" : ""); }
+  function projetosHtml(s) {
+    const P = s.projetos || [], M = s.mudancas, vis = M && (M.lista.length || M.projetos.length) && s.revitVisto !== M.sig;
+    let h = `<div class="orc-proj"><span class="op-t">📐 Projetos usados:</span>${P.length ? P.map(p => `<span class="op-p ${p.de === "obra" ? "pr" : ""}" title="${escH(rotProjeto(p))}"><b>${escH((NOME_D[p.disc] || p.disc) + (p.casa ? " · casa " + p.casa : ""))}</b>${p.de && p.de !== "obra" ? " de " + escH(p.titulo || "outra obra") : ""}<i>${p.em ? "upload " + escH(dtBr(p.em)) : "sem data"}</i></span>`).join("") : `<span class="mu">${s.verificando ? "lendo…" : "ainda sem a lista (abra o ⟳ Atualizar do Revit)"}</span>`}`;
+    if (vis) {
+      const n = M.lista.length + M.projetos.length, temProj = M.doRevit.length || M.projetos.length;
+      const dica = M.projetos.map(x => x.txt).concat(M.lista.map(x => x.txt)).slice(0, 14).join("\n") + (n > 14 ? "\n… e mais " + (n - 14) : "");
+      h += `<button class="op-al ${temProj ? "" : "rg"}" title="${escH(dica)}" onclick="OrcObra.verMudancas()" aria-expanded="${!!s.verMud}">${temProj ? "⚠ Projeto alterado" : "ℹ Regras do orçamento mudaram"} · ${n} ${n === 1 ? "mudança" : "mudanças"} ${s.verMud ? "▾" : "▸"}</button>`;
+    } else if (s.verificando) h += `<span class="mu">conferindo se o projeto mudou…</span>`;
+    h += `</div>`;
+    if (vis && s.verMud) {
+      const grupo = (tit, L) => L.length ? `<div class="om-g"><b>${escH(tit)}</b><ul>${L.map(x => `<li class="${x.t || ""}${x.ed ? " ed" : ""}">${x.t === "entra" ? "＋ " : x.t === "sai" ? "－ " : "↻ "}${escH(x.txt)}</li>`).join("")}</ul></div>` : "";
+      const porD = {}; M.doRevit.forEach(x => { (porD[x.disc] = porD[x.disc] || []).push(x); });
+      h += `<div class="orc-mud"><div class="om-h">O que mudou em relação à versão desta planilha${M.em ? " · Revit publicado em " + escH(dtBr(M.em)) : ""}</div>
+        ${M.projetos.length ? `<div class="om-g"><b>Projetos publicados de novo</b><ul>${M.projetos.map(x => `<li>📐 ${escH(x.txt)}</li>`).join("")}</ul></div>` : ""}
+        ${Object.keys(porD).sort().map(d => grupo("Revit · " + (NOME_D[d] || d), porD[d])).join("")}
+        ${grupo("Regras do orçamento / dados da obra", M.regras)}
+        <div class="om-b">${travaEd(s) ? `<span class="mu">🔒 a planilha está travada — libere para aplicar</span>` : `<button class="bt" onclick="OrcObra.atualizarRevit()">⟳ Aplicar (Atualizar do Revit)</button>`}<button class="bt ghost" onclick="OrcObra.mudancasVistas()">✓ Visto — esconder até a próxima mudança</button></div></div>`;
+    }
+    return h;
   }
   async function salvar(o) {
     const s = ST[sT(o.id)]; if (!s) return;
     s.salvando = true; g.OrcObra.repintar();
     const dados = { modelo: MODELO && MODELO.versao, linhas: s.linhas.map(l => { const c = Object.assign({}, l); delete c.semCat; delete c.inativo; return c; }),
       mult: s.mult, alertas: s.alertas, revit_em: s.revitEm || "", apagados: s.apagados || [], mo: s.mo || [], faltando: s.faltando || [], total: total(s), gerado_em: new Date().toISOString(),
-      n_casas: s.nCasas || null, contratos: s.contratos || null, info: s.info || null, nomes_etapa: s.nomesEtapa || {} };
+      n_casas: s.nCasas || null, contratos: s.contratos || null, info: s.info || null, nomes_etapa: s.nomesEtapa || {},
+      /* 30/11/26: pontos da conferência resolvidos, avisos gerais vistos, hidro por casa, datas dos projetos e a última
+         publicação do Revit que alguém já conferiu (o alerta de projeto alterado some até publicarem de novo) */
+      resolvidos: s.resolvidos || {}, alertas_ok: s.alertasOk || {}, hid_casas: s.hidCasas || [], projetos: s.projetos || [], revit_visto: s.revitVisto || "" };
     let r; try { r = await g.chamar({ action: "orcPreviaSalvar", obra_id: o.id, obra: o.titulo || "", versao: s.versao == null ? null : s.versao, dados: dados }, 60000); } catch (e) { r = { ok: false, erro: "sem conexão" }; }
     s.salvando = false;
     if (r && r.ok) { Object.assign(s, { versao: r.versao, salvoPor: r.salvo_por, salvoEm: r.salvo_em, sujo: false }); if (r.envio) s.envio = r.envio;
@@ -654,9 +869,9 @@
   }
   function baixar(o) {
     const s = ST[sT(o.id)]; if (!s) return;
-    const lin = [["Etapa", "Índice", "Código", "Tipo", "Descrição", "Unidade", "Quantidade", "Custo unitário", "Total", "Origem", "Aviso"]];
+    const lin = [["Etapa", "Índice", "Código", "Tipo", "Descrição", "Unidade", "Quantidade", "Custo unitário", "Total", "Origem", "Aviso", "Obs."]];
     grupos(s, true).forEach(gp => gp.linhas.forEach(l => lin.push([gp.nome, l.idx, l.cod, l.cat === "C" ? "Composição" : l.cat === "I" ? "Insumo" : "", l.nome, l.un,
-      String(l.q).replace(".", ","), String(l.custo || 0).replace(".", ","), String(Math.round((l.q || 0) * (l.custo || 0) * 100) / 100).replace(".", ","), l.origem, l.aviso || ""])));
+      String(l.q).replace(".", ","), String(l.custo || 0).replace(".", ","), String(Math.round((l.q || 0) * (l.custo || 0) * 100) / 100).replace(".", ","), l.origem, l.aviso || "", l.obs || ""])));
     const csv = "﻿" + lin.map(r => r.map(c => { c = String(c == null ? "" : c); return /[;"\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(";")).join("\r\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     a.download = "Orcamento previo - " + (o.titulo || "obra") + ".csv"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
@@ -725,7 +940,7 @@
     s.linhas.forEach(l => {
       if (!todos) {
         if (s.soAvisos && !(l.aviso || l.semCat || l.inativo || !l.cod)) return;
-        if (s.filtro) { const f = NN(s.filtro); if (NN(l.nome).indexOf(f) < 0 && NN(l.cod).indexOf(f) < 0) return; }
+        if (s.filtro) { const f = NN(s.filtro); if (NN(l.nome).indexOf(f) < 0 && NN(l.cod).indexOf(f) < 0 && NN(l.obs).indexOf(f) < 0) return; }
       }
       const k = l.etapa === "_revit" ? "_revit" : raiz(l.etapa || l.idx);
       if (!G[k]) { G[k] = { k: k, nome: nomeEt(k), linhas: [] }; ordem.push(k); }
@@ -822,7 +1037,7 @@
     const s = ST[sT(o.id)]; if (!s) return;
     let corpo;
     if (item === "orcamento") {
-      const CF = conferir(s, o), nAlto = CF.filter(x => x.nivel === "alto").length;
+      const CF = conferir(s, o).filter(x => !x.ok), nAlto = CF.filter(x => x.nivel === "alto").length;
       corpo = `<div class="om-l"><span>Total previsto</span><b>${moeda(total(s))} · ${s.linhas.length} linhas</b></div>
         ${nAlto ? `<div class="om-av">⚠ A conferência apontou <b>${nAlto} possíveis erros</b>. Confira antes de enviar.</div>` : ""}
         <p>O robô do servidor acha o orçamento desta obra no Mais Controle, <b>guarda uma cópia do que está lá</b> e coloca no lugar o desta planilha (com as etapas e os índices daqui). Se a obra ainda não tiver orçamento, ele cria. Os contratos vão cada um pela guia dele.</p>`;
@@ -899,7 +1114,8 @@
     if (s.erro) return h + `<div class="orc-vazio">⚠ ${escH(s.erro)}</div>`;
     if (!s.contratos) s.contratos = gerarContratos(s);
     const ro = travaEd(s);      /* 30/11 (v21): sincronizada com o MC e travada — só leitura até a liberação */
-    const tot = total(s), CF = conferir(s, o), nAlto = CF.filter(x => x.nivel === "alto").length, sub = s.sub === "dados" ? "orc" : (s.sub || "orc");
+    const CFt = conferir(s, o), CF = CFt.filter(x => !x.ok);
+    const tot = total(s), nAlto = CF.filter(x => x.nivel === "alto").length, sub = s.sub === "dados" ? "orc" : (s.sub || "orc");
     /* 17/11: guias — o orçamento da obra, a conferência e um contrato por guia */
     h += `<div class="orc-guias">
       <button class="og-g ${sub === "orc" ? "on" : ""}" onclick="OrcObra.guia('orc')"><b>Orçamento da obra${travado(s, "orcamento") ? " 🔒" : ""}</b><span>${moeda(tot)} · ${s.linhas.length} linhas</span></button>
@@ -909,7 +1125,7 @@
     /* guias que não são a planilha: só o conteúdo delas + salvar (quando há o que salvar) */
     const salvarMini = () => `<div class="orc-mini"><span>${s.salvoEm ? "Salva em " + escH(new Date(s.salvoEm).toLocaleString("pt-BR")) : "Ainda não salva"}${s.sujo ? ` <i class="sujo">• alterações não salvas</i>` : ""}</span><span class="sp"></span>
       <button class="bt" ${s.salvando || s.podeSalvar === false ? "disabled" : ""} onclick="OrcObra.salvar()">${s.salvando ? "Salvando…" : "💾 Salvar"}</button></div>`;
-    if (sub === "conf") return h + conferenciaHtml(s, CF);
+    if (sub === "conf") return h + (s.sujo && !ro ? salvarMini() : "") + conferenciaHtml(s, CFt);
     if (/^ct\d+$/.test(sub)) { const k = s.contratos[Number(sub.slice(2))]; return h + salvarMini() + (k ? envioBloco(s, "ct:" + k.id) : "") + contratoHtml(s, Number(sub.slice(2))); }
     h += `<div class="orc-kpis">
       <div class="kp"><b>${moeda(tot)}</b><span>total previsto</span></div>
@@ -921,34 +1137,37 @@
       <button class="bt ghost" onclick="OrcObra.baixarMC()" title="Baixa a planilha no modelo de importação do Mais Controle — no MC: Obras › Orçamento › abrir o orçamento da obra › Importar Excel ou PDF">⬇ Planilha p/ importar no MC</button>
       ${ro ? "" : `<button class="bt" ${s.salvando || s.podeSalvar === false ? "disabled" : ""} onclick="OrcObra.salvar()">${s.salvando ? "Salvando…" : "💾 Salvar"}</button>`}
     </div>`;
+    h += projetosHtml(s);
     h += envioBloco(s, "orcamento");
     const marca = {}; CF.forEach(x => { if (x.id) (marca[x.id] = marca[x.id] || []).push(x); });
     h += `<div class="orc-bar">
       <input class="busca" placeholder="Buscar na planilha (nome ou código)…" value="${escH(s.filtro || "")}" oninput="OrcObra.filtrar(this.value)">
       <label class="sw ${s.soAvisos ? "on" : ""}"><input type="checkbox" ${s.soAvisos ? "checked" : ""} onchange="OrcObra.soAvisos(this.checked)" style="display:none">⚠ só o que conferir</label>
-      <span class="mults" title="Multiplicador das quantidades do Revit por disciplina (o HID costuma ser modelado com 1 casa)">${Object.keys(s.mult || {}).map(d => `${d} × <input type="number" min="0" step="1" value="${escH(s.mult[d])}" ${ro ? "disabled" : ""} onchange="OrcObra.mult('${d}',this.value)">`).join("")}</span>
+      <span class="mults" title="Multiplicador das quantidades do Revit por disciplina (o HID costuma ser modelado com 1 casa)">${Object.keys(s.mult || {}).map(d => `${d} × <input type="number" min="0" step="1" value="${escH(s.mult[d])}" ${ro || (d === "HID" && hidPorCasa(s)) ? "disabled" : ""} ${d === "HID" && hidPorCasa(s) ? `title="Hidro por casa: cada casa já vem com o seu HID"` : ""} onchange="OrcObra.mult('${d}',this.value)">`).join("")}</span>
+      ${ro ? "" : `<button class="bt ghost hc-bt ${hidPorCasa(s) ? "on" : ""}" onclick="OrcObra.hidCasas()" title="Obra com hidro diferente em cada casa: escolha, casa a casa, de qual obra vem o projeto hidrossanitário">🏠 Hidro por casa${hidPorCasa(s) ? " ✓" : ""}</button>`}
       <span class="sp"></span>
       ${ro ? `<span class="mu">🔒 só leitura — sincronizada com o MC</span>` : `<button class="bt ghost" onclick="OrcObra.renumerar()" title="Deixa os itens de todas as etapas em sequência (1, 2, 3…) na ordem em que estão">1·2·3 Renumerar tudo</button>
       <button class="bt az" onclick="OrcObra.acrescentar(null)" title="Acrescenta uma linha buscando a composição ou o insumo no catálogo do Mais Controle (bases Própria e Condomínio)">+ Nova linha</button>`}
     </div>`;
-    const alx = (s.alertas || []).concat(s.aviso ? [s.aviso] : []);
-    if (alx.length) h += `<div class="orc-av">${alx.map(escH).join("<br>")}</div>`;
-    h += `${ro ? `<fieldset class="orc-fs" disabled>` : ""}<div class="orc-tab"><table><colgroup><col style="width:84px"><col style="width:132px"><col><col style="width:54px"><col style="width:104px"><col style="width:104px"><col style="width:116px"><col style="width:58px"></colgroup>
-      <thead><tr><th title="Mude o índice para mover a linha de lugar ou de etapa">Índice ✎</th><th>Código</th><th>Descrição · de onde veio</th><th>Un</th><th class="n">Qtd</th><th class="n">Custo un.</th><th class="n">Total</th><th></th></tr></thead>`;
+    /* 30/11/26: os avisos gerais também têm ✓ (somem até mudar o texto) */
+    const alx = (s.alertas || []).concat(s.aviso ? [s.aviso] : []).filter(a => !(s.alertasOk || {})[a]);
+    if (alx.length) h += `<div class="orc-av">${alx.map(a => `<div class="oa-l"><span>${escH(a)}</span><button class="av-ok" title="Resolvido — tira este aviso" onclick="OrcObra.alertaOk('${encK(a)}')">✓ resolvido</button></div>`).join("")}</div>`;
+    h += `${ro ? `<fieldset class="orc-fs" disabled>` : ""}<div class="orc-tab"><table><colgroup><col style="width:84px"><col style="width:132px"><col><col style="width:54px"><col style="width:104px"><col style="width:104px"><col style="width:116px"><col style="width:170px"><col style="width:44px"></colgroup>
+      <thead><tr><th title="Mude o índice para mover a linha de lugar ou de etapa">Índice ✎</th><th>Código</th><th>Descrição · de onde veio</th><th>Un</th><th class="n">Qtd</th><th class="n">Custo un.</th><th class="n">Total</th><th title="Observação da linha — só para ver aqui no portal (não vai para o Mais Controle)">Obs.</th><th></th></tr></thead>`;
     const GF = gruposFaltando(s), comLinha = new Set(grupos(s).map(g => g.k));
     const etSem = Object.keys(GF).filter(et => !comLinha.has(et)).sort((a, b) => a - b);
     if (etSem.length) h += `<div class="orc-gf-top">⚠ <b>Etapas sem nenhum item:</b> ${etSem.map(et => { const e = MODELO && MODELO.etapas.find(x => x.idx === et); return `<span>${escH(et + " · " + (e ? e.nome.replace(/\*$/, "").replace(/ - falta.*$/i, "") : "etapa"))} <i>(${escH(GF[et].map(g => g.nome).join(", "))})</i></span>`; }).join("")}</div>`;
     grupos(s).forEach(gp => {
       const gf = GF[gp.k] || [];
-      const fechado = s.aberto[gp.k] === false, st = gp.linhas.reduce((t, l) => t + (l.q || 0) * (l.custo || 0), 0), na = gp.linhas.filter(l => l.aviso || l.semCat || !l.cod || marca[l.id]).length;
+      const fechado = s.aberto[gp.k] === false, st = gp.linhas.reduce((t, l) => t + (l.q || 0) * (l.custo || 0), 0), na = gp.linhas.filter(l => avisoVivo(l) || l.semCat || !l.cod || marca[l.id]).length;
       const novaEt = gp.k !== "_revit" && !(MODELO && MODELO.etapas.some(x => x.idx === gp.k));
       const ft = (s.faltando || []).filter(x => String(x.etapa || x.idx).split(".")[0] === gp.k && !s.linhas.some(l => l.orig === x.idx)), ftAb = s.ftAberto && s.ftAberto[gp.k];
       h += `<tbody class="g"><tr class="gh"><td colspan="6" onclick="OrcObra.alternar('${gp.k}')"><span class="car">${fechado ? "▸" : "▾"}</span> <b>${escH(gp.k === "_revit" ? "" : gp.k + " · ")}${escH(gp.nome)}</b> <span class="cnt">${gp.linhas.length} ${gp.linhas.length === 1 ? "linha" : "linhas"}${na ? ` · <i>⚠ ${na}</i>` : ""}</span>${ft.length ? `<button class="gh-b ft" title="Itens do modelo REF 127 desta etapa que não vieram do Revit — não estão na planilha. Confira se faltou modelar ou publicar a tabela." onclick="event.stopPropagation();OrcObra.verFaltando('${gp.k}')">${ftAb ? "▾" : "▸"} ${ft.length} não vieram do Revit</button>` : ""}
         ${gp.k !== "_revit" ? `<button class="gh-b" title="Renumerar os itens desta etapa" onclick="event.stopPropagation();OrcObra.renumerar('${gp.k}')">1·2·3</button>` : ""}${novaEt || (s.nomesEtapa || {})[gp.k] ? `<button class="gh-b" title="Dar nome a esta etapa" onclick="event.stopPropagation();OrcObra.nomeEtapa('${gp.k}')">✎ nome</button>` : ""}</td>
-        <td class="n"><b>${moeda(st)}</b></td><td></td></tr></tbody>`;
-      if (gf.length) h += `<tbody class="gfb"><tr class="gf"><td colspan="8">⚠ <b>Faltando nesta etapa:</b> ${gf.map(g => `<span title="Aparece em ${g.n} de ${GRUPOS_N} orçamentos de casa do Mais Controle">${escH(g.nome)}</span>`).join("")} <small>— nenhum item com quantidade; costumam estar em quase todos os orçamentos</small></td></tr></tbody>`;
+        <td class="n"><b>${moeda(st)}</b></td><td></td><td></td></tr></tbody>`;
+      if (gf.length) h += `<tbody class="gfb"><tr class="gf"><td colspan="9">⚠ <b>Faltando nesta etapa:</b> ${gf.map(g => `<span title="Aparece em ${g.n} de ${GRUPOS_N} orçamentos de casa do Mais Controle">${escH(g.nome)}</span>`).join("")} <small>— nenhum item com quantidade; costumam estar em quase todos os orçamentos</small></td></tr></tbody>`;
       if (fechado) return;
-      if (ft.length && ftAb) h += `<tbody class="ftb">${ft.map(x => `<tr class="ft"><td>${escH(x.idx)}</td><td class="mu">${escH(x.cod)}</td><td colspan="5"><b>${escH(x.nome)}</b> <small>— ${escH(x.motivo || "não veio do Revit")}</small></td><td></td></tr>`).join("")}</tbody>`;
+      if (ft.length && ftAb) h += `<tbody class="ftb">${ft.map(x => `<tr class="ft"><td>${escH(x.idx)}</td><td class="mu">${escH(x.cod)}</td><td colspan="6"><b>${escH(x.nome)}</b> <small>— ${escH(x.motivo || "não veio do Revit")}</small></td><td></td></tr>`).join("")}</tbody>`;
       /* 24/11/26 (dono: "como essas subetapas vão ser criadas?"): a subetapa (3.1, 3.3.4…) aparece como faixa dentro da
          etapa — é ela que o envio ao Mais Controle cria (etapa → subetapa → itens, pelo índice) */
       /* 25/11/26 (dono): cada subetapa abre/fecha (▾/▸) e mostra o subtotal */
@@ -963,64 +1182,136 @@
           if (antes[n] === ix) return;
           if (cad.slice(0, n).some(a => subFech[a])) return;            // o pai está fechado: não mostra a faixa de baixo
           const f = !!subFech[ix];
-          sh += `<tr class="sh n${n}" onclick="OrcObra.alternarSub('${escH(ix)}')"><td colspan="6"><span class="car">${f ? "▸" : "▾"}</span> ${escH(ix + " · " + (subNome(ix) || "subetapa nova"))} <span class="cnt">${subN[ix]} ${subN[ix] === 1 ? "linha" : "linhas"}</span></td><td class="n">${moeda(subTot[ix])}</td><td></td></tr>`;
+          sh += `<tr class="sh n${n}" onclick="OrcObra.alternarSub('${escH(ix)}')"><td colspan="6"><span class="car">${f ? "▸" : "▾"}</span> ${escH(ix + " · " + (subNome(ix) || "subetapa nova"))} <span class="cnt">${subN[ix]} ${subN[ix] === 1 ? "linha" : "linhas"}</span></td><td class="n">${moeda(subTot[ix])}</td><td></td><td></td></tr>`;
         });
         antes = cad;
         if (cad.some(ix => subFech[ix])) return sh;
         return sh + (() => {
-        const av = [l.aviso, l.semCat ? "código não está no catálogo do MC" : "", l.inativo ? "código INATIVO no MC" : "", !l.cod ? "sem código do MC" : ""].filter(Boolean);
+        const av = [avisoVivo(l) ? l.aviso : "", l.semCat ? "código não está no catálogo do MC" : "", l.inativo ? "código INATIVO no MC" : "", !l.cod ? "sem código do MC" : ""].filter(Boolean);
         const cf = (marca[l.id] || []).filter(x => x.txt.indexOf("sem código") < 0 && x.txt.indexOf("catálogo do MC") < 0 && x.txt.indexOf("INATIVO") < 0);
         return `<tr class="${av.length || cf.length ? "av" : ""} ${cf.some(x => x.nivel === "alto") ? "erro" : ""} ${l.editado ? "ed" : ""} ${l.padrao && !l.editado ? "pd" : ""} ${l.grupoFalta && !(Number(l.q) > 0) ? "gz" : ""}" data-id="${l.id}">
           <td><input class="ix" value="${escH(l.idx)}" placeholder="${escH(l.etapa && l.etapa !== "_revit" ? l.etapa + ".?" : "?")}" onchange="OrcObra.indice('${l.id}',this.value)" title="Índice — ex.: 8.12 leva a linha para a etapa 8, item 12"></td>
           <td><button class="cod" onclick="OrcObra.trocar('${l.id}')" title="Trocar a composição/insumo">${l.cod ? escH(l.cod) : "escolher…"}</button></td>
-          <td><div class="nm">${l.padrao && !l.editado ? `<span class="pdb" title="Quantidade padrão da base (por casa / por lote / fixa) — não veio do Revit">PADRÃO</span> ` : ""}${escH(l.nome)}</div><div class="tgs">${l.mc ? `<span class="tg mc" title="Mudança que o robô trouxe do Mais Controle">↔ ${escH(l.mc)}</span>` : ""}${l.revit || l.extra ? `<span class="tg ok" title="A quantidade vem do quantitativo do Revit">✓ Revit</span>` : ""}${l.cod && !l.semCat ? `<span class="tg ok" title="${l.mcAuto ? "Item do MC achado pelo nome/medida do Revit — confira" : "Item do Mais Controle"}">✓ MC</span>` : `<span class="tg no" title="Clique no código para escolher o item do MC">✗ sem item no MC — escolha no «escolher…»</span>`}</div><div class="og">${escH(l.origem || "")}${av.length ? ` <span class="w">⚠ ${escH(av.join(" · "))}</span>` : ""}${cf.length ? ` <span class="w cf">🔎 ${escH(cf.map(x => x.txt.replace(/^[^:]*: /, "")).join(" · "))}</span>` : ""}</div></td>
+          <td><div class="nm">${l.padrao && !l.editado ? `<span class="pdb" title="Quantidade padrão da base (por casa / por lote / fixa) — não veio do Revit">PADRÃO</span> ` : ""}${escH(l.nome)}</div><div class="tgs">${l.mc ? `<span class="tg mc" title="Mudança que o robô trouxe do Mais Controle">↔ ${escH(l.mc)}</span>` : ""}${l.revit || l.extra ? `<span class="tg ok" title="A quantidade vem do quantitativo do Revit">✓ Revit</span>` : ""}${l.cod && !l.semCat ? `<span class="tg ok" title="${l.mcAuto ? "Item do MC achado pelo nome/medida do Revit — confira" : "Item do Mais Controle"}">✓ MC</span>` : `<span class="tg no" title="Clique no código para escolher o item do MC">✗ sem item no MC — escolha no «escolher…»</span>`}</div><div class="og">${escH(l.origem || "")}${av.length ? ` <span class="w">⚠ ${escH(av.join(" · "))}</span>${avisoVivo(l) ? ` <button class="av-ok" title="Resolvido — tira o aviso desta linha" onclick="OrcObra.avisoOk('${l.id}')">✓</button>` : ""}` : ""}${cf.length ? ` <span class="w cf">🔎 ${escH(cf.map(x => x.txt.replace(/^[^:]*: /, "")).join(" · "))}</span>` : ""}</div></td>
           <td class="mu">${escH(l.un)}</td>
           <td class="n"><input type="number" step="any" min="0" value="${escH(l.q)}" onchange="OrcObra.qtd('${l.id}',this.value)"></td>
           <td class="n mu">${l.custo ? moeda(l.custo) : "—"}</td>
           <td class="n"><b>${l.custo ? moeda((l.q || 0) * l.custo) : "—"}</b></td>
+          <td class="obs"><textarea rows="1" maxlength="500" placeholder="obs." aria-label="Observação da linha" onchange="OrcObra.obs('${l.id}',this.value)">${escH(l.obs || "")}</textarea></td>
           <td class="ac"><button title="Apagar a linha" onclick="OrcObra.apagar('${l.id}')">✕</button></td></tr>`;
         })();
-      }).join("") + `<tr class="add"><td></td><td colspan="7"><button onclick="OrcObra.acrescentar('${gp.k}')">+ acrescentar item nesta etapa</button></td></tr></tbody>`;
+      }).join("") + `<tr class="add"><td></td><td colspan="8"><button onclick="OrcObra.acrescentar('${gp.k}')">+ acrescentar item nesta etapa</button></td></tr></tbody>`;
     });
-    h += `<tfoot><tr><td colspan="6"><b>TOTAL PREVISTO</b></td><td class="n"><b>${moeda(tot)}</b></td><td></td></tr></tfoot></table></div>${ro ? "</fieldset>" : ""}`;
+    h += `<tfoot><tr><td colspan="6"><b>TOTAL PREVISTO</b></td><td class="n"><b>${moeda(tot)}</b></td><td></td><td></td></tr></tfoot></table></div>${ro ? "</fieldset>" : ""}`;
     h += `<div class="ajuda" style="margin:8px 0 0">Modelo: orçamento REF 127 (casa de rua). Quantidades do Revit seguem o que foi publicado no 3D; o resto sai das regras por casa/lote, do formulário de obra e dos dados da obra. Custo: catálogo do Mais Controle. Para criar uma etapa nova, ponha na linha um índice com outro número de etapa (ex.: 19.1).</div>`;
     return h;
   }
-  function conferenciaHtml(s, CF) {
+  /* 30/11/26 (dono: "manter a estrutura do orçamento nas abas de conferência"). Os pontos para olhar ficam na mesma
+     ordem da planilha — etapa → subetapa → linha —, cada um com o grau (possível erro / conferir / detalhe) e o botão
+     ✓ Resolvido. O que é da obra toda (sem etapa) fica em "Geral", no começo. */
+  function conferenciaHtml(s, CFt) {
     const rot = { alto: "Possível erro", medio: "Conferir", baixo: "Detalhe" };
-    let h = `<div class="cf-top"><b>Conferência dos quantitativos</b><span>Compara com a área construída, com o formulário de obra e com o próprio Revit. Não muda nada — só aponta. Clique para ir à linha.</span></div>`;
-    if (!CF.length) return h + `<div class="ok-msg" style="padding:12px 0">✓ Nada estranho nos quantitativos.</div>`;
-    ["alto", "medio", "baixo"].forEach(n => {
-      const l = CF.filter(x => x.nivel === n); if (!l.length) return;
-      h += `<div class="cf-g ${n}"><div class="cf-h">${rot[n]} <span class="cnt">${l.length}</span></div>${l.map(x => `<button class="cf-i" ${x.id ? `onclick="OrcObra.irLinha('${x.id}')"` : "disabled"}><span>${escH(x.txt)}</span>${x.id ? "<i>ir à linha →</i>" : ""}</button>`).join("")}</div>`;
-    });
+    const CF = CFt.filter(x => !x.ok), feitos = CFt.filter(x => x.ok);
+    const n = nv => CF.filter(x => x.nivel === nv).length;
+    let h = `<div class="cf-top"><b>Conferência dos quantitativos</b><span>Na ordem do orçamento (etapa → subetapa → linha). Compara com a área construída, com o formulário de obra e com o próprio Revit — não muda nada, só aponta. Clique para ir à linha; ✓ Resolvido tira o ponto da lista (volta sozinho se o problema mudar).</span>
+      <div class="cf-res">${["alto", "medio", "baixo"].map(nv => `<span class="cf-n ${nv}">${rot[nv]} <b>${n(nv)}</b></span>`).join("")}${feitos.length ? `<span class="cf-n ok">✓ Resolvidos <b>${feitos.length}</b></span>` : ""}</div></div>`;
+    if (!CF.length) h += `<div class="ok-msg" style="padding:12px 0">✓ Nada pendente nos quantitativos.</div>`;
+    const porId = {}; s.linhas.forEach(l => { porId[l.id] = l; });
+    const raiz = x => String(x || "").split(".")[0];
+    const etDe = x => { if (x.et) return String(x.et); const l = x.id && porId[x.id]; return l ? (l.etapa === "_revit" ? "_revit" : raiz(l.etapa || l.idx)) : "_geral"; };
+    const subDe = x => { const l = x.id && porId[x.id]; if (!l || !l.etapa || l.etapa === "_revit") return ""; return String(l.etapa).split(".").length > 1 ? String(l.etapa) : ""; };
+    const nomeEt = k => { if (k === "_geral") return "Geral — a obra toda"; if (k === "_revit") return "Do Revit, sem lugar no modelo"; const nm = (s.nomesEtapa || {})[k]; if (nm) return k + " · " + nm; const e = MODELO && MODELO.etapas.find(y => y.idx === k); return k + " · " + (e ? e.nome : "etapa"); };
+    const ordemLinha = new Map(s.linhas.map((l, i) => [l.id, i]));
+    const num = k => k === "_geral" ? -1 : k === "_revit" ? 9999 : Number(k) || 9998;
+    const ord = { alto: 0, medio: 1, baixo: 2 };
+    const item = x => `<div class="cf-i ${x.nivel}${x.ok ? " ok" : ""}"><span class="cf-gr">${rot[x.nivel]}</span>
+        <button class="cf-tx" ${x.id ? `onclick="OrcObra.irLinha('${x.id}')"` : "disabled"}>${escH(x.txt)}${x.id ? " <i>ir à linha →</i>" : ""}</button>
+        ${x.ok ? `<small class="mu">resolvido${x.ok.por ? " por " + escH(x.ok.por) : ""}${x.ok.em ? " em " + escH(new Date(x.ok.em).toLocaleDateString("pt-BR")) : ""}</small><button class="cf-ok" onclick="OrcObra.resolver('${encK(x.k)}',false)">desfazer</button>`
+          : `<button class="cf-ok" title="Tira este ponto da lista (fica gravado com a planilha)" onclick="OrcObra.resolver('${encK(x.k)}',true)">✓ Resolvido</button>`}</div>`;
+    const montar = L => {
+      const G = {};
+      L.forEach(x => { const k = etDe(x); (G[k] = G[k] || []).push(x); });
+      return Object.keys(G).sort((a, b) => num(a) - num(b)).map(k => {
+        const xs = G[k].sort((a, b) => (ordemLinha.has(a.id) ? ordemLinha.get(a.id) : -1) - (ordemLinha.has(b.id) ? ordemLinha.get(b.id) : -1) || ord[a.nivel] - ord[b.nivel]);
+        let sh = "", ult = null;
+        const corpo = xs.map(x => { const sb = subDe(x); let t = "";
+          if (sb && sb !== ult) { const nm = (s.nomesEtapa || {})[sb] || ((MODELO && MODELO.etapas.find(y => y.idx === sb)) || {}).nome || ""; t = `<div class="cf-sub">${escH(sb + (nm ? " · " + nm : ""))}</div>`; }
+          ult = sb; return t + item(x); }).join("");
+        const nA = xs.filter(x => x.nivel === "alto").length;
+        return `<div class="cf-et"><div class="cf-eh"><b>${escH(nomeEt(k))}</b><span class="cnt">${xs.length}${nA ? ` · <i>${nA} possível(is) erro(s)</i>` : ""}</span></div>${sh}${corpo}</div>`;
+      }).join("");
+    };
+    h += montar(CF);
+    if (feitos.length) h += `<details class="cf-feitos"${s.verResolvidos ? " open" : ""} ontoggle="OrcObra.verResolvidos(this.open)"><summary>✓ Resolvidos (${feitos.length})</summary>${montar(feitos)}</details>`;
     return h;
   }
 
+  /* 30/11/26 — HIDRO POR CASA: uma obra de N casas em que cada casa tem o seu hidrossanitário (de outra obra de mesmo
+     layout, ou o desta obra). A escolha vai salva com a planilha (dados.hid_casas) e o ⟳ Atualizar do Revit monta o HID
+     somando o de cada casa. */
+  async function janelaHidCasas(o) {
+    const s = ST[sT(o.id)]; if (!s) return;
+    const nC = Math.max(Number(s.nCasas) || Number(o.n_casas) || 1, 1);
+    let obras = [];
+    try { const L = g.OBRAS_LISTA ? g.OBRAS_LISTA() : ((await g.lerEstatico("obras.json", "orc_vis_obras")) || {}).obras; obras = (L || []).filter(x => sT(x.id) !== s.id); } catch (e) {}
+    obras.sort((a, b) => String(a.titulo || "").localeCompare(String(b.titulo || ""), "pt-BR"));
+    const hc = s.hidCasas || [];
+    const opc = v => `<option value="">— o hidro desta obra (o publicado aqui ou o de mesmo layout)</option>` + obras.map(x => `<option value="${escH(x.id)}"${v && sT(v) === sT(x.id) ? " selected" : ""}>${escH(x.titulo || "(sem endereço)")}</option>`).join("");
+    janela(`<h3>🏠 Hidro diferente por casa</h3>
+      <p>Para obra em que cada casa tem um projeto hidrossanitário diferente. Escolha de qual obra vem o HID de cada casa — o orçamento passa a somar o HID das ${nC} casas (o multiplicador do HID vira 1). As outras disciplinas não mudam.</p>
+      <div class="hc-l">${Array.from({ length: nC }, (_, i) => `<label class="om-l"><span>Casa ${i + 1}</span><select data-hc="${i}">${opc(hc[i])}</select></label>`).join("")}</div>
+      <div class="om-b">${hidPorCasa(s) ? `<button class="bt ghost" onclick="OrcObra.hidCasasGravar(true)">Desligar (HID único × ${nC})</button>` : ""}<span class="sp"></span><button class="bt ghost" onclick="OrcObra.fecharJanela()">Cancelar</button><button class="bt" onclick="OrcObra.hidCasasGravar(false)">Aplicar e ler o Revit</button></div>`);
+  }
+  function hidCasasGravar(o, desligar) {
+    const s = ST[sT(o.id)]; if (!s) return;
+    const nC = Math.max(Number(s.nCasas) || Number(o.n_casas) || 1, 1);
+    const v = desligar ? [] : [...document.querySelectorAll("#orc-mod select[data-hc]")].map(x => x.value || "");
+    fecharJanela();
+    if (!desligar && !v.some(Boolean)) { g.toast && g.toast("Escolha a obra do HID de pelo menos uma casa (ou cancele)."); return; }
+    s.hidCasas = v; s.sujo = true;
+    if (desligar) s.mult = Object.assign({}, s.mult, { HID: nC });
+    atualizarRevit(o);
+  }
+
   /* busca no catálogo (trocar / acrescentar) */
-  let BUSCA = null;
+  /* 30/11/26 (dono: "quando deixar inserir, liberar composição e insumo — não estão aparecendo todas as opções; poderia
+     ter a opção de ver só composições ou só insumos, como um filtro — tanto para inserir um novo quanto para trocar um
+     que não entendeu ou que linkou com o Revit"). Antes saíam só os 60 primeiros e o código tinha que COMEÇAR com o que
+     foi digitado. Agora: filtro Todos / Composições / Insumos, o código pode estar em qualquer parte, "6.3" acha "6,3",
+     e a lista mostra tudo (de 150 em 150, com "mostrar mais"). Com o filtro ligado dá para listar sem digitar nada. */
+  let BUSCA = null, BUSCA_TIPO = "";
   function abrirBusca(alvo) {
-    BUSCA = alvo;
+    BUSCA = Object.assign({ tipo: BUSCA_TIPO, lim: 150 }, alvo);
     let d = document.getElementById("orc-busca");
     if (!d) { d = document.createElement("div"); d.id = "orc-busca"; document.body.appendChild(d); }
-    d.innerHTML = `<div class="ob-cx"><div class="ob-t"><b>${alvo.linha ? "Trocar o item" : "Acrescentar item"}</b><span class="sp"></span><button onclick="OrcObra.fecharBusca()">✕</button></div>
-      ${alvo.linha ? "" : `<label class="ob-et">Etapa do orçamento <select id="ob-et">${(MODELO ? MODELO.etapas.filter(e => e.idx.indexOf(".") < 0) : []).map(e => `<option value="${e.idx}"${e.idx === alvo.etapa ? " selected" : ""}>${escH(e.idx + " · " + e.nome)}</option>`).join("")}</select></label>`}
-      <input id="ob-q" class="busca" placeholder="Código (ex.: MAI-SIN-105087 ou 27) ou parte do nome…" oninput="OrcObra.buscar(this.value)" value="${escH(alvo.q || "")}">
+    d.innerHTML = `<div class="ob-cx" role="dialog" aria-modal="true"><div class="ob-t"><b>${alvo.linha ? "Trocar o item" : "Acrescentar item"}</b><span class="sp"></span><button onclick="OrcObra.fecharBusca()" aria-label="Fechar">✕</button></div>
+      ${alvo.linha ? `<div class="ob-de">${escH(alvo.nomeAtual || "")}</div>` : `<label class="ob-et">Etapa do orçamento <select id="ob-et">${(MODELO ? MODELO.etapas.filter(e => e.idx.indexOf(".") < 0) : []).map(e => `<option value="${e.idx}"${e.idx === alvo.etapa ? " selected" : ""}>${escH(e.idx + " · " + e.nome)}</option>`).join("")}</select></label>`}
+      <div class="ob-f" role="group" aria-label="Tipo">${[["", "Todos"], ["C", "Composições"], ["I", "Insumos"]].map(([v, r]) => `<button class="ob-ft ${BUSCA.tipo === v ? "on" : ""}" data-t="${v}" onclick="OrcObra.buscaTipo('${v}')">${r}</button>`).join("")}<span class="ob-n" id="ob-n"></span></div>
+      <input id="ob-q" class="busca" placeholder="Código (ex.: MAI-SIN-105087 ou 105087) ou parte do nome…" oninput="OrcObra.buscar(this.value)" value="${escH(alvo.q || "")}">
       <div id="ob-r" class="ob-r"></div></div>`;
     d.classList.add("on");
     setTimeout(() => { const i = document.getElementById("ob-q"); if (i) { i.focus(); buscar(i.value); } }, 0);
   }
   function buscar(q) {
-    const box = document.getElementById("ob-r"); if (!box) return;
+    const box = document.getElementById("ob-r"), cont = document.getElementById("ob-n"); if (!box) return;
+    if (q != null) { if (BUSCA && BUSCA.ult !== q) BUSCA.lim = 150; if (BUSCA) BUSCA.ult = q; } else q = (BUSCA && BUSCA.ult) || "";
     if (!CAT) { box.innerHTML = `<div class="ajuda">${CAT_ERRO ? "⚠ catálogo indisponível: " + escH(CAT_ERRO) : "carregando o catálogo…"}</div>`; return; }
-    const t = NN(q).trim();
-    if (t.length < 2) { box.innerHTML = `<div class="ajuda">Digite ao menos 2 letras. Só aparecem as bases Própria e Condomínio.</div>`; return; }
-    const pal = t.split(" ").filter(Boolean);
-    const res = CAT.filter(x => { const c = NN(x[1]); if (c === t || c.indexOf(t) === 0) return true; const n = NN(x[2]); return pal.every(p => n.indexOf(p) >= 0); })
-      .sort((a, b) => (b[7] - a[7]) || (NN(a[1]) === t ? -1 : 0) || String(a[2]).localeCompare(String(b[2]), "pt-BR")).slice(0, 60);
-    box.innerHTML = res.length ? res.map(x => `<button class="ob-i ${x[7] ? "" : "ina"}" onclick="OrcObra.escolher('${escH(String(x[1]).replace(/'/g, ""))}')">
-      <span class="c">${escH(x[1])}</span><span class="n">${escH(x[2])}<small>${x[0] === "C" ? "Composição" : "Insumo"} · ${escH(x[5])}${x[7] ? "" : " · INATIVO"}</small></span><span class="u">${escH(x[3])}</span><span class="p">${moeda(x[4])}</span></button>`).join("")
-      : `<div class="ajuda">Nada encontrado.</div>`;
+    const tp = (BUSCA && BUSCA.tipo) || "", t = NN(q).trim();
+    if (t.length < 2 && !tp) { box.innerHTML = `<div class="ajuda">Digite ao menos 2 letras — ou escolha Composições / Insumos para ver a lista inteira. Só aparecem as bases Própria e Condomínio.</div>`; if (cont) cont.textContent = ""; return; }
+    const pal = t.split(" ").filter(Boolean), palK = pal.map(chave).filter(Boolean), tk = t.replace(/\s+/g, "");
+    const res = CAT.filter(x => {
+      if (tp && x[0] !== tp) return false;
+      if (!t) return true;
+      const c = NN(x[1]).replace(/\s+/g, ""); if (c === tk || c.indexOf(tk) >= 0) return true;
+      const n = NN(x[2]); if (pal.every(p => n.indexOf(p) >= 0)) return true;
+      const nk = chave(x[2]); return palK.length && palK.every(p => nk.indexOf(p) >= 0);
+    }).sort((a, b) => (b[7] - a[7]) || (NN(a[1]) === tk ? -1 : NN(b[1]) === tk ? 1 : 0) || String(a[2]).localeCompare(String(b[2]), "pt-BR"));
+    const lim = (BUSCA && BUSCA.lim) || 150, ver = res.slice(0, lim);
+    if (cont) cont.textContent = res.length ? res.length + " encontrado" + (res.length === 1 ? "" : "s") + " · " + res.filter(x => x[0] === "C").length + " composições · " + res.filter(x => x[0] !== "C").length + " insumos" : "";
+    box.innerHTML = ver.length ? ver.map(x => `<button class="ob-i ${x[7] ? "" : "ina"}" onclick="OrcObra.escolher('${escH(String(x[1]).replace(/'/g, ""))}')">
+      <span class="c">${escH(x[1])}</span><span class="n">${escH(x[2])}<small><b class="ob-tp ${x[0] === "C" ? "c" : "i"}">${x[0] === "C" ? "Composição" : "Insumo"}</b> · ${escH(x[5])}${x[7] ? "" : " · INATIVO"}</small></span><span class="u">${escH(x[3])}</span><span class="p">${moeda(x[4])}</span></button>`).join("")
+      + (res.length > lim ? `<button class="bt ghost ob-mais" onclick="OrcObra.buscaMais()">Mostrar mais (${res.length - lim} restantes)</button>` : "")
+      : `<div class="ajuda">Nada encontrado${tp ? " em " + (tp === "C" ? "Composições" : "Insumos") + " — tente Todos" : ""}.</div>`;
   }
   function escolher(cod) {
     const o = g.OBRA_OBJ && g.OBRA_OBJ(); const s = o && ST[sT(o.id)]; const c = catDe(cod);
@@ -1105,15 +1396,32 @@
     soAvisos: v => { const a = atual(); if (!a.s) return; a.s.soAvisos = !!v; g.OrcObra.repintar(); },
     alternar: k => { const a = atual(); if (!a.s) return; a.s.aberto[k] = a.s.aberto[k] === false; g.OrcObra.repintar(); },
     qtd: (id, v) => { const a = atual(); if (!a.s) return; const l = a.s.linhas.find(x => x.id === id); if (!l) return; l.q = Math.max(0, Number(String(v).replace(",", ".")) || 0); l.editado = true; a.s.sujo = true;
+      /* 30/11/26: o aviso "zerado: preencha a quantidade" some quando a quantidade é preenchida */
+      if (l.q > 0 && l.aviso && /zerado:/.test(l.aviso)) l.aviso = l.aviso.replace(/zerado: preencha a quantidade ou exclua( · )?/, "").trim();
       recalcSomas(a.s.linhas);
       g.OrcObra.repintar(); },
     mult: (d, v) => { const a = atual(); if (!a.s) return; const m = Math.max(0, Number(v) || 0); a.s.mult[d] = m; a.s.sujo = true;
       a.s.linhas.forEach(l => { if (l.revit && l.revit.disc === d && !l.editado) { l.q = arred(l.revit.base * m * (l.revit.fator || 1), l.revit.arred); l.origem = "Revit " + d + ": " + numBr(l.revit.base) + (m !== 1 ? " × " + m : "") + ((l.revit.fator || 1) !== 1 ? " × " + l.revit.fator : ""); } });
       g.OrcObra.repintar(); },
     apagar: id => { const a = atual(); if (!a.s) return; const ap = a.s.linhas.find(x => x.id === id), kap = chaveLinha(ap); if (kap) a.s.apagados = (a.s.apagados || []).concat([kap]); a.s.linhas = a.s.linhas.filter(x => x.id !== id); recalcSomas(a.s.linhas); a.s.sujo = true; g.OrcObra.repintar(); },
-    trocar: id => { const a = atual(); if (!a.s) return; const l = a.s.linhas.find(x => x.id === id); abrirBusca({ linha: id, q: l ? (l.cod ? "" : l.nome.split(" ").slice(0, 3).join(" ")) : "" }); },
+    trocar: id => { const a = atual(); if (!a.s) return; const l = a.s.linhas.find(x => x.id === id); abrirBusca({ linha: id, nomeAtual: l ? "Agora: " + (l.cod ? l.cod + " · " : "") + l.nome : "", q: l ? (l.cod ? "" : l.nome.replace(/\s+-\s+\d.*$/, "").split(" ").slice(0, 3).join(" ")) : "" }); },
+    buscaTipo: t => { if (!BUSCA) return; BUSCA.tipo = BUSCA_TIPO = t || ""; BUSCA.lim = 150; document.querySelectorAll("#orc-busca .ob-ft").forEach(b => b.classList.toggle("on", b.dataset.t === BUSCA.tipo)); const i = document.getElementById("ob-q"); buscar(i ? i.value : ""); },
+    buscaMais: () => { if (!BUSCA) return; BUSCA.lim += 150; buscar(null); },
     acrescentar: k => abrirBusca({ etapa: k }),
     buscar: buscar, escolher: escolher, fecharBusca: fecharBusca, chave: chave,
+    /* 30/11/26 — OBS por linha (só no portal), ✓ resolvido na conferência, nos avisos da linha e nos avisos gerais */
+    obs: (id, v) => { const a = atual(); if (!a.s) return; const l = a.s.linhas.find(x => x.id === id); if (!l) return; const t = String(v || "").trim().slice(0, 500);
+      if ((l.obs || "") === t) return; if (t) l.obs = t; else delete l.obs; a.s.sujo = true; g.OrcObra.repintar(); },
+    avisoOk: id => { const a = atual(); if (!a.s) return; const l = a.s.linhas.find(x => x.id === id); if (!l || !l.aviso) return; l.avisoOk = l.aviso; a.s.sujo = true; g.OrcObra.repintar(); },
+    alertaOk: k => { const a = atual(); if (!a.s) return; a.s.alertasOk = Object.assign({}, a.s.alertasOk, { [decodeURIComponent(k)]: { por: quem(), em: new Date().toISOString() } }); guardarOk(a.s); if (!travaEd(a.s)) a.s.sujo = true; g.OrcObra.repintar(); },
+    resolver: (k, on) => { const a = atual(); if (!a.s) return; k = decodeURIComponent(k); const R = Object.assign({}, a.s.resolvidos);
+      if (on) R[k] = { por: quem(), em: new Date().toISOString() }; else delete R[k]; a.s.resolvidos = R; guardarOk(a.s); if (!travaEd(a.s)) a.s.sujo = true; g.OrcObra.repintar(); },
+    verResolvidos: v => { const a = atual(); if (a.s) a.s.verResolvidos = !!v; },
+    verMudancas: () => { const a = atual(); if (!a.s) return; a.s.verMud = !a.s.verMud; g.OrcObra.repintar(); },
+    mudancasVistas: () => { const a = atual(); if (!a.s || !a.s.mudancas) return; a.s.revitVisto = a.s.mudancas.sig; a.s.verMud = false; guardarOk(a.s); if (!travaEd(a.s)) a.s.sujo = true; g.OrcObra.repintar(); },
+    verificarRevit: () => { const a = atual(); if (a.o) verificarRevit(a.o); },
+    hidCasas: () => { const a = atual(); if (a.o) janelaHidCasas(a.o); },
+    hidCasasGravar: desligar => { const a = atual(); if (a.o) hidCasasGravar(a.o, desligar); },
     ctEditar: (ki, i, campo, v) => { const a = atual(); if (!a.s || !a.s.contratos) return; const l = a.s.contratos[ki].linhas[i]; if (!l) return; l[campo] = Math.max(0, Number(String(v).replace(",", ".")) || 0); a.s.sujo = true; g.OrcObra.repintar(); },
     refazerContratos: id => { const a = atual(); if (!a.s) return; const novos = gerarContratos(a.s);
       a.s.contratos = id ? (a.s.contratos || novos).map(k => k.id === id ? (novos.find(n => n.id === id) || k) : k) : novos; a.s.sujo = true; g.OrcObra.repintar(); }

@@ -244,7 +244,8 @@ var RF_ACOES = {
   atvModeloExcluir:   { acesso: null, grava: true },
   atvModeloCriar:     { acesso: null, grava: true },
   atvOp:              { acesso: null },
-  atvPortal:          { acesso: null }
+  atvPortal:          { acesso: null },
+  atvObsProjeto:      { acesso: null }      // 30/11/26 — observações de projeto da obra (aba 3D e Orçamento)
 };
 /* criações protegidas por opId (ver v3 no topo) */
 var RF_COM_OPID = { atvCriar: 1, atvModeloCriar: 1, atvComentarioNovo: 1, procCriar: 1 };
@@ -297,6 +298,7 @@ function rfExecutar_(action, sess, p) {
       case "atvModeloExcluir":  return rfModeloExcluir_(sess, p);
       case "atvModeloCriar":    return rfModeloGerar_(sess, p);
       case "atvPortal":         return rfAtvPortal_(sess, p);
+      case "atvObsProjeto":     return rfAtvObsProjeto_(sess, p);
     }
   } catch (e) {
     console.log("RF " + action + " falhou: " + e);
@@ -863,6 +865,25 @@ function rfAtvPortal_(sess, p) {
   var out = { ok: true, atividades: [] };
   (r.atividades || []).forEach(function (x) { out.atividades.push({ atividade: x.atividade, conteudo: x.conteudo, podeEditar: sess && sess.u ? rfPodeMexer_(sess, x.atividade) : false }); });
   return out;
+}
+
+/* 30/11/26 (dono): "quero um campo de observações para projetos (aba 3D e Orçamento da obra); quando for criado,
+   aparece como alerta para o Felipe, com opção de pôr prints; dá para finalizar a atividade por lá mesmo e tem o
+   histórico de todas". Cada observação é uma atividade da (EMP) Atividades — título começando com "OBS. PROJETO",
+   ligada à obra —, criada pelo atvCriar; os prints vão como anexo de comentário (atvComentarioNovo). Esta ação lista
+   TODAS as da obra (abertas e finalizadas, sem o corte de 90 dias do retrato), para o histórico. */
+var RF_OBS_PREFIXO = "OBS. PROJETO";
+function rfAtvObsProjeto_(sess, p) {
+  var obra = rfSH_(p.obraId || "");
+  if (!/^[0-9a-f]{32}$/i.test(obra)) return { ok: false, erro: "FALTA_PARAM" };
+  var uuid = obra.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+  var rows = rfQuery_(RF_ATV_DB, { filter: { and: [
+      { property: "(EMP) Projeto 2.0", relation: { contains: uuid } },
+      { property: "Atividade", title: { starts_with: RF_OBS_PREFIXO } } ] },
+    sorts: [{ timestamp: "created_time", direction: "descending" }] });
+  var l = rows.map(rfAtvDe_);
+  l.forEach(function (a) { a.podeEditar = rfPodeMexer_(sess, a); });
+  return { ok: true, atividades: l, pessoas: rfPessoas_(), opcoes: rfAtvOpcoes_(), me: rfMe_(sess) || null };
 }
 
 function rfPodeMexer_(sess, a) {

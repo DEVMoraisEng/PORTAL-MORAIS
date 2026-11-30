@@ -1,5 +1,5 @@
 {
- "versao": "2026-11-24",
+ "versao": "2026-11-30",
  "origem": "REF 127 do Mais Controle — PR 06 QD 07 LT 27 (Goiânia, 2 casas)",
  "casas_ref": 2,
  "multiplicadores": {
@@ -418,7 +418,7 @@
    "regra": {
     "t": "lote",
     "f": 1,
-    "conferir": "placa com o nome do engenheiro RT da obra"
+    "rt": true
    }
   },
   {
@@ -785,8 +785,7 @@
    "q_ref": 2.0,
    "regra": {
     "t": "casa",
-    "f": 1,
-    "variavel": true
+    "f": 1
    }
   },
   {
@@ -1541,16 +1540,14 @@
    "un": "m²",
    "q_ref": 2.76,
    "regra": {
-    "t": "revit",
-    "arred": "nenhum",
+    "t": "casa",
+    "f": 1.38,
     "disc": "ARQ",
+    "absorve": "REVESTIMENTO.*DUCHA",
     "revit": [
      "Revestimento da ducha"
     ],
-    "padrao": {
-     "t": "casa",
-     "f": 1.38
-    }
+    "obs": "30/11/26: padrão por casa; o nome do Revit fica só para o contrato de cerâmica (tabelas de MÃO DE OBRA)"
    }
   },
   {
@@ -3519,8 +3516,12 @@
    "un": "UN",
    "q_ref": 4.0,
    "regra": {
-    "t": "casa",
-    "f": 2
+    "t": "bancada",
+    "tipo": "pia",
+    "padrao": {
+     "t": "casa",
+     "f": 2
+    }
    }
   },
   {
@@ -3531,8 +3532,12 @@
    "un": "UN",
    "q_ref": 4.0,
    "regra": {
-    "t": "casa",
-    "f": 2
+    "t": "bancada",
+    "tipo": "cuba",
+    "padrao": {
+     "t": "casa",
+     "f": 2
+    }
    }
   },
   {
@@ -3543,18 +3548,12 @@
    "un": "UN",
    "q_ref": 3.0,
    "regra": {
-    "t": "revit",
-    "arred": "igual",
-    "disc": "HID",
-    "revit": [
-     "TANQUE 1 BOCA",
-     "TANQUE DE 1 BOCA"
-    ],
+    "t": "tanque",
+    "bocas": 1,
     "padrao": {
      "t": "casa",
      "f": 1
-    },
-    "conferir": "tanque de 1 ou 2 bocas sai do quantitativo do Revit (pode ter os dois no mesmo lote)"
+    }
    }
   },
   {
@@ -3565,17 +3564,8 @@
    "un": "UN",
    "q_ref": 0,
    "regra": {
-    "t": "revit",
-    "arred": "igual",
-    "disc": "HID",
-    "revit": [
-     "TANQUE 2 BOCAS",
-     "TANQUE DE 2 BOCAS"
-    ],
-    "padrao": {
-     "t": "fixo",
-     "q": 0
-    }
+    "t": "tanque",
+    "bocas": 2
    }
   },
   {
