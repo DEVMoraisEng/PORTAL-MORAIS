@@ -135,3 +135,57 @@ def test_poda_mantem_so_as_ultimas_imagens_de_vista():
 def test_registrar_item_recusa_status_estranho():
     s = M.Sessao(RevitFalso(pathlib.Path(".")), log=lambda *_: None)
     assert s.ferramenta("registrar_item", {"pedido": "x", "status": "TALVEZ"}) == "status inválido" and not s.itens
+
+
+def test_queda_de_rede_da_ia_e_repetida():
+    import urllib.error
+    falhas = [urllib.error.URLError("EOF occurred in violation of protocol (_ssl.c:2427)"), ConnectionResetError()]
+
+    class R(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout=0):
+        if falhas:
+            raise falhas.pop(0)
+        return R(b'{"content": [], "usage": {}}')
+    esperas = []
+    assert M.chamar_ia("k", {}, urlopen=urlopen, espera=esperas.append) == {"content": [], "usage": {}}
+    assert esperas == [15, 30]
+
+
+def test_ia_caindo_no_meio_mantem_o_que_ja_foi_feito(tmp_path):
+    import urllib.error
+    rv = RevitFalso(tmp_path)
+    s = M.Sessao(rv, log=lambda *_: None)
+    primeira = [{"content": [uso("a", "registrar_item", {"pedido": "Quarto 01", "status": "FEITO", "feito": "renomeado"})], "usage": {}}]
+
+    class R(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+    chamadas = []
+
+    def urlopen(req, timeout=0):
+        chamadas.append(1)
+        if len(chamadas) == 1:
+            return R(json.dumps(primeira[0]).encode())
+        raise urllib.error.URLError("EOF occurred in violation of protocol")
+    M.time.sleep, antigo = (lambda *_: None), M.time.sleep
+    try:
+        g = M.conversar(s, "k", "m", "sis", [{"type": "text", "text": "oi"}], 10, 10**9, urlopen=urlopen)
+    finally:
+        M.time.sleep = antigo
+    assert "EOF" in g["erro"] and [i["status"] for i in s.itens] == ["FEITO"]
+
+
+def test_resultados_antigos_ficam_curtos():
+    msgs = [{"role": "user", "content": "x"}] + [
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": str(i), "content": "a" * 5000}]} for i in range(20)]
+    M.encurtar_antigos(msgs, recentes=5, limite=100)
+    assert len(msgs[1]["content"][0]["content"]) < 200 and len(msgs[-1]["content"][0]["content"]) == 5000

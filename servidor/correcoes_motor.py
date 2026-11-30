@@ -216,7 +216,11 @@ def reduzir(b: bytes) -> tuple[bytes, str]:
 
 
 # ------------------------------------------------------------------ IA
-def chamar_ia(chave: str, corpo: dict, urlopen=urllib.request.urlopen, tentativas: int = 4) -> dict:
+def chamar_ia(chave: str, corpo: dict, urlopen=urllib.request.urlopen, tentativas: int = 6, espera=None) -> dict:
+    """30/11: a 1ª rodada real caiu com "EOF occurred in violation of protocol" (conexão cortada no meio). Queda de
+    rede/SSL e servidor ocupado agora são repetidos com espera crescente."""
+    ultimo = ""
+    espera = espera or time.sleep
     for t in range(tentativas):
         req = urllib.request.Request(URL_IA, data=json.dumps(corpo).encode("utf-8"), method="POST",
                                      headers={"x-api-key": chave, "anthropic-version": "2023-06-01",
@@ -225,11 +229,28 @@ def chamar_ia(chave: str, corpo: dict, urlopen=urllib.request.urlopen, tentativa
             with urlopen(req, timeout=600) as r:
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
-            if e.code in (429, 500, 502, 503, 529) and t < tentativas - 1:
-                time.sleep(20 * (t + 1))
+            if e.code in (408, 429, 500, 502, 503, 504, 529) and t < tentativas - 1:
+                ultimo = "HTTP %d" % e.code
+                espera(15 * (t + 1))
                 continue
             raise RuntimeError("IA respondeu HTTP %d" % e.code)
-    raise RuntimeError("IA não respondeu")
+        except (urllib.error.URLError, ConnectionError, TimeoutError, OSError) as e:
+            ultimo = str(e)[:120]
+            if t < tentativas - 1:
+                espera(15 * (t + 1))
+                continue
+    raise RuntimeError("IA não respondeu depois de %d tentativas (%s)" % (tentativas, ultimo))
+
+
+def encurtar_antigos(mensagens: list, recentes: int = 12, limite: int = 1500) -> None:
+    """Resultados de ferramenta antigos (texto) ficam curtos: a conversa inteira vai a cada chamada e uma conversa
+    longa demais deixa a requisição pesada."""
+    for m in mensagens[1:-recentes] if len(mensagens) > recentes + 1 else []:
+        if m["role"] != "user" or not isinstance(m["content"], list):
+            continue
+        for b in m["content"]:
+            if b.get("type") == "tool_result" and isinstance(b.get("content"), str) and len(b["content"]) > limite:
+                b["content"] = b["content"][:limite] + "\n[…resultado antigo encurtado]"
 
 
 def podar_imagens(mensagens: list, manter: int = IMAGENS_NO_HISTORICO) -> None:
@@ -302,8 +323,13 @@ def conversar(sessao: Sessao, chave: str, modelo: str, sistema: str, primeira: l
         if gasto["passos"] >= max_passos or gasto["entrada"] + gasto["saida"] >= max_tokens or time.time() - inicio > max_seg:
             sessao.log("motor: limite de passos/tokens/tempo atingido")
             break
-        r = chamar_ia(chave, {"model": modelo, "max_tokens": 8000, "system": sistema, "tools": FERRAMENTAS,
-                              "messages": msgs}, urlopen=urlopen)
+        try:
+            r = chamar_ia(chave, {"model": modelo, "max_tokens": 8000, "system": sistema, "tools": FERRAMENTAS,
+                                  "messages": msgs}, urlopen=urlopen)
+        except Exception as e:
+            gasto["erro"] = str(e)[:300]
+            sessao.log("motor: a IA parou no meio — %s" % gasto["erro"])
+            break
         u = r.get("usage") or {}
         gasto["entrada"] += int(u.get("input_tokens") or 0)
         gasto["saida"] += int(u.get("output_tokens") or 0)
@@ -327,6 +353,7 @@ def conversar(sessao: Sessao, chave: str, modelo: str, sistema: str, primeira: l
                                "content": saida if isinstance(saida, list) else str(saida)[:15000]})
         msgs.append({"role": "user", "content": resultados})
         podar_imagens(msgs)
+        encurtar_antigos(msgs)
     return gasto
 
 
@@ -384,7 +411,9 @@ def _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlope
                       int(cfg.get("ia_max_passos") or 80), int(cfg.get("ia_max_tokens") or 3000000), urlopen=urlopen,
                       max_seg=60 * float(cfg.get("ia_max_min") or 90))
     progresso("salvando e exportando o PDF", sessao.passos)
-    if not sessao.concluiu:
+    if gasto.get("erro"):
+        avisos.append("A conversa com a IA caiu no meio (%s); o que já estava feito foi mantido." % gasto["erro"])
+    elif not sessao.concluiu:
         avisos.append("A IA não terminou dentro do limite (%d passos); o que foi feito está registrado." % gasto["passos"])
 
     pdf_final = None
