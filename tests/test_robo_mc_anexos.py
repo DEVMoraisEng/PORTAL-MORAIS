@@ -477,3 +477,31 @@ def test_lista_de_esquecer_refaz_o_vinculo(monkeypatch, tmp_path):
     assert ra._esquecer() == {"101"}
     monkeypatch.setattr(ra, "ESQUECER_ARQ", str(tmp_path / "nao_existe.txt"))
     assert ra._esquecer() == set()
+
+
+def test_esquecer_vale_uma_vez_so(monkeypatch, tmp_path):
+    """O vínculo refeito pela regra nova grava cv=2 e não é esquecido de novo na rodada seguinte."""
+    arq = tmp_path / "esq.txt"
+    arq.write_text("101\n", encoding="utf-8")
+    monkeypatch.setattr(ra, "ESQUECER_ARQ", str(arq))
+    monkeypatch.setattr(ra, "sb_subir", lambda *a: None)
+    apagados = []
+    monkeypatch.setattr(ra, "sb_apagar", lambda c: apagados.extend(c))
+
+    class Erp(ErpListaSemNumero):
+        def __init__(self):
+            ErpListaSemNumero.__init__(self, validade=604800)
+
+    aud = {"dict": {"st": ["OK", "DIVERGENTE"]},
+           "cols": {"id": [101], "dp": [D(5)], "dv": [D(5)], "st": [1], "v": [10.0], "vp": [10.0], "d": ["AREIA"], "nd": [""]},
+           "fiscal": [],
+           "anexos": {"itens": {"101": {"v": "2026-11-01T00:00+00:00", "a": [{"f": "x", "p": "velho/arq"}],
+                                        "mc": {"tp": "errado", "parcelas": ["errada"]}}}}}
+    alvo = ra.escolher(aud)
+    leitor = ra.LeitorMC(Erp())
+    itens, _ = ra.rodada(leitor, aud, alvo)
+    assert itens["101"]["mc"]["tp"] == ErpFalso.UU % 151 and itens["101"]["mc"]["cv"] == ra.CASAMENTO_V
+    assert "velho/arq" in apagados
+    aud["anexos"] = {"itens": itens}
+    itens2, _ = ra.rodada(ra.LeitorMC(Erp()), aud, alvo)
+    assert itens2["101"]["mc"]["tp"] == ErpFalso.UU % 151        # não foi esquecido de novo

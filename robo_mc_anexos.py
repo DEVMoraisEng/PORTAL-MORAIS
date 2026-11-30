@@ -765,6 +765,8 @@ def _rechecar(it_ant, data_pag: str, lim: str, agora: dt.datetime) -> bool:
         return True
 
 
+#: 29/11: versão da regra de casamento gravada em "mc" — o anexos_esquecer.txt só refaz quem foi casado antes dela
+CASAMENTO_V = 2
 ESQUECER_ARQ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "anexos_esquecer.txt")
 
 
@@ -783,8 +785,9 @@ def rodada(leitor, aud, alvo, relogio=time.monotonic):
     # 29/11: lançamentos que a regra antiga ligou ao título errado do MC — esquece o que guardou (UUIDs e arquivos)
     # e procura de novo com a regra nova. A lista fica em anexos_esquecer.txt (um nº de lançamento por linha).
     esquecer = _esquecer()
-    apagar_velhos = [a["p"] for k, it in ant.items() if k in esquecer for a in it.get("a", []) if a.get("p")]
-    ant = {k: v for k, v in ant.items() if k not in esquecer}
+    velho = lambda k, it: k in esquecer and ((it or {}).get("mc") or {}).get("cv", 1) < CASAMENTO_V   # noqa: E731
+    apagar_velhos = [a["p"] for k, it in ant.items() if velho(k, it) for a in it.get("a", []) if a.get("p")]
+    ant = {k: v for k, v in ant.items() if not velho(k, v)}
     agora = dt.datetime.now(dt.timezone.utc)
     lim_rechecar = (HOJE - dt.timedelta(days=RECHECAR_DIAS)).isoformat()
     # 04/11 (pedido do dono, "se sempre conferir tudo vai demorar demais"): o robô LEMBRA os UUIDs do MC de cada
@@ -863,7 +866,7 @@ def rodada(leitor, aud, alvo, relogio=time.monotonic):
                 # achado na lista e sem tempo de abrir agora: a próxima rodada abre sem ler a lista de novo
                 novo = dict(it_ant or {})
                 novo.pop("nao_achado", None)
-                novo["mc"] = {"tp": achado.get("tp"), "parcelas": list(achado.get("parcelas") or [])[:6]}
+                novo["mc"] = {"tp": achado.get("tp"), "parcelas": list(achado.get("parcelas") or [])[:6], "cv": CASAMENTO_V}
                 itens[str(idl)] = novo
                 continue
             if it_ant:
@@ -933,7 +936,8 @@ def rodada(leitor, aud, alvo, relogio=time.monotonic):
                     log(f"  ! arquivo de …{str(idl)[-4:]}: {type(e).__name__}: {str(e)[:120]}")
             lista.append(reg)
         itens[str(idl)] = {"v": agora.isoformat(timespec="minutes"), "a": lista,
-                           "mc": {"tp": tp_lido or info.get("tp"), "parcelas": list(info.get("parcelas") or [])[:6]}}
+                           "mc": {"tp": tp_lido or info.get("tp"), "parcelas": list(info.get("parcelas") or [])[:6],
+                                  "cv": CASAMENTO_V if mapa.get(idl) else (_do_mc(it_ant) or {}).get("cv", 1)}}
     sb_apagar(apagar)
     return itens, {"a_abrir": sum(1 for x in itens.values() if not x.get("v") and x.get("mc")),
                    "nao_achados": sum(1 for x in itens.values() if not x.get("v") and x.get("nao_achado")),
