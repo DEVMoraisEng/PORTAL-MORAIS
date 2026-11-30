@@ -129,6 +129,8 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
 .leit li small.doc{background:var(--na-bg);color:var(--na)} .leit li small.esc{background:var(--at-bg);color:var(--at)}
 .pedeEsc{border:2px solid var(--at);background:var(--at-bg);color:var(--at);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:13px;font-weight:600}
 .pedeEsc .solta{background:var(--sup);border-color:var(--at)}
+.maisArq{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.arq .ord{display:flex;gap:6px}
 .pedeEsc.ok{border-color:var(--ok);background:var(--ok-bg);color:var(--ok)}
 .passos{margin:0;padding-left:18px;font-size:12.5px;color:var(--text3)}
 .passos li{margin:2px 0}
@@ -172,10 +174,14 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
     <div class="tit"><span class="cond">3 · Despacho</span></div>
     <div class="solta" id="drop" tabindex="0" role="button" aria-label="Anexar o despacho da prefeitura">
       <b>Solte aqui o despacho (PDF ou prints)</b>
-      <span>ou toque para escolher. Pode juntar a escritura se a correção pedir CPF, área ou medidas do lote.</span>
+      <span>ou toque para escolher. Pode mandar vários prints de uma vez, na ordem do parecer. Pode juntar a escritura se a correção pedir CPF, área ou medidas do lote.</span>
     </div>
     <input type="file" id="file" accept="application/pdf,image/jpeg,image/png" multiple hidden>
     <div class="arqs" id="arqs"></div>
+    <div class="maisArq hide" id="maisArq">
+      <button class="btn sec" type="button" id="maisFotos">+ Anexar mais prints / fotos</button>
+      <span class="dica" id="maisInfo"></span>
+    </div>
     <div class="leit hide" id="leit" aria-live="polite"></div>
     <div class="pedeEsc hide" id="pedeEsc" aria-live="polite">
       <div id="pedeEscTxt"></div>
@@ -227,7 +233,7 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
 const CHAVE_ACESSO = "CORREÇÕES DE PROJETO";
 const $ = id => document.getElementById(id);
 const S = { obras:[], obra:null, pref:null, arqs:[], pedidos:[], filtro:"todos", enviando:false };
-const MAX_ARQ = 8, MAX_BYTES = 15*1024*1024, MAX_TOTAL = 25*1024*1024;
+const MAX_ARQ = 12, MAX_BYTES = 15*1024*1024, MAX_TOTAL = 25*1024*1024;
 const TIPOS = ["application/pdf","image/jpeg","image/png"];
 const MSG = {
   SEM_PERMISSAO: 'Seu login não tem o acesso "'+CHAVE_ACESSO+'". Peça ao ADM para liberar no banco LOGINS.',
@@ -307,15 +313,22 @@ function addArquivos(lista, papelFixo){
 }
 function pintarArqs(){
   $("arqs").innerHTML = S.arqs.map((a,i)=>`<div class="arq">
-    <div class="nm">${esc(a.file.name)}<small>${a.file.type==="application/pdf"?"PDF":"Imagem"} · ${kb(a.file.size)}</small></div>
-    <button class="btn x" type="button" data-rm="${i}" aria-label="Tirar ${esc(a.file.name)}">✕</button>
+    <div class="nm">${i+1}. ${esc(a.file.name)}<small>${a.file.type==="application/pdf"?"PDF":"Imagem"} · ${kb(a.file.size)}</small></div>
+    <div class="ord">${S.arqs.length>1?`<button class="btn sec" type="button" data-sobe="${i}" aria-label="Subir ${esc(a.file.name)}"${i?"":" disabled"}>↑</button>`:""}<button class="btn x" type="button" data-rm="${i}" aria-label="Tirar ${esc(a.file.name)}">✕</button></div>
     <select data-papel="${i}" aria-label="O que é ${esc(a.file.name)}">
       <option value="despacho"${a.papel==="despacho"?" selected":""}>Despacho / parecer da prefeitura</option>
       <option value="escritura"${a.papel==="escritura"?" selected":""}>Escritura / matrícula</option>
       <option value="outro"${a.papel==="outro"?" selected":""}>Outro (referência)</option>
     </select></div>`).join("");
+  $("maisArq").classList.toggle("hide", !S.arqs.length);
+  $("maisFotos").disabled = S.arqs.length>=MAX_ARQ;
+  $("maisInfo").textContent = S.arqs.length>=MAX_ARQ ? `Máximo de ${MAX_ARQ} arquivos.` : `${S.arqs.length} de ${MAX_ARQ} arquivos`;
 }
-$("arqs").onclick=e=>{ const b=e.target.closest("[data-rm]"); if(b){ S.arqs.splice(+b.dataset.rm,1); pintarArqs(); pronto(); lerDespacho(); } };
+$("arqs").onclick=e=>{
+  const b=e.target.closest("[data-rm]"); if(b){ S.arqs.splice(+b.dataset.rm,1); pintarArqs(); pronto(); lerDespacho(); return; }
+  const u=e.target.closest("[data-sobe]"); if(u&&+u.dataset.sobe>0){ const i=+u.dataset.sobe; [S.arqs[i-1],S.arqs[i]]=[S.arqs[i],S.arqs[i-1]]; pintarArqs(); lerDespacho(); }
+};
+$("maisFotos").onclick=()=>$("file").click();
 $("arqs").onchange=e=>{ const s=e.target.closest("[data-papel]"); if(s){ S.arqs[+s.dataset.papel].papel=s.value; pronto(); lerDespacho(); } };
 const drop=$("drop");
 drop.onclick=()=>$("file").click();
@@ -364,7 +377,24 @@ async function paginasDoArquivo(f, max){
   }
   return {imgs:out, texto:textos.join("\n")};
 }
-const PROMPT_LEITURA = `Você é o analista de projetos da Morais Engenharia. As imagens são o despacho/parecer de correção da prefeitura (Senador Canedo ou Goiânia) de um projeto arquitetônico de aprovação.
+/* Vários prints de celular (estreitos e compridos): junta 2, 3 ou 4 lado a lado, na ordem, para caber nas 6
+   imagens que a leitura aceita. */
+async function juntarEmSeis(imgs){
+  const por=Math.ceil(imgs.length/6), out=[];
+  const carregar=b=>new Promise((ok,er)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=er; i.src="data:image/jpeg;base64,"+b; });
+  for (let k=0;k<imgs.length;k+=por){
+    const grupo=await Promise.all(imgs.slice(k,k+por).map(carregar));
+    const H=Math.min(1800, Math.max(...grupo.map(i=>i.naturalHeight)));
+    const ws=grupo.map(i=>Math.round(i.naturalWidth*H/i.naturalHeight)), W=ws.reduce((a,b)=>a+b,0)+12*(grupo.length-1);
+    const esc=Math.min(1, 2400/W), c=document.createElement("canvas");
+    c.width=Math.round(W*esc); c.height=Math.round(H*esc);
+    const g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,c.width,c.height);
+    let x=0; grupo.forEach((im,j)=>{ g.drawImage(im, x*esc, 0, ws[j]*esc, H*esc); x+=ws[j]+12; });
+    out.push(await jpegDeCanvas(c));
+  }
+  return out;
+}
+const PROMPT_LEITURA = `Você é o analista de projetos da Morais Engenharia. As imagens são o despacho/parecer de correção da prefeitura (às vezes vários prints de celular, lado a lado e em ordem: leia da esquerda para a direita, sem repetir o texto que aparece em dois prints) (Senador Canedo ou Goiânia) de um projeto arquitetônico de aprovação.
 Liste TODOS os itens que a prefeitura pediu, na ordem, cada um numa frase curta e fiel ao texto. Para cada item diga:
 - tipo: "projeto" (mudança no desenho/prancha) ou "documento" (ART/RRT, taxa, certidão, requerimento, assinatura, anexar documento);
 - escritura: true se, para corrigir, for preciso dado que está na escritura/matrícula/certidão do lote (CPF ou CNPJ do proprietário ou responsável legal, nome do proprietário, área do lote, medidas/testada/confrontações, número da matrícula); senão false.
@@ -377,12 +407,13 @@ async function lerDespacho(){
   $("leit").innerHTML=`<h3>Lendo o despacho…</h3><p class="dica">A página está lendo o que a prefeitura pediu.</p>`;
   let imgs=[], texto="";
   try{
-    for (const a of desp){ const r=await paginasDoArquivo(a.file, 6-imgs.length); imgs=imgs.concat(r.imgs); texto+=r.texto+"\n"; if(imgs.length>=6) break; }
+    for (const a of desp){ const r=await paginasDoArquivo(a.file, 6); imgs=imgs.concat(r.imgs); texto+=r.texto+"\n"; if(imgs.length>=24) break; }
   }catch(e){ if(vez!==leituraVez) return; $("leit").innerHTML=`<h3>Não consegui abrir o despacho</h3><p class="dica">O robô lê de novo à noite. Se a correção pedir CPF, área ou medidas do lote, anexe a escritura.</p>`; return; }
   if (vez!==leituraVez) return;
   const m=texto.match(RE_ESC);
   if (m){ S.leitura={precisa_escritura:true, motivo:`O despacho fala em "${m[0]}".`, itens:[]}; pintarPedeEsc(); }
   if (!imgs.length){ $("leit").classList.add("hide"); return; }
+  if (imgs.length>6) imgs=await juntarEmSeis(imgs);
   try{
     const j=await chamar({action:"analistaLer", prompt:PROMPT_LEITURA, imagens:imgs.filter(b=>b.length<2700000).slice(0,6)}, 180000);
     if (vez!==leituraVez) return;
