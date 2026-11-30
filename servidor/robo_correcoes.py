@@ -52,7 +52,7 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-VERSAO = "c3"
+VERSAO = "c4"
 AQUI = pathlib.Path(__file__).resolve().parent
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
 CONFIG = CENTRAL / "robos-portal.json"
@@ -479,6 +479,8 @@ def travar() -> bool:
 
 def rodar(args) -> int:
     cfg = ler_config()
+    if getattr(args, "motor", False):
+        cfg["motor_ligado"] = True
     if not args.agora and not dentro_da_janela(dt.datetime.now(), cfg.get("inicio", "22:00"), cfg.get("fim", "06:00")):
         log("correções: fora do horário (%s–%s); nada a fazer" % (cfg.get("inicio", "22:00"), cfg.get("fim", "06:00")))
         return 0
@@ -547,7 +549,35 @@ def verificar() -> int:
     ia = cfg.get("ia_chave_arquivo")
     print("Chave de IA (fase 2): %s" % ("arquivo ok" if ia and pathlib.Path(ia).exists() else "falta o arquivo %s" % ia))
     print("Motor do Revit: %s" % ("LIGADO" if cfg.get("motor_ligado") else "desligado (fase 1: só confere o pedido)"))
+    # fase 2: o que o motor precisa nesta máquina
+    exe = pathlib.Path(cfg.get("revit_exe") or r"C:\Program Files\Autodesk\Revit 2025\Revit.exe")
+    print("Revit: %s" % ("ok" if exe.exists() else "NÃO ACHEI %s (revit_exe)" % exe))
+    ext = AQUI / "revit" / "MoraisRobo.extension" / "startup.py"
+    print("Extensão MoraisRobo: %s" % ("ok (%s)" % ext.parent.parent if ext.exists() else "NÃO ACHEI"))
+    for mod, pip in (("fitz", "pymupdf"), ("PIL", "pillow")):
+        try:
+            __import__(mod)
+            print("Python %s: ok" % pip)
+        except ImportError:
+            print("Python %s: FALTA (pip install %s)" % (pip, pip))
     return 0 if ok else 1
+
+
+def testar_revit() -> int:
+    """Abre o Revit, confere as rotas da extensão MoraisRobo e fecha. Não abre nenhum projeto."""
+    import correcoes_motor as M
+    cfg = ler_config()
+    rv = M.Revit(cfg, log=print)
+    try:
+        rv.garantir()
+        st = rv.chamar("status", tempo=30)
+        print("Rotas MoraisRobo: %s · Revit %s" % ("ok" if st.get("ok") else "FALHOU %s" % st, st.get("revit")))
+        return 0 if st.get("ok") else 1
+    except Exception as e:
+        print("Rotas MoraisRobo: FALHOU (%s)" % e)
+        return 1
+    finally:
+        rv.fechar()
 
 
 def main(argv=None) -> int:
@@ -555,6 +585,8 @@ def main(argv=None) -> int:
     ap.add_argument("--agora", action="store_true", help="atende fora do horário da noite")
     ap.add_argument("--id", help="um pedido só (uuid)")
     ap.add_argument("--verificar", action="store_true")
+    ap.add_argument("--motor", action="store_true", help="liga o motor do Revit só nesta rodada (piloto)")
+    ap.add_argument("--testar-revit", action="store_true", help="abre o Revit, confere as rotas MoraisRobo e fecha")
     args = ap.parse_args(argv)
     if args.id and not RE_ID.match(args.id.lower()):
         print("id inválido")
@@ -563,6 +595,8 @@ def main(argv=None) -> int:
         args.id = args.id.lower()
     if args.verificar:
         return verificar()
+    if args.testar_revit:
+        return testar_revit()
     return rodar(args)
 
 
