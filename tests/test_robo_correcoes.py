@@ -162,3 +162,23 @@ def test_onedrive_da_empresa_com_outro_nome(tmp_path):
     outro = tmp_path / "casa2" / "OneDrive" / "Morais Engenharia e Construção" / "PROJETO"
     outro.mkdir(parents=True)
     assert C.achar_raiz_projeto({}, tmp_path / "casa2") == [str(outro)]
+
+
+def test_erro_com_caractere_quebrado_nao_prende_o_pedido(tmp_path, monkeypatch):
+    """30/11: um erro do Revit com caractere quebrado derrubou o robô e o pedido ficou RODANDO."""
+    monkeypatch.setattr(C, "TRABALHO", tmp_path / "trab")
+    monkeypatch.setattr(C, "LOGS", tmp_path / "logs")
+    _arvore(tmp_path, "PROJETO/L/TB 01 QD 01 LT 01/ARQ/ARQ - X.rvt")
+    import types
+    motor = types.ModuleType("correcoes_motor")
+
+    def rodar(**kw):
+        raise RuntimeError("o Revit não abriu o modelo: AUTOMA\udcc7\udcd5ES")
+    motor.rodar = rodar
+    monkeypatch.setitem(sys.modules, "correcoes_motor", motor)
+    s = FakeSupa()
+    ped = {"id": "3" * 8 + "-3333-3333-3333-" + "3" * 12, "obra": "TB 01 QD 01 LT 01", "prefeitura": "SC", "anexos": []}
+    assert C.atender(s, {"projetos_raiz": [str(tmp_path / "PROJETO")], "motor_ligado": True}, ped) == "ERRO"
+    corpo = s.patches[-1][2]
+    assert corpo["situacao"] == "ERRO" and any("não abriu o modelo" in a for a in corpo["resultado"]["avisos"])
+    assert (tmp_path / "trab" / ped["id"] / "erro.txt").exists()

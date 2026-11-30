@@ -27,10 +27,44 @@ import traceback
 from pyrevit import routes
 from Autodesk.Revit import DB
 
-VERSAO = "r1"
+VERSAO = "r2"   # r2 (30/11): abre sem ativar se preciso, fecha janelas do Revit sozinho e conta quais foram
 API = routes.API("morais-robo")
 ARQ_TOKEN = u"C:\\AUTOMA\u00c7\u00d5ES MAIS CONTROLE\\_chaves\\revit-robo.txt"
 TMP = os.path.join(os.environ.get("TEMP", "C:\\Windows\\Temp"), "morais-robo")
+
+
+ESTADO = {"doc": None, "dialogos": [], "ativo": False}
+
+
+def _dialogo(sender, args):
+    """Enquanto o robô trabalha, janela do Revit (aviso, vínculo não achado, atualização…) é respondida sozinha
+    com o botão padrão e anotada; nada fica esperando clique numa tela que ninguém vê."""
+    if not ESTADO["ativo"]:
+        return
+    try:
+        ident = getattr(args, "DialogId", "") or type(args).__name__
+        msg = getattr(args, "Message", "") or ""
+        ESTADO["dialogos"].append((u"%s: %s" % (ident, msg))[:200])
+        ESTADO["dialogos"] = ESTADO["dialogos"][-30:]
+        args.OverrideResult(1)      # IDOK / primeiro botão
+    except Exception:
+        pass
+
+
+try:
+    __revit__.DialogBoxShowing += _dialogo   # noqa: F821 (pyRevit)
+except Exception:
+    pass
+
+
+def _doc(uiapp):
+    d = ESTADO.get("doc")
+    try:
+        if d is not None and d.IsValidObject:
+            return d
+    except Exception:
+        pass
+    return uiapp.ActiveUIDocument.Document if uiapp.ActiveUIDocument else None
 
 
 def _token():
@@ -67,8 +101,8 @@ def _erro(e):
 def status(request, uiapp):
     if not _ok(request):
         return _negado()
-    doc = uiapp.ActiveUIDocument.Document if uiapp.ActiveUIDocument else None
-    return _resp({"ok": True, "versao": VERSAO, "revit": uiapp.Application.VersionNumber,
+    doc = _doc(uiapp)
+    return _resp({"ok": True, "versao": VERSAO, "dialogos": ESTADO["dialogos"][-10:], "revit": uiapp.Application.VersionNumber,
                   "documento": doc.PathName if doc else None, "modificado": bool(doc and doc.IsModified)})
 
 
@@ -85,20 +119,34 @@ class _SemAvisos(DB.IFailuresPreprocessor):
 def abrir(request, uiapp):
     if not _ok(request):
         return _negado()
+    ESTADO["ativo"] = True
+    caminho = _dados(request).get("caminho") or ""
+    if not os.path.isfile(caminho) or not caminho.lower().endswith(".rvt"):
+        return _resp({"ok": False, "erro": "ARQUIVO_NAO_EXISTE: %s" % caminho}, 400)
+    for d in uiapp.Application.Documents:
+        try:
+            if os.path.normcase(d.PathName) == os.path.normcase(caminho):
+                ESTADO["doc"] = d
+                return _resp({"ok": True, "documento": d.PathName, "ja_aberto": True})
+        except Exception:
+            pass
+    erros = []
+    op = DB.OpenOptions()
+    op.Audit = False
+    mp = DB.ModelPathUtils.ConvertUserVisiblePathToModelPath(caminho)
     try:
-        caminho = _dados(request).get("caminho") or ""
-        if not os.path.isfile(caminho) or not caminho.lower().endswith(".rvt"):
-            return _resp({"ok": False, "erro": "ARQUIVO_NAO_EXISTE"}, 400)
-        atual = uiapp.ActiveUIDocument.Document if uiapp.ActiveUIDocument else None
-        if atual is not None and os.path.normcase(atual.PathName) == os.path.normcase(caminho):
-            return _resp({"ok": True, "documento": atual.PathName, "ja_aberto": True})
-        op = DB.OpenOptions()
-        op.Audit = False
-        mp = DB.ModelPathUtils.ConvertUserVisiblePathToModelPath(caminho)
         uidoc = uiapp.OpenAndActivateDocument(mp, op, False)
-        return _resp({"ok": True, "documento": uidoc.Document.PathName})
+        ESTADO["doc"] = uidoc.Document
+        return _resp({"ok": True, "documento": uidoc.Document.PathName, "modo": "ativado"})
     except Exception as e:
-        return _erro(e)
+        erros.append(u"OpenAndActivateDocument: %s" % e)
+    try:   # sem ativar (rota chamada de dentro de um evento externo)
+        d = uiapp.Application.OpenDocumentFile(mp, op)
+        ESTADO["doc"] = d
+        return _resp({"ok": True, "documento": d.PathName, "modo": "sem ativar"})
+    except Exception as e:
+        erros.append(u"OpenDocumentFile: %s" % e)
+    return _resp({"ok": False, "erro": u" | ".join(erros)[:800], "dialogos": ESTADO["dialogos"][-10:]}, 500)
 
 
 class _Saida(object):
@@ -121,7 +169,7 @@ def executar(request, uiapp):
         return _negado()
     codigo = _dados(request).get("codigo") or ""
     uidoc = uiapp.ActiveUIDocument
-    doc = uidoc.Document if uidoc else None
+    doc = _doc(uiapp)
     if doc is None:
         return _resp({"ok": False, "erro": "SEM_DOCUMENTO"}, 400)
     saida, antes = _Saida(), sys.stdout
@@ -143,7 +191,7 @@ def executar(request, uiapp):
 def vistas(request, uiapp):
     if not _ok(request):
         return _negado()
-    doc = uiapp.ActiveUIDocument.Document
+    doc = _doc(uiapp)
     out = []
     for v in DB.FilteredElementCollector(doc).OfClass(DB.View).ToElements():
         if v.IsTemplate:
@@ -163,7 +211,7 @@ def imagem(request, uiapp):
         return _negado()
     try:
         d = _dados(request)
-        doc = uiapp.ActiveUIDocument.Document
+        doc = _doc(uiapp)
         vid = DB.ElementId(int(d.get("id")))
         if not os.path.isdir(TMP):
             os.makedirs(TMP)
@@ -202,7 +250,7 @@ def salvar(request, uiapp):
     if not _ok(request):
         return _negado()
     try:
-        doc = uiapp.ActiveUIDocument.Document
+        doc = _doc(uiapp)
         doc.Save()
         return _resp({"ok": True, "modificado": doc.IsModified})
     except Exception as e:
@@ -215,7 +263,7 @@ def pdf(request, uiapp):
         return _negado()
     try:
         d = _dados(request)
-        doc = uiapp.ActiveUIDocument.Document
+        doc = _doc(uiapp)
         from System.Collections.Generic import List
         ids = List[DB.ElementId]([DB.ElementId(int(i)) for i in d.get("ids") or []])
         if ids.Count == 0:

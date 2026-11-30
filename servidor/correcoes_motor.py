@@ -19,7 +19,8 @@ Configuração (robos-portal.json › "correcoes", tudo opcional):
     "ia_chave_arquivo": "C:\\\\AUTOMAÇÕES MAIS CONTROLE\\\\_chaves\\\\anthropic-correcoes.txt",
     "ia_modelo": "claude-sonnet-5-5",
     "ia_max_passos": 80,            # chamadas de ferramenta por pedido
-    "ia_max_tokens": 3000000        # teto de tokens (entrada + saída) por pedido
+    "ia_max_tokens": 3000000,       # teto de tokens (entrada + saída) por pedido
+    "ia_max_min": 90                # tempo máximo da IA por pedido (minutos)
 """
 from __future__ import annotations
 
@@ -249,8 +250,9 @@ def podar_imagens(mensagens: list, manter: int = IMAGENS_NO_HISTORICO) -> None:
 class Sessao:
     """Uma conversa com a IA para um pedido. Ferramentas executadas no Revit; resultados guardados aqui."""
 
-    def __init__(self, revit: Revit, log=print):
+    def __init__(self, revit: Revit, log=print, progresso=None):
         self.revit, self.log = revit, log
+        self.progresso = progresso or (lambda texto, passos: None)
         self.itens: list[dict] = []
         self.pranchas: list[int] = []
         self.resumo = ""
@@ -260,6 +262,7 @@ class Sessao:
     def ferramenta(self, nome: str, ent: dict) -> list | str:
         if nome == "revit_exec":
             self.passos.append("Revit: %s" % str(ent.get("para_que") or "")[:160])
+            self.progresso(str(ent.get("para_que") or "mexendo no modelo"), self.passos)
             r = self.revit.chamar("exec", {"codigo": ent.get("codigo") or ""})
             return ("OK\n" if r.get("ok") else "ERRO\n") + (r.get("saida") or "") + ("\n" + r["erro"] if r.get("erro") else "")
         if nome == "revit_vistas":
@@ -279,6 +282,8 @@ class Sessao:
                 return "status inválido"
             self.itens.append({"pedido": str(ent.get("pedido") or "")[:400], "status": st,
                                "feito": str(ent.get("feito") or "")[:600], "motivo": str(ent.get("motivo") or "")[:600]})
+            self.passos.append("Item %s: %s" % (st, str(ent.get("pedido") or "")[:120]))
+            self.progresso("%d item(ns) registrado(s)" % len(self.itens), self.passos)
             return "registrado (%d itens)" % len(self.itens)
         if nome == "concluir":
             self.pranchas = [int(x) for x in ent.get("pranchas_pdf") or []]
@@ -289,12 +294,13 @@ class Sessao:
 
 
 def conversar(sessao: Sessao, chave: str, modelo: str, sistema: str, primeira: list, max_passos: int,
-              max_tokens: int, urlopen=urllib.request.urlopen) -> dict:
+              max_tokens: int, urlopen=urllib.request.urlopen, max_seg: float = 90 * 60) -> dict:
     msgs = [{"role": "user", "content": primeira}]
     gasto = {"entrada": 0, "saida": 0, "passos": 0}
+    inicio = time.time()
     while not sessao.concluiu:
-        if gasto["passos"] >= max_passos or gasto["entrada"] + gasto["saida"] >= max_tokens:
-            sessao.log("motor: limite de passos/tokens atingido")
+        if gasto["passos"] >= max_passos or gasto["entrada"] + gasto["saida"] >= max_tokens or time.time() - inicio > max_seg:
+            sessao.log("motor: limite de passos/tokens/tempo atingido")
             break
         r = chamar_ia(chave, {"model": modelo, "max_tokens": 8000, "system": sistema, "tools": FERRAMENTAS,
                               "messages": msgs}, urlopen=urlopen)
@@ -326,7 +332,8 @@ def conversar(sessao: Sessao, chave: str, modelo: str, sistema: str, primeira: l
 
 # ------------------------------------------------------------------ entrada do robo_correcoes
 def rodar(ped: dict, cfg: dict, rvt: pathlib.Path, entrada: pathlib.Path, saida: pathlib.Path, log=print,
-          revit: Revit | None = None, urlopen=urllib.request.urlopen) -> dict:
+          revit: Revit | None = None, urlopen=urllib.request.urlopen, progresso=None) -> dict:
+    progresso = progresso or (lambda texto, passos: None)
     avisos: list[str] = []
     arq_chave = cfg.get("ia_chave_arquivo")
     if not (arq_chave and pathlib.Path(arq_chave).exists()):
@@ -352,24 +359,31 @@ def rodar(ped: dict, cfg: dict, rvt: pathlib.Path, entrada: pathlib.Path, saida:
     primeira.append({"type": "text", "text": "Observações da equipe: %s" % (ped.get("obs") or "(nenhuma)")})
 
     revit = revit or Revit(cfg, log=log)
+    progresso("abrindo o Revit", [])
     revit.garantir()
+    progresso("abrindo o modelo %s" % rvt.name, [])
+    log("motor: abrindo o modelo")
     r = revit.chamar("abrir", {"caminho": str(rvt)}, tempo=1800)
     if not r.get("ok"):
         revit.fechar()
-        raise RuntimeError("o Revit não abriu o modelo: %s" % (r.get("erro") or "sem detalhe"))
+        raise RuntimeError("o Revit não abriu o modelo: %s%s" % (r.get("erro") or "sem detalhe",
+                                                                 " — janelas do Revit: %s" % "; ".join(r.get("dialogos") or []) if r.get("dialogos") else ""))
+    log("motor: modelo aberto; IA trabalhando")
 
     try:
-        return _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen)
+        return _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso)
     finally:
         revit.fechar()
 
 
-def _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen) -> dict:
-    sessao = Sessao(revit, log=log)
+def _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso) -> dict:
+    sessao = Sessao(revit, log=log, progresso=progresso)
     sistema = INSTRUCOES.format(obra=ped.get("obra") or "", regras=REGRAS,
                                 prefeitura="Senador Canedo" if ped.get("prefeitura") == "SC" else "Goiânia")
     gasto = conversar(sessao, chave, cfg.get("ia_modelo") or "claude-sonnet-5-5", sistema, primeira,
-                      int(cfg.get("ia_max_passos") or 80), int(cfg.get("ia_max_tokens") or 3000000), urlopen=urlopen)
+                      int(cfg.get("ia_max_passos") or 80), int(cfg.get("ia_max_tokens") or 3000000), urlopen=urlopen,
+                      max_seg=60 * float(cfg.get("ia_max_min") or 90))
+    progresso("salvando e exportando o PDF", sessao.passos)
     if not sessao.concluiu:
         avisos.append("A IA não terminou dentro do limite (%d passos); o que foi feito está registrado." % gasto["passos"])
 
