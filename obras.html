@@ -369,7 +369,7 @@ html[data-tema="escuro"] .tile>b{color:var(--text)}
 html[data-tema="escuro"] .orc-kpis .kp b{color:var(--text)}
 .orc-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;position:sticky;top:44px;z-index:2;background:var(--bg2);padding:6px 0}
 .orc-bar .busca{max-width:320px}
-.orc-bar .mults{display:flex;gap:8px;align-items:center;font-size:11.5px;font-weight:700;color:var(--text3)}
+.orc-bar .mults{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:11.5px;font-weight:700;color:var(--text3);min-width:0;max-width:100%}
 .orc-bar .mults input{width:46px;padding:4px 6px;font-size:12px}
 .orc-bar .bt:disabled{opacity:.5;cursor:not-allowed}
 .orc-av{background:#FFF3E0;border:1px solid #FCD9A8;color:#8a4a06;border-radius:10px;padding:8px 12px;font-size:12px;margin-bottom:8px}
@@ -497,6 +497,82 @@ html[data-tema="escuro"] .orc-tab tr.ft td{background:#2b2414}
 .orc-fs{border:0;padding:0;margin:0;min-width:0}
 .orc-fs[disabled] .orc-tab input,.orc-fs[disabled] .orc-tab button{opacity:.75;cursor:not-allowed}
 .orc-tab .tg.mc{color:#6B3FA0;background:#F3ECFB;border-color:#D9C7F0}
+/* 30/11/26 — PDF "Ajustes e pendências" (3D e Orçamento) */
+.orc-tab td.obs{padding:3px 5px}
+.orc-tab td.obs textarea{width:100%;min-height:30px;resize:vertical;font:inherit;font-size:12px;padding:4px 6px;border:1px solid transparent;background:var(--sup2);border-radius:6px;color:var(--text)}
+.orc-tab td.obs textarea:hover,.orc-tab td.obs textarea:focus{border-color:var(--border)}
+.av-ok{background:var(--sup);border:1px solid var(--border);border-radius:999px;color:var(--verde-esc);font:inherit;font-size:10.5px;font-weight:800;padding:0 7px;cursor:pointer;vertical-align:1px}
+.av-ok:hover{background:var(--verde-esc);color:#fff}
+.orc-av .oa-l{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:2px 0}
+.cf-res{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.cf-n{font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;border:1px solid var(--border);background:var(--sup);color:var(--text3)}
+.cf-n.alto{border-color:var(--verm);color:var(--verm)}.cf-n.medio{border-color:#F0A04B;color:#B45309}.cf-n.ok{border-color:var(--verde);color:var(--verde-esc)}
+.cf-et{margin-bottom:12px;border:1px solid var(--border2);border-radius:10px;overflow:hidden;background:var(--sup)}
+.cf-eh{display:flex;gap:8px;align-items:baseline;background:var(--bg3);padding:7px 12px;border-bottom:1px solid var(--border2)}
+.cf-eh b{color:var(--azul-esc);font-size:13px}.cf-eh .cnt{font-size:11px;color:var(--text4);font-weight:700}.cf-eh .cnt i{color:var(--verm);font-style:normal}
+html[data-tema="escuro"] .cf-eh b{color:var(--text)}
+.cf-sub{font-size:11px;font-weight:800;color:var(--text3);padding:6px 12px 2px 22px;text-transform:uppercase;letter-spacing:.3px}
+.cf-et .cf-i{margin:5px 10px;width:auto;align-items:center;flex-wrap:wrap;cursor:default}
+.cf-i.alto{border-left-color:var(--verm)}.cf-i.baixo{border-left-color:var(--border)}.cf-i.ok{opacity:.7}
+.cf-i span.cf-gr{flex:0 0 auto}.cf-gr{font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;color:var(--text4);min-width:80px}
+.cf-i.alto .cf-gr{color:var(--verm)}.cf-i.medio .cf-gr{color:#B45309}
+.cf-tx{flex:1;min-width:200px;text-align:left;background:none;border:0;font:inherit;font-size:12.5px;color:var(--text);cursor:pointer;padding:0}
+.cf-tx:disabled{cursor:default}.cf-tx i{font-style:normal;font-size:11px;font-weight:700;color:var(--azul);white-space:nowrap}
+.cf-ok{background:var(--sup);border:1px solid var(--verde);color:var(--verde-esc);border-radius:8px;font:inherit;font-size:11.5px;font-weight:700;padding:4px 10px;cursor:pointer;min-height:30px}
+.cf-ok:hover{background:var(--verde-esc);color:#fff}
+.cf-feitos summary{cursor:pointer;font-weight:700;color:var(--verde-esc);padding:6px 0}
+.orc-proj{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;font-size:11.5px}
+.orc-proj .op-t{font-weight:800;color:var(--text3)}
+.op-p{display:inline-flex;flex-direction:column;border:1px solid var(--border);border-radius:9px;padding:3px 9px;background:var(--sup);color:var(--text3);line-height:1.25}
+.op-p b{color:var(--text);font-size:11.5px}.op-p i{font-style:normal;font-size:10.5px;color:var(--text4)}.op-p.pr{border-color:#1baf7a}
+.op-al{border:2px solid var(--verm);background:#FEF0EE;color:#B42318;border-radius:999px;font:inherit;font-size:12px;font-weight:800;padding:5px 12px;cursor:pointer;min-height:34px}
+.op-al.rg{border-color:#F0A04B;background:#FFF7EC;color:#B45309}
+html[data-tema="escuro"] .op-al{background:#3d1d1a;color:#ffb4ab}html[data-tema="escuro"] .op-al.rg{background:#3a2d12;color:#f0c95f}
+.orc-mud{border:1px solid var(--border2);border-left:4px solid var(--verm);background:var(--sup);border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:12.5px}
+.orc-mud .om-h{font-weight:800;color:var(--text);margin-bottom:6px}
+.orc-mud .om-g{margin:6px 0}.orc-mud .om-g b{font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--text3)}
+.orc-mud ul{margin:3px 0 0;padding-left:18px}.orc-mud li{margin:1px 0;color:var(--text2,var(--text))}.orc-mud li.ed{color:var(--text4)}
+.orc-mud li.entra{color:#1E7A4C}.orc-mud li.sai{color:#B42318}
+.orc-mud .om-b,.orc-mod .om-b{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.orc-mod .om-b .sp{flex:1}
+.hc-bt.on{border-color:var(--verde)!important;color:var(--verde-esc)!important}
+.hc-l{display:flex;flex-direction:column;gap:6px}.hc-l select{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--sup);color:var(--text);min-width:0;width:100%}
+.ob-f{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ob-ft{background:var(--sup2);border:1px solid var(--border);border-radius:999px;font:inherit;font-size:12px;font-weight:700;padding:5px 12px;cursor:pointer;color:var(--text3);min-height:32px}
+.ob-ft.on{background:var(--azul);border-color:var(--azul);color:#fff}
+.ob-n{font-size:11px;color:var(--text4);font-weight:600;margin-left:auto}
+.ob-de{font-size:12px;color:var(--text3);background:var(--sup2);border-radius:8px;padding:6px 10px}
+.ob-tp{font-weight:800}.ob-tp.c{color:#5B3FA6}.ob-tp.i{color:#13865d}
+.ob-mais{align-self:center;margin:6px 0}
+/* observações de projeto (js/obra-obs-projeto.js) */
+.obs-proj{margin:10px 22px 0;padding:10px 14px;background:var(--sup);border:1px solid var(--border2);border-radius:12px;display:flex;flex-direction:column;gap:8px}
+.op-cab{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.op-cab b{font-size:14px;color:var(--text)}.op-cab .sp,.op-bs .sp,.op-ih .sp{flex:1}
+.op-cab .mu,.obs-proj .mu{font-size:11.5px;color:var(--text4)}
+.op-n{background:var(--verm);color:#fff;border-radius:999px;font-size:11px;font-weight:800;padding:1px 8px}
+.op-nv,.op-rp{display:flex;flex-direction:column;gap:6px}
+.obs-proj textarea{font:inherit;font-size:13px;padding:8px 10px;border:1.5px solid var(--border2);border-radius:8px;background:var(--sup2);color:var(--text);resize:vertical;width:100%}
+.op-bs{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.op-up{position:relative;overflow:hidden;cursor:pointer}.op-up input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.op-pa{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--text3)}
+.op-pa select{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--sup);color:var(--text);max-width:220px}
+.op-th{display:flex;gap:6px;flex-wrap:wrap}
+.op-tm{position:relative;display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--sup2);font-size:11.5px;min-height:44px}
+.op-tm img{display:block;max-width:140px;max-height:96px}
+.op-tm button{position:absolute;top:2px;right:2px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:999px;width:22px;height:22px;cursor:pointer;font-size:11px}
+.op-ax{font-size:12px;color:var(--azul);font-weight:700}
+.op-it{border:1px solid var(--border2);border-left:4px solid #F0A04B;border-radius:9px;padding:6px 10px;background:var(--sup)}
+.op-it.fim{border-left-color:var(--verde);opacity:.85}
+.op-ih{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.op-ab{background:none;border:0;font:inherit;font-size:13px;color:var(--text);cursor:pointer;text-align:left;padding:4px 0;min-height:32px;max-width:100%}
+.op-st{font-size:10.5px;font-weight:800;border-radius:999px;padding:1px 8px;background:#FFF3E0;color:#B45309}.op-st.ok{background:#E8F6EE;color:#1E7A4C}
+.op-fin{background:var(--verde-btn)!important;color:#0c3f22!important;font-weight:800}
+.op-dt{border-top:1px dashed var(--border2);margin-top:6px;padding-top:6px;display:flex;flex-direction:column;gap:8px}
+.op-tx{white-space:pre-wrap;font-size:13px;color:var(--text)}
+.op-c{background:var(--sup2);border-radius:8px;padding:6px 10px;font-size:12.5px;display:flex;flex-direction:column;gap:4px}.op-c small{color:var(--text4)}
+.op-vz{font-size:12px}.op-hist summary{cursor:pointer;font-weight:700;color:var(--text3);font-size:12.5px;padding:4px 0}
+.op-hist .op-it{margin-top:6px}
+@media (max-width:700px){.obs-proj{margin:10px 10px 0}.obs-proj textarea,.op-pa select,.hc-l select,.orc-tab td.obs textarea{font-size:16px}.op-bs .bt,.op-fin,.cf-ok,.ob-ft,.av-ok,.op-al{min-height:44px}.op-cola{display:none}.av-ok{padding:0 12px}}
+
 html[data-tema="escuro"] .orc-tab .tg.mc{color:#d4b8f5;background:#2c2140;border-color:#4b3870}
 .orc-envio.pronto{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1.5px dashed var(--verde);background:rgba(76,217,100,.06);color:var(--text)}
 .orc-envio.pronto small.mu{color:var(--text4);font-weight:600}
@@ -779,8 +855,10 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
 <div class="toast" id="toast"></div>
 
 <script src="app.js?v=47"></script>
+<script src="rf-rotas.js?v=11"></script>
 <script src="atv-contadores.js?v=1"></script>
-<script src="js/obra-orcamento.js?v=21"></script>
+<script src="js/obra-orcamento.js?v=22"></script>
+<script src="js/obra-obs-projeto.js?v=1"></script>
 <script>
 /* ---------- tema ---------- */
 const TEMA_KEY="morais_tema";
@@ -2021,7 +2099,7 @@ function dadosOrcamento(o){
   return {lista:L,faltas:L.filter(x=>x.falta),form:f};
 }
 function ctxOrcamento(o){ return {form:lerFormulario(o),dados:dadosOrcamento(o)}; }
-window.ctxOrcamento=ctxOrcamento; window.OBRA_ATUAL=()=>OBRA; window.OBRA_OBJ=()=>obraDe(OBRA);
+window.ctxOrcamento=ctxOrcamento; window.OBRA_ATUAL=()=>OBRA; window.OBRA_OBJ=()=>obraDe(OBRA); window.OBRAS_LISTA=()=>D.obras;
 window.repintarOrcamento=function(){ const b=document.getElementById("orc-box"), o=obraDe(OBRA); if(!b||!o||ABA_OB!=="orc"||!window.OrcObra) return;
   const foco=document.activeElement&&b.contains(document.activeElement)&&document.activeElement.classList.contains("busca");
   b.innerHTML=OrcObra.html(o,ctxOrcamento(o)); const db=document.getElementById("orc-dados-box"); if(db&&OrcObra.dados) db.innerHTML=OrcObra.dados(o,ctxOrcamento(o)); if(foco){ const i=b.querySelector(".orc-bar .busca"); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } } };
@@ -2122,6 +2200,8 @@ function abaOrc(o){
   let h=`<div class="m3d-bar"><a class="bt az" href="visualizador-3d.html?obra=${encodeURIComponent(o.id)}" target="_blank" rel="noopener" title="Abre o 3D das disciplinas (ARQ, HID…) com as tabelas de quantitativos publicadas pelo Revit">🧊 Abrir modelo 3D</a>
       <div class="m3d-lay" id="m3d-lay"><span class="ajuda">Mesmo layout: carregando…</span></div>
       <span class="ajuda">Publicar ou atualizar: no Revit, <b>MORAIS → Geral → Publicar 3D</b>.</span></div>`;
+  /* 30/11/26 (dono): observações de projeto aqui em cima — viram alerta (atividade) para o Felipe, com prints (js/obra-obs-projeto.js) */
+  h+=`<div class="obs-proj" id="obs-proj">${window.ObsProj?"":`<div class="ajuda">⚠ não carregou o módulo das observações (js/obra-obs-projeto.js)</div>`}</div>`;
   /* 25/11/26 (dono): os dados da obra usados no orçamento ficam aqui, embaixo do 3D */
   h+=`<div class="orc-dados-box" id="orc-dados-box">${window.OrcObra&&OrcObra.dados?OrcObra.dados(o,ctxOrcamento(o)):""}</div>`;
   h+=`<div class="tab-top" style="margin-top:6px"><div class="tt"><b>Planilha prévia do orçamento</b><span>quantitativos do Revit + quantidades padrão da base + dados da obra e do formulário · custos do catálogo do Mais Controle</span></div></div>`;
@@ -2151,7 +2231,7 @@ function pintarObraPainel(){
   document.getElementById("p1-corpo").innerHTML=h;
   aplicarCombos(document.getElementById("p1-corpo"));
   /* o orçamento espera o formulário de obra chegar (padrões, arrimo, esgoto); o preCarregarConteudos repinta quando ele vem */
-  if(ABA_OB==="orc"){ carregarLayout3d(o.id); const cx=ctxOrcamento(o); if(window.OrcObra&&!cx.form.carregando) OrcObra.abrir(o,cx); }
+  if(ABA_OB==="orc"){ carregarLayout3d(o.id); if(window.ObsProj) ObsProj.montar(o); const cx=ctxOrcamento(o); if(window.OrcObra&&!cx.form.carregando) OrcObra.abrir(o,cx); }
 }
 
 /* 25/09/26 — GRAVAÇÃO OTIMISTA NA OBRA (mesma ideia da baixa de atividade).

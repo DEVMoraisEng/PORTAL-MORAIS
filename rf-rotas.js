@@ -24,7 +24,8 @@
      /* v5 */ "atvMural","procLote","atvLote","blocoAnexar","ckLista","ckCriar","ckMarcar","ckExcluir",
      /* v6 (28/09) */ "atvMuralCheck", /* v7 */ "atvAnexoUrl", /* v8 */ "atvDelta", /* v9 */ "blocoMover", /* v10 */ "blocoAnexarUrl", "blocoAnexarDoSupa",
      /* v12 (16/10) — atividade de outra aba aberta/gravada na aba Atividades */ "atvOutraAbrir", "atvOutraGravar",
-     /* v13 (21/10) — excluir comentário pelo portal */ "atvComentarioExcluir"
+     /* v13 (21/10) — excluir comentário pelo portal */ "atvComentarioExcluir",
+     /* v14 (30/11) — observações de projeto da obra */ "atvObsProjeto"
     ].forEach(a=>{ if(ACOES_NA_ESCRITA.indexOf(a)<0) ACOES_NA_ESCRITA.push(a); });
   }catch(e){}
 })();
@@ -72,7 +73,7 @@ const API_ATIVIDADES = "https://script.google.com/macros/s/AKfycbwmGaVaSo9kt2gId
       "atvComentarios","atvComentarioNovo","atvModelos","atvModeloUpdate","atvModeloExcluir","atvModeloCriar",
       "atvOp","atvPortal","aniversariantes","atvMural","procLote","atvLote","blocoAnexar","ckLista","ckCriar",
       "ckMarcar","ckExcluir","atvMuralCheck","atvAnexoUrl","atvDelta","blocoMover","blocoAnexarUrl","blocoAnexarDoSupa",
-      "atvOutraAbrir","atvOutraGravar","atvComentarioExcluir"];
+      "atvOutraAbrir","atvOutraGravar","atvComentarioExcluir","atvObsProjeto"];
     const urlAntes=urlDe;
     urlDe=function(action){ return RF.indexOf(action)>=0 ? API_ATIVIDADES : urlAntes(action); };
     if(!_faixas.atv) _faixas.atv={ max:2, emVoo:0, fila:[] };
