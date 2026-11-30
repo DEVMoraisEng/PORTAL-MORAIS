@@ -376,7 +376,7 @@ html[data-tema="escuro"] .orc-kpis .kp b{color:var(--text)}
 .orc-vazio{padding:30px;text-align:center;color:var(--text3);background:var(--sup);border:1px dashed var(--border2);border-radius:12px}
 .orc-tab{border:1px solid var(--border2);border-radius:12px;overflow:auto;background:var(--sup)}
 .orc-tab table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px}
-.orc-tab table{min-width:860px}   /* 30/11: no celular a planilha rola dentro do quadro em vez de espremer a descrição */
+.orc-tab table{min-width:1030px}   /* 30/11: no celular a planilha rola dentro do quadro em vez de espremer a descrição */
 .orc-tab thead th{position:sticky;top:0;background:var(--azul);color:#fff;font-size:10px;letter-spacing:.4px;text-transform:uppercase;padding:8px 8px;text-align:center;z-index:1;border-right:1px solid rgba(255,255,255,.18)}
 .orc-tab th.n,.orc-tab td.n{text-align:right}
 /* 25/11/26 (dono): colunas centralizadas e com divisão vertical (a descrição continua à esquerda) */
@@ -571,6 +571,10 @@ html[data-tema="escuro"] .op-al{background:#3d1d1a;color:#ffb4ab}html[data-tema=
 .op-c{background:var(--sup2);border-radius:8px;padding:6px 10px;font-size:12.5px;display:flex;flex-direction:column;gap:4px}.op-c small{color:var(--text4)}
 .op-vz{font-size:12px}.op-hist summary{cursor:pointer;font-weight:700;color:var(--text3);font-size:12.5px;padding:4px 0}
 .op-hist .op-it{margin-top:6px}
+/* conferência de 30/11 (2ª passada): janela de busca e os botões novos no celular */
+@media (max-width:700px){.ob-et{flex-direction:column;align-items:stretch}.ob-et select,#ob-q,.orc-bar .busca,.orc-bar .mults input,.orc-tab td input.ix,.orc-tab td.n input{font-size:16px}
+  .ob-et select,.hc-l select{min-height:44px}.ob-t button{min-width:44px;min-height:44px}.ob-i{grid-template-columns:minmax(0,1fr) auto auto;min-height:44px;flex:0 0 auto;gap:2px 10px}.ob-i .c{grid-column:1/-1}
+  .hc-bt,.cf-tx,.orc-mini .bt,.orc-bar .bt,.orc-bar .sw{min-height:44px}.orc-bar .sw{display:inline-flex;align-items:center}.orc-bar .mults input{width:58px}}
 @media (max-width:700px){.obs-proj{margin:10px 10px 0}.obs-proj textarea,.op-pa select,.hc-l select,.orc-tab td.obs textarea{font-size:16px}.op-bs .bt,.op-fin,.cf-ok,.ob-ft,.av-ok,.op-al{min-height:44px}.op-cola{display:none}.av-ok{padding:0 12px}}
 
 html[data-tema="escuro"] .orc-tab .tg.mc{color:#d4b8f5;background:#2c2140;border-color:#4b3870}
@@ -614,7 +618,7 @@ html[data-tema="escuro"] .ct-tt b{color:var(--text)}
 .cf-i span{flex:1}.cf-i i{font-style:normal;font-size:11px;font-weight:700;color:var(--azul);white-space:nowrap}
 .cf-i:disabled{cursor:default}
 .cf-g.alto .cf-i{border-left-color:var(--verm)}.cf-g.baixo .cf-i{border-left-color:var(--border)}
-.ob-et{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--text3)}.ob-et select{flex:1}
+.ob-et{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--text3)}.ob-et select{flex:1;min-width:0;max-width:100%}
 @media(max-width:1100px){ .cts{grid-template-columns:1fr} }
 /* modo escuro */
 html[data-tema="escuro"] .otab .n.rd,html[data-tema="escuro"] .cnt.rd,html[data-tema="escuro"] .lgc.late{background:#3d1d1a;color:#f3a29a}
@@ -857,8 +861,8 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
 <script src="app.js?v=47"></script>
 <script src="rf-rotas.js?v=11"></script>
 <script src="atv-contadores.js?v=1"></script>
-<script src="js/obra-orcamento.js?v=22"></script>
-<script src="js/obra-obs-projeto.js?v=1"></script>
+<script src="js/obra-orcamento.js?v=23"></script>
+<script src="js/obra-obs-projeto.js?v=2"></script>
 <script>
 /* ---------- tema ---------- */
 const TEMA_KEY="morais_tema";
