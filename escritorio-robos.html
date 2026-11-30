@@ -687,8 +687,10 @@ function novoDe(A) { const p = pendDe(A); return p && p.novo && Array.isArray(p.
 function marcaDe(id) { return (MARCAS || []).find(m => m.id === id) || null; }
 function escondidaNova(i) {
   if (DESFEITAS.has(i.id)) return false;
-  if (i.resolvida) return false;                         // voltou: o robô ainda vê
-  return !!i.escondida || !!marcaDe(i.id);
+  const m = marcaDe(i.id);
+  // voltou (o robô ainda vê): só some de novo com uma marca MAIS NOVA que a que voltou
+  if (i.resolvida) return !!(m && String(m.em || "") > String(i.resolvida.em || ""));
+  return !!i.escondida || !!m;
 }
 function docFmt(d) {
   d = String(d || "");
