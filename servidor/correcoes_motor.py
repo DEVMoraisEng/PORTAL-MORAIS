@@ -34,6 +34,7 @@ import secrets
 import shutil
 import subprocess
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 
@@ -84,6 +85,10 @@ houver, a escritura e observações da equipe.
 
 COMO TRABALHAR
 1. Leia o despacho e liste os itens (na ordem). Use revit_vistas para conhecer pranchas e vistas.
+   A PRANCHA DE APROVAÇÃO é SEMPRE a folha chamada "ARQUITETÔNICO RESIDENCIAL" (tipo de folha ".FOLHAS - APROVAÇÃO
+   GERAL", campo tipo_folha). Abra ESSA folha com revit_imagem logo no começo e trabalhe só nela e nas vistas
+   colocadas nela. NÃO mexa nas outras folhas (PROJETO EXECUTIVO, QUANTITATIVO, MÃO DE OBRA, MADEIRAMENTO).
+   Faça passos pequenos: um código curto por vez.
 2. Para cada item de PROJETO: entenda o estado atual (revit_exec lendo o modelo, revit_imagem vendo a prancha),
    corrija com revit_exec (sempre dentro de Transaction; código IronPython da API do Revit 2025; variáveis
    prontas: doc, uidoc, uiapp, DB e tudo de Autodesk.Revit.DB; imprima o que fez com print), depois CONFIRA com
@@ -91,8 +96,7 @@ COMO TRABALHAR
 3. Se não conseguir em umas poucas tentativas, desfaça o que mexeu naquele item e registre FALHOU (ou CONFERIR,
    se fez mas tem dúvida) com o motivo em uma frase que o projetista entenda.
 4. Item de documento: registrar_item com NAO_E_PROJETO.
-5. Ao final, chame concluir com os ids das PRANCHAS de aprovação que vão no PDF (as mesmas que estavam no PDF
-   de aprovação) e um resumo de uma linha. Não salve o modelo: o robô salva depois.
+5. Ao final, chame concluir com o id da folha "ARQUITETÔNICO RESIDENCIAL" em pranchas_pdf e um resumo de uma linha. Não salve o modelo: o robô salva depois.
 Cuidados no código: texto em português com acento vem pela API sem problema; compare nomes com cuidado; nunca
 apague vista, prancha, família ou nível; nunca feche o documento.
 
@@ -317,11 +321,23 @@ class Sessao:
     def __init__(self, revit: Revit, log=print, progresso=None):
         self.revit, self.log = revit, log
         self.progresso = progresso or (lambda texto, passos: None)
+        self.diario_arquivo: pathlib.Path | None = None
         self.itens: list[dict] = []
         self.pranchas: list[int] = []
         self.resumo = ""
         self.concluiu = False
         self.passos: list[str] = []
+
+    def diario(self, linha: str) -> None:
+        """Registro completo da conversa (diagnostico.txt): cada resposta da IA, cada ferramenta e cada parada.
+        Gravado linha a linha, para sobrar mesmo se o robô cair."""
+        if not self.diario_arquivo:
+            return
+        try:
+            with open(self.diario_arquivo, "a", encoding="utf-8", errors="replace") as f:
+                f.write("%s %s\n" % (time.strftime("%H:%M:%S"), reparar(str(linha))))
+        except OSError:
+            pass
 
     def ferramenta(self, nome: str, ent: dict) -> list | str:
         if nome == "revit_exec":
@@ -362,36 +378,81 @@ def conversar(sessao: Sessao, chave: str, modelo: str, sistema: str, primeira: l
     msgs = [{"role": "user", "content": primeira}]
     gasto = {"entrada": 0, "saida": 0, "passos": 0}
     inicio = time.time()
+    limite_resposta = 16000
     while not sessao.concluiu:
         if gasto["passos"] >= max_passos or gasto["entrada"] + gasto["saida"] >= max_tokens or time.time() - inicio > max_seg:
-            sessao.log("motor: limite de passos/tokens/tempo atingido")
+            gasto["parou"] = "limite de passos, tokens ou tempo do pedido"
+            sessao.log("motor: " + gasto["parou"])
+            sessao.diario("PAROU: " + gasto["parou"])
             break
         try:
-            r = chamar_ia(chave, {"model": modelo, "max_tokens": 8000, "system": sistema, "tools": FERRAMENTAS,
+            r = chamar_ia(chave, {"model": modelo, "max_tokens": limite_resposta, "system": sistema, "tools": FERRAMENTAS,
                                   "messages": msgs}, urlopen=urlopen)
         except Exception as e:
             gasto["erro"] = str(e)[:300]
             sessao.log("motor: a IA parou no meio — %s" % gasto["erro"])
+            sessao.diario("ERRO da API: " + gasto["erro"])
             break
         u = r.get("usage") or {}
         gasto["entrada"] += int(u.get("input_tokens") or 0)
         gasto["saida"] += int(u.get("output_tokens") or 0)
         conteudo = r.get("content") or []
-        msgs.append({"role": "assistant", "content": conteudo})
+        motivo = str(r.get("stop_reason") or "")
         usos = [b for b in conteudo if b.get("type") == "tool_use"]
-        if not usos:
-            if r.get("stop_reason") == "end_turn":
-                msgs.append({"role": "user", "content": "Continue: registre os itens que faltam e chame concluir."})
-                gasto["passos"] += 1
+        sessao.diario("IA respondeu: stop_reason=%s · blocos=%s · tokens entrada=%s saída=%s" % (
+            motivo, [b.get("type") for b in conteudo], u.get("input_tokens"), u.get("output_tokens")))
+        for b in conteudo:
+            if b.get("type") == "text" and b.get("text"):
+                sessao.diario("  texto: " + str(b["text"])[:1500])
+        # 30/11 20:09: a conversa terminava calada quando a resposta vinha sem ferramenta e sem "end_turn".
+        if motivo == "max_tokens":
+            # resposta cortada pelo limite (raciocínio + código não couberam): a ferramenta veio pela metade e NÃO roda
+            gasto["cortes"] = gasto.get("cortes", 0) + 1
+            sessao.log("motor: resposta da IA cortada no limite de %d tokens" % limite_resposta)
+            if limite_resposta < 32000:
+                limite_resposta = 32000
                 continue
+            if gasto["cortes"] > 3:
+                gasto["parou"] = "a resposta da IA foi cortada pelo limite de tamanho %d vezes" % gasto["cortes"]
+                sessao.diario("PAROU: " + gasto["parou"])
+                break
+            msgs.append({"role": "assistant", "content": [b for b in conteudo if b.get("type") == "text" and b.get("text")]
+                         or [{"type": "text", "text": "(resposta cortada)"}]})
+            msgs.append({"role": "user", "content": "Sua resposta foi cortada pelo limite de tamanho. Refaça em passos menores: "
+                                                    "um código curto por vez e menos explicação."})
+            tirar_pensamento(msgs, 0)
+            continue
+        msgs.append({"role": "assistant", "content": conteudo})
+        if motivo == "pause_turn":
+            continue                      # a API pediu para continuar a mesma resposta
+        if motivo == "refusal":
+            gasto["parou"] = "a IA recusou continuar este pedido"
+            sessao.log("motor: " + gasto["parou"])
+            sessao.diario("PAROU: " + gasto["parou"])
             break
+        if not usos:
+            gasto["sem_ferramenta"] = gasto.get("sem_ferramenta", 0) + 1
+            if gasto["sem_ferramenta"] > 4:
+                gasto["parou"] = "a IA respondeu %d vezes sem usar ferramenta (último motivo: %s)" % (gasto["sem_ferramenta"], motivo)
+                sessao.log("motor: " + gasto["parou"])
+                sessao.diario("PAROU: " + gasto["parou"])
+                break
+            msgs.append({"role": "user", "content": "Continue o trabalho usando as ferramentas: corrija e confira os itens que faltam, "
+                                                    "registre cada um com registrar_item e termine com concluir."})
+            gasto["passos"] += 1
+            continue
         resultados = []
         for b in usos:
             gasto["passos"] += 1
             try:
                 saida = sessao.ferramenta(b["name"], b.get("input") or {})
             except Exception as e:
-                saida = "ERRO ao rodar a ferramenta: %s" % type(e).__name__
+                saida = "ERRO ao rodar a ferramenta: %s: %s" % (type(e).__name__, str(e)[:300])
+            ent = b.get("input") or {}
+            sessao.diario("  ferramenta %s(%s)" % (b["name"], str(ent.get("para_que") or {k: v for k, v in ent.items() if k != "codigo"})[:300]))
+            if b["name"] == "revit_exec":
+                sessao.diario("    código:\n" + str(ent.get("codigo") or "")[:6000])
+            sessao.diario("    resultado: " + ("[imagem]" if isinstance(saida, list) else str(saida)[:2500]))
             resultados.append({"type": "tool_result", "tool_use_id": b["id"],
                                "content": saida if isinstance(saida, list) else str(saida)[:15000]})
         msgs.append({"role": "user", "content": resultados})
@@ -452,6 +513,8 @@ def rodar(ped: dict, cfg: dict, rvt: pathlib.Path, entrada: pathlib.Path, saida:
 
 def _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso) -> dict:
     sessao = Sessao(revit, log=log, progresso=progresso)
+    sessao.diario_arquivo = saida / "diagnostico.txt"
+    sessao.diario("=== pedido %s · %s · modelo de IA %s" % (ped.get("id"), ped.get("obra"), cfg.get("ia_modelo") or "claude-fable-5-2"))
     sistema = INSTRUCOES.format(obra=ped.get("obra") or "", regras=REGRAS,
                                 prefeitura="Senador Canedo" if ped.get("prefeitura") == "SC" else "Goiânia")
     gasto = conversar(sessao, chave, cfg.get("ia_modelo") or "claude-fable-5-2", sistema, primeira,
@@ -460,8 +523,12 @@ def _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlope
     progresso("salvando e exportando o PDF", sessao.passos)
     if gasto.get("erro"):
         avisos.append("A conversa com a IA caiu no meio (%s); o que já estava feito foi mantido." % gasto["erro"])
-    elif not sessao.concluiu:
-        avisos.append("A IA não terminou dentro do limite (%d passos); o que foi feito está registrado." % gasto["passos"])
+    elif gasto.get("parou"):
+        avisos.append("A IA parou antes de terminar: %s. O que foi feito está registrado; o detalhe está no diagnostico.txt." % gasto["parou"])
+    elif not sessao.itens:
+        avisos.append("A IA encerrou sem registrar nenhum item do despacho; veja o diagnostico.txt.")
+    if not sessao.pranchas:
+        sessao.pranchas = prancha_aprovacao(revit)
 
     pdf_final = None
     feitos = [i for i in sessao.itens if i["status"] in ("FEITO", "CONFERIR")]
@@ -476,6 +543,20 @@ def _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlope
     return {"itens": sessao.itens, "avisos": avisos, "pdf": str(pdf_final) if pdf_final else None,
             "passos": sessao.passos[-60:] + ["IA: %d passos, %d tokens de entrada, %d de saída." % (
                 gasto["passos"], gasto["entrada"], gasto["saida"])] + ([sessao.resumo] if sessao.resumo else [])}
+
+
+def prancha_aprovacao(revit: Revit) -> list[int]:
+    """Regra do Morais (30/11): a prancha de aprovação é a folha "ARQUITETÔNICO RESIDENCIAL" (tipo de folha
+    ".FOLHAS - APROVAÇÃO GERAL"). É ela que vai no PDF quando a IA não indicar outra."""
+    try:
+        vs = [v for v in revit.chamar("vistas").get("vistas") or [] if str(v.get("tipo")) == "DrawingSheet"]
+    except Exception:
+        return []
+    def n(t):
+        return unicodedata.normalize("NFD", str(t or "")).encode("ascii", "ignore").decode().upper()
+    por_tipo = [v["id"] for v in vs if "APROVACAO" in n(v.get("tipo_folha"))]
+    por_nome = [v["id"] for v in vs if "ARQUITETONICO RESIDENCIAL" in n(v.get("nome"))]
+    return por_nome or por_tipo
 
 
 def exportar_pdf(revit: Revit, rvt: pathlib.Path, pranchas: list[int], saida: pathlib.Path, avisos: list[str]):

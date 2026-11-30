@@ -52,7 +52,7 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-VERSAO = "c8"
+VERSAO = "c9"
 AQUI = pathlib.Path(__file__).resolve().parent
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
 CONFIG = CENTRAL / "robos-portal.json"
@@ -364,6 +364,10 @@ def atender(supa: Supa, cfg: dict, ped: dict) -> str:
     entrada, saida = pasta_trab / "entrada", pasta_trab / "saida"
     entrada.mkdir(parents=True, exist_ok=True)
     saida.mkdir(parents=True, exist_ok=True)
+    try:
+        (saida / "diagnostico.txt").unlink()       # o de uma rodada anterior não vale para esta
+    except OSError:
+        pass
     res: dict = {"itens": [], "avisos": [], "passos": [], "arquivos": []}
     motor_ligado = bool(cfg.get("motor_ligado"))
     pdf_novo: pathlib.Path | None = None
@@ -466,6 +470,9 @@ def _entregar(supa, cfg, ped, res, situacao, saida, pdf_novo) -> None:
     rel = saida / ("RELATORIO - %s.html" % re.sub(r'[\\/:*?"<>|]+', "", ped.get("obra") or "obra"))
     rel.write_text(limpo(relatorio_html(ped, res, situacao)), encoding="utf-8", errors="replace")
     subir = [(rel, "text/html")] + ([(pdf_novo, "application/pdf")] if pdf_novo and pdf_novo.exists() else [])
+    diag = saida / "diagnostico.txt"          # conversa completa da IA com o Revit (para achar a causa de um erro)
+    if diag.exists():
+        subir.append((diag, "text/plain"))
     for arq, tipo in subir:
         caminho = "%s/saida/%s" % (pid, re.sub(r"[^A-Za-z0-9 ._-]+", "", unicodedata.normalize("NFD", arq.name)
                                               .encode("ascii", "ignore").decode()).replace(" ", "_"))
@@ -475,7 +482,8 @@ def _entregar(supa, cfg, ped, res, situacao, saida, pdf_novo) -> None:
         except Exception as e:
             res["avisos"].append("%s não subiu para o portal (%s)." % (arq.name, type(e).__name__))
     assunto = "[%s] Correção %s · %s" % (situacao, "SC" if ped.get("prefeitura") == "SC" else "GYN", ped.get("obra"))
-    falha_email = mandar_email(cfg, assunto, rel.read_text(encoding="utf-8"), [pdf_novo, rel] if pdf_novo else [rel])
+    falha_email = mandar_email(cfg, assunto, rel.read_text(encoding="utf-8"),
+                               [x for x in (pdf_novo, rel, diag if diag.exists() else None) if x])
     if falha_email:
         res["avisos"].append(falha_email)
     supa.rest("PATCH", "%s?id=eq.%s" % (TABELA, pid),

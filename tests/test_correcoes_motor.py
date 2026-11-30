@@ -239,3 +239,38 @@ def test_enxugar_o_historico_tira_o_raciocinio_das_respostas_seguintes(tmp_path)
         tem = m["role"] == "assistant" and any(b.get("type") == "thinking" for b in m["content"])
         assert tem == (m["role"] == "assistant" and i < mexida), i
     assert all(m["content"] for m in ultimo)
+
+
+def test_resposta_cortada_ou_sem_ferramenta_nao_encerra_calada(tmp_path):
+    """30/11 20:09: a conversa terminou sem aviso (resposta sem ferramenta e sem end_turn)."""
+    respostas = [
+        {"content": [{"type": "thinking", "thinking": "x", "signature": "s"}], "stop_reason": "max_tokens", "usage": {}},
+        {"content": [{"type": "text", "text": "vou continuar"}], "stop_reason": "end_turn", "usage": {}},
+        {"content": [uso("a", "registrar_item", {"pedido": "x", "status": "FEITO", "feito": "ok"}),
+                     uso("b", "concluir", {"pranchas_pdf": [7020569]})], "stop_reason": "tool_use", "usage": {}},
+    ]
+    urlopen, enviados = ia_roteiro(respostas)
+    s = M.Sessao(RevitFalso(tmp_path), log=lambda *_: None)
+    s.diario_arquivo = tmp_path / "diagnostico.txt"
+    g = M.conversar(s, "k", "m", "sis", [{"type": "text", "text": "oi"}], 50, 10**9, urlopen=urlopen)
+    assert s.concluiu and [i["status"] for i in s.itens] == ["FEITO"] and g["cortes"] == 1
+    assert enviados[0]["max_tokens"] == 16000 and enviados[1]["max_tokens"] == 32000
+    d = s.diario_arquivo.read_text(encoding="utf-8")
+    assert "stop_reason=max_tokens" in d and "ferramenta registrar_item" in d
+
+
+def test_ia_que_nunca_usa_ferramenta_para_com_motivo(tmp_path):
+    urlopen, _ = ia_roteiro([{"content": [{"type": "text", "text": "…"}], "stop_reason": "end_turn", "usage": {}}] * 8)
+    s = M.Sessao(RevitFalso(tmp_path), log=lambda *_: None)
+    g = M.conversar(s, "k", "m", "sis", [{"type": "text", "text": "oi"}], 50, 10**9, urlopen=urlopen)
+    assert "sem usar ferramenta" in g["parou"]
+
+
+def test_prancha_de_aprovacao_e_a_arquitetonico_residencial(tmp_path):
+    class RV(RevitFalso):
+        def chamar(self, rota, dados=None, tempo=0):
+            return {"ok": True, "vistas": [
+                {"id": 1, "nome": "PROJETO EXECUTIVO", "tipo": "DrawingSheet", "tipo_folha": "Folha A1 : EXECUTIVO"},
+                {"id": 2, "nome": "ARQUITETÔNICO RESIDENCIAL", "tipo": "DrawingSheet", "tipo_folha": ".FOLHAS - APROVAÇÃO GERAL : Folha A1 - MORAIS"},
+                {"id": 3, "nome": "PLANTA BAIXA", "tipo": "FloorPlan"}]}
+    assert M.prancha_aprovacao(RV(tmp_path)) == [2]

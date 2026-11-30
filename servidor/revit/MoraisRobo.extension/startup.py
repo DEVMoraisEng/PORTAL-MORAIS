@@ -27,7 +27,7 @@ import traceback
 from pyrevit import routes
 from Autodesk.Revit import DB
 
-VERSAO = "r2"   # r2 (30/11): abre sem ativar se preciso, fecha janelas do Revit sozinho e conta quais foram
+VERSAO = "r3"   # r2 (30/11): abre sem ativar se preciso, fecha janelas do Revit sozinho e conta quais foram
 API = routes.API("morais-robo")
 ARQ_TOKEN = u"C:\\AUTOMA\u00c7\u00d5ES MAIS CONTROLE\\_chaves\\revit-robo.txt"
 TMP = os.path.join(os.environ.get("TEMP", "C:\\Windows\\Temp"), "morais-robo")
@@ -200,7 +200,16 @@ def vistas(request, uiapp):
             escala = v.Scale
         except Exception:
             escala = None
-        out.append({"id": v.Id.IntegerValue, "nome": v.Name, "tipo": str(v.ViewType), "escala": escala,
+        tipo_folha = None
+        if v.ViewType == DB.ViewType.DrawingSheet:
+            try:   # tipo do carimbo da folha (ex.: ".FOLHAS - APROVAÇÃO GERAL")
+                tb = DB.FilteredElementCollector(doc, v.Id).OfCategory(DB.BuiltInCategory.OST_TitleBlocks).FirstElement()
+                if tb is not None:
+                    sym = doc.GetElement(tb.GetTypeId())
+                    tipo_folha = u"%s : %s" % (sym.FamilyName, DB.Element.Name.GetValue(sym))
+            except Exception:
+                pass
+        out.append({"id": v.Id.IntegerValue, "nome": v.Name, "tipo": str(v.ViewType), "escala": escala, "tipo_folha": tipo_folha,
                     "numero": getattr(v, "SheetNumber", None) if v.ViewType == DB.ViewType.DrawingSheet else None})
     return _resp({"ok": True, "vistas": out})
 
