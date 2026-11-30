@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#295778">
+<script>(function(){try{var t=localStorage.getItem("morais_tema");
+  if(t!=="claro"&&t!=="escuro") t="claro";
+  document.documentElement.dataset.tema=t;}catch(e){}})();</script>
+<title>Correções de Projeto · Morais Engenharia</title>
+<link rel="icon" href="img/logo-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --azul:#295778;--azul-esc:#1e3f58;--teal:#8FDCD2;--verde:#2a9d5c;--verde-btn:#4cd964;--verde-esc:#1a6b40;
+  --bg:#EAF1F3;--bg2:#F5F9FA;--bg3:#dceaef;--border:#b8d0da;--border2:#d0e4ec;
+  --text:#1a3347;--text3:#5a8099;--text4:#8aacbb;--sup:#fff;
+  --ok:#1a6b40;--ok-bg:#e6f6ec;--at:#8a5a00;--at-bg:#fff4d6;--div:#b3261e;--div-bg:#fdecea;--na:#5a8099;--na-bg:#e4edf1;
+  --gyn:#295778;--sc:#7a4fb5;
+}
+html[data-tema="escuro"]{
+  color-scheme:dark;
+  --azul:#2f6e93;--azul-esc:#122430;--teal:#79c8bf;--verde:#2f9e63;--verde-btn:#3cbf5d;--verde-esc:#17603a;
+  --bg:#0e1920;--bg2:#15222c;--bg3:#1a2c38;--border:#2d4757;--border2:#243a4a;
+  --text:#e7eff5;--text3:#9db4c4;--text4:#7794a6;--sup:#15222c;
+  --ok:#6fd49b;--ok-bg:#143325;--at:#f0c264;--at-bg:#3a2e12;--div:#f08a7e;--div-bg:#3b1c19;--na:#9db4c4;--na-bg:#1f3340;
+  --gyn:#5aa5d0;--sc:#b596e6;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font-family:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.45;min-height:100vh}
+header{background:linear-gradient(120deg,var(--azul-esc),var(--azul))}
+header::after{content:"";display:block;height:4px;background:linear-gradient(90deg,var(--verde-btn),var(--teal))}
+.hbar{display:flex;align-items:center;gap:13px;padding:10px 16px;flex-wrap:wrap}
+.logo{background:#fff;border-radius:9px;padding:4px 9px;display:inline-flex}.logo img{height:32px;display:block}
+.htitle{font-family:'Barlow Condensed';font-weight:800;font-size:22px;color:#fff;text-transform:uppercase;letter-spacing:.5px;line-height:1}
+.hsub{color:var(--teal);font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;margin-top:2px}
+.hspace{flex:1}
+.hbtn{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;border-radius:8px;padding:0 12px;min-height:44px;display:inline-flex;align-items:center;font:inherit;font-weight:700;font-size:12.5px;cursor:pointer;text-decoration:none}
+.hbtn:hover{background:rgba(255,255,255,.22)}
+main{max-width:1300px;margin:0 auto;padding:18px 16px 56px;display:grid;grid-template-columns:minmax(290px,380px) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:880px){main{grid-template-columns:minmax(0,1fr)}}
+.hide{display:none!important}
+.painel{background:var(--sup);border:1px solid var(--border2);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:13px;min-width:0}
+.tit{display:flex;align-items:center;gap:10px;background:var(--bg3);border-left:4px solid var(--verde);border-radius:8px;padding:8px 13px}
+.tit .cond{font-family:'Barlow Condensed';font-size:17px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--azul-esc)}
+html[data-tema="escuro"] .tit .cond{color:var(--text)}
+label.f{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:12.5px;color:var(--text3)}
+input[type=text],input[type=search],select,textarea{font:inherit;font-size:16px;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:9px 10px;width:100%;min-height:44px}
+textarea{min-height:80px;resize:vertical}
+:focus-visible{outline:2px solid var(--verde);outline-offset:2px}
+.dica{font-size:12px;color:var(--text3);margin:0}
+/* obra */
+.busca{position:relative}
+.sug{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:5;background:var(--sup);border:1px solid var(--border);border-radius:10px;max-height:300px;overflow:auto;box-shadow:0 8px 24px rgba(20,40,55,.18)}
+.sug button{display:block;width:100%;text-align:left;font:inherit;color:var(--text);background:transparent;border:0;border-top:1px solid var(--border2);padding:10px 12px;min-height:44px;cursor:pointer}
+.sug button:first-child{border-top:0}
+.sug button:hover,.sug button:focus{background:var(--bg3)}
+.sug small{display:block;color:var(--text3);font-size:11.5px}
+.obra{border:2px solid var(--verde);border-radius:10px;padding:10px 12px;background:var(--bg2);display:flex;gap:10px;align-items:center}
+.obra div{min-width:0;flex:1}
+.obra b{display:block;font-family:'Barlow Condensed';font-size:20px;font-weight:800;letter-spacing:.3px;overflow-wrap:anywhere}
+.obra span{font-size:12px;color:var(--text3)}
+/* prefeitura */
+.prefs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pref{border:2px solid var(--border);background:var(--bg2);border-radius:10px;padding:10px;min-height:44px;cursor:pointer;text-align:left;font:inherit;color:var(--text)}
+.pref b{display:block;font-family:'Barlow Condensed';font-size:19px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;line-height:1.05}
+.pref span{font-size:11.5px;color:var(--text3)}
+.pref[data-p="GYN"][aria-pressed="true"]{border-color:var(--gyn);background:color-mix(in srgb,var(--gyn) 13%,var(--sup))}
+.pref[data-p="SC"][aria-pressed="true"]{border-color:var(--sc);background:color-mix(in srgb,var(--sc) 13%,var(--sup))}
+.pref[data-p="GYN"] b{color:var(--gyn)} .pref[data-p="SC"] b{color:var(--sc)}
+/* anexos */
+.solta{border:2px dashed var(--border);border-radius:10px;background:var(--bg2);padding:18px 14px;text-align:center;cursor:pointer}
+.solta:hover,.solta.sobre{border-color:var(--verde)}
+.solta b{display:block;font-size:14px;color:var(--azul-esc)}
+html[data-tema="escuro"] .solta b{color:var(--text)}
+.solta span{font-size:12px;color:var(--text3)}
+.arqs{display:flex;flex-direction:column;gap:8px}
+.arq{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:center;border:1px solid var(--border2);border-radius:10px;padding:8px 10px;background:var(--bg2)}
+.arq .nm{overflow-wrap:anywhere;font-size:13px;font-weight:600}
+.arq .nm small{display:block;font-weight:400;color:var(--text3)}
+.arq select{grid-column:1 / -1}
+.btn{font:inherit;font-weight:700;font-size:14px;padding:0 14px;min-height:44px;border:0;border-radius:9px;background:var(--verde);color:#fff;cursor:pointer}
+.btn:hover{background:var(--verde-esc)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sec{background:transparent;color:var(--azul);border:1px solid var(--border)}
+html[data-tema="escuro"] .btn.sec{color:var(--text)}
+.btn.x{background:transparent;color:var(--div);border:1px solid var(--border);min-width:44px;padding:0 10px}
+.msg{padding:10px 12px;border-radius:10px;font-size:13px;font-weight:600}
+.msg.ok{background:var(--ok-bg);color:var(--ok)} .msg.erro{background:var(--div-bg);color:var(--div)} .msg.at{background:var(--at-bg);color:var(--at)}
+.bloqueio{background:var(--div-bg);color:var(--div);border-radius:10px;padding:14px 16px;font-weight:600}
+/* pedidos */
+.saida{display:flex;flex-direction:column;gap:14px;min-width:0}
+.topo{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.topo h2{margin:0;font-family:'Barlow Condensed';font-size:22px;font-weight:800;text-transform:uppercase;letter-spacing:.5px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{font:inherit;font-size:12.5px;font-weight:600;border:1px solid var(--border);background:var(--sup);color:var(--text);padding:0 12px;min-height:44px;border-radius:99px;cursor:pointer}
+.chips button[aria-pressed="true"]{background:var(--azul);color:#fff;border-color:var(--azul)}
+.ped{background:var(--sup);border:1px solid var(--border2);border-radius:12px;overflow:hidden;min-width:0}
+.ped>.cab{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;padding:12px 14px;background:var(--bg3)}
+.ped>.cab .o{min-width:0;flex:1 1 200px}
+.ped>.cab b{display:block;font-family:'Barlow Condensed';font-size:20px;font-weight:800;letter-spacing:.3px;overflow-wrap:anywhere}
+.ped>.cab span{font-size:12px;color:var(--text3)}
+.pill{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.5px;padding:3px 8px;border-radius:6px;text-transform:uppercase;white-space:nowrap}
+.pill.SC{background:color-mix(in srgb,var(--sc) 16%,var(--sup));color:var(--sc)} .pill.GYN{background:color-mix(in srgb,var(--gyn) 16%,var(--sup));color:var(--gyn)}
+.pill.fila{background:var(--na-bg);color:var(--na)} .pill.rod{background:var(--at-bg);color:var(--at)}
+.pill.ok{background:var(--ok-bg);color:var(--ok)} .pill.par{background:var(--at-bg);color:var(--at)} .pill.erro{background:var(--div-bg);color:var(--div)}
+.ped .corpo{padding:10px 14px 14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.ped .corpo p{margin:0;overflow-wrap:anywhere}
+.links{display:flex;flex-wrap:wrap;gap:6px}
+.links a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border:1px solid var(--border);border-radius:9px;color:var(--azul);font-weight:600;font-size:13px;text-decoration:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-tema="escuro"] .links a{color:var(--text)}
+.links a.pdf{background:var(--verde);border-color:var(--verde);color:#fff}
+.rolar{overflow-x:auto;border:1px solid var(--border2);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13px;min-width:560px}
+th,td{text-align:left;padding:8px 10px;border-top:1px solid var(--border2);vertical-align:top}
+tr:first-child th{border-top:0}
+th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--text3);background:var(--bg2)}
+.acoes{display:flex;gap:8px;flex-wrap:wrap}
+.vazio{padding:24px;text-align:center;color:var(--text3);background:var(--sup);border:1px dashed var(--border);border-radius:12px}
+.rodape{font-size:11px;color:var(--text4);text-align:right}
+.passos{margin:0;padding-left:18px;font-size:12.5px;color:var(--text3)}
+.passos li{margin:2px 0}
+</style>
+</head>
+<body>
+<header>
+  <div class="hbar">
+    <span class="logo"><img src="img/logo.png" alt="Morais" onerror="this.parentNode.style.display='none'"></span>
+    <div style="min-width:0">
+      <div class="htitle">Correções de Projeto</div>
+      <div class="hsub">Morais Engenharia · o robô corrige no Revit depois das 22h</div>
+    </div>
+    <div class="hspace"></div>
+    <a class="hbtn" href="index.html" title="Voltar para o portal">← Portal</a>
+    <button class="hbtn" type="button" onclick="(function(){var e=document.documentElement,t=e.dataset.tema==='escuro'?'claro':'escuro';e.dataset.tema=t;try{localStorage.setItem('morais_tema',t)}catch(x){}})()" title="Alternar claro/escuro">◐</button>
+  </div>
+</header>
+
+<main id="main">
+  <section class="painel" aria-label="Novo pedido de correção" id="form">
+    <div class="tit"><span class="cond">1 · Obra</span></div>
+    <div class="busca" id="buscaBox">
+      <label class="f" for="busca">Procure pelo endereço (ex.: TB 19 QD 50 LT 09)
+        <input type="search" id="busca" autocomplete="off" placeholder="Digite rua, quadra ou lote">
+      </label>
+      <div class="sug hide" id="sug" role="listbox" aria-label="Obras encontradas"></div>
+    </div>
+    <div class="obra hide" id="obraSel" aria-live="polite">
+      <div><b id="obraTit"></b><span id="obraSub"></span></div>
+      <button class="btn x" type="button" id="obraLimpar" title="Trocar de obra" aria-label="Trocar de obra">✕</button>
+    </div>
+
+    <div class="tit"><span class="cond">2 · Prefeitura</span></div>
+    <div class="prefs" id="prefs" role="group" aria-label="Prefeitura que pediu a correção">
+      <button type="button" class="pref" data-p="SC" aria-pressed="false"><b>Senador Canedo</b><span>despacho de correção</span></button>
+      <button type="button" class="pref" data-p="GYN" aria-pressed="false"><b>Goiânia</b><span>parecer do Alvará Fácil</span></button>
+    </div>
+    <p class="dica">Já vem marcada pela cidade da obra. Troque se for o caso.</p>
+
+    <div class="tit"><span class="cond">3 · Despacho</span></div>
+    <div class="solta" id="drop" tabindex="0" role="button" aria-label="Anexar o despacho da prefeitura">
+      <b>Solte aqui o despacho (PDF ou prints)</b>
+      <span>ou toque para escolher. Pode juntar a escritura se a correção pedir CPF, área ou medidas do lote.</span>
+    </div>
+    <input type="file" id="file" accept="application/pdf,image/jpeg,image/png" multiple hidden>
+    <div class="arqs" id="arqs"></div>
+
+    <div class="tit"><span class="cond">4 · Observações</span></div>
+    <label class="f" for="obs">O que o robô precisa saber (opcional)
+      <textarea id="obs" placeholder="Ex.: o item 3 já foi resolvido por telefone; a casa da direita é anexada (parede cega)."></textarea>
+    </label>
+    <label class="f" for="pasta">Pasta do projeto (só se o robô não achar sozinho)
+      <input type="text" id="pasta" placeholder="Ex.: .RES TERRA BELLA\TB 19 QD 50 LT 09 (DIREITA) - JOÃO MARCOS">
+    </label>
+
+    <button class="btn" id="enviar" type="button" disabled>Enviar para a fila</button>
+    <div id="msg" aria-live="polite"></div>
+    <ol class="passos">
+      <li>O pedido fica <b>na fila</b> até as 22h.</li>
+      <li>O servidor faz uma cópia do .rvt, corrige só os itens de projeto e confere cada um.</li>
+      <li>O PDF de aprovação e o relatório voltam aqui e por e-mail, mesmo que algum item não tenha dado certo.</li>
+    </ol>
+    <div class="rodape" id="rodape"></div>
+  </section>
+
+  <section class="saida" aria-label="Pedidos de correção">
+    <div class="topo">
+      <h2>Pedidos</h2>
+      <div class="chips" id="chips" role="group" aria-label="Filtrar pedidos"></div>
+      <button class="btn sec" type="button" id="atualizar">Atualizar</button>
+    </div>
+    <div id="lista"><div class="vazio">Carregando os pedidos…</div></div>
+  </section>
+</main>
+
+<script src="app.js?v=47"></script>
+<script>
+"use strict";
+/* ===== CORREÇÕES DE PROJETO (30/11/26) =======================================
+ * A equipe pede aqui a correção que a prefeitura devolveu; o robô do SERVIDOR
+ * (servidor/robo_correcoes.py) faz no Revit depois das 22h e devolve o PDF de
+ * aprovação e o relatório, aqui e por e-mail. Esta página só pede e mostra:
+ * quem grava é o Apps Script (apps-script/CorrecoesProjeto.gs) no Supabase.
+ * Obras: dist/obras.json (a mesma lista da aba Obras, base (EMP) Projeto 2.0).
+ * Acesso: "CORREÇÕES DE PROJETO" na coluna ACESSOS (ADM, MASTER e TESTES sempre). */
+const CHAVE_ACESSO = "CORREÇÕES DE PROJETO";
+const $ = id => document.getElementById(id);
+const S = { obras:[], obra:null, pref:null, arqs:[], pedidos:[], filtro:"todos", enviando:false };
+const MAX_ARQ = 8, MAX_BYTES = 15*1024*1024, MAX_TOTAL = 25*1024*1024;
+const TIPOS = ["application/pdf","image/jpeg","image/png"];
+const MSG = {
+  SEM_PERMISSAO: 'Seu login não tem o acesso "'+CHAVE_ACESSO+'". Peça ao ADM para liberar no banco LOGINS.',
+  MODO_TESTE: "O login de TESTES só olha: não envia pedido.",
+  SUPABASE_NAO_CONFIGURADO: "O Apps Script do portal está sem SUPABASE_URL / SUPABASE_SERVICE_KEY.",
+  OBRA_INVALIDA: "Escolha a obra na lista.", PREFEITURA_INVALIDA: "Escolha a prefeitura.",
+  SEM_DESPACHO: "Anexe o despacho da prefeitura.", ARQUIVOS_DEMAIS: "No máximo "+MAX_ARQ+" arquivos por pedido.",
+  TIPO_INVALIDO: "Só PDF, JPG ou PNG.", ARQUIVO_INVALIDO: "Um dos arquivos não pôde ser lido.",
+  ARQUIVOS_GRANDES: "Os arquivos passam de 25 MB juntos. Mande o despacho em PDF ou prints menores.",
+  REPETIDO: "Esse pedido acabou de ser enviado. Espere um minuto antes de mandar de novo.",
+  JA_RODOU: "O robô já pegou esse pedido; não dá mais para cancelar.", AINDA_NA_FILA: "Esse pedido ainda está na fila.",
+  SO_QUEM_PEDIU: "Só quem pediu (ou o ADM) pode mexer nesse pedido.", PEDIDO_NAO_ACHADO: "Pedido não encontrado.",
+  ACAO_DESCONHECIDA: "O Apps Script do portal ainda não tem o módulo CorrecoesProjeto (falta instalar e implantar nova versão)."
+};
+const SIT = {
+  "NA FILA":["fila","Na fila"], "RODANDO":["rod","Rodando"], "FEITO":["ok","Feito"], "PARCIAL":["par","Parcial"],
+  "ERRO":["erro","Erro"], "CANCELADO":["fila","Cancelado"], "CONFERIDO":["par","Conferido"]
+};
+const FILTROS = [["todos","Todos"],["fila","Na fila"],["feito","Prontos"],["problema","Com problema"]];
+const nz = s => String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().replace(/\s+/g," ").trim();
+const dataBR = iso => { if(!iso) return ""; const d=new Date(iso); return isNaN(d)?"":d.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}); };
+const kb = n => n>=1048576 ? (n/1048576).toFixed(1).replace(".",",")+" MB" : Math.max(1,Math.round(n/1024))+" KB";
+function texto(cod){ const c=String(cod||"").split(":")[0]; return MSG[c] || ("Erro do servidor: "+(cod||"sem detalhe")); }
+function aviso(t, tipo){ $("msg").innerHTML = t ? `<div class="msg ${tipo||"erro"}">${esc(t)}</div>` : ""; }
+
+/* ---------- acesso ---------- */
+const SESS = exigirSessao();
+if (!podeAcessar(SESS, CHAVE_ACESSO)){
+  $("main").innerHTML = `<div class="bloqueio" style="grid-column:1/-1">${esc(MSG.SEM_PERMISSAO)}</div>`;
+  throw new Error("sem acesso");
+}
+
+/* ---------- obra ---------- */
+lerEstaticoJa("obras.json","obras",r=>{
+  if (!r || !Array.isArray(r.obras)) return;
+  S.obras = r.obras.filter(o=>o && o.id && o.titulo).map(o=>({id:o.id, titulo:String(o.titulo).trim(), setor:o.setor||"", cidade:o.cidade||"", status:o.status||"", k:nz(o.titulo+" "+(o.setor||""))}))
+                   .sort((a,b)=>a.titulo.localeCompare(b.titulo,"pt-BR",{numeric:true}));
+});
+function sugerir(){
+  const q = nz($("busca").value), box=$("sug");
+  if (q.length<2){ box.classList.add("hide"); box.innerHTML=""; return; }
+  const partes=q.split(" ");
+  const achou=S.obras.filter(o=>partes.every(p=>o.k.indexOf(p)>=0)).slice(0,30);
+  box.innerHTML = achou.length ? achou.map(o=>`<button type="button" role="option" data-id="${esc(o.id)}">${esc(o.titulo)}<small>${esc([o.setor,o.cidade,o.status].filter(Boolean).join(" · "))}</small></button>`).join("")
+    : `<div class="dica" style="padding:12px">${S.obras.length?"Nenhuma obra com esse texto.":"Carregando a lista de obras…"}</div>`;
+  box.classList.remove("hide");
+}
+function escolherObra(id){
+  const o=S.obras.find(x=>x.id===id); if(!o) return;
+  S.obra=o; $("sug").classList.add("hide"); $("buscaBox").classList.add("hide");
+  $("obraTit").textContent=o.titulo; $("obraSub").textContent=[o.setor,o.cidade].filter(Boolean).join(" · ")||"—";
+  $("obraSel").classList.remove("hide");
+  const c=nz(o.cidade); if (c.indexOf("CANEDO")>=0) marcarPref("SC"); else if (c.indexOf("GOIANIA")>=0) marcarPref("GYN");
+  pronto();
+}
+$("busca").addEventListener("input", sugerir);
+$("busca").addEventListener("focus", sugerir);
+$("sug").addEventListener("click", e=>{ const b=e.target.closest("button[data-id]"); if(b) escolherObra(b.dataset.id); });
+document.addEventListener("click", e=>{ if(!e.target.closest("#buscaBox")) $("sug").classList.add("hide"); });
+$("obraLimpar").onclick=()=>{ S.obra=null; $("obraSel").classList.add("hide"); $("buscaBox").classList.remove("hide"); $("busca").value=""; $("busca").focus(); pronto(); };
+
+/* ---------- prefeitura ---------- */
+function marcarPref(p){ S.pref=p; [...$("prefs").children].forEach(b=>b.setAttribute("aria-pressed", b.dataset.p===p)); pronto(); }
+$("prefs").onclick=e=>{ const b=e.target.closest(".pref"); if(b) marcarPref(b.dataset.p); };
+
+/* ---------- anexos ---------- */
+function addArquivos(lista){
+  aviso("");
+  for (const f of lista){
+    if (S.arqs.length>=MAX_ARQ){ aviso(MSG.ARQUIVOS_DEMAIS); break; }
+    if (TIPOS.indexOf(f.type)<0){ aviso(`"${f.name}": só PDF, JPG ou PNG.`); continue; }
+    if (f.size>MAX_BYTES){ aviso(`"${f.name}" tem ${kb(f.size)}; o máximo é 15 MB por arquivo.`); continue; }
+    const papel = /escritur|matricul|certid/i.test(f.name) ? "escritura" : "despacho";
+    S.arqs.push({file:f, papel});
+  }
+  pintarArqs(); pronto();
+}
+function pintarArqs(){
+  $("arqs").innerHTML = S.arqs.map((a,i)=>`<div class="arq">
+    <div class="nm">${esc(a.file.name)}<small>${a.file.type==="application/pdf"?"PDF":"Imagem"} · ${kb(a.file.size)}</small></div>
+    <button class="btn x" type="button" data-rm="${i}" aria-label="Tirar ${esc(a.file.name)}">✕</button>
+    <select data-papel="${i}" aria-label="O que é ${esc(a.file.name)}">
+      <option value="despacho"${a.papel==="despacho"?" selected":""}>Despacho / parecer da prefeitura</option>
+      <option value="escritura"${a.papel==="escritura"?" selected":""}>Escritura / matrícula</option>
+      <option value="outro"${a.papel==="outro"?" selected":""}>Outro (referência)</option>
+    </select></div>`).join("");
+}
+$("arqs").onclick=e=>{ const b=e.target.closest("[data-rm]"); if(b){ S.arqs.splice(+b.dataset.rm,1); pintarArqs(); pronto(); } };
+$("arqs").onchange=e=>{ const s=e.target.closest("[data-papel]"); if(s){ S.arqs[+s.dataset.papel].papel=s.value; pronto(); } };
+const drop=$("drop");
+drop.onclick=()=>$("file").click();
+drop.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); $("file").click(); } };
+drop.ondragover=e=>{ e.preventDefault(); drop.classList.add("sobre"); };
+drop.ondragleave=()=>drop.classList.remove("sobre");
+drop.ondrop=e=>{ e.preventDefault(); drop.classList.remove("sobre"); addArquivos([...e.dataTransfer.files]); };
+$("file").onchange=e=>{ addArquivos([...e.target.files]); e.target.value=""; };
+
+function pronto(){
+  const temDespacho=S.arqs.some(a=>a.papel==="despacho");
+  $("enviar").disabled = S.enviando || !S.obra || !S.pref || !temDespacho || ehSomenteLeitura(SESS);
+  $("enviar").title = ehSomenteLeitura(SESS) ? MSG.MODO_TESTE : (!S.obra?"Escolha a obra":!S.pref?"Escolha a prefeitura":!temDespacho?"Anexe o despacho":"");
+}
+
+/* ---------- enviar ---------- */
+const b64De = f => new Promise((ok,er)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(",")[1]); r.onerror=er; r.readAsDataURL(f); });
+$("enviar").onclick=async ()=>{
+  const total=S.arqs.reduce((s,a)=>s+a.file.size,0);
+  if (total>MAX_TOTAL){ aviso(MSG.ARQUIVOS_GRANDES); return; }
+  S.enviando=true; pronto(); aviso("Enviando os arquivos…","at");
+  try{
+    const arquivos=[];
+    for (const a of S.arqs) arquivos.push({nome:a.file.name, tipo:a.file.type, papel:a.papel, b64:await b64De(a.file)});
+    const j=await chamar({action:"corrEnviar", obra_id:S.obra.id, obra:S.obra.titulo, cidade:S.obra.cidade, prefeitura:S.pref,
+                          obs:$("obs").value.trim(), pasta:$("pasta").value.trim(), arquivos}, 180000);
+    if (!j||!j.ok){ if(j&&(j.erro==="SESSAO_INVALIDA"||j.erro==="NAO_AUTORIZADO")) sair(); aviso(texto(j&&j.erro)); return; }
+    aviso(`Pedido de ${S.obra.titulo} na fila. O robô roda depois das 22h; o PDF e o relatório chegam aqui e por e-mail.`,"ok");
+    S.arqs=[]; pintarArqs(); $("obs").value=""; $("pasta").value=""; $("obraLimpar").click();
+    carregar();
+  }catch(e){ aviso("Sem resposta do Apps Script ("+(e&&e.message||"rede")+"). Confira na lista se o pedido entrou antes de mandar de novo."); }
+  finally{ S.enviando=false; pronto(); }
+};
+
+/* ---------- lista ---------- */
+function grupo(p){ return p.situacao==="NA FILA"||p.situacao==="RODANDO" ? "fila" : p.situacao==="FEITO" ? "feito" : p.situacao==="CANCELADO" ? "cancel" : "problema"; }
+function pintarChips(){
+  const n=f=>f==="todos"?S.pedidos.length:S.pedidos.filter(p=>grupo(p)===f).length;
+  $("chips").innerHTML=FILTROS.map(([f,t])=>`<button type="button" data-f="${f}" aria-pressed="${S.filtro===f}">${t} (${n(f)})</button>`).join("");
+}
+$("chips").onclick=e=>{ const b=e.target.closest("[data-f]"); if(b){ S.filtro=b.dataset.f; pintarChips(); pintarLista(); } };
+function linkArq(a, cls){ return a.url ? `<a class="${cls||""}" href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.nome)}">${esc(a.nome)}</a>` : `<span class="dica">${esc(a.nome)} (link indisponível)</span>`; }
+function pintarLista(){
+  const ls=S.pedidos.filter(p=>S.filtro==="todos"||grupo(p)===S.filtro);
+  if (!ls.length){ $("lista").innerHTML=`<div class="vazio">${S.pedidos.length?"Nenhum pedido neste filtro.":"Nenhum pedido ainda. Use o formulário para mandar o primeiro."}</div>`; return; }
+  $("lista").innerHTML=ls.map(p=>{
+    const [cls,rot]=SIT[p.situacao]||["fila",p.situacao];
+    const r=p.resultado||{}, itens=r.itens||[], arqs=r.arquivos||[];
+    const pdfs=arqs.filter(a=>a.tipo==="application/pdf"), outros=arqs.filter(a=>a.tipo!=="application/pdf");
+    const quando = p.situacao==="NA FILA" ? "pedido em "+dataBR(p.pedido_em) : p.concluido_em ? "concluído em "+dataBR(p.concluido_em) : p.iniciado_em ? "começou em "+dataBR(p.iniciado_em) : "pedido em "+dataBR(p.pedido_em);
+    return `<article class="ped">
+      <div class="cab"><div class="o"><b>${esc(p.obra)}</b><span>${esc(p.pedido_nome||p.pedido_por)} · ${esc(quando)}</span></div>
+        <span class="pill ${esc(p.prefeitura)}">${p.prefeitura==="SC"?"Senador Canedo":"Goiânia"}</span>
+        <span class="pill ${cls}">${esc(rot)}</span></div>
+      <div class="corpo">
+        ${r.resumo?`<p>${esc(r.resumo)}</p>`:p.situacao==="NA FILA"?`<p class="dica">Esperando o robô (depois das 22h).</p>`:""}
+        ${(r.avisos||[]).length?`<div class="msg at">${r.avisos.map(esc).join("<br>")}</div>`:""}
+        ${pdfs.length||outros.length?`<div class="links">${pdfs.map(a=>linkArq(a,"pdf")).join("")}${outros.map(a=>linkArq(a)).join("")}</div>`:""}
+        ${itens.length?`<div class="rolar"><table><tr><th>Pedido da prefeitura</th><th>Situação</th><th>O que o robô fez</th></tr>${itens.map(i=>{
+            const st=String(i.status||"").toUpperCase(), c=st==="FEITO"?"ok":st==="NAO_E_PROJETO"||st==="IGNORADO"?"fila":st==="CONFERIR"?"par":"erro";
+            const rt={FEITO:"Feito",FALHOU:"Não deu",CONFERIR:"Conferir",NAO_E_PROJETO:"Não é projeto",IGNORADO:"Ignorado",PENDENTE:"Pendente"}[st]||st;
+            return `<tr><td>${esc(i.pedido||"")}</td><td><span class="pill ${c}">${esc(rt)}</span></td><td>${esc(i.feito||i.motivo||"")}</td></tr>`;}).join("")}</table></div>`:""}
+        <div class="links">${(p.anexos||[]).map(a=>linkArq(a)).join("")}</div>
+        ${p.obs?`<p class="dica">Obs.: ${esc(p.obs)}</p>`:""}
+        ${p.pode_cancelar||p.pode_refazer?`<div class="acoes">${p.pode_cancelar?`<button class="btn sec" type="button" data-cancelar="${esc(p.id)}">Cancelar pedido</button>`:""}${p.pode_refazer?`<button class="btn sec" type="button" data-refazer="${esc(p.id)}">Pedir de novo</button>`:""}</div>`:""}
+      </div></article>`;
+  }).join("");
+}
+$("lista").onclick=async e=>{
+  const b=e.target.closest("[data-cancelar],[data-refazer]"); if(!b) return;
+  const canc=!!b.dataset.cancelar, id=b.dataset.cancelar||b.dataset.refazer;
+  if (b.dataset.certo!=="1"){ b.dataset.certo="1"; b.textContent=canc?"Toque de novo para cancelar":"Toque de novo para pôr na fila"; return; }
+  b.disabled=true;
+  try{
+    const j=await chamar({action:canc?"corrCancelar":"corrRefazer", id}, 60000);
+    if (!j||!j.ok){ alertaLista(texto(j&&j.erro)); }
+    carregar();
+  }catch(err){ alertaLista("Sem resposta do Apps Script."); b.disabled=false; }
+};
+function alertaLista(t){ $("lista").insertAdjacentHTML("afterbegin", `<div class="msg erro">${esc(t)}</div>`); }
+async function carregar(){
+  try{
+    const j=await chamar({action:"corrLista"}, 60000);
+    if (!j||!j.ok){ if(j&&(j.erro==="SESSAO_INVALIDA"||j.erro==="NAO_AUTORIZADO")) sair(); $("lista").innerHTML=`<div class="msg erro">${esc(texto(j&&j.erro))}</div>`; return; }
+    S.pedidos=j.pedidos||[]; pintarChips(); pintarLista();
+  }catch(e){ $("lista").innerHTML=`<div class="msg erro">Sem resposta do Apps Script (${esc(e&&e.message||"rede")}).</div>`; }
+}
+$("atualizar").onclick=carregar;
+
+pronto(); carregar();
+chamar({action:"corrVersao"}, 30000).then(j=>{
+  $("rodape").textContent = j&&j.ok ? `Apps Script ${j.versao}${j.supabase?"":" · SEM SUPABASE"}` : "Apps Script sem o módulo CorrecoesProjeto";
+}).catch(()=>{ $("rodape").textContent="Apps Script não respondeu"; });
+</script>
+<script src="natal.js?v=1" defer></script>
+</body>
+</html>

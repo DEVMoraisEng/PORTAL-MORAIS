@@ -68,6 +68,8 @@ function melhoriasRotear_(action, sess, p) {
   if (typeof anaRotear_ === "function") { var rAna = anaRotear_(action, sess, p); if (rAna) return rAna; }
   /* 24/11/26 — ANÁLISE DE MARKETING (apps-script/MarketingLeads.gs): campanhas da Meta + redirecionamento de leads */
   if (typeof mkRotear_ === "function") { var rMk = mkRotear_(action, sess, p); if (rMk) return rMk; }
+  /* 30/11/26 — CORREÇÕES DE PROJETO (apps-script/CorrecoesProjeto.gs): despacho da prefeitura → robô do servidor corrige no Revit */
+  if (typeof corrRotear_ === "function") { var rCorr = corrRotear_(action, sess, p); if (rCorr) return rCorr; }
   var cfg = MEL_ACOES[action];
   if (!cfg) return null;
   if (cfg.acesso && !temAcesso_(sess, cfg.acesso)) {
