@@ -376,6 +376,7 @@ html[data-tema="escuro"] .orc-kpis .kp b{color:var(--text)}
 .orc-vazio{padding:30px;text-align:center;color:var(--text3);background:var(--sup);border:1px dashed var(--border2);border-radius:12px}
 .orc-tab{border:1px solid var(--border2);border-radius:12px;overflow:auto;background:var(--sup)}
 .orc-tab table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px}
+.orc-tab table{min-width:860px}   /* 30/11: no celular a planilha rola dentro do quadro em vez de espremer a descrição */
 .orc-tab thead th{position:sticky;top:0;background:var(--azul);color:#fff;font-size:10px;letter-spacing:.4px;text-transform:uppercase;padding:8px 8px;text-align:center;z-index:1;border-right:1px solid rgba(255,255,255,.18)}
 .orc-tab th.n,.orc-tab td.n{text-align:right}
 /* 25/11/26 (dono): colunas centralizadas e com divisão vertical (a descrição continua à esquerda) */
@@ -492,6 +493,11 @@ html[data-tema="escuro"] .orc-tab tr.ft td{background:#2b2414}
 .orc-envio{border:2px solid var(--azul);background:rgba(41,87,120,.07);border-radius:12px;padding:10px 14px;margin:0 0 12px;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
 .orc-envio.ok{border-color:var(--verde);background:rgba(42,157,92,.08)}
 .orc-envio.erro{border-color:#B45309;background:rgba(240,165,0,.09)}
+/* 30/11 (v21): orçamento sincronizado com o MC — travado = só leitura (fieldset disabled); selo do que veio do MC */
+.orc-fs{border:0;padding:0;margin:0;min-width:0}
+.orc-fs[disabled] .orc-tab input,.orc-fs[disabled] .orc-tab button{opacity:.75;cursor:not-allowed}
+.orc-tab .tg.mc{color:#6B3FA0;background:#F3ECFB;border-color:#D9C7F0}
+html[data-tema="escuro"] .orc-tab .tg.mc{color:#d4b8f5;background:#2c2140;border-color:#4b3870}
 .orc-envio.pronto{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1.5px dashed var(--verde);background:rgba(76,217,100,.06);color:var(--text)}
 .orc-envio.pronto small.mu{color:var(--text4);font-weight:600}
 .orc-envio.livre{flex-direction:row;align-items:center;gap:8px;border-style:dashed;border-color:var(--border2);background:var(--sup);color:var(--text3)}
@@ -679,7 +685,7 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
   main{padding:16px 10px 60px}
   .tab{padding:10px 14px;font-size:13px}
   .tabs-outer{justify-content:flex-start}
-  .painel,.painel.p2{width:100vw}
+  .painel,.painel.p2,.painel.larga{width:100vw}   /* 30/11: a aba 3D e Orçamento (larga) ficava com 720 px no celular */
   .fgrid{grid-template-columns:1fr}
   .busca{min-width:0;width:100%}
   .ph .end{font-size:20px}
@@ -774,7 +780,7 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
 
 <script src="app.js?v=47"></script>
 <script src="atv-contadores.js?v=1"></script>
-<script src="js/obra-orcamento.js?v=20"></script>
+<script src="js/obra-orcamento.js?v=21"></script>
 <script>
 /* ---------- tema ---------- */
 const TEMA_KEY="morais_tema";
