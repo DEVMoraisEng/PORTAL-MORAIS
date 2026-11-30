@@ -152,3 +152,13 @@ def test_config_sem_bloco_usa_o_padrao_e_acha_o_onedrive(tmp_path, monkeypatch):
     c = C.ler_config()
     assert c["projetos_raiz"] == [str(proj)] and c["email_para"] == ["felipebercan@gmail.com", "jcmorais.eng@gmail.com"]
     assert c["email_usuario"] == "moraisengdev@gmail.com" and c["inicio"] == "22:00" and c["motor_ligado"] is False
+
+
+def test_onedrive_da_empresa_com_outro_nome(tmp_path):
+    casa = tmp_path / "casa"
+    proj = casa / "OneDrive - Morais Engenharia" / "MORAIS ENGENHARIA" / "PROJETO"
+    proj.mkdir(parents=True)
+    assert C.achar_raiz_projeto({}, casa) == [str(proj)]
+    outro = tmp_path / "casa2" / "OneDrive" / "Morais Engenharia e Construção" / "PROJETO"
+    outro.mkdir(parents=True)
+    assert C.achar_raiz_projeto({}, tmp_path / "casa2") == [str(outro)]
