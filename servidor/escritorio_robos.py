@@ -45,6 +45,7 @@ PORTEIRO_LOG = CENTRAL / "porteiro.log"
 TAREFAS_CACHE = CENTRAL / "escritorio-tarefas.json"   # 04/11: última leitura boa do Agendador (às vezes ele não responde)
 PDFS_ENVIADOS = CENTRAL / "escritorio-pdfs.txt"       # 04/11: PDFs de relatório que já subiram para o bucket
 PASTA_PDF = "robos/pdf"
+RESOLVIDOS = CENTRAL / "escritorio-resolvidos.json"   # 30/11: marcas de "Resolvido" para o robô da água ler
 RODANDO = CENTRAL / "rodando"       # 04/11: robo_fila.marcar_rodando — quem está no Mais Controle agora (tarefa ou .bat)
 MAX_RODANDO_H = 3                   # marca mais velha que isto é de um robô que morreu sem apagar
 MAX_LOG = 80                # linhas do log por robô (últimos DIAS_LOG dias)
@@ -667,12 +668,33 @@ def subir(dados: dict) -> int:
     return len(corpo)
 
 
+def baixar_marcas(destino: pathlib.Path = RESOLVIDOS) -> int:
+    """30/11/2026 (pedido da Paula): baixa as marcas de "Resolvido" (tabela escritorio_resolvidos, gravada pelo Apps
+    Script) para um arquivo local que o robô da água lê antes de montar o relatório — o robô não ganha chave.
+    Devolve quantas marcas; -1 se não deu (o arquivo anterior fica como estava). Nunca lança erro."""
+    try:
+        url, chave = _cfg_supabase()
+        req = urllib.request.Request("%s/rest/v1/escritorio_resolvidos?select=id,tipo,casa,por,em,voltar_em,nota" % url,
+                                     headers={"apikey": chave, "Authorization": "Bearer " + chave})
+        marcas = json.loads(urllib.request.urlopen(req, timeout=30).read().decode("utf-8"))
+        if not isinstance(marcas, list):
+            return -1
+        tmp = destino.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"baixado_em": dt.datetime.now().isoformat(timespec="seconds"), "marcas": marcas},
+                                  ensure_ascii=False), encoding="utf-8")
+        tmp.replace(destino)
+        return len(marcas)
+    except Exception:
+        return -1
+
+
 ULTIMO: dict | None = None          # 04/11: o último retrato publicado (o robo_fila tira dele os problemas da água)
 
 
 def publicar(log=print) -> bool:
     global ULTIMO
     try:
+        baixar_marcas()                       # antes de montar: a sala da água já sai com as resolvidas
         dados = montar()
         ULTIMO = dados
         pdfs = subir_pdfs(dados, log)
