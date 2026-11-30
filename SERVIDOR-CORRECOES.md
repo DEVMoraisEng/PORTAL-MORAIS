@@ -32,9 +32,10 @@ Teste: a página mostra "Apps Script c1" no rodapé do formulário.
 - Senha de app do Gmail da conta do robô (moraisengdev@gmail.com: Conta Google › Segurança › Senhas de app) colada em
   `C:\AUTOMAÇÕES MAIS CONTROLE\_chaves\gmail-robo.txt`. O Claude não abre esse arquivo.
 
-### 4. (servidor) Configuração
-No `C:\AUTOMAÇÕES MAIS CONTROLE\_central\robos-portal.json`, ao lado de "filas" e "robos" (o "robos" já tem o
-SUPABASE_URL e o supabase_key_arquivo do escritório — o robô de correções usa os mesmos):
+### 4. (servidor) Configuração — OPCIONAL desde a c2
+O robô já nasce com estes valores e acha sozinho a pasta `%OneDrive%\MORAIS ENGENHARIA\PROJETO`. Só crie o bloco
+"correcoes" no `C:\AUTOMAÇÕES MAIS CONTROLE\_central\robos-portal.json` para mudar algo (o SUPABASE_URL e o
+supabase_key_arquivo vêm do bloco "robos", o mesmo do escritório):
 ```json
 "correcoes": {
   "projetos_raiz": ["C:\\Users\\<usuario>\\OneDrive\\MORAIS ENGENHARIA\\PROJETO"],
