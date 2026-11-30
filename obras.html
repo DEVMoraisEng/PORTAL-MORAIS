@@ -544,6 +544,29 @@ html[data-tema="escuro"] .op-al{background:#3d1d1a;color:#ffb4ab}html[data-tema=
 .ob-de{font-size:12px;color:var(--text3);background:var(--sup2);border-radius:8px;padding:6px 10px}
 .ob-tp{font-weight:800}.ob-tp.c{color:#5B3FA6}.ob-tp.i{color:#13865d}
 .ob-mais{align-self:center;margin:6px 0}
+/* 30/11/26 — versão, data e alterações em cada projeto (faixa "No 3D desta obra") */
+.d3-bt{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700;flex-wrap:wrap;row-gap:1px;border-radius:12px;padding:4px 10px;text-align:left;max-width:100%}
+.d3-bt:hover,.d3-bt.on{box-shadow:0 0 0 2px var(--azul)}
+.d3-inf{display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap}
+.d3-inf i{font-style:normal;font-size:10.5px;font-weight:800;border-radius:999px;padding:0 6px;background:var(--sup2);color:var(--text3);white-space:nowrap}
+.d3-inf .d3-v{background:var(--azul);color:#fff}.d3-inf .d3-al{background:#FEF0EE;color:#B42318;border:1px solid var(--verm)}.d3-inf .d3-ok{color:var(--verde-esc)}
+html[data-tema="escuro"] .d3-inf .d3-al{background:#3d1d1a;color:#ffb4ab}
+.d3-mud{width:100%}.d3-mc{margin-top:6px;border:1px solid var(--border2);border-left:4px solid var(--azul);border-radius:10px;background:var(--sup);padding:10px 14px;font-size:12.5px;display:flex;flex-direction:column;gap:8px}
+.d3-mh{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.d3-mh b{font-size:14px;color:var(--text)}.d3-mh span{color:var(--text3);flex:1}
+.d3-mg>b{font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--text3)}.d3-mg ul{margin:3px 0 0;padding-left:18px}.d3-mg li{margin:1px 0}
+.d3-mb{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.d3-cs{display:flex;gap:6px;flex-wrap:wrap}.d3-cs span{border:1px solid var(--border);border-radius:8px;padding:2px 8px;font-size:11.5px;color:var(--text3)}
+.d3-hv{border-top:1px dashed var(--border2);padding:5px 0}.d3-hv small{display:block;color:var(--text4)}
+/* observação da linha em cartão (igual às outras abas) */
+.orc-tab td.obs{padding:3px 5px;vertical-align:middle}
+.ob-cel{display:block;cursor:pointer;font-size:12px;line-height:1.3;color:var(--text);background:var(--sup2);border:1px solid transparent;border-radius:6px;padding:5px 7px;min-height:30px;word-break:break-word;text-align:left}
+.ob-cel:hover,.ob-cel:focus{border-color:var(--azul);outline:0}.ob-cel .ob-vz{color:var(--text4)}.ob-cel small{font-weight:800;color:var(--text3)}.ob-cel em{font-style:normal;font-weight:700;color:var(--text3)}
+.ob-cel.tem{background:#FFF8E1;border-color:#F0D78C}html[data-tema="escuro"] .ob-cel.tem{background:#3a2d12;border-color:#6b5520}
+.ob-hist{max-height:42vh;overflow:auto;border:1px solid var(--border2);border-radius:8px;padding:4px 10px;background:var(--sup2)}
+.ob-hist .h-it{padding:6px 0;border-bottom:1px dashed var(--border)}.ob-hist .h-it:last-child{border-bottom:0}
+.ob-hist .h-q{font-size:11px;font-weight:800;color:var(--text3)}.ob-hist .h-t{white-space:pre-wrap;font-size:13px;word-break:break-word}.ob-hist .h-vazio{color:var(--text4);font-size:12.5px;padding:6px 0}
+#ob-nova{font:inherit;font-size:13px;padding:8px 10px;border:1.5px solid var(--border2);border-radius:8px;background:var(--sup2);color:var(--text);resize:vertical;width:100%}
+@media (max-width:700px){.d3-bt{min-height:44px}.d3-mb .bt,.d3-mh .d3-x{min-height:44px;min-width:44px}#ob-nova{font-size:16px}.ob-cel{min-height:44px;display:flex;align-items:center;flex-wrap:wrap;gap:3px}}
 /* observações de projeto (js/obra-obs-projeto.js) */
 .obs-proj{margin:10px 22px 0;padding:10px 14px;background:var(--sup);border:1px solid var(--border2);border-radius:12px;display:flex;flex-direction:column;gap:8px}
 .op-cab{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.op-cab b{font-size:14px;color:var(--text)}.op-cab .sp,.op-bs .sp,.op-ih .sp{flex:1}
@@ -861,7 +884,7 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
 <script src="app.js?v=47"></script>
 <script src="rf-rotas.js?v=11"></script>
 <script src="atv-contadores.js?v=1"></script>
-<script src="js/obra-orcamento.js?v=23"></script>
+<script src="js/obra-orcamento.js?v=24"></script>
 <script src="js/obra-obs-projeto.js?v=2"></script>
 <script>
 /* ---------- tema ---------- */
@@ -1610,6 +1633,7 @@ async function carregarLayout3d(id,forcar){
       <option value="">— nenhuma (usa o 3D desta obra)</option>${ops.map(x=>`<option value="${esc(x.id)}"${lk&&sT(x.id)===lk?" selected":""}>${esc(x.titulo||"(sem endereço)")}</option>`).join("")}</select>
     ${painelDisc3d(id,r)}`;
   /* com busca: digita parte do nome da obra (mesma caixa dos outros campos) */
+  pintarChips3d();
   const sel=document.getElementById("m3d-sel");
   if(sel&&typeof comboMontar==="function"){ sel.dataset.combo="1"; comboMontar(sel); if(sel._cb) sel._cb.inp.placeholder="Digite o nome da obra…"; }
 }
@@ -1650,9 +1674,12 @@ function painelDisc3d(id,r){
   if(r.link&&!r.linkTem3d) h+=`<div class="ajuda">⚠ <b>${L}</b> ainda não tem 3D publicado.</div>`;
   const todas=[...new Set(ldisc.concat(disc))].sort();
   if(!todas.length){ if(!r.link) h+=`<div class="ajuda">Escolha a obra de mesmo layout que já tem o 3D publicado para esta abrir o dela.</div>`; return h; }
-  const chips=todas.map(c=>{ const f=fonte3d(c,r); return `<span class="d3o ${f==="obra"?"d3-prop":f==="nenhum"?"d3-falta":""}">${esc(d3n(c))} · ${rot(c,f)}${F[c]?" ✎":""}</span>`; }).join("");
+  /* 30/11/26 (dono: "versão, data e alterações em cada projeto, bem nos nomes deles"): cada projeto mostra a versão, a
+     data do upload e quantas alterações tem; clicar abre o que mudou e o histórico das versões (pintarChips3d) */
+  const chips=todas.map(c=>{ const f=fonte3d(c,r); return `<button type="button" class="d3o d3-bt ${f==="obra"?"d3-prop":f==="nenhum"?"d3-falta":""}" onclick="verMud3d('${id}','${esc(c)}')" title="Ver a versão, a data e as alterações deste projeto"><span class="d3-nm">${esc(d3n(c))} · ${rot(c,f)}${F[c]?" ✎":""}</span><span class="d3-inf" data-d3i="${esc(c)}"></span></button>`; }).join("");
   h+=`<div class="d3-linha"><span class="d3-rot">No 3D desta obra:</span>${chips}
     <button class="bt d3-cfg" onclick="_D3ABERTO['${id}']=!_D3ABERTO['${id}'];carregarLayout3d('${id}')" aria-expanded="${!!_D3ABERTO[id]}">⚙ ${_D3ABERTO[id]?"Fechar":"Configurar projetos"}</button></div>`;
+  h+=`<div class="d3-mud" id="d3-mud"></div>`;
   if(!_D3ABERTO[id]) return h;
   const quando=r.atualizado?new Date(r.atualizado).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}):"";
   h+=`<div class="d3-tab" role="table">
@@ -1671,6 +1698,30 @@ function painelDisc3d(id,r){
     `</div>${disc.length?`<div class="d3-linha"><button class="bt d3-rm" onclick="removerProprio3d('${id}')" title="Tira desta obra todos os arquivos do 3D (coluna MODELO 3D). Para voltar, publique de novo pelo Revit.">🗑 Remover o 3D desta obra</button></div>`:""}`;
   return h;
 }
+const _D3MUD={};
+function verMud3d(id,c){ _D3MUD[id]=_D3MUD[id]===c?null:c; pintarChips3d(); }
+function infoProj3d(id,c){ const inf=(window.OrcObra&&OrcObra.infoProjetos)?OrcObra.infoProjetos(id):null; return inf&&inf[c]||null; }
+function pintarChips3d(){
+  const id=OBRA; if(!id) return;
+  document.querySelectorAll("#m3d-lay [data-d3i]").forEach(el=>{
+    const x=infoProj3d(id,el.dataset.d3i), bt=el.closest(".d3-bt");
+    if(bt) bt.classList.toggle("on",_D3MUD[id]===el.dataset.d3i);
+    if(!x){ el.innerHTML=""; return; }
+    el.innerHTML=`<i class="d3-v">v${x.v}</i>${x.emTxt?`<i class="d3-dt">${esc(x.emTxt)}</i>`:""}${x.n?`<i class="d3-al">⚠ ${x.n} ${x.n===1?"alteração":"alterações"}</i>`:x.lendo?`<i class="d3-ok">conferindo…</i>`:`<i class="d3-ok">✓ sem alteração</i>`}`;
+  });
+  const box=document.getElementById("d3-mud"); if(!box) return;
+  const c=_D3MUD[id], x=c&&infoProj3d(id,c);
+  if(!c){ box.innerHTML=""; return; }
+  if(!x){ box.innerHTML=`<div class="d3-mc"><b>${esc(d3n(c))}</b><div class="ajuda">Ainda sem a versão e a data deste projeto — elas aparecem quando o orçamento desta obra termina de ler o Revit.</div></div>`; return; }
+  const li=L=>`<ul>${L.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`;
+  box.innerHTML=`<div class="d3-mc"><div class="d3-mh"><b>${esc(d3n(c))} — versão ${x.v}</b><span>${x.emTxt?"upload em "+esc(x.emTxt):"sem data de upload"}</span>
+      <button class="d3-x" onclick="verMud3d('${id}','${esc(c)}')" aria-label="Fechar">✕</button></div>
+    ${x.casas.length>1?`<div class="d3-cs">${x.casas.map(k=>`<span>casa ${k.casa}: v${k.v}${k.em?" · "+esc(new Date(k.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})):""}${k.titulo?" · de "+esc(k.titulo):""}</span>`).join("")}</div>`:""}
+    <div class="d3-mg"><b>Alterações em relação à planilha do orçamento</b>${x.pend.length?li(x.pend):`<div class="ajuda">${x.lendo?"conferindo…":"Nenhuma — a planilha está igual a este projeto."}</div>`}
+      ${x.pend.length?`<div class="d3-mb">${x.travada?`<span class="ajuda">🔒 planilha travada — libere para aplicar</span>`:`<button class="bt" onclick="OrcObra.atualizarRevit()">⟳ Aplicar na planilha</button>`}<button class="bt ghost" onclick="OrcObra.mudancasVistas()">✓ Visto</button></div>`:""}</div>
+    <div class="d3-mg"><b>Histórico de versões</b>${x.hist.map(h=>`<div class="d3-hv"><span><b>v${h.v}</b>${x.casas.length>1?" · casa "+h.casa:""}${h.em?" · "+esc(new Date(h.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})):""}${h.titulo?" · de "+esc(h.titulo):""}</span>${h.mud&&h.mud.length?li(h.mud):`<small>${h.v===1?"primeira versão vista pelo portal":"sem mudança nas quantidades"}</small>`}</div>`).join("")||`<div class="ajuda">Sem histórico ainda.</div>`}</div></div>`;
+}
+window.pintarChips3d=pintarChips3d;
 async function gravarFontes3d(id){
   const box=document.getElementById("m3d-lay"); if(!box) return;
   const sels=[...box.querySelectorAll("select[data-d3f]")], fontes={};
