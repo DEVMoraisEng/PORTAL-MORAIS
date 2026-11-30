@@ -181,7 +181,10 @@ def imagens_de(arquivo: pathlib.Path, max_paginas: int = 8) -> list[tuple[str, s
     ext = arquivo.suffix.lower()
     brutos: list[bytes] = []
     if ext == ".pdf":
-        import fitz  # PyMuPDF: pip install pymupdf
+        try:
+            import pymupdf as fitz      # PyMuPDF novo (pip install pymupdf)
+        except ImportError:
+            import fitz
         with fitz.open(str(arquivo)) as d:
             for i, pg in enumerate(d):
                 if i >= max_paginas:

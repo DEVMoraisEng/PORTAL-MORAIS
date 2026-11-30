@@ -554,7 +554,7 @@ def verificar() -> int:
     print("Revit: %s" % ("ok" if exe.exists() else "NÃO ACHEI %s (revit_exe)" % exe))
     ext = AQUI / "revit" / "MoraisRobo.extension" / "startup.py"
     print("Extensão MoraisRobo: %s" % ("ok (%s)" % ext.parent.parent if ext.exists() else "NÃO ACHEI"))
-    for mod, pip in (("fitz", "pymupdf"), ("PIL", "pillow")):
+    for mod, pip in (("pymupdf", "pymupdf"), ("PIL", "pillow")):
         try:
             __import__(mod)
             print("Python %s: ok" % pip)
