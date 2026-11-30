@@ -210,6 +210,12 @@ body.na-boletos #aba-boletos{display:block}
 .kpi-bt.aten .val{color:#b8860b}
 .pa-barra{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
 .pa-chips{display:flex;gap:6px;flex-wrap:wrap}
+.pa-conc{margin:10px 0 2px;font-weight:700;font-size:13px}
+.pa-frase{margin:2px 0 6px}.pa-frase.pa-escondida{opacity:.55}.pa-fz{color:var(--verde,#067647);display:block}
+.pa-acao{margin-top:4px}.pa-res summary{cursor:pointer;display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;border:1px solid var(--border2)}
+.pa-res label{font-size:12px;margin:0 6px}.pa-res-ok{font-size:12px;color:var(--verde,#067647);font-weight:700}
+.pa-volta{font-size:12px;color:#b54708}.pa-site{margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.bt.mini{padding:2px 8px;font-size:11.5px}.pa-mostrar{font-size:12.5px;display:flex;gap:4px;align-items:center}.pa-avisos{margin:6px 0 0;padding-left:18px;font-size:13px}
 .pa-chip{all:unset;cursor:pointer;font-size:12.5px;font-weight:700;padding:6px 12px;border-radius:999px;border:1px solid var(--border2);background:var(--sup);color:var(--text3)}
 .pa-chip b{font-family:'Barlow Condensed';margin-left:4px}
 .pa-chip[aria-pressed="true"]{background:var(--azul);color:#fff;border-color:transparent}
@@ -554,7 +560,7 @@ function montarRobos(D) {
  * ========================================================================== */
 const CAT_AGUA = {
   coletor:      { nome: "Coletor das contas", cargo: "Recepção · a rodada inteira", ico: "💧", cor: "#2d8fd5", recepcao: true,
-    faz: "Todo dia útil às 07:30 roda a rodada inteira: lê a base do Notion, monta as filas do mês, emite as faturas na Equatorial e as guias na Sanesc, lança no Mais Controle, cuida das ligações novas e das recorrências e manda o relatório por e-mail (com o PDF)." },
+    faz: "Todo dia útil às 07:30 roda a rodada inteira: lê a base do Notion, monta as filas do mês, emite as faturas na Equatorial, as guias na Sanesc e as contas da Saneago, lança no Mais Controle, cuida das ligações novas e das recorrências e manda o relatório por e-mail (com o PDF)." },
   cadastro:     { nome: "Cadastro no Notion", cargo: "Pendências e repetidas", ico: "🗂️", cor: "#6c5ce7", recepcao: true,
     faz: "Junta o que a rodada achou de errado na base LIGAÇÕES DE ÁGUA E ENERGIA: casa sem UC/matrícula, CPF/CNPJ vazio e linhas REPETIDAS (a mesma casa duas vezes, ou a mesma UC/matrícula em mais de uma casa). UC repetida não lança nem cria recorrência até a equipe corrigir no Notion." },
   notion:       { nome: "Base do Notion", cargo: "Leitura", ico: "📒", cor: "#3f7cac",
@@ -565,8 +571,10 @@ const CAT_AGUA = {
     faz: "Entra no portal da Equatorial pelo Chrome real e emite as faturas do mês de cada UC. Não resolve CAPTCHA: se o portal não liberar o login, para e tenta no dia seguinte." },
   sanesc:       { nome: "Sanesc (água)", cargo: "Coleta", ico: "🚰", cor: "#2a9d8f",
     faz: "Consulta cada matrícula no portal da Sanesc, pega as guias em aberto e a data da leitura. Guia emitida só volta a ser consultada 7 dias depois." },
+  saneago:      { nome: "Saneago (água/esgoto)", cargo: "Coleta", ico: "💧", cor: "#1f7a99",
+    faz: "Entra na Agência Virtual da Saneago com o CPF/CNPJ de cada titular, lista as contas em aberto de cada matrícula e baixa a 2ª via (linha digitável e PDF). Casa TRANSFERIDO no Notion não é consultada." },
   lancar:       { nome: "Lançar no Mais Controle", cargo: "Financeiro", ico: "🧾", cor: "#2a9d5c",
-    faz: "Lança no Mais Controle as faturas coletadas (Equatorial + Sanesc). Fatura do cliente (depois da entrega das chaves) não se paga." },
+    faz: "Lança no Mais Controle as faturas coletadas (Equatorial + Sanesc + Saneago). Fatura do cliente (depois da entrega das chaves) não se paga." },
   contas:       { nome: "Ligações novas", cargo: "Cadastro no ERP", ico: "🔌", cor: "#b5567a",
     faz: "Para cada casa recém-ligada: lança os atrasados e cria as 12 recorrências no Mais Controle." },
   recorrencias: { nome: "Recorrências", cargo: "Renovação", ico: "🔁", cor: "#8e6bbf",
@@ -574,8 +582,8 @@ const CAT_AGUA = {
   email:        { nome: "E-mail do relatório", cargo: "Correio", ico: "✉️", cor: "#c27c0e",
     faz: "Manda o relatório da rodada (com o PDF) por e-mail. Se a GoDaddy recusar, tenta 3 vezes e as tarefas de reenvio das 10:00 e 14:00 mandam o que faltou." }
 };
-const ORDEM_AGUA = ["coletor", "cadastro", "notion", "filas", "equatorial", "sanesc", "lancar", "contas", "recorrencias", "email"];
-const PASSOS_AGUA = ["notion", "filas", "equatorial", "sanesc", "lancar", "contas", "recorrencias"];
+const ORDEM_AGUA = ["coletor", "cadastro", "notion", "filas", "equatorial", "sanesc", "saneago", "lancar", "contas", "recorrencias", "email"];
+const PASSOS_AGUA = ["notion", "filas", "equatorial", "sanesc", "saneago", "lancar", "contas", "recorrencias"];
 function estadoEmail(x) {
   if (x && x.email_enviado) return "ok";        // 04/11: saiu (na rodada ou no reenvio das 10:00/14:00)
   const e = String((x && x.email) || ""); return /NÃO enviado|nao enviado/i.test(e) ? "erro" : /enviado/i.test(e) ? "ok" : "off";
@@ -641,7 +649,9 @@ function kpisAgua(robos, D) {
   const A = D.agua || {}, ult = (A.rodadas || [])[0], S = A.saude || {}, eq = S.equatorial || {}, sa = S.sanesc || {};
   const p = pendDe(A), its = itensPend(A).filter(i => !i.grupo.so_aviso), dups = A.duplicadas || [];
   const base = (ult && ult.conc && ult.conc.base) || {}, fila = (ult && ult.conc && ult.conc.fila) || {};
-  const nC = c => its.filter(i => i.conc === c).length + dups.filter(d => d.conc === c).length;
+  const nv = novoDe(A);
+  const nC = c => nv ? nv.itens.filter(i => i.conc === c && i.quem !== "robo" && !escondidaNova(i)).length + dups.filter(d => d.conc === c).length
+                     : its.filter(i => i.conc === c).length + dups.filter(d => d.conc === c).length;
   const card = (lab, val, sub, cls, f) => `<button type="button" class="kpi kpi-bt ${cls || ""}"${f != null ? ` data-conc="${f}"` : ""}><div class="lab">${lab}</div><div class="val">${val}</div><div class="sub">${sub || ""}</div></button>`;
   const ruins = robos.filter(r => r.st === "erro" && PASSOS_AGUA.includes(r.passo));
   const passoRuim = k => ruins.some(r => r.passo === k);
@@ -649,7 +659,7 @@ function kpisAgua(robos, D) {
     + card("Última rodada", ult ? esc(quando(ult.inicio)) : "—", ult ? (ult.ok ? `<span class="ok-t">completa</span>` : `<span class="erro-t">${ruins.length} passo(s) com problema</span>`) + (ult.duracao ? " · " + esc(ult.duracao) : "") : "o servidor ainda não mandou", ult ? (ult.ok ? "ok" : "erro") : "", "")
     + card("⚡ Equatorial · energia", nC("EQUATORIAL") + " pend.", `${esc(base.EQUATORIAL || "—")} na base · ${esc(fila.EQUATORIAL != null ? fila.EQUATORIAL : "—")} na fila do mês${eq.dias_uteis_sem_emissao != null ? ` · <span class="${eq.dias_uteis_sem_emissao >= 3 ? "erro-t" : ""}">${esc(eq.dias_uteis_sem_emissao)} dia(s) útil(eis) sem emitir</span>` : ""}`, passoRuim("equatorial") ? "erro" : nC("EQUATORIAL") ? "aten" : "ok", "EQUATORIAL")
     + card("🚰 Sanesc · água", nC("SANESC") + " pend.", `${esc(base.SANESC || "—")} na base · ${esc(fila.SANESC != null ? fila.SANESC : "—")} na fila do mês${p ? " · " + esc((p.baixadas_por || {}).SANESC || 0) + " guia(s) baixada(s)" : ""}${sa.cadastro_divergente ? " · " + esc(sa.cadastro_divergente) + " cadastro divergente" : ""}`, passoRuim("sanesc") ? "erro" : nC("SANESC") ? "aten" : "ok", "SANESC")
-    + card("💧 Saneago · água/esgoto", nC("SANEAGO") + " pend.", `${esc((base.SANEAGO || 0) + (base["SANEAGO ESGOTO"] || 0) || "—")} na base · <b>coleta à mão</b> (o robô não entra no portal da Saneago)`, nC("SANEAGO") ? "aten" : "", "SANEAGO")
+    + card("💧 Saneago · água/esgoto", nC("SANEAGO") + " pend.", `${esc((base.SANEAGO || 0) + (base["SANEAGO ESGOTO"] || 0) || "—")} na base · ${esc(((ult && ult.estados && ult.estados.saneago) || {}).texto || "o robô consulta na rodada das 07:30")}`, passoRuim("saneago") ? "erro" : nC("SANEAGO") ? "aten" : "ok", "SANEAGO")
     + card("🗂️ Cadastro no Notion", dups.length ? dups.length + " repetida" + (dups.length > 1 ? "s" : "") : (its.length ? its.length + " pend." : "em dia"), `${its.filter(i => /sem_uc|sem_cpf|uc_titular|nao_ligado|repetida/.test(i.grupo.chave)).length} pendência(s) de cadastro · clique para ver`, dups.length ? "erro" : "", "")
     + `</div>`;
 }
@@ -666,8 +676,104 @@ function passaFiltro(i) {
   if (f.busca) { const t = (i.obra + " " + (i.chave || i.uc || "") + " " + (i.detalhe || "") + " " + (i.texto || "")).toLowerCase(); if (!t.includes(f.busca.toLowerCase())) return false; }
   return true;
 }
+/* ---- 30/11/2026 (dono + pedido da Paula): pendências no formato novo — por quem resolve, concessionária dentro, uma
+   linha por casa com frase simples, dados para entrar no site (CPF/CNPJ e nascimento, com copiar) e o botão
+   "✓ Resolvido" (só ADM/MASTER). Vêm prontas do robô (coletor/pendencias.py, via servidor/sala_agua.py). ---- */
+let MARCAS = null, MOSTRAR_RESOLVIDAS = false;
+const DESFEITAS = new Set();
+const QUEM_AGUA = [["robo", "🤖 O robô não conseguiu", "ele tenta de novo sozinho"], ["fin", "💰 Financeiro", "resolve no Mais Controle"],
+                   ["cad", "📇 Cadastro", "resolve no Notion"], ["lig", "🔌 Equipe das ligações", "resolve no Notion"]];
+function novoDe(A) { const p = pendDe(A); return p && p.novo && Array.isArray(p.novo.itens) ? p.novo : null; }
+function marcaDe(id) { return (MARCAS || []).find(m => m.id === id) || null; }
+function escondidaNova(i) {
+  if (DESFEITAS.has(i.id)) return false;
+  if (i.resolvida) return false;                         // voltou: o robô ainda vê
+  return !!i.escondida || !!marcaDe(i.id);
+}
+function docFmt(d) {
+  d = String(d || "");
+  if (d.length === 11) return d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
+  if (d.length === 14) return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+  return d;
+}
+function copiarBt(v, rot) { return v ? `<button type="button" class="bt mini pa-copiar" data-v="${esc(v)}" title="Copiar">${esc(rot)} 📋</button>` : ""; }
+function diaMes(iso) { iso = String(iso || ""); return iso.length >= 10 ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : iso; }
+function linhaNova(casa, its, paraPdf) {
+  const chaves = [...new Set(its.map(i => i.chave).filter(Boolean))];
+  const c = its.find(i => i.consulta && i.consulta.doc) || its[0], cons = c.consulta || {}, lk = c.links || {};
+  const mc = (its.find(i => i.links && i.links.mc) || {}).links;
+  const frases = its.map(i => {
+    const m = marcaDe(i.id) || i.marca, escondida = escondidaNova(i);
+    const nota = i.resolvida ? `<div class="pa-volta">${esc(i.resolvida.por)} marcou como resolvido em ${esc(diaMes(i.resolvida.em))}, mas o robô ainda vê.</div>` : "";
+    const bt = paraPdf || !PODE_RODAR || MARCAS === null ? "" : escondida
+      ? `<span class="pa-res-ok">✓ resolvido${m && m.por ? " por " + esc(m.por) : ""}${m && m.voltar_em ? " · volta em " + esc(String(m.voltar_em).split("-").reverse().join("/")) : ""}</span> <button type="button" class="bt mini pa-desfazer" data-id="${esc(i.id)}">Desfazer</button>`
+      : `<details class="pa-res"><summary>✓ Resolvido</summary><label>Voltar a mostrar em (opcional) <input type="date" class="pa-volta-em"></label> <button type="button" class="bt mini pa-resolver" data-id="${esc(i.id)}" data-casa="${esc(casa)}">Confirmar</button></details>`;
+    return `<div class="pa-frase${escondida ? " pa-escondida" : ""}">${esc(i.frase)} <small class="pa-fz">→ ${esc(i.fazer)}</small>${nota}${bt ? `<div class="pa-acao">${bt}</div>` : ""}</div>`;
+  }).join("");
+  const site = !paraPdf && lk.site ? `<div class="pa-site"><a class="lk" href="${esc(lk.site)}" target="_blank" rel="noopener">Site ↗</a> ${copiarBt(cons.doc, docFmt(cons.doc))} ${cons.nascimento ? copiarBt(cons.nascimento, "nasc. " + cons.nascimento) : ""}${chaves.length ? " " + chaves.map(k => copiarBt(k, k)).join(" ") : ""}</div>` : "";
+  const links = [lk.notion ? `<a class="lk" href="${esc(lk.notion)}" target="_blank" rel="noopener">Notion ↗</a>` : "", mc && mc.mc ? `<a class="lk mc" href="${esc(mc.mc)}" target="_blank" rel="noopener">Mais Controle ↗</a>` : ""].join(" ").trim();
+  return `<tr><td><b>${esc(casa)}</b><div class="mono muted">${esc(chaves.join(", "))}${cons.doc ? (chaves.length ? " · " : "") + "titular ..." + esc(String(cons.doc).slice(-4)) : ""}</div></td><td>${frases}${site}</td><td class="pa-l">${links || `<span class="muted">—</span>`}</td></tr>`;
+}
+function painelNovoHtml(D, nv, paraPdf) {
+  const A = D.agua || {}, rod = (A.rodadas || []).find(r => r.pend);
+  const visiveis = nv.itens.filter(i => MOSTRAR_RESOLVIDAS || !escondidaNova(i));
+  const filtrados = visiveis.filter(i => passaFiltro({ obra: i.casa, conc: i.conc, chave: i.chave, detalhe: i.frase }));
+  const nRes = nv.itens.filter(escondidaNova).length;
+  const cont = c => visiveis.filter(i => i.quem !== "robo" && (c === "-" ? !i.conc : !c || i.conc === c)).length;
+  let h = "";
+  if (!paraPdf) {
+    h += `<div class="pa-barra"><div class="pa-chips">${[["", "Todas"], ["EQUATORIAL", "⚡ Equatorial"], ["SANESC", "🚰 Sanesc"], ["SANEAGO", "💧 Saneago"], ["-", "Sem concessionária"]].map(([c, t]) =>
+        `<button type="button" class="pa-chip" data-conc="${c}" aria-pressed="${FILTRO_AGUA.conc === c}">${t} <b>${cont(c)}</b></button>`).join("")}</div>
+      <input type="search" id="pa-busca" placeholder="Buscar casa, UC, matrícula…" value="${esc(FILTRO_AGUA.busca)}">
+      <button type="button" class="bt" id="pa-pdf">📄 Gerar PDF</button>${rod && rod.pdf_caminho ? `<button type="button" class="bt" id="pa-pdf-robo">PDF do e-mail</button>` : ""}
+      ${nRes ? `<label class="pa-mostrar"><input type="checkbox" id="pa-mostrar-res"${MOSTRAR_RESOLVIDAS ? " checked" : ""}> mostrar resolvidas (${nRes})</label>` : ""}</div>
+      <p class="muted pa-sub">Rodada de ${rod ? esc(quando(rod.inicio)) : "?"} · uma linha por casa. “Site” abre o portal da concessionária; os botões 📋 copiam o CPF/CNPJ, a data de nascimento e a UC/matrícula para entrar.${!nv.marcas_ok ? " <b>O robô não conseguiu ler as marcas de resolvido nesta rodada.</b>" : ""}${PODE_RODAR && MARCAS === null ? " <b>O botão Resolvido aparece depois que o ADM atualizar o Apps Script.</b>" : ""}</p>`;
+  }
+  QUEM_AGUA.forEach(([q, nome, onde]) => {
+    const its = filtrados.filter(i => i.quem === q); if (!its.length) return;
+    const casas = new Set(its.map(i => i.casa)).size;
+    h += `<div class="pa-grupo${q === "robo" ? " erro" : ""}"><div class="pa-cab"><b>${esc(nome)}${q === "robo" ? "" : " · " + casas + " casa(s)"}</b><span>${esc(onde)}</span></div>`;
+    [["EQUATORIAL", "⚡ Equatorial"], ["SANESC", "🚰 Sanesc"], ["SANEAGO", "💧 Saneago"], ["", "Sem concessionária"]].forEach(([c, rot]) => {
+      const cs = its.filter(i => (i.conc || "") === c); if (!cs.length) return;
+      const porCasa = {}; cs.forEach(i => (porCasa[i.casa] = porCasa[i.casa] || []).push(i));
+      h += `<p class="pa-conc">${rot}</p><table class="pa-t">${Object.keys(porCasa).sort().map(k => linhaNova(k, porCasa[k], paraPdf)).join("")}</table>`;
+    });
+    h += `</div>`;
+  });
+  if ((nv.avisos || []).length && !FILTRO_AGUA.conc && !FILTRO_AGUA.busca) h += `<details class="pa-grupo aviso"><summary class="pa-cab"><b>ℹ️ Só para saber (${nv.avisos.length})</b><span>ninguém precisa fazer nada</span></summary><ul class="pa-avisos">${nv.avisos.map(a => `<li>${a.casa ? "<b>" + esc(a.casa) + "</b> — " : ""}${esc(a.texto)}</li>`).join("")}</ul></details>`;
+  if (!filtrados.length) h += `<p class="muted" style="padding:10px 4px">${FILTRO_AGUA.conc || FILTRO_AGUA.busca ? "Nada com esse filtro." : "Nenhuma pendência na última rodada. 🎉"}</p>`;
+  return h;
+}
+async function marcarResolvido(bt) {
+  const id = bt.dataset.id, casa = bt.dataset.casa || "", data = (bt.parentElement.querySelector(".pa-volta-em") || {}).value || "";
+  bt.disabled = true; bt.textContent = "Salvando…";
+  let res = null;
+  try { res = await chamar({ action: "escritorioResolver", id: id, casa: casa, voltar_em: data }, 30000); } catch (e) { res = { ok: false, erro: e.message || String(e) }; }
+  if (!res || !res.ok) {
+    const er = String((res && res.erro) || ""); if (er === "NAO_AUTORIZADO") { sair(); return; }
+    aviso(er === "APENAS_ADM" ? "Só ADM e MASTER podem marcar como resolvido." : "Não deu para marcar: " + er);
+    bt.disabled = false; bt.textContent = "Confirmar"; return;
+  }
+  DESFEITAS.delete(id);
+  MARCAS = (MARCAS || []).filter(m => m.id !== id).concat([res.marca || { id: id, por: (S && S.u) || "", em: new Date().toISOString(), voltar_em: data || null }]);
+  aviso("Marcado como resolvido." + (data ? " Volta a aparecer em " + data.split("-").reverse().join("/") + "." : ""));
+  pintarPainelAgua();
+}
+async function desfazerResolvido(bt) {
+  const id = bt.dataset.id; bt.disabled = true; bt.textContent = "Desfazendo…";
+  let res = null;
+  try { res = await chamar({ action: "escritorioReabrir", id: id }, 30000); } catch (e) { res = { ok: false, erro: e.message || String(e) }; }
+  if (!res || !res.ok) {
+    const er = String((res && res.erro) || ""); if (er === "NAO_AUTORIZADO") { sair(); return; }
+    aviso("Não deu para desfazer: " + er); bt.disabled = false; bt.textContent = "Desfazer"; return;
+  }
+  MARCAS = (MARCAS || []).filter(m => m.id !== id); DESFEITAS.add(id);
+  aviso("Desfeito: a pendência volta para a lista.");
+  pintarPainelAgua();
+}
 function painelAguaHtml(D, paraPdf) {
   const A = D.agua || {}, p = pendDe(A), rod = (A.rodadas || []).find(r => r.pend);
+  { const nv = novoDe(A); if (nv) return painelNovoHtml(D, nv, paraPdf); }
   if (!A.rodadas) return `<p class="muted">O servidor ainda não mandou a sala da Água e Energia.</p>`;
   const todos = itensPend(A).concat((A.duplicadas || []).map(d => ({ dup: true, obra: d.obra, conc: d.conc, chave: d.uc, detalhe: d.tipo === "uc" ? "a mesma UC/matrícula em mais de uma casa" : "a casa tem " + d.notion.length + " linhas de " + (d.ligacao || d.conc) + " na base", notion: d.notion, mc: [] })));
   const cont = c => todos.filter(i => (c === "-" ? !i.conc : !c || i.conc === c) && !(i.grupo && i.grupo.so_aviso)).length;
@@ -701,6 +807,12 @@ function ligarPainelAgua(raiz) {
   if (bs) bs.addEventListener("input", () => { FILTRO_AGUA.busca = bs.value.trim(); clearTimeout(bs._t); bs._t = setTimeout(() => { pintarPainelAgua(); const n = $("pa-busca"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); });
   const bp = raiz.querySelector("#pa-pdf"); if (bp) bp.addEventListener("click", gerarPdfAgua);
   const br = raiz.querySelector("#pa-pdf-robo"); if (br) br.addEventListener("click", () => abrirAgua("agua:coletor"));
+  raiz.querySelectorAll(".pa-resolver").forEach(b => b.addEventListener("click", () => marcarResolvido(b)));
+  raiz.querySelectorAll(".pa-desfazer").forEach(b => b.addEventListener("click", () => desfazerResolvido(b)));
+  raiz.querySelectorAll(".pa-copiar").forEach(b => b.addEventListener("click", () => {
+    navigator.clipboard.writeText(b.dataset.v).then(() => aviso("Copiado."), () => aviso("Não deu para copiar."));
+  }));
+  const mr = raiz.querySelector("#pa-mostrar-res"); if (mr) mr.addEventListener("change", () => { MOSTRAR_RESOLVIDAS = mr.checked; pintarPainelAgua(); });
 }
 function pintarPainelAgua() {
   const box = $("painel-agua-corpo"); if (!box || !DADOS) return;
@@ -1335,6 +1447,7 @@ async function carregar(manual) {
       return erroTela(`<b>Não consegui ler o escritório.</b> ${esc(er || "sem resposta do servidor")}`);
     }
     $("rodape").textContent = "Apps Script " + String(r.versao || "?").split(" ").pop() + " · atualiza sozinho a cada 3 min";
+    MARCAS = Array.isArray(r.resolvidos) ? r.resolvidos : null;      // 30/11: null = Apps Script antigo (sem o botão)
     if (!r.url) return erroTela(`<b>${esc(r.aviso || "O servidor ainda não publicou o escritório.")}</b> Ele publica depois da próxima rodada de qualquer robô, ou rode no servidor: <code>python servidor\\escritorio_robos.py</code>.`);
     const resp = await fetch(r.url, { cache: "no-store" });
     if (!resp.ok) return erroTela(`<b>Supabase respondeu HTTP ${resp.status}</b> ao baixar o arquivo do escritório.`);
