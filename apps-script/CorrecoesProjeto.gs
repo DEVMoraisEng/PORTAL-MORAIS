@@ -35,10 +35,10 @@
  *      ACESSOS e marcar em quem vai pedir correção.
  *************************************************************************/
 
-var CORR_VERSAO = "c1";
+var CORR_VERSAO = "c2";   // c2 (30/11): até 12 anexos (vários prints do parecer)
 var CORR_ACESSO = "CORREÇÕES DE PROJETO";
 var CORR_BUCKET = "correcoes-projeto";
-var CORR_MAX_ARQ = 8;                  // anexos por pedido
+var CORR_MAX_ARQ = 12;                 // anexos por pedido (c2: era 8)
 var CORR_MAX_B64 = 20000000;           // ~15 MB por arquivo (em base64)
 var CORR_MAX_TOTAL_B64 = 34000000;     // ~25 MB somando tudo (o Apps Script recebe até 50 MB por chamada)
 var CORR_LINK_SEG = 3600;              // link dos arquivos vale 1 hora (é refeito a cada leitura)
