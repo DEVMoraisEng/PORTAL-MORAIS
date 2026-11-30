@@ -374,8 +374,9 @@
     relogio.position.set(-W / 2 + 6.8, 3.15, -D / 2 + 0.02); sala.add(relogio);
     const cLousa = canvas(768, 420); R.lousa = { c: cLousa, t: textura(cLousa) }; desenharLousa(cLousa, []);
     const lousa = new T.Mesh(new T.PlaneGeometry(3.2, 1.75), new T.MeshBasicMaterial({ map: R.lousa.t, toneMapped: false }));
-    lousa.position.set(Math.min(W / 2 - 2.2, -W / 2 + 10), 2.35, -D / 2 + 0.02); sala.add(lousa);
-    const moldLousa = caixa(3.35, 1.9, 0.05, mat("#9aa9b2")); moldLousa.position.set(lousa.position.x, 2.35, -D / 2 - 0.005); moldLousa.castShadow = false; sala.add(moldLousa);
+    lousa.position.set(Math.min(W / 2 - 2.2, -W / 2 + 10), 2.35, -D / 2 + 0.05); sala.add(lousa);
+    const moldLousa = caixa(3.35, 1.9, 0.05, mat("#9aa9b2")); moldLousa.position.set(lousa.position.x, 2.35, -D / 2 + 0.002); moldLousa.castShadow = false; sala.add(moldLousa);
+    /* 30/11: a frente da moldura ficava no mesmo plano da lousa (z = -D/2 + 0.02) e cobria a lousa aos pedaços (z-fighting) */
     /* plantas e bebedouro */
     const p1 = planta(1.2); p1.position.set(-W / 2 + 0.7, 0, -D / 2 + 0.7); sala.add(p1);
     const p2 = planta(1); p2.position.set(W / 2 - 0.7, 0, -D / 2 + 0.7); sala.add(p2);
