@@ -710,8 +710,21 @@ const QUEM_AGUA = [["robo", "🤖 O robô não conseguiu", "ele tenta de novo so
                    ["cad", "📇 Cadastro", "resolve no Notion"], ["lig", "🔌 Equipe das ligações", "resolve no Notion"]];
 function novoDe(A) { const p = pendDe(A); return p && p.novo && Array.isArray(p.novo.itens) ? p.novo : null; }
 function marcaDe(id) { return (MARCAS || []).find(m => m.id === id) || null; }
+/* 30/11 (dono): "Não mostrar mais" — marca com o mês 0000-00; vale nos meses seguintes, menos o R$ 1,00 que vence sem a
+   conta (dinheiro com prazo: só no mês da marca). O robô continua consultando e lançando; só some da tela e do e-mail. */
+const SO_NO_MES = ["nao_chegou", "fim_mes"];
+function idPermanente(id) { return String(id).replace(/\|[^|]*$/, "|0000-00"); }
+function marcaPermanente(id) {
+  const m = (MARCAS || []).find(x => x.id === idPermanente(id)); if (!m) return null;
+  if (SO_NO_MES.includes(String(id).split("|")[0])) {
+    const em = new Date(m.em), mes = em.getFullYear() + "-" + String(em.getMonth() + 1).padStart(2, "0");
+    if (mes !== String(id).split("|").pop()) return null;
+  }
+  return m;
+}
 function escondidaNova(i) {
   if (DESFEITAS.has(i.id)) return false;
+  if (marcaPermanente(i.id)) return true;
   const m = marcaDe(i.id);
   // voltou (o robô ainda vê): só some de novo com uma marca MAIS NOVA que a que voltou
   if (i.resolvida) return !!(m && String(m.em || "") > String(i.resolvida.em || ""));
@@ -736,11 +749,16 @@ function linhaNova(casa, its, paraPdf) {
   const c = its.find(i => i.consulta && i.consulta.doc) || its[0], cons = c.consulta || {}, lk = c.links || {};
   const mc = (its.find(i => i.links && i.links.mc) || {}).links;
   const frases = its.map(i => {
-    const m = marcaDe(i.id) || i.marca, escondida = escondidaNova(i);
+    const mp = marcaPermanente(i.id) || (i.marca && /\|0000-00$/.test(i.marca.id || "") ? i.marca : null);
+    const m = mp || marcaDe(i.id) || i.marca, escondida = escondidaNova(i);
     const nota = i.resolvida ? `<div class="pa-volta">${esc(i.resolvida.por)} marcou como resolvido em ${esc(diaMes(i.resolvida.em))}, mas o robô ainda vê.</div>` : "";
     const bt = paraPdf || !PODE_RODAR || MARCAS === null ? "" : escondida
-      ? `<span class="pa-res-ok">✓ resolvido${m && m.por ? " por " + esc(m.por) : ""}${m && m.voltar_em ? " · volta em " + esc(String(m.voltar_em).split("-").reverse().join("/")) : ""}</span> <button type="button" class="bt mini pa-desfazer" data-id="${esc(i.id)}">Desfazer</button>`
-      : `<details class="pa-res"><summary>✓ Resolvido</summary><label>Voltar a mostrar em (opcional) <input type="date" class="pa-volta-em"></label> <button type="button" class="bt mini pa-resolver" data-id="${esc(i.id)}" data-casa="${esc(casa)}">Confirmar</button></details>`;
+      ? (mp ? `<span class="pa-res-ok">🚫 não mostrar mais${mp.por ? " · " + esc(mp.por) : ""}${mp.nota ? " · " + esc(mp.nota) : ""}</span>`
+            : `<span class="pa-res-ok">✓ resolvido${m && m.por ? " por " + esc(m.por) : ""}${m && m.voltar_em ? " · volta em " + esc(String(m.voltar_em).split("-").reverse().join("/")) : ""}</span>`)
+        + ` <button type="button" class="bt mini pa-desfazer" data-id="${esc(mp ? idPermanente(i.id) : i.id)}" data-item="${esc(i.id)}">Desfazer</button>`
+      : `<details class="pa-res"><summary>✓ Resolvido</summary><label>Voltar a mostrar em (opcional) <input type="date" class="pa-volta-em"></label> <button type="button" class="bt mini pa-resolver" data-id="${esc(i.id)}" data-casa="${esc(casa)}">Confirmar</button></details>`
+        + ` <details class="pa-res"><summary>🚫 Não mostrar mais</summary><label>Motivo <input type="text" class="pa-motivo" maxlength="200" placeholder="ex.: aguardando a Equatorial"></label> <button type="button" class="bt mini pa-sempre" data-id="${esc(i.id)}" data-casa="${esc(casa)}">Confirmar</button>`
+        + `<small class="muted"> Some de vez, mesmo que o robô ainda veja${SO_NO_MES.includes(i.tipo) ? " (este aviso de vencimento: só neste mês)" : ""}. O robô continua consultando e lançando.</small></details>`;
     const doc = (i.consulta && i.consulta.doc) || cons.doc;
     return `<div class="pa-frase${escondida ? " pa-escondida" : ""}">${esc(docCompleto(i.frase, doc))} <small class="pa-fz">→ ${esc(docCompleto(i.fazer, doc))}</small>${nota}${bt ? `<div class="pa-acao">${bt}</div>` : ""}</div>`;
   }).join("");
@@ -811,15 +829,32 @@ async function marcarResolvido(bt) {
   aviso("Marcado como resolvido." + (data ? " Volta a aparecer em " + data.split("-").reverse().join("/") + "." : ""));
   pintarPainelAgua();
 }
+async function marcarSempre(bt) {
+  const item = bt.dataset.id, id = idPermanente(item), casa = bt.dataset.casa || "";
+  const motivo = ((bt.parentElement.querySelector(".pa-motivo") || {}).value || "").trim();
+  if (motivo.length < 3) { aviso("Escreva o motivo (para quem olhar depois entender)."); return; }
+  bt.disabled = true; bt.textContent = "Salvando…";
+  let res = null;
+  try { res = await chamar({ action: "escritorioResolver", id: id, casa: casa, nota: motivo }, 30000); } catch (e) { res = { ok: false, erro: e.message || String(e) }; }
+  if (!res || !res.ok) {
+    const er = String((res && res.erro) || ""); if (er === "NAO_AUTORIZADO") { sair(); return; }
+    aviso(er === "APENAS_ADM" ? "Só ADM e MASTER podem esconder pendências." : "Não deu para marcar: " + er);
+    bt.disabled = false; bt.textContent = "Confirmar"; return;
+  }
+  DESFEITAS.delete(item);
+  MARCAS = (MARCAS || []).filter(m => m.id !== id).concat([res.marca || { id: id, por: (S && S.u) || "", em: new Date().toISOString(), voltar_em: null, nota: motivo }]);
+  aviso("Pronto: essa pendência não aparece mais. Para trazer de volta: “mostrar resolvidas” → Desfazer.");
+  pintarPainelAgua();
+}
 async function desfazerResolvido(bt) {
-  const id = bt.dataset.id; bt.disabled = true; bt.textContent = "Desfazendo…";
+  const id = bt.dataset.id, item = bt.dataset.item || id; bt.disabled = true; bt.textContent = "Desfazendo…";
   let res = null;
   try { res = await chamar({ action: "escritorioReabrir", id: id }, 30000); } catch (e) { res = { ok: false, erro: e.message || String(e) }; }
   if (!res || !res.ok) {
     const er = String((res && res.erro) || ""); if (er === "NAO_AUTORIZADO") { sair(); return; }
     aviso("Não deu para desfazer: " + er); bt.disabled = false; bt.textContent = "Desfazer"; return;
   }
-  MARCAS = (MARCAS || []).filter(m => m.id !== id); DESFEITAS.add(id);
+  MARCAS = (MARCAS || []).filter(m => m.id !== id); DESFEITAS.add(item);
   aviso("Desfeito: a pendência volta para a lista.");
   pintarPainelAgua();
 }
@@ -861,6 +896,7 @@ function ligarPainelAgua(raiz) {
   const br = raiz.querySelector("#pa-pdf-robo"); if (br) br.addEventListener("click", () => abrirAgua("agua:coletor"));
   raiz.querySelectorAll(".pa-resolver").forEach(b => b.addEventListener("click", () => marcarResolvido(b)));
   raiz.querySelectorAll(".pa-desfazer").forEach(b => b.addEventListener("click", () => desfazerResolvido(b)));
+  raiz.querySelectorAll(".pa-sempre").forEach(b => b.addEventListener("click", () => marcarSempre(b)));
   raiz.querySelectorAll(".pa-copiar").forEach(b => b.addEventListener("click", () => {
     navigator.clipboard.writeText(b.dataset.v).then(() => aviso("Copiado."), () => aviso("Não deu para copiar."));
   }));
