@@ -52,7 +52,7 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-VERSAO = "c1"
+VERSAO = "c2"
 AQUI = pathlib.Path(__file__).resolve().parent
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
 CONFIG = CENTRAL / "robos-portal.json"
@@ -102,9 +102,34 @@ def dentro_da_janela(agora: dt.datetime, inicio: str = "22:00", fim: str = "06:0
     return (a <= t < b) if a < b else (t >= a or t < b)
 
 
+PADRAO = {   # 30/11: o robô se configura sozinho; o bloco "correcoes" do robos-portal.json só precisa existir para mudar algo
+    "email_usuario": "moraisengdev@gmail.com",
+    "email_senha_arquivo": r"C:\AUTOMAÇÕES MAIS CONTROLE\_chaves\gmail-robo.txt",
+    "email_para": ["felipebercan@gmail.com", "jcmorais.eng@gmail.com"],
+    "ia_chave_arquivo": r"C:\AUTOMAÇÕES MAIS CONTROLE\_chaves\anthropic-correcoes.txt",
+    "inicio": "22:00", "fim": "06:00", "motor_ligado": False,
+}
+
+
+def achar_raiz_projeto(env=None, casa=None) -> list[str]:
+    """Pasta PROJETO do OneDrive desta máquina: %OneDrive%\MORAIS ENGENHARIA\PROJETO (ou as variantes do OneDrive)."""
+    env = os.environ if env is None else env
+    casa = pathlib.Path.home() if casa is None else pathlib.Path(casa)
+    achou: list[str] = []
+    for base in [env.get("OneDrive"), env.get("OneDriveCommercial"), env.get("OneDriveConsumer"), str(casa / "OneDrive")]:
+        if base:
+            p = pathlib.Path(base) / "MORAIS ENGENHARIA" / "PROJETO"
+            if p.is_dir() and str(p) not in achou:
+                achou.append(str(p))
+    return achou
+
+
 def ler_config() -> dict:
-    cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
-    c = dict(cfg.get("correcoes") or {})
+    cfg = json.loads(CONFIG.read_text(encoding="utf-8-sig"))
+    c = dict(PADRAO)
+    c.update(cfg.get("correcoes") or {})
+    if not c.get("projetos_raiz"):
+        c["projetos_raiz"] = achar_raiz_projeto()
     robos = cfg.get("robos") or {}
     c["_supa_url"] = str((robos.get("vars") or {}).get("SUPABASE_URL") or os.environ.get("SUPABASE_URL") or "").rstrip("/")
     arq = robos.get("supabase_key_arquivo")
@@ -501,11 +526,13 @@ def verificar() -> int:
         ok = ok and pathlib.Path(r).is_dir()
     if not cfg.get("projetos_raiz"):
         ok = False
-        print("Pasta PROJETO: falta projetos_raiz")
+        print("Pasta PROJETO: NÃO ACHEI (o OneDrive desta máquina ainda não tem MORAIS ENGENHARIA\\PROJETO sincronizada)")
     arq = cfg.get("email_senha_arquivo")
     print("E-mail: %s → %s" % (cfg.get("email_usuario") or "FALTA email_usuario",
                                ", ".join(cfg.get("email_para") or []) or "FALTA email_para"))
-    print("Senha de app do Gmail: %s" % ("arquivo ok" if arq and pathlib.Path(arq).exists() else "FALTA o arquivo"))
+    print("Senha de app do Gmail: %s" % ("arquivo ok" if arq and pathlib.Path(arq).exists() else "FALTA o arquivo %s" % arq))
+    ia = cfg.get("ia_chave_arquivo")
+    print("Chave de IA (fase 2): %s" % ("arquivo ok" if ia and pathlib.Path(ia).exists() else "falta o arquivo %s" % ia))
     print("Motor do Revit: %s" % ("LIGADO" if cfg.get("motor_ligado") else "desligado (fase 1: só confere o pedido)"))
     return 0 if ok else 1
 

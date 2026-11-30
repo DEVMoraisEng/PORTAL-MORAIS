@@ -138,3 +138,17 @@ def test_pedido_sem_pasta_vira_erro_com_motivo(tmp_path, monkeypatch):
     ped = {"id": "2" * 8 + "-2222-2222-2222-" + "2" * 12, "obra": "SV 24 QD 01 LT 01", "prefeitura": "GYN", "anexos": []}
     assert C.atender(s, {"projetos_raiz": [str(tmp_path / "PROJETO")]}, ped) == "ERRO"
     assert any("Não achei a pasta" in a for a in s.patches[-1][2]["resultado"]["avisos"])
+
+
+def test_config_sem_bloco_usa_o_padrao_e_acha_o_onedrive(tmp_path, monkeypatch):
+    proj = tmp_path / "OD" / "MORAIS ENGENHARIA" / "PROJETO"
+    proj.mkdir(parents=True)
+    assert C.achar_raiz_projeto({"OneDrive": str(tmp_path / "OD")}, tmp_path / "casa") == [str(proj)]
+    assert C.achar_raiz_projeto({}, tmp_path / "casa") == []
+    cfg = tmp_path / "robos-portal.json"
+    cfg.write_text('\ufeff{"robos": {"vars": {"SUPABASE_URL": "https://x.supabase.co"}}}', encoding="utf-8")
+    monkeypatch.setattr(C, "CONFIG", cfg)
+    monkeypatch.setenv("OneDrive", str(tmp_path / "OD"))
+    c = C.ler_config()
+    assert c["projetos_raiz"] == [str(proj)] and c["email_para"] == ["felipebercan@gmail.com", "jcmorais.eng@gmail.com"]
+    assert c["email_usuario"] == "moraisengdev@gmail.com" and c["inicio"] == "22:00" and c["motor_ligado"] is False
