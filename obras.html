@@ -484,6 +484,7 @@ html[data-tema="escuro"] .orc-tab tr.ft td{background:#2b2414}
 .orc-pg-t{display:flex;flex-direction:column;gap:2px;margin:0 0 10px}.orc-pg-t b{font-size:14px;color:var(--text)}.orc-pg-t span{font-size:11.5px;color:var(--text3)}
 .orc-mini{display:flex;align-items:center;gap:10px;margin:0 0 10px;font-size:11.5px;font-weight:600;color:var(--text3)}.orc-mini .sp{flex:1}.orc-mini .sujo{color:#B45309;font-style:normal;font-weight:700}
 .orc-kpis .bt{align-self:center}
+@media (max-width:760px){.orc-kpis .bt{min-height:44px}}   /* 30/11: toque de 44 px nos botões do orçamento (Atualizar do Revit, Gerar de novo, Baixar planilha, Planilha p/ importar no MC, Salvar) */
 /* 17/11: Enviar ao Mais Controle — botão em destaque, faixa do envio travado e as janelas de confirmar/desbloquear */
 .bt.envmc{background:var(--verde-btn);color:#0c3f22;font-weight:800;box-shadow:0 3px 10px rgba(76,217,100,.35)}
 .bt.envmc:hover:not(:disabled){filter:brightness(1.05)}
@@ -773,7 +774,7 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
 
 <script src="app.js?v=47"></script>
 <script src="atv-contadores.js?v=1"></script>
-<script src="js/obra-orcamento.js?v=19"></script>
+<script src="js/obra-orcamento.js?v=20"></script>
 <script>
 /* ---------- tema ---------- */
 const TEMA_KEY="morais_tema";
