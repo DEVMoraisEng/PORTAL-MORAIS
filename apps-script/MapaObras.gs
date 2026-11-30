@@ -30,8 +30,8 @@
  *   orcPreviaSalvar (mo14) grava a planilha prévia (quem tem acesso OBRAS ou DOCUMENTOS, ou ADM)
  *   orcEnviarMC    (mo16/mo17, 17/11) "Enviar ao Mais Controle" de UM item (orçamento ou um contrato): TRAVA esse item e deixa o pedido "NA FILA" em
  *                  orc_previas.envio; o robô do servidor (orcamento-mc) faz o resto e escreve o andamento ali
- *   orcEnvioDesbloquear (mo16/mo17) destrava o envio de um item — só com a SENHA DA PAULA (login dela no LOGINS; Propriedade
- *                  ORC_DESBLOQUEIO_LOGIN se precisar fixar qual login), 5 erros = bloqueia por um tempo
+ *   orcEnvioDesbloquear (mo16/mo17) destrava o envio de um item — com a SENHA DA PAULA ou do FELIPE (mo19, 30/11; logins
+ *                  no LOGINS; Propriedade ORC_DESBLOQUEIO_LOGIN, separada por vírgula, se precisar fixar quais), 5 erros = bloqueia por um tempo
  *   ocSolicitacoes (mo18, 19/11) SOLICITAÇÕES SEM OC — solicitações de compra com item de Bancada,
  *                  Janela, Calhas/Rufos ou Portão que ainda não viraram OC (tabela oc_solicitacao,
  *                  alimentada pelo robô ocs; supabase/oc_solicitacao.sql)
@@ -86,7 +86,7 @@
  * fazer a conferência da conclusão, além do ADM).
  *************************************************************************/
 
-var MO_VERSAO = "2026-11-19 mo18";   // mo18: conferência de OC com a data da solicitação + ocSolicitacoes (solicitações de Bancada / Janela / Calhas e rufos / Portão ainda sem OC) · mo17: um envio por item (orçamento e cada contrato) · mo16: Enviar ao Mais Controle (trava o envio; só a senha da Paula desbloqueia) · mo15: catálogo do orçamento lido em páginas (passava de 1.000 linhas) · mo14: orçamento da obra (catálogo do MC + prévia salva) · mo13: conferência de compras (OC) — ocLista / ocResponder ·   // mo12: vistoria na nuvem (quem criou edita de qualquer aparelho) · mo11: estagiários lançam a medição
+var MO_VERSAO = "2026-11-30 mo19";   // mo19: o Felipe também desbloqueia o envio ao MC (além da Paula) · mo18: conferência de OC com a data da solicitação + ocSolicitacoes (solicitações de Bancada / Janela / Calhas e rufos / Portão ainda sem OC) · mo17: um envio por item (orçamento e cada contrato) · mo16: Enviar ao Mais Controle (trava o envio; só a senha da Paula desbloqueia) · mo15: catálogo do orçamento lido em páginas (passava de 1.000 linhas) · mo14: orçamento da obra (catálogo do MC + prévia salva) · mo13: conferência de compras (OC) — ocLista / ocResponder ·   // mo12: vistoria na nuvem (quem criou edita de qualquer aparelho) · mo11: estagiários lançam a medição
 var MO_EVENTO = "obras_notion_update";            // TEM que bater com o types: do fetch_notion.yml
 var MO_JANELA_MS = 2 * 60 * 1000;                  // no máximo 1 build a cada 2 min
 var MO_CAMPOS = {
@@ -1571,27 +1571,32 @@ function moOrcEnviarMC_(sess, p) {
     return { ok: true, envio: envio };
   } finally { lock.releaseLock(); }
 }
-/* Quem desbloqueia: Propriedade ORC_DESBLOQUEIO_LOGIN (o LOGIN ou o nome da PESSOA, exatos) ou, sem ela, o único login do LOGINS cujo
-   LOGIN ou PESSOA tem "Paula". Achou mais de um → pede a Propriedade (não chuta). */
-function moOrcLoginPaula_() {
-  var fixo = String(prop_("ORC_DESBLOQUEIO_LOGIN") || "").trim().toLowerCase();
+/* Quem desbloqueia (mo19, 30/11: pedido do dono — a Paula E o Felipe): Propriedade ORC_DESBLOQUEIO_LOGIN (LOGINs ou nomes da
+   PESSOA, exatos, separados por vírgula) ou, sem ela, os logins do LOGINS cujo LOGIN ou PESSOA tem "Paula" ou "Felipe".
+   A senha digitada é conferida contra cada um; quem bateu fica no histórico como "autorizou". */
+var MO_ORC_DESBLOQUEIAM = ["paula", "felipe"];
+function moOrcLoginsDesbloqueio_() {
+  var fixos = String(prop_("ORC_DESBLOQUEIO_LOGIN") || "").split(",").map(function (x) { return x.trim().toLowerCase(); }).filter(String);
   var rows = queryAll_(CONFIG.DB.LOGINS, {}), achados = [];
   for (var i = 0; i < rows.length; i++) {
     var pr = rows[i].properties, lg = titulo_(pr["LOGIN"]);
     var pa = ((pr["PESSOA"] && pr["PESSOA"].people) || [])[0], nome = pa ? (pa.name || "") : "";
-    if (fixo ? (lg.toLowerCase() === fixo || nome.toLowerCase() === fixo) : /paula/i.test(lg + " " + nome))
-      achados.push({ login: lg, nome: nome || lg, senha: String(texto_(pr["SENHA"])) });
+    var ok = fixos.length ? (fixos.indexOf(lg.toLowerCase()) >= 0 || fixos.indexOf(nome.toLowerCase()) >= 0)
+                          : MO_ORC_DESBLOQUEIAM.some(function (k) { return new RegExp("\\b" + k + "\\b", "i").test(lg + " " + nome); });
+    if (ok) achados.push({ login: lg, nome: nome || lg, senha: String(texto_(pr["SENHA"])) });
   }
-  if (!achados.length) return { erro: "SEM_LOGIN_PAULA" };
-  if (achados.length > 1) return { erro: "MAIS_DE_UMA_PAULA", nomes: achados.map(function (a) { return a.nome; }) };
-  return achados[0];
+  return achados.length ? { lista: achados } : { erro: "SEM_LOGIN_PAULA" };
 }
+/* compatível com quem ainda chama a função antiga (ex.: moOrcVerQuemDesbloqueia) */
+function moOrcLoginPaula_() { var a = moOrcLoginsDesbloqueio_(); return a.erro ? a : a.lista[0]; }
 function moOrcNomeDesbloqueio_() {
   try {
-    var c = CacheService.getScriptCache(), v = c.get("mo_orc_paula_nome");
+    var c = CacheService.getScriptCache(), v = c.get("mo_orc_desbl_nomes");
     if (v != null) return v;
-    var a = moOrcLoginPaula_(); v = a.erro ? "" : a.nome;
-    c.put("mo_orc_paula_nome", v, 3600); return v;
+    var a = moOrcLoginsDesbloqueio_(), vistos = {};
+    v = a.erro ? "" : a.lista.map(function (x) { return String(x.nome).split(" ")[0]; })
+                             .filter(function (n) { var k = n.toLowerCase(); if (vistos[k]) return false; vistos[k] = 1; return true; }).join(" ou ");
+    c.put("mo_orc_desbl_nomes", v, 3600); return v;
   } catch (e) { return ""; }
 }
 function moOrcDesbloquear_(sess, p) {
@@ -1601,9 +1606,11 @@ function moOrcDesbloquear_(sess, p) {
   var senha = String(p.senha || "");
   if (!senha) return { ok: false, erro: "INFORME_A_SENHA" };
   if (tentativas_(MO_ORC_TRAVA_PAULA) >= CONFIG.MAX_TENTATIVAS) return { ok: false, erro: "BLOQUEADO" };
-  var paula = moOrcLoginPaula_();
-  if (paula.erro) return { ok: false, erro: paula.erro, nomes: paula.nomes || [] };
-  if (!verificaSenha_(senha, paula.senha)) {
+  var quemPode = moOrcLoginsDesbloqueio_();
+  if (quemPode.erro) return { ok: false, erro: quemPode.erro };
+  var aut = null;
+  for (var i = 0; i < quemPode.lista.length && !aut; i++) if (verificaSenha_(senha, quemPode.lista[i].senha)) aut = quemPode.lista[i];
+  if (!aut) {
     var n = registrarFalha_(MO_ORC_TRAVA_PAULA);
     console.log("ORÇAMENTO MC: senha errada no desbloqueio (" + (sess.n || sess.u) + ")");
     return { ok: false, erro: "SENHA_INCORRETA", restantes: Math.max(0, CONFIG.MAX_TENTATIVAS - n) };
@@ -1618,14 +1625,14 @@ function moOrcDesbloquear_(sess, p) {
     envio.itens[item].travado = false;
     envio.tem_fila = moOrcTemFila_(envio);
     envio.historico = (envio.historico || []).slice(-40);
-    envio.historico.push({ acao: "desbloqueio", item: item, por: quem, autorizou: paula.nome, em: new Date().toISOString() });
+    envio.historico.push({ acao: "desbloqueio", item: item, por: quem, autorizou: aut.nome, em: new Date().toISOString() });
     moSupa_("patch", "orc_previas?obra_id=eq." + id, { envio: envio });
-    console.log("ORÇAMENTO MC: " + quem + " desbloqueou " + item + " de " + (atual.obra || id) + " com a senha de " + paula.nome);
+    console.log("ORÇAMENTO MC: " + quem + " desbloqueou " + item + " de " + (atual.obra || id) + " com a senha de " + aut.nome);
     return { ok: true, envio: envio };
   } finally { lock.releaseLock(); }
 }
 /* Rode no editor (Executar) para ver qual login vai desbloquear — não mostra senha. */
-function moOrcVerQuemDesbloqueia() { var a = moOrcLoginPaula_(); console.log(a.erro ? (a.erro + " " + (a.nomes || []).join(", ")) : ("desbloqueia: " + a.nome + " (login " + a.login + ")")); }
+function moOrcVerQuemDesbloqueia() { var a = moOrcLoginsDesbloqueio_(); console.log(a.erro ? a.erro : ("desbloqueiam: " + a.lista.map(function (x) { return x.nome + " (login " + x.login + ")"; }).join(", "))); }
 
 function moOrcPreviaSalvar_(sess, p) {
   if (!moPodeOrc_(sess) || ehTestes_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
