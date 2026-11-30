@@ -435,3 +435,45 @@ def test_duplicidade_traz_o_outro_lancamento():
     alvo = ra.escolher(aud)
     assert 202 in alvo and 202 in ra.ALERTAS and alvo[202] == D(40)    # está na auditoria: data do pagamento dele
     assert 777 in alvo and 777 in ra.ALERTAS and alvo[777] == D(5)     # fora da auditoria: data do alerta
+
+
+def test_pedaco_do_rateio_nao_casa_com_outro_titulo_do_mesmo_dia():
+    """29/11 (dono): linha de R$ 3.250 rateada em 4 lotes (1.625 + 812,50 + 650 + 162,50) casava com OUTRO título do
+    mesmo fornecedor e dia que valia 1.625 — o link e os anexos vinham do título errado."""
+    aud = {"dict": {"st": ["OK", "DIVERGENTE"]},
+           "cols": {"id": [500, 500, 500, 500], "dp": [D(5)] * 4, "dv": [D(5)] * 4, "st": [1] * 4,
+                    "v": [1625.0, 812.5, 650.0, 162.5], "vp": [1625.0, 812.5, 650.0, 162.5],
+                    "d": ["", "", "", ""], "nd": ["7060"] * 4},
+           "fiscal": []}
+    leitor = ra.LeitorMC(ErpFalso())
+    leitor.preparar_casamento(aud, {500: D(5)})
+    outro = {"plannedDate": D(5), "dateOfPayment": D(5), "sumOfPaidValues": 1625.0, "remainingValue": 0,
+             "description": "Cimento", "documentNumber": "7063"}
+    certo = {"plannedDate": D(5), "dateOfPayment": D(5), "sumOfPaidValues": 3250.0, "remainingValue": 0,
+             "description": "Cimento", "documentNumber": "7060"}
+    sem_doc = dict(outro, documentNumber=None)
+    assert leitor._casar(outro) == set()          # nº do documento diferente
+    assert leitor._casar(sem_doc) == set()        # só um pedaço do rateio, sem texto que confirme
+    assert leitor._casar(certo) == {500}          # total do dia (e o documento) batem
+
+
+def test_documento_diferente_nunca_casa_mesmo_com_data_e_valor():
+    aud = {"dict": {"st": ["OK", "DIVERGENTE"]},
+           "cols": {"id": [600], "dp": [D(5)], "dv": [D(5)], "st": [1], "v": [100.0], "vp": [100.0],
+                    "d": ["Areia"], "nd": ["000123"]},
+           "fiscal": []}
+    leitor = ra.LeitorMC(ErpFalso())
+    leitor.preparar_casamento(aud, {600: D(5)})
+    base = {"plannedDate": D(5), "dateOfPayment": D(5), "sumOfPaidValues": 100.0, "remainingValue": 0}
+    assert leitor._casar(dict(base, documentNumber="999")) == set()
+    assert leitor._casar(dict(base, documentNumber="123")) == {600}      # zeros à esquerda não contam
+    assert leitor._casar(dict(base, documentNumber=None)) == {600}       # sem documento na lista: data e valor
+
+
+def test_lista_de_esquecer_refaz_o_vinculo(monkeypatch, tmp_path):
+    arq = tmp_path / "esq.txt"
+    arq.write_text("# comentário\n101\n", encoding="utf-8")
+    monkeypatch.setattr(ra, "ESQUECER_ARQ", str(arq))
+    assert ra._esquecer() == {"101"}
+    monkeypatch.setattr(ra, "ESQUECER_ARQ", str(tmp_path / "nao_existe.txt"))
+    assert ra._esquecer() == set()

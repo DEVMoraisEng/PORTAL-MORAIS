@@ -1,0 +1,36 @@
+# Lançamentos da Auditoria cujo vínculo com o Mais Controle o robô de anexos refaz (um nº por linha).
+# 29/11/2026: ligados a outro título do mesmo fornecedor e dia pela regra antiga (data + pedaço do rateio).
+# Depois que a rodada reprocessar, as linhas podem ser apagadas.
+10411721
+10584298
+10611643
+11039943
+11195831
+11208668
+11288967
+11366810
+11438608
+11450077
+11522631
+11524209
+11547590
+11781749
+11782106
+11856475
+12792018
+13352285
+13946450
+14210528
+14229080
+14734371
+17543289
+18457915
+18462521
+18745443
+19131698
+19493236
+19555785
+19900046
+20022128
+20614478
+21664322

@@ -306,6 +306,12 @@ def _data_iso(x):
     return "%s-%s-%s" % (m.group(3), m.group(2), m.group(1)) if m else ""
 
 
+def _digitos(x):
+    """Só os dígitos do nº do documento, sem zeros à esquerda ('' se tiver menos de 3)."""
+    d = re.sub(r"\D", "", str(x or "")).lstrip("0")
+    return d if len(d) >= 3 else ""
+
+
 def _mascara(x):
     """A FORMA de um valor sem o valor: dígitos viram 9 ("2026-10-01" -> "9999-99-99")."""
     return re.sub(r"\d", "9", str(x))[:28] if x not in (None, "") else "vazio"
@@ -364,7 +370,7 @@ class LeitorMC:
         ids = c.get("id") or []
         col = lambda nome: c.get(nome) or [None] * len(ids)                     # noqa: E731
         dv, dp, v, vp, d, nd = col("dv"), col("dp"), col("v"), col("vp"), col("d"), col("nd")
-        idx, desc = {}, {}
+        idx, desc, docs, linhas, soma = {}, {}, {}, {}, {}
         for i, idl in enumerate(ids):
             try:
                 idl = int(idl)
@@ -375,8 +381,23 @@ class LeitorMC:
             for data in {_data_iso(dv[i]), _data_iso(dp[i])} - {""}:
                 for val in {round(_num(vp[i]), 2), round(_num(v[i]), 2)} - {0.0}:
                     idx.setdefault((data, val), set()).add(idl)
+            for data in {_data_iso(dp[i])} - {""}:
+                soma[(idl, data)] = round(soma.get((idl, data), 0.0) + _num(vp[i]), 2)
             desc.setdefault(idl, set()).update({N(d[i]), N(nd[i])} - {""})
+            dg = _digitos(nd[i])
+            if dg:
+                docs.setdefault(idl, set()).add(dg)
+            linhas[idl] = linhas.get(idl, 0) + 1
+        # 29/11 (dono): uma linha rateada em 4 lotes (R$ 3.250 = 1.625 + 812,50 + …) casava com OUTRO título do mesmo
+        # fornecedor e dia cujo valor era igual a um pedaço (1.625). Agora o TOTAL do dia também é chave, e casar só
+        # por um pedaço exige descrição ou nº do documento iguais (ver _casar).
+        totais = {}
+        for (idl, data), val in soma.items():
+            if val:
+                idx.setdefault((data, val), set()).add(idl)
+                totais.setdefault(idl, set()).add(val)
         self.casar_idx, self.casar_desc = idx, desc
+        self.casar_doc, self.casar_linhas, self.casar_tot = docs, linhas, totais
         self.casar_datas = {d for d, _v in idx}
         # 04/11 (3ª descoberta): a lista vem em ordem de data, e a janela larga (210 dias) gastava as páginas da
         # descoberta com parcelas mais velhas que o escopo — agora a janela é a das datas do escopo (±7 dias)
@@ -399,13 +420,27 @@ class LeitorMC:
                     datas.add(bd)
                 if bv:
                     vals.add(round(bv, 2))
-        cands = set()
+        cands, por_val = set(), {}
         for data in datas:
             for val in vals:
-                cands |= self.casar_idx.get((data, val), set())
+                for x in self.casar_idx.get((data, val), set()):
+                    cands.add(x)
+                    por_val.setdefault(x, set()).add(val)
+        txt = {N(it.get("description")), N(it.get("documentNumber"))} - {""}
+        doc = _digitos(it.get("documentNumber"))
+        docs = getattr(self, "casar_doc", {})
+        tot = getattr(self, "casar_tot", {})
+        linhas = getattr(self, "casar_linhas", {})
+        # 29/11 (dono: "de onde tirou RPB 24 QD 26A LT 15?"): 33 de 288 linhas estavam ligadas a outro título do mesmo
+        # fornecedor e dia. Nº do documento diferente dos dois lados nunca casa; e casar só por um PEDAÇO do rateio
+        # (valor que não é o total da linha no dia) exige descrição ou documento iguais.
+        if doc:
+            cands = {x for x in cands if not docs.get(x) or doc in docs[x]}
+        bate_txt = {x for x in cands if self.casar_desc.get(x, set()) & txt or (doc and doc in docs.get(x, set()))}
+        cands = {x for x in cands
+                 if x in bate_txt or linhas.get(x, 1) <= 1 or (por_val.get(x, set()) & tot.get(x, set()))}
         if len(cands) > 1:
-            txt = {N(it.get("description")), N(it.get("documentNumber"))} - {""}
-            so = {x for x in cands if self.casar_desc.get(x, set()) & txt}
+            so = cands & bate_txt
             if len(so) == 1:
                 cands = so
         return cands
@@ -730,9 +765,26 @@ def _rechecar(it_ant, data_pag: str, lim: str, agora: dt.datetime) -> bool:
         return True
 
 
+ESQUECER_ARQ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "anexos_esquecer.txt")
+
+
+def _esquecer() -> set:
+    """Nºs de lançamento cujo vínculo com o MC deve ser refeito (anexos_esquecer.txt; # comenta)."""
+    try:
+        with open(ESQUECER_ARQ, encoding="utf-8") as f:
+            return {ln.split("#")[0].strip() for ln in f if ln.split("#")[0].strip().isdigit()}
+    except OSError:
+        return set()
+
+
 def rodada(leitor, aud, alvo, relogio=time.monotonic):
     t0 = relogio()
     ant = (aud.get("anexos") or {}).get("itens") or {}
+    # 29/11: lançamentos que a regra antiga ligou ao título errado do MC — esquece o que guardou (UUIDs e arquivos)
+    # e procura de novo com a regra nova. A lista fica em anexos_esquecer.txt (um nº de lançamento por linha).
+    esquecer = _esquecer()
+    apagar_velhos = [a["p"] for k, it in ant.items() if k in esquecer for a in it.get("a", []) if a.get("p")]
+    ant = {k: v for k, v in ant.items() if k not in esquecer}
     agora = dt.datetime.now(dt.timezone.utc)
     lim_rechecar = (HOJE - dt.timedelta(days=RECHECAR_DIAS)).isoformat()
     # 04/11 (pedido do dono, "se sempre conferir tudo vai demorar demais"): o robô LEMBRA os UUIDs do MC de cada
@@ -783,7 +835,7 @@ def rodada(leitor, aud, alvo, relogio=time.monotonic):
         f"{leitor.data_bate} · páginas: {[(f, p) for f, p, _a in leitor.tentativas]}")
     itens, mb, consultados, copiados, erros, renovados = {}, 0.0, 0, 0, 0, 0
     erros_lanc = [0]
-    apagar = []
+    apagar = list(apagar_velhos)
     # lançamentos que saíram da janela: apaga as cópias
     for idl, it in ant.items():
         if int(idl) not in alvo:
