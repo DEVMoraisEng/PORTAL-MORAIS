@@ -13,6 +13,14 @@
  *   atvObsProjeto      (RetaFinal.gs, 30/11) lista as da obra, abertas e finalizadas — o histórico
  *                      (sem essa ação publicada, cai no atvMinhas: só as que você criou ou recebeu)
  *   atvCriar / atvComentarioNovo / atvAbrir / atvUpdate   as mesmas da aba Atividades
+ *
+ * 01/12/2026 (dono, PDF "Melhorias e ajustes", item 2): "as observações geradas para o Felipe quero que sejam criadas
+ * também na aba de atividades para ele, cada observação entra como um item no checklist dessa atividade; ela fica
+ * como resolvida se ele resolver lá ou aí — acesso nos dois lugares; a pessoa pode ir anexando novos itens até ele
+ * concluir a atividade". Agora é UMA atividade aberta por obra ("OBS. PROJETO · <obra>"), cada observação é um item
+ * de checklist (bloco to_do da página no Notion — o mesmo que a aba Atividades mostra e marca). Observação nova entra
+ * na atividade aberta (e a data final volta para hoje, para cair no sino); sem atividade aberta, cria outra.
+ *   blocoNovo / blocoUpdate   (RetaFinal.gs, já publicados) acrescentam e marcam os itens
  * ===================================================================================================== */
 (function (g) {
   "use strict";
@@ -45,13 +53,14 @@
     s.lista = r.atividades || []; s.pessoas = r.pessoas || []; s.opcoes = r.opcoes || {}; s.me = r.me || null; s.parcial = !!r.parcial;
     if (!s.para) { const f = felipe(s.pessoas); if (f) s.para = f.id; }
     pintar();
+    const a0 = aberta(s); if (a0 && !(s.det[a0.id] && (s.det[a0.id].aberto || s.det[a0.id].fechou))) abrirDet(o, a0.id);
   }
   function felipe(P) {
     return P.find(p => /FELIPE/.test(NN(p.nome)) && /BER[CÇ]AN/.test(NN(p.nome))) || P.find(p => /^FELIPE\b/.test(NN(p.nome))) || null;
   }
   async function abrirDet(o, id) {
     const s = est(o);
-    if (s.det[id] && s.det[id].aberto) { s.det[id].aberto = false; return pintar(); }
+    if (s.det[id] && s.det[id].aberto) { s.det[id].aberto = false; s.det[id].fechou = true; return pintar(); }
     s.det[id] = Object.assign(s.det[id] || {}, { aberto: true, carregando: true }); pintar();
     let r = null; try { r = await g.chamar({ action: "atvAbrir", pageId: id, fresco: true }, 45000, true); } catch (e) { r = null; }
     s.det[id].carregando = false;
@@ -86,34 +95,63 @@
   }
 
   /* ---------------- ações ---------------- */
+  const aberta = s => (s.lista || []).filter(a => a.status !== FIM && a.podeEditar !== false)[0] || null;
+  const itensDe = d => ((d && d.conteudo && d.conteudo.blocos) || []).filter(b => b.tipo === "to_do");
   async function criar(o) {
     const s = est(o), ta = document.getElementById("op-txt"), txt = String((ta && ta.value) || s.txt || "").trim();
     s.txt = txt;
     if (!txt) { toast("Escreva a observação."); return; }
+    const a0 = aberta(s);
+    if (!a0) return criarAtividade(o);
+    /* atividade aberta: a observação entra como item do checklist dela */
+    s.enviando = true; pintar();
+    const quemEu = (s.me && s.me.nome) || "", item = txt.replace(/\s+/g, " ") + " — " + (quemEu ? quemEu + ", " : "") + new Date().toLocaleDateString("pt-BR");
+    let r = null; try { r = await g.chamar({ action: "blocoNovo", pageId: a0.id, tipo: "to_do", texto: item, opId: opId() }, 60000); } catch (e) { r = { ok: false, erro: "sem conexão" }; }
+    if (!(r && r.ok)) { s.enviando = false; pintar(); toast("Não acrescentou: " + ((r && r.erro) || "erro")); return; }
+    try { await g.chamar({ action: "atvUpdate", pageId: a0.id, campo: "fim", valor: hojeISO() }, 45000); a0.fim = hojeISO(); } catch (e) {}
+    const falhaPrint = await subirPrints(s, a0.id, txt);
+    s.enviando = false; s.novo = false; s.txt = ""; s.arqs = [];
+    s.det[a0.id] = { aberto: false }; abrirDet(o, a0.id);
+    toast(falhaPrint ? "Item acrescentado, mas os prints não subiram (" + falhaPrint + ")." : "Observação acrescentada ao checklist ✓ — " + ((a0.resp || []).map(u => u.nome).join(", ") || "o responsável") + " vê na aba Atividades.");
+  }
+  async function subirPrints(s, id, txt) {
+    if (!s.arqs.length) return "";
+    let c = null; try { c = await g.chamar({ action: "atvComentarioNovo", pageId: id, texto: "🖼 Prints — " + txt.replace(/\s+/g, " ").slice(0, 80), arquivos: s.arqs.map(x => ({ filename: x.filename, mimeType: x.mimeType, dataBase64: x.dataBase64 })), opId: opId() }, 120000); } catch (e) { c = null; }
+    return c && c.ok ? "" : ((c && c.erro) || "sem conexão");
+  }
+  async function marcar(o, id, blockId, feito) {
+    const s = est(o), d = s.det[id] || {}, b = itensDe(d).find(x => x.id === blockId); if (!b) return;
+    b.feito = feito; b._gravando = true; pintar();
+    let r = null; try { r = await g.chamar({ action: "blocoUpdate", pageId: id, blockId: blockId, feito: feito, opId: opId() }, 45000); } catch (e) { r = { ok: false, erro: "sem conexão" }; }
+    b._gravando = false;
+    if (!(r && r.ok)) { b.feito = !feito; toast("Não gravou: " + ((r && r.erro) || "erro")); }
+    else if (feito && itensDe(d).every(x => x.feito)) toast("Todos os itens resolvidos — dá para finalizar a atividade.");
+    pintar();
+  }
+  async function criarAtividade(o) {
+    const s = est(o), txt = String(s.txt || "").trim();
     if (!s.para) { toast("Escolha para quem vai a observação."); return; }
     s.enviando = true; pintar();
     const tipo = ((s.opcoes && s.opcoes.tipo) || []).find(t => /PROJETO/.test(NN(t))) || null;
-    const curto = txt.replace(/\s+/g, " ").slice(0, 70) + (txt.length > 70 ? "…" : "");
-    const p = { action: "atvCriar", titulo: PREFIXO + " · " + (o.titulo || "obra") + " — " + curto, resp: [s.para], obraId: o.id, descricao: txt, ini: hojeISO(), fim: hojeISO(), opId: opId() };
+    const quemEu = (s.me && s.me.nome) || "", item = txt.replace(/\s+/g, " ") + " — " + (quemEu ? quemEu + ", " : "") + new Date().toLocaleDateString("pt-BR");
+    const p = { action: "atvCriar", titulo: PREFIXO + " · " + (o.titulo || "obra"), resp: [s.para], obraId: o.id, itens: [item], ini: hojeISO(), fim: hojeISO(), opId: opId(),
+      descricao: "Observações de projeto da obra " + (o.titulo || "") + ". Cada item é uma observação — marque quando resolver (aqui ou na aba 3D e Orçamento da obra). Novas observações entram nesta lista até a atividade ser finalizada." };
     if (tipo) p.tipo = tipo;
     let r = null; try { r = await g.chamar(p, 60000); } catch (e) { r = { ok: false, erro: "sem conexão" }; }
     if (!(r && r.ok)) { s.enviando = false; pintar(); toast("Não criou: " + ((r && r.erro) || "erro")); return; }
     const a = r.atividade || { id: r.id, titulo: p.titulo, status: "Não começou", fim: p.fim, resp: [{ id: s.para, nome: nomeDe(s, s.para) }], criado: hojeISO() };
-    let falhaPrint = "";
-    if (s.arqs.length) {
-      let c = null; try { c = await g.chamar({ action: "atvComentarioNovo", pageId: a.id, texto: "🖼 Prints da observação", arquivos: s.arqs.map(x => ({ filename: x.filename, mimeType: x.mimeType, dataBase64: x.dataBase64 })), opId: opId() }, 120000); } catch (e) { c = null; }
-      if (!(c && c.ok)) falhaPrint = (c && c.erro) || "sem conexão";
-    }
+    const falhaPrint = await subirPrints(s, a.id, txt);
     a.podeEditar = true;
     s.lista = [a].concat((s.lista || []).filter(x => x.id !== a.id));
     s.enviando = false; s.novo = false; s.txt = ""; s.arqs = [];
-    pintar();
-    toast(falhaPrint ? "Observação criada, mas os prints não subiram (" + falhaPrint + ") — anexe de novo pela resposta." : "Observação criada ✓ — " + nomeDe(s, (a.resp && a.resp[0] && a.resp[0].id) || s.para) + " recebe o alerta.");
+    s.det[a.id] = { aberto: false }; abrirDet(o, a.id);
+    toast(falhaPrint ? "Atividade criada, mas os prints não subiram (" + falhaPrint + ") — anexe de novo pela resposta." : "Atividade de observações criada ✓ — " + nomeDe(s, (a.resp && a.resp[0] && a.resp[0].id) || s.para) + " recebe o alerta na aba Atividades.");
   }
   function nomeDe(s, id) { const p = (s.pessoas || []).find(x => sT(x.id) === sT(id)); return p ? p.nome : "o responsável"; }
   async function status(o, id, fim) {
     const s = est(o), a = (s.lista || []).find(x => x.id === id); if (!a) return;
-    if (fim && !confirm("Finalizar esta observação de projeto?")) return;
+    const pend = itensDe(s.det[id]).filter(b => !b.feito).length;
+    if (fim && !confirm(pend ? "Ainda há " + pend + " item(ns) sem resolver. Finalizar mesmo assim?" : "Finalizar a atividade de observações? Novas observações vão abrir outra.")) return;
     a._gravando = true; pintar();
     let r = null; try { r = await g.chamar({ action: "atvUpdate", pageId: id, campo: "status", valor: fim ? FIM : "Não começou" }, 45000); } catch (e) { r = { ok: false, erro: "sem conexão" }; }
     a._gravando = false;
@@ -137,7 +175,8 @@
   function itemHtml(s, a) {
     const fim = a.status === FIM, d = s.det[a.id] || {};
     const resp = (a.resp || []).map(u => u.nome).join(", "), solic = (a.solic || []).map(u => u.nome).join(", ");
-    const tit = String(a.titulo || "").replace(/^OBS\. PROJETO\s*·\s*[^—]*—\s*/i, "");
+    const tit0 = String(a.titulo || "").replace(/^OBS\. PROJETO\s*·\s*[^—]*—\s*/i, ""), its = itensDe(d), nOk = its.filter(b => b.feito).length;
+    const tit = /^OBS\. PROJETO/i.test(tit0) ? "Checklist" + (its.length ? " — " + nOk + " de " + its.length + " resolvidas" : "") : tit0;
     let h = `<div class="op-it ${fim ? "fim" : ""}"><div class="op-ih">
       <button class="op-ab" onclick="ObsProj.abrir('${a.id}')" aria-expanded="${!!d.aberto}"><span class="car">${d.aberto ? "▾" : "▸"}</span> <b>${escH(tit || a.titulo)}</b></button>
       <span class="op-st ${fim ? "ok" : ""}">${escH(fim ? "✓ Finalizada" + (a.concl ? " em " + dtBr(a.concl) : "") : a.status || "Aberta")}</span>
@@ -148,8 +187,9 @@
       if (d.carregando) h += `<div class="op-dt"><span class="mu">abrindo…</span></div>`;
       else if (d.erro) h += `<div class="op-dt"><span class="rd">⚠ ${escH(d.erro)}</span></div>`;
       else {
-        const txt = ((d.conteudo && d.conteudo.blocos) || []).map(b => b.texto).filter(Boolean).join("\n");
-        h += `<div class="op-dt">${txt ? `<div class="op-tx">${escH(txt)}</div>` : ""}
+        const its = itensDe(d), txt = ((d.conteudo && d.conteudo.blocos) || []).filter(b => b.tipo !== "to_do").map(b => b.texto).filter(Boolean).join("\n");
+        const pode = a.podeEditar !== false && !fim;
+        h += `<div class="op-dt">${its.length ? `<div class="op-ck">${its.map(b => `<label class="op-ci ${b.feito ? "ok" : ""}"><input type="checkbox" ${b.feito ? "checked" : ""} ${pode && !b._gravando ? "" : "disabled"} onchange="ObsProj.marcar('${a.id}','${b.id}',this.checked)"><span>${escH(b.texto)}</span></label>`).join("")}</div>` : (txt ? `<div class="op-tx">${escH(txt)}</div>` : "")}
           ${(d.comentarios || []).map(c => `<div class="op-c"><small><b>${escH(c.autor || "")}</b> · ${escH(dthBr(c.criadoEm))}</small>${c.texto ? `<div>${escH(c.texto)}</div>` : ""}
             ${(c.anexos || []).length ? `<div class="op-th">${c.anexos.map(x => x.url && (/^image\//.test(x.mime || "") || /\.(png|jpe?g|webp|gif)$/i.test(x.nome || "")) ? `<a class="op-tm" href="${escH(x.url)}" target="_blank" rel="noopener"><img src="${escH(x.url)}" alt="${escH(x.nome || "print")}" loading="lazy"></a>` : `<a class="op-ax" href="${escH(x.url || "#")}" target="_blank" rel="noopener">📎 ${escH(x.nome || "anexo")}</a>`).join("")}</div>` : ""}</div>`).join("")}
           <div class="op-rp"><textarea id="op-r-${a.id}" rows="2" oninput="ObsProj.txtResp('${a.id}',this.value)" placeholder="Responder (ex.: corrigido no Revit e publicado de novo)…">${escH((s.resp[a.id] || {}).txt || "")}</textarea>
@@ -163,7 +203,7 @@
   function html(o) {
     const s = est(o), L = s.lista || [], abertas = L.filter(a => a.status !== FIM), hist = L.filter(a => a.status === FIM);
     let h = `<div class="op-cab"><b>📝 Observações de projeto</b>${abertas.length ? `<span class="op-n">${abertas.length} aberta${abertas.length > 1 ? "s" : ""}</span>` : ""}
-      <span class="mu">vão como alerta (atividade) para quem recebe · com prints · finalize aqui mesmo</span><span class="sp"></span>
+      <span class="mu" title="Cada observação vira um item do checklist da atividade de quem recebe (aba Atividades). Resolvido aqui ou lá vale nos dois lugares. Dá para pôr prints.">itens do checklist na aba Atividades · marque aqui ou lá</span><span class="sp"></span>
       <button class="bt ghost" onclick="ObsProj.recarregar()" title="Ler de novo">↻</button>
       <button class="bt az" onclick="ObsProj.novo()">${s.novo ? "Fechar" : "+ Nova observação"}</button></div>`;
     if (s.novo) {
@@ -171,8 +211,8 @@
         ${thumbs(s.arqs, "novo")}
         <div class="op-bs"><label class="bt ghost op-up">📎 Prints<input type="file" accept="image/*,application/pdf" multiple onchange="ObsProj.anexar('novo',this)"></label>
           <span class="mu op-cola">ou cole o print (Ctrl+V) na caixa</span><span class="sp"></span>
-          <label class="op-pa">Para <select onchange="ObsProj.para(this.value)">${(s.pessoas || []).length ? s.pessoas.map(p => `<option value="${escH(p.id)}"${sT(p.id) === sT(s.para) ? " selected" : ""}>${escH(p.nome)}</option>`).join("") : `<option value="">carregando…</option>`}</select></label>
-          <button class="bt" ${s.enviando ? "disabled" : ""} onclick="ObsProj.criar()">${s.enviando ? "Enviando…" : "Criar e avisar"}</button></div></div>`;
+          ${aberta(s) ? `<span class="mu">entra na atividade aberta de ${escH(((aberta(s).resp || []).map(u => u.nome).join(", ")) || "—")}</span>` : `<label class="op-pa">Para <select onchange="ObsProj.para(this.value)">${(s.pessoas || []).length ? s.pessoas.map(p => `<option value="${escH(p.id)}"${sT(p.id) === sT(s.para) ? " selected" : ""}>${escH(p.nome)}</option>`).join("") : `<option value="">carregando…</option>`}</select></label>`}
+          <button class="bt" ${s.enviando ? "disabled" : ""} onclick="ObsProj.criar()">${s.enviando ? "Enviando…" : aberta(s) ? "Acrescentar ao checklist" : "Criar e avisar"}</button></div></div>`;
     }
     if (s.carregando && !s.lista) return h + `<div class="mu op-vz">lendo as observações…</div>`;
     if (s.erro) h += `<div class="op-vz rd">⚠ não consegui ler as observações (${escH(s.erro)}).</div>`;
@@ -197,6 +237,7 @@
     para: v => { const o = obra(); if (o) est(o).para = v; },
     criar: () => { const o = obra(); if (o) criar(o); },
     abrir: id => { const o = obra(); if (o) abrirDet(o, id); },
+    marcar: (id, bid, v) => { const o = obra(); if (o) marcar(o, id, bid, !!v); },
     status: (id, fim) => { const o = obra(); if (o) status(o, id, fim); },
     responder: id => { const o = obra(); if (o) { const t = document.getElementById("op-r-" + id), s = est(o); s.resp[id] = Object.assign(s.resp[id] || {}, { txt: t ? t.value : "" }); responder(o, id); } },
     hist: v => { const o = obra(); if (o) est(o).verHist = !!v; },

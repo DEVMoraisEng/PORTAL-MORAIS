@@ -329,7 +329,36 @@ html[data-tema="escuro"] .tile>b{color:var(--text)}
 .lgc i{font-style:normal;font-weight:600;font-size:10px;color:var(--text4)}
 .lgc.ok{background:rgba(42,157,92,.14);color:var(--verde-esc)}.lgc.late{background:#FDECEA;color:#b42318}
 /* 3D e orçamento */
-.m3d-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 22px 0;padding:10px 14px;background:var(--sup);border:1px solid var(--border2);border-radius:12px}
+.m3d-bar{display:flex;flex-direction:column;gap:8px;margin:14px 22px 0;padding:10px 14px;background:var(--sup);border:1px solid var(--border2);border-radius:12px;min-width:0}
+/* 01/12/26 — aba reorganizada: cabeçalho de cada bloco, observações e dados lado a lado, cartão da planilha */
+.o3-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.o3-h>b{font-size:14px;color:var(--text)}.o3-h .sp{flex:1}.o3-h .mu{font-size:11.5px;color:var(--text4)}
+.o3-dois{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:10px;margin:10px 22px 0;align-items:start}
+.o3-dois>*{min-width:0}
+.o3-dois .obs-proj{margin:0}
+.orc-dados-box details{background:var(--sup);border:1px solid var(--border2);border-radius:12px;padding:0 14px}
+.orc-dados-box summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;min-height:44px}
+.orc-dados-box summary::-webkit-details-marker{display:none}
+.orc-dados-box summary b{font-size:14px;color:var(--text)}.orc-dados-box summary .rd{color:#B45309;font-style:normal;font-size:12px;font-weight:800}
+.orc-dados-box summary .mu{font-size:11.5px;color:var(--text4)}.orc-dados-box summary .car{color:var(--text4);width:12px}
+.orc-dados-box details[open] summary{border-bottom:1px dashed var(--border2);margin-bottom:10px}
+.orc-dados-box .orc-dados.pg{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-bottom:12px}
+.orc-dados-box .od-aj{font-size:11.5px;color:var(--text3);margin:0 0 8px}
+.orc-cab{background:var(--sup);border:1px solid var(--border2);border-radius:12px;padding:10px 12px;margin:0 0 10px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.orc-cab .orc-kpis{margin:0}.orc-cab .orc-kpis .kp{border:0;background:none;padding:0 10px 0 0}.orc-cab .orc-kpis .kp:first-child{border-right:1px solid var(--border2);padding-right:14px}
+.orc-cab .orc-envio{margin:0}
+.orc-mig{border:1px solid #D9C7F0;border-left:4px solid #6B3FA0;background:#F8F3FD;border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:12.5px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.orc-mig details{flex-basis:100%;order:3}.orc-mig summary{cursor:pointer;font-weight:700;color:#6B3FA0;padding:4px 0}.orc-mig ul{margin:4px 0 0;padding-left:18px}
+html[data-tema="escuro"] .orc-mig{background:#2a2035;border-color:#4b3a66}
+.op-ck{display:flex;flex-direction:column;gap:4px}
+.op-ci{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border-radius:8px;background:var(--sup2);cursor:pointer;font-size:13px;color:var(--text);line-height:1.35}
+.op-ci input{width:18px;height:18px;margin:1px 0 0;flex:0 0 auto;accent-color:var(--verde)}
+.op-ci.ok span{text-decoration:line-through;color:var(--text4)}
+@media (max-width:1000px){.o3-dois{grid-template-columns:1fr}}
+@media (max-width:700px){.m3d-bar,.o3-dois{margin-left:10px;margin-right:10px}.o3-h .bt{min-height:44px}#m3d-sel{font-size:16px!important;min-height:44px}
+  .op-ci{min-height:44px;align-items:center}.obs-proj .bt,.obs-proj .op-ab,.obs-proj .op-hist summary{min-height:44px}
+  .orc-tab td button,.orc-tab .gh-b{min-height:44px;min-width:44px}
+  .orc-guias{flex-wrap:nowrap!important;overflow-x:auto;-webkit-overflow-scrolling:touch}.orc-guias .og-g{flex:0 0 auto}
+  .orc-cab .orc-kpis .kp:first-child{border-right:0}}
 .m3d-bar .bt{text-decoration:none}
 .m3d-lay{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;flex:1;min-width:260px}
 .m3d-lay .ajuda{margin:0}
@@ -409,7 +438,7 @@ html[data-tema="escuro"] .orc-tab tr.gf span{background:#2a1513;border-color:#6b
 .orc-tab tr.gz .nm{color:#B42318}
 html[data-tema="escuro"] .orc-tab tr.gz td{background:#3d1d1a!important;border-color:#6b2d27!important}
 html[data-tema="escuro"] .orc-tab tr.gz .nm{color:#ffb4ab}
-.orc-dados-box{margin:10px 0 4px}.orc-pg-t .rd{color:#B45309;font-style:normal;font-size:12px;margin-left:6px}
+.orc-dados-box{margin:0}.orc-pg-t .rd{color:#B45309;font-style:normal;font-size:12px;margin-left:6px}
 .orc-tab td{padding:5px 8px;border-top:1px solid var(--border2);vertical-align:top;white-space:normal;overflow-wrap:anywhere}
 .orc-tab tr.gh td{background:var(--bg3);cursor:pointer;padding:8px;border-top:2px solid var(--border)}
 .orc-tab tr.gh b{color:var(--azul-esc)}
@@ -611,6 +640,11 @@ html[data-tema="escuro"] .orc-tab .tg.mc{color:#d4b8f5;background:#2c2140;border
 .orc-mod{position:fixed;inset:0;background:rgba(10,20,30,.55);z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px}
 .orc-mod .om-c{background:var(--bg2);color:var(--text);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.35);width:min(560px,100%);max-height:90vh;overflow:auto;padding:20px 22px;display:flex;flex-direction:column;gap:10px;border-top:5px solid var(--verde-btn)}
 .orc-mod h3{margin:0;font:800 20px 'Barlow Condensed';letter-spacing:.3px}
+.om-modo{border:1px solid var(--border2);border-radius:10px;padding:6px 10px 8px;margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.om-modo legend{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;color:var(--text3);padding:0 4px}
+.om-op{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.4;padding:6px 8px;border-radius:8px;cursor:pointer;border:1.5px solid transparent;min-height:44px}
+.om-op:has(input:checked){border-color:var(--azul);background:var(--sup)}
+.om-op input{width:18px;height:18px;margin:2px 0 0;flex:0 0 auto}
 .orc-mod p{margin:0;font-size:13px;line-height:1.45;color:var(--text2,var(--text))}
 .orc-mod .om-l{display:grid;grid-template-columns:120px 1fr;gap:10px;font-size:13px;border-bottom:1px solid var(--border2);padding-bottom:6px}
 .orc-mod .om-l span{color:var(--text4);font-weight:700;font-size:11px;text-transform:uppercase;padding-top:2px}
@@ -884,8 +918,8 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
 <script src="app.js?v=47"></script>
 <script src="rf-rotas.js?v=11"></script>
 <script src="atv-contadores.js?v=1"></script>
-<script src="js/obra-orcamento.js?v=24"></script>
-<script src="js/obra-obs-projeto.js?v=2"></script>
+<script src="js/obra-orcamento.js?v=25"></script>
+<script src="js/obra-obs-projeto.js?v=3"></script>
 <script>
 /* ---------- tema ---------- */
 const TEMA_KEY="morais_tema";
@@ -2252,13 +2286,17 @@ function botoesLigacaoHtml(o){
 function abaOrc(o){
   /* 22/10/26 — MODELO 3D: o visualizador abre os arquivos que o botão MORAIS → Geral → Publicar 3D (pyRevit)
      gravou na coluna MODELO 3D da obra. v2: uma faixa só em cima; a planilha do orçamento é o corpo da aba. */
-  let h=`<div class="m3d-bar"><a class="bt az" href="visualizador-3d.html?obra=${encodeURIComponent(o.id)}" target="_blank" rel="noopener" title="Abre o 3D das disciplinas (ARQ, HID…) com as tabelas de quantitativos publicadas pelo Revit">🧊 Abrir modelo 3D</a>
-      <div class="m3d-lay" id="m3d-lay"><span class="ajuda">Mesmo layout: carregando…</span></div>
-      <span class="ajuda">Publicar ou atualizar: no Revit, <b>MORAIS → Geral → Publicar 3D</b>.</span></div>`;
-  /* 30/11/26 (dono): observações de projeto aqui em cima — viram alerta (atividade) para o Felipe, com prints (js/obra-obs-projeto.js) */
-  h+=`<div class="obs-proj" id="obs-proj">${window.ObsProj?"":`<div class="ajuda">⚠ não carregou o módulo das observações (js/obra-obs-projeto.js)</div>`}</div>`;
-  /* 25/11/26 (dono): os dados da obra usados no orçamento ficam aqui, embaixo do 3D */
-  h+=`<div class="orc-dados-box" id="orc-dados-box">${window.OrcObra&&OrcObra.dados?OrcObra.dados(o,ctxOrcamento(o)):""}</div>`;
+  /* 01/12/26 (dono: "reorganiza isso tudo melhor, tá muito embolado"): três blocos com título — PROJETOS DO REVIT (3D,
+     mesmo layout, versão de cada projeto), OBSERVAÇÕES DE PROJETO e DADOS DA OBRA lado a lado (os dados recolhem) — e a
+     planilha embaixo, com o total, os botões e o envio ao MC num cartão só. */
+  let h=`<section class="m3d-bar"><div class="o3-h"><b>📐 Projetos do Revit</b>
+        <span class="mu" title="Para publicar ou atualizar: no Revit, MORAIS → Geral → Publicar 3D">publicar/atualizar: Revit › <b>MORAIS → Geral → Publicar 3D</b></span><span class="sp"></span>
+        <a class="bt az" href="visualizador-3d.html?obra=${encodeURIComponent(o.id)}" target="_blank" rel="noopener" title="Abre o 3D das disciplinas (ARQ, HID…) com as tabelas de quantitativos publicadas pelo Revit">🧊 Abrir modelo 3D</a></div>
+      <div class="m3d-lay" id="m3d-lay"><span class="ajuda">Mesmo layout: carregando…</span></div></section>`;
+  /* 30/11/26 (dono): observações de projeto — checklist da atividade do Felipe, com prints (js/obra-obs-projeto.js);
+     25/11/26: os dados da obra usados no orçamento (OrcObra.dados, recolhível) ao lado */
+  h+=`<div class="o3-dois"><div class="obs-proj" id="obs-proj">${window.ObsProj?"":`<div class="ajuda">⚠ não carregou o módulo das observações (js/obra-obs-projeto.js)</div>`}</div>
+    <div class="orc-dados-box" id="orc-dados-box">${window.OrcObra&&OrcObra.dados?OrcObra.dados(o,ctxOrcamento(o)):""}</div></div>`;
   h+=`<div class="tab-top" style="margin-top:6px"><div class="tt"><b>Planilha prévia do orçamento</b><span>quantitativos do Revit + quantidades padrão da base + dados da obra e do formulário · custos do catálogo do Mais Controle</span></div></div>`;
   h+=`<div class="pl" id="orc-box">${window.OrcObra?OrcObra.html(o,ctxOrcamento(o)):`<div class="ajuda">⚠ não carregou o módulo do orçamento (js/obra-orcamento.js)</div>`}</div>`;
   return h;

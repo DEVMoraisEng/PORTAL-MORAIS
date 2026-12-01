@@ -132,7 +132,7 @@
   /* ---------------- carregamentos ---------------- */
   async function carregarModelo() {
     if (MODELO) return MODELO;
-    const r = await fetch("orcamento/modelo-casa-rua.json?v=5", { cache: "no-cache" });
+    const r = await fetch("orcamento/modelo-casa-rua.json?v=6", { cache: "no-cache" });
     if (!r.ok) throw new Error("não carregou o modelo do orçamento (HTTP " + r.status + ")");
     MODELO = await r.json();
     try { const g = await fetch("orcamento/grupos-mc.json?v=1", { cache: "no-cache" }); if (g.ok) { const j = await g.json(); GRUPOS_ITENS = j.itens || {}; GRUPOS_ITENS_N = j.n || 8; } } catch (e) {}
@@ -181,7 +181,7 @@
        quantitativos de Arquitetura, Elétrico e Hidro da obra de mesmo layout. */
     const F = r.fontes || {}, B = r.base2 || null, eIfc = n => /\.ifc(\.txt)?$/i.test(n);
     const cod = n => { const m = String(n).toUpperCase().match(/^([A-Z]{2,4})/); return m ? m[1] : ""; };
-    let j, origemDe = {};
+    let j, origemDe = {}, pubHC = null;
     try {
       if (B || Object.keys(F).some(d => F[d] === "nenhum")) {
         const prop = r.proprios || r.arquivos || [], daBase = B ? (B.arquivos || []) : [], so = B ? (B.so || []).map(x => String(x).toUpperCase()) : [];
@@ -196,6 +196,7 @@
         const aP = prop.find(a => /\.json$/i.test(a.nome)), aB = daBase.find(a => /\.json$/i.test(a.nome));
         const usaP = Object.values(de).includes("obra"), usaB = Object.values(de).includes("base");
         const mP = usaP && aP ? await lerJson(obraId, aP) : null, mB = usaB && aB ? await lerJson(B.id, aB) : null;
+        if (mP && mP.hid_casas) pubHC = mP.hid_casas;
         if (!mP && !mB) return { erro: "o 3D desta obra não tem os quantitativos (publique de novo pelo Revit)" };
         const disc = {};
         Object.keys(de).forEach(d => { const m = de[d] === "obra" ? mP : de[d] === "base" ? mB : null; if (m && m.disciplinas && m.disciplinas[d]) {
@@ -206,6 +207,7 @@
         const a = (r.arquivos || []).find(x => /\.json$/i.test(x.nome));
         if (!a) return { erro: "o 3D desta obra não tem os quantitativos (publique de novo pelo Revit)" };
         j = await lerJson(obraId, a);
+        if (!r.base && j && j.hid_casas) pubHC = j.hid_casas;
         Object.keys((j && j.disciplinas && !Array.isArray(j.disciplinas) && j.disciplinas) || {}).forEach(d => { origemDe[d] = { de: r.base ? "base" : "obra", titulo: r.base ? (r.base.titulo || "") : (r.titulo || ""), em: dataDisc(j, d), propria: dataPropria(j, d) }; });
       }
     } catch (e) { return { erro: /^não baixei/.test(String(e.message)) ? e.message : "quantitativos ilegíveis" }; }
@@ -216,7 +218,18 @@
     /* 30/11/26 (dono): "se a obra tiver hidro diferente por casa ela vai receber um vínculo por casa". Cada casa pode
        apontar para a obra de onde vem o HID dela (vazio = o HID desta obra). As linhas do HID passam a ser a soma das
        casas — o multiplicador do HID vira 1. */
-    const hc = (opts.hidCasas || []).slice(0, 30);
+    /* 01/12/26 (dono, item 5 do PDF "Melhorias e ajustes"): o Publicar 3D do pyRevit pode gravar no modelo3d.json desta
+       obra "hid_casas" (🏠 Hidro por casa: cada casa aponta para a obra do hidro dela). Vale quando a planilha ainda não
+       tem a escolha feita aqui (a escolha do portal manda). Formato aceito: [{casa:1, obra_id:"…", titulo:"…"}, …] ou
+       uma lista de ids na ordem das casas ("" = o HID desta obra). Só na chamada de cima (opts.hidCasas presente). */
+    let hcIn = opts.hidCasas || [];
+    if ("hidCasas" in opts && !hcIn.some(Boolean) && Array.isArray(pubHC) && pubHC.length) {
+      const v = [];
+      pubHC.forEach((x, i) => { const c = Math.max(1, Number(x && typeof x === "object" ? x.casa : i + 1) || i + 1); if (c > 30) return;
+        while (v.length < c) v.push(""); v[c - 1] = String((x && typeof x === "object" ? (x.obra_id || x.pageId || x.id) : x) || "").trim(); });
+      if (v.some(id => id && sT(id) !== sT(obraId))) { hcIn = v.map(id => sT(id) === sT(obraId) ? "" : id); out.hidPub = hcIn; }
+    }
+    const hc = hcIn.slice(0, 30);
     if (hc.some(Boolean)) {
       const proprioHID = out.linhas.filter(x => x.disc === "HID"), cache = {};
       let L = out.linhas.filter(x => x.disc !== "HID");
@@ -749,12 +762,15 @@
         Object.assign(s, { resolvidos: d.resolvidos || {}, alertasOk: d.alertas_ok || {}, hidCasas: d.hid_casas || [], projetos: d.projetos || [], revitVisto: d.revit_visto || "" });
         Object.assign(s, { linhas: d.linhas, apagados: d.apagados || [], mo: d.mo || [], faltando: d.faltando || [], mult: d.mult || {}, alertas: d.alertas || [], contratos: d.contratos || null, info: d.info || null, nomesEtapa: d.nomes_etapa || {}, nCasas: d.n_casas || Number(o.n_casas) || 1, versao: p.previa.versao, salvoPor: p.previa.salvo_por,
           salvoEm: p.previa.salvo_em, revitEm: d.revit_em || "", sujo: false, carregando: false, msg: "", origemTxt: "salva" });
-        lerOk(s); lerHist(s, d.proj_hist); precificar(s); g.OrcObra.repintar(); verificarRevit(o); return s;
+        lerOk(s); lerHist(s, d.proj_hist); precificar(s);
+        const mig = migrarRegras(s, o); if (mig.length) { s.migrou = mig; s.sujo = true; }
+        g.OrcObra.repintar(); verificarRevit(o); return s;
       }
       if (p && p.aviso) s.aviso = p.aviso;
     }
     s.msg = "Lendo os quantitativos do Revit…"; g.OrcObra.repintar();
     let rv; try { rv = await carregarRevit(o.id, { hidCasas: s.hidCasas }); } catch (e) { rv = { erro: String(e.message || e) }; }
+    if (rv && rv.hidPub && !hidPorCasa(s)) s.hidCasas = rv.hidPub;      /* veio do Publicar 3D (🏠 Hidro por casa) */
     const gx = gerar(o, ctx, rv && !rv.erro ? rv : { erro: rv && rv.erro });
     if (rv && rv.hidErro) gx.alertas.push("Hidro por casa: " + rv.hidErro);
     Object.assign(s, { linhas: gx.linhas, mult: gx.mult, alertas: gx.alertas, info: gx.info, nomesEtapa: {}, mo: rv && rv.mo || [], faltando: gx.faltando || [], revitEm: rv && rv.em || "", sujo: true, carregando: false, msg: "", origemTxt: "gerada", nCasas: Number(o.n_casas) || 1,
@@ -783,11 +799,74 @@
     const novas = {}; gx.linhas.forEach(l => { const k = chaveLinha(l); if (k) novas[k] = l; });
     return { gx: gx, novas: novas };
   }
+  /* 01/12/26 (dono: "itens duplicados continuam"): linha que o ⟳ Atualizar do Revit traz como "nova" mas cujo item do MC
+     já está na planilha na mesma etapa (linha trazida do MC pela sincronização, que perde a origem; linha de uma versão
+     antiga do modelo) NÃO entra de novo: casa com a que já existe. */
+  const raizL = l => String(l.etapa && l.etapa !== "_revit" ? l.etapa : (l.idx || "_revit")).split(".")[0];
+  function jaNaPlanilha(L, n, usadas) {
+    if (!n || !n.cod || String(n.nome || "").indexOf(" — CASA ") >= 0) return null;
+    return L.find(l => l !== n && !(usadas && usadas.has(l)) && l.cod && String(l.cod) === String(n.cod) && String(l.nome || "").indexOf(" — CASA ") < 0 &&
+      (raizL(l) === raizL(n) || raizL(n) === "_revit" || raizL(l) === "_revit")) || null;
+  }
+  /* 01/12/26 (dono: "o revestimento ducha continua errado — é para ele se tornar padrão por casa"; "itens duplicados
+     continuam"). A planilha SALVA antes de uma mudança de regra do modelo continuava com o jeito antigo. Ao abrir, o portal
+     acerta o que as regras novas mandam, sem mexer no que foi editado à mão:
+       · linhas vindas do Revit que um item padrão do modelo absorve (regra.absorve — ex.: "Revestimento detalhe da ducha")
+         saem; o item padrão (regra.migrar) entra se faltar;
+       · o mesmo item do MC repetido na mesma etapa, quando uma das cópias é "Item novo trazido pelo ⟳ Atualizar do Revit"
+         ou veio do Revit sem edição, fica uma linha só.
+     Mostra o que mudou e deixa para salvar. */
+  function migrarRegras(s, o) {
+    if (!MODELO || !s || !s.linhas) return [];
+    const feitos = [], apag = new Set(s.apagados || []), canedo = /CANEDO/.test(NN(o && o.cidade)), nC = Number(s.nCasas || (o && o.n_casas)) || 1;
+    MODELO.itens.forEach(it0 => {
+      let it = it0; const r = it.regra || {};
+      if (it.so_cidade === "CANEDO" && !canedo) return;
+      if (it.cidade === "GOIANIA" && canedo && it.alt && it.alt.CANEDO) it = Object.assign({}, it, it.alt.CANEDO);
+      if (r.absorve) {
+        const re = new RegExp(r.absorve, "i");
+        const sai = s.linhas.filter(l => !l.editado && !l.manual && !l.orig && (l.extra || l.mc || !l.cod || String(l.cod) === String(it.cod)) && String(l.orig || "") !== it.idx &&
+          (re.test(NN(l.nome)) || re.test(NN((String(l.origem || "").match(/«([^»]+)»/) || [])[1] || ""))));
+        sai.forEach(l => feitos.push("saiu «" + l.nome + "» (" + numBr(l.q) + " " + (l.un || "") + ") — agora é o padrão do item " + it.idx));
+        if (sai.length) s.linhas = s.linhas.filter(l => sai.indexOf(l) < 0);
+      }
+      if (r.migrar) {      /* linha do item que ficou com a quantidade da regra antiga (ex.: vigota "variável" zerada) */
+        const q = qtdSimples(r, nC);
+        s.linhas.filter(l => l.orig === it.idx && !l.editado && (Number(l.q) || 0) !== q && !l.revit).forEach(l => {
+          feitos.push(it.idx + " · " + it.nome + ": " + numBr(l.q) + " → " + numBr(q) + " (" + descr(r, nC) + ")");
+          Object.assign(l, { q: q, padrao: true, origem: "PADRÃO da base: " + descr(r, nC) + " (regra nova do modelo)", aviso: /variável|zerado/.test(l.aviso || "") ? "" : l.aviso });
+        });
+      }
+      if (r.migrar && !apag.has("o|" + it.idx + "|") && !s.linhas.some(l => l.orig === it.idx || (l.cod && String(l.cod) === String(it.cod)))) {
+        const q = qtdSimples(r, nC);
+        s.linhas.push({ id: "g" + Date.now().toString(36) + it.idx.replace(/\./g, "_"), etapa: paiDe(it.idx), idx: it.idx, orig: it.idx, cod: it.cod, cat: it.cat, nome: it.nome, un: it.un, q: q,
+          padrao: true, origem: "PADRÃO da base: " + descr(r, nC) + " (regra nova do modelo)", aviso: "" });
+        feitos.push("entrou " + it.idx + " · " + it.nome + " — " + descr(r, nC));
+      }
+    });
+    /* repetidos na mesma etapa */
+    const vistos = new Map(), tira = new Set();
+    s.linhas.forEach(l => {
+      if (!l.cod || String(l.nome || "").indexOf(" — CASA ") >= 0) return;
+      const k = String(l.cod) + "|" + raizL(l), a = vistos.get(k);
+      if (!a) { vistos.set(k, l); return; }
+      const novo = x => /Item novo trazido pelo/.test(x.aviso || "") || (x.extra && !x.editado);
+      const [fica, sai] = novo(l) && !novo(a) ? [a, l] : novo(a) && !novo(l) ? [l, a] : (novo(l) && novo(a) ? [a, l] : [null, null]);
+      if (!fica || sai.editado || sai.manual) return;
+      if (!fica.editado && !fica.revit && sai.revit) Object.assign(fica, { q: sai.q, revit: sai.revit, refs: sai.refs, unRevit: sai.unRevit, origem: sai.origem });
+      tira.add(sai); vistos.set(k, fica);
+      feitos.push("juntei a linha repetida «" + sai.nome + "» (" + numBr(sai.q) + ") com a do índice " + (fica.idx || fica.etapa));
+    });
+    if (tira.size) s.linhas = s.linhas.filter(l => !tira.has(l));
+    if (feitos.length) { renumerar(s.linhas, false); ordenar(s.linhas); recalcSomas(s.linhas); precificar(s); }
+    return feitos;
+  }
   async function atualizarRevit(o) {
     const s = ST[sT(o.id)]; if (!s || s.carregando) return;
     s.carregando = true; s.msg = "Lendo os quantitativos do Revit (suas edições ficam)…"; g.OrcObra.repintar();
     try { await carregarModelo(); await carregarCatalogo(); } catch (e) {}
     let rv; try { rv = await carregarRevit(o.id, { hidCasas: s.hidCasas }); } catch (e) { rv = { erro: String(e.message || e) }; }
+    if (rv && rv.hidPub && !hidPorCasa(s)) s.hidCasas = rv.hidPub;
     if (!rv || rv.erro) { s.carregando = false; s.msg = ""; g.OrcObra.repintar(); g.toast && g.toast("Não li o Revit: " + ((rv && rv.erro) || "erro") + " — a planilha ficou como estava."); return; }
     try { registrarHist(s, rv, mudancasDoRevit(s, o, rv)); } catch (e) {}      /* a versão nova guarda o que mudou ANTES de aplicar */
     const { gx, novas } = novasDoRevit(s, o, rv);
@@ -806,17 +885,27 @@
     }).filter(Boolean);
     // itens novos que vieram do Revit (não estavam na planilha e você não apagou): entram no fim da etapa, marcados
     const faltam = Object.keys(novas).filter(k => !vistas.has(k) && !apagados.has(k));
-    let seq = Date.now();
-    faltam.forEach(k => { const n = novas[k]; s.linhas.push(Object.assign({}, n, { id: "r" + (seq++), idx: "", etapa: n.etapa || (n.idx ? paiDe(n.idx) : "_revit"), somaIds: null,
+    let seq = Date.now(), casadas = 0;
+    const usadas = new Set();
+    faltam.forEach(k => { const n = novas[k];
+      const ja = jaNaPlanilha(s.linhas, n, usadas);
+      if (ja) {        /* o item já está na planilha (sem a marca de origem): casa com ele em vez de entrar repetido */
+        usadas.add(ja); casadas++;
+        if (!ja.editado) Object.assign(ja, { q: n.q, revit: n.revit, refs: n.refs, unRevit: n.unRevit, origem: n.origem, orig: n.orig || ja.orig, extra: n.extra, padrao: n.padrao });
+        return;
+      }
+      s.linhas.push(Object.assign({}, n, { id: "r" + (seq++), idx: "", etapa: n.etapa || (n.idx ? paiDe(n.idx) : "_revit"), somaIds: null,
       aviso: "Item novo trazido pelo ⟳ Atualizar do Revit — confira" + (n.aviso ? " · " + n.aviso : "") })); });
     ordenar(s.linhas); recalcSomas(s.linhas); precificar(s); s.alertas = gx.alertas || s.alertas;
+    const mig = migrarRegras(s, o); if (mig.length) s.migrou = mig;
     s.mo = rv.mo || []; s.faltando = gx.faltando || [];
     if (s.contratos) { const nv = gerarContratos(s); s.contratos = s.contratos.map(k => { const n = nv.find(x => x.id === k.id); if (!n || k.id !== "412") return k;
       n.linhas.forEach(l => { const v = k.linhas.find(x => x.casa === l.casa && x.item === l.item); if (v) l.preco = v.preco; }); return Object.assign({}, k, { linhas: n.linhas }); }); }
     Object.assign(s, { revitEm: rv.em || s.revitEm || "", sujo: true, carregando: false, msg: "", projetos: rv.projetos || s.projetos || [], mudancas: null, rvNovo: null });
     g.OrcObra.repintar();
     g.toast && g.toast("Revit atualizado: " + trocadas + " linha(s) com quantidade nova · " + mantidas + " editada(s) por você ficaram como estavam" + (tiradas ? " · " + tiradas + " linha(s) que não vêm mais do Revit saíram" : "") +
-      (faltam.length ? " · " + faltam.length + " item(ns) novo(s) do Revit entrou(aram) marcado(s) no fim da etapa" : "") + ". Confira e salve (💾).");
+      (faltam.length - casadas > 0 ? " · " + (faltam.length - casadas) + " item(ns) novo(s) do Revit entrou(aram) marcado(s) no fim da etapa" : "") +
+      (casadas ? " · " + casadas + " já estava(m) na planilha e foi(ram) casado(s), sem repetir" : "") + ". Confira e salve (💾).");
   }
   /* 30/11/26 (dono: "alerta sobre alterações — sempre que tiver uma alteração no projeto, colocar um alerta; ao passar o
      mouse ou clicar, listar tudo que trocou em relação à versão antiga"). Ao abrir a planilha salva, o portal lê de novo,
@@ -847,7 +936,11 @@
       if (dq || dc) M.push({ t: "muda", disc: discDe(n) || discDe(l), ed: !!l.editado,
         txt: nm(l) + ": " + (dq ? numBr(l.q) + " → " + numBr(n.q) + " " + (n.un || l.un || "") : "") + (dc ? (dq ? " · " : "") + "código " + (l.cod || "—") + " → " + (n.cod || "—") : "") + (l.editado ? " (você editou — fica como está)" : "") });
     });
-    Object.keys(novas).filter(k => !vistas.has(k) && !apagados.has(k)).forEach(k => { const n = novas[k]; M.push({ t: "entra", disc: discDe(n), txt: (n.nome || "") + " — " + numBr(n.q) + " " + (n.un || "") + " (" + (n.origem || "") + ")" }); });
+    const usadasM = new Set();
+    Object.keys(novas).filter(k => !vistas.has(k) && !apagados.has(k)).forEach(k => { const n = novas[k];
+      const ja = jaNaPlanilha(s.linhas, n, usadasM);
+      if (ja) { usadasM.add(ja); if (!ja.editado && (Number(ja.q) || 0) !== (Number(n.q) || 0)) M.push({ t: "muda", disc: (n.revit && n.revit.disc) || "", txt: (ja.idx ? ja.idx + " · " : "") + ja.nome + ": " + numBr(ja.q) + " → " + numBr(n.q) + " " + (n.un || "") }); return; }
+      M.push({ t: "entra", disc: discDe(n), txt: (n.nome || "") + " — " + numBr(n.q) + " " + (n.un || "") + " (" + (n.origem || "") + ")" }); });
     /* disciplinas publicadas de novo / que mudaram de origem */
     const ant = {}; (s.projetos || []).forEach(p => { ant[p.disc + "|" + (p.casa || "")] = p; });
     const P = [];
@@ -912,7 +1005,10 @@
   const versaoDe = (s, p) => { const h = (s.projHist || {})[chaveProj(p)] || []; return h.length ? h[h.length - 1].v : 1; };
   function projetosHtml(s) {
     const P = s.projetos || [], M = s.mudancas, vis = M && (M.lista.length || M.projetos.length) && s.revitVisto !== M.sig;
-    let h = `<div class="orc-proj"><span class="op-t">📐 Projetos usados:</span>${P.length ? P.map(p => `<span class="op-p ${p.de === "obra" ? "pr" : ""}" title="${escH(rotProjeto(p))}"><b>${escH((NOME_D[p.disc] || p.disc) + (p.casa ? " · casa " + p.casa : ""))} · v${versaoDe(s, p)}</b>${p.de && p.de !== "obra" ? " de " + escH(p.titulo || "outra obra") : ""}<i>${p.em ? "upload " + escH(dtBr(p.em)) : "sem data"}</i></span>`).join("") : `<span class="mu">${s.verificando ? "lendo…" : "ainda sem a lista (abra o ⟳ Atualizar do Revit)"}</span>`}`;
+    /* 01/12/26: a lista dos projetos (versão, data, de qual obra) fica só nos chips de "Projetos do Revit", no topo da aba;
+       aqui sobra o aviso de projeto alterado (ou de que ainda não leu os projetos) */
+    if (!P.length && !vis && !s.verificando && !document.getElementById("m3d-lay")) return "";
+    let h = `<div class="orc-proj">${P.length || document.getElementById("m3d-lay") ? "" : `<span class="mu">Projetos: ainda sem a lista (abra o ⟳ Atualizar do Revit)</span>`}`;
     if (vis) {
       const n = M.lista.length + M.projetos.length, temProj = M.doRevit.length || M.projetos.length;
       const dica = M.projetos.map(x => x.txt).concat(M.lista.map(x => x.txt)).slice(0, 14).join("\n") + (n > 14 ? "\n… e mais " + (n - 14) : "");
@@ -1090,7 +1186,7 @@
       const sit = SIT_ENVIO[e.situacao] || ["•", String(e.situacao || "").toLowerCase()], rb = e.robo || {};
       const mudou = s.versao && e.versao && Number(s.versao) !== Number(e.versao);
       return `<div class="orc-envio ${e.situacao === "ERRO" ? "erro" : e.situacao === "FEITO" ? "ok" : ""}">
-        <div class="oe-t">🔒 <b>${escH(rot.charAt(0).toUpperCase() + rot.slice(1))} foi enviado ao Mais Controle</b> em ${escH(new Date(e.pedido_em).toLocaleString("pt-BR"))} por <b>${escH(e.pedido_por || "")}</b> · versão ${escH(e.versao)} · ${escH(moeda(e.total || 0))}
+        <div class="oe-t">🔒 <b>${escH(rot.charAt(0).toUpperCase() + rot.slice(1))} foi enviado ao Mais Controle</b>${e.modo === "novo" ? " como <b>🆕 orçamento novo</b>" : e.modo === "editar" ? " para <b>✏ editar</b>" : ""} em ${escH(new Date(e.pedido_em).toLocaleString("pt-BR"))} por <b>${escH(e.pedido_por || "")}</b> · versão ${escH(e.versao)} · ${escH(moeda(e.total || 0))}
           <span class="oe-sit">${sit[0]} ${escH(sit[1])}</span></div>
         ${rb.msg ? `<div class="oe-m">${escH(rb.msg)}</div>` : ""}
         ${rb.copia ? `<div class="oe-m">Cópia de segurança do que estava no MC: <b>${escH(rb.copia)}</b></div>` : ""}
@@ -1121,7 +1217,11 @@
       const CF = conferir(s, o).filter(x => !x.ok), nAlto = CF.filter(x => x.nivel === "alto").length;
       corpo = `<div class="om-l"><span>Total previsto</span><b>${moeda(total(s))} · ${s.linhas.length} linhas</b></div>
         ${nAlto ? `<div class="om-av">⚠ A conferência apontou <b>${nAlto} possíveis erros</b>. Confira antes de enviar.</div>` : ""}
-        <p>O robô do servidor acha o orçamento desta obra no Mais Controle, <b>guarda uma cópia do que está lá</b> e coloca no lugar o desta planilha (com as etapas e os índices daqui). Se a obra ainda não tiver orçamento, ele cria. Os contratos vão cada um pela guia dele.</p>`;
+        <fieldset class="om-modo"><legend>Como o robô faz no Mais Controle</legend>
+          <label class="om-op"><input type="radio" name="om-modo" value="editar" checked><span><b>✏ Editar orçamento</b> — acha o orçamento desta obra no MC, <b>guarda uma cópia do que está lá</b> e coloca no lugar o desta planilha (com as etapas e os índices daqui). Se a obra ainda não tiver orçamento, ele cria.</span></label>
+          <label class="om-op"><input type="radio" name="om-modo" value="novo"><span><b>🆕 Criar novo orçamento</b> — no orçamento que já existe: confere se todas as pastas de Arquivos estão com <i>“Compartilhar esta pasta na rotina de Gestão”</i>, habilita o <i>Editar Orçamento</i>, guarda a cópia e <b>remove o orçamento</b> (⋮ › Remover › CONFIRMAR). Depois clica em NOVO, escolhe a obra pelo endereço, confere o cliente (sem cliente vira alerta), Começar, e segue o mesmo caminho do editar.</span></label>
+        </fieldset>
+        <p class="mu">Os contratos vão cada um pela guia dele.</p>`;
     } else {
       const k = (s.contratos || []).find(x => "ct:" + x.id === item); if (!k) return;
       const casas = new Set(k.linhas.map(l => l.casa)).size;
@@ -1144,7 +1244,10 @@
   async function enviarConfirmado(o, item) {
     const s = ST[sT(o.id)]; if (!s) return;
     const b = document.getElementById("om-ok"); if (b) { b.disabled = true; b.textContent = "Enviando…"; }
-    let r; try { r = await g.chamar({ action: "orcEnviarMC", obra_id: o.id, versao: s.versao, item: item }, 60000); } catch (e) { r = { ok: false, erro: "sem conexão" }; }
+    /* 01/12/26 (dono, PDF "Melhorias e ajustes", item 1): orçamento vai como EDITAR (o fluxo combinado) ou CRIAR NOVO */
+    const mo = document.querySelector('input[name="om-modo"]:checked'), modo = item === "orcamento" && mo ? mo.value : undefined;
+    if (modo === "novo" && !confirm("Criar novo orçamento: o robô vai REMOVER o orçamento desta obra que já está no Mais Controle (depois de guardar a cópia) e criar outro do zero. Confirma?")) { if (b) { b.disabled = false; b.textContent = "📤 Enviar"; } return; }
+    let r; try { r = await g.chamar({ action: "orcEnviarMC", obra_id: o.id, versao: s.versao, item: item, modo: modo }, 60000); } catch (e) { r = { ok: false, erro: "sem conexão" }; }
     if (r && (r.ok || r.erro === "JA_ENVIADO") && r.envio) s.envio = r.envio;
     fecharJanela();
     g.toast && g.toast(r && r.ok ? "Enviado para a fila do robô ✓ — o envio ficou travado" : "Não enviou: " + (ERR_ENVIO[r && r.erro] || (r && r.erro) || "erro"));
@@ -1180,9 +1283,13 @@
 
   function dadosHtml(o, ctx) {
     const dados = ctx.dados || { lista: [], faltas: [] }, nF = dados.lista.filter(x => x.falta).length;
-    return `<div class="orc-pg-t"><b>Dados da obra usados no orçamento${nF ? ` <i class="rd">⚠ ${nF} faltando</i>` : ""}</b><span>Vêm da obra, do formulário de obra e do Revit. O que falta aparece em laranja — corrija na aba Dados ou no formulário de obra.</span></div>
-      <div class="orc-dados pg">${dados.lista.map(x => `<div class="od ${x.falta ? "falta" : ""}"><span>${escH(x.rot)}</span><b>${x.falta ? "falta" : escH(x.val)}</b>${x.orig || x.obs ? `<small>${escH((x.orig || "") + (x.obs ? " · " + x.obs : ""))}</small>` : ""}</div>`).join("")}</div>`;
+    /* 01/12/26 (aba reorganizada): recolhível — abre sozinho quando falta algum dado; depois vale o que a pessoa escolheu */
+    const ab = DADOS_AB[sT(o.id)] != null ? DADOS_AB[sT(o.id)] : nF > 0;
+    return `<details ${ab ? "open" : ""} ontoggle="OrcObra.dadosAberto('${escH(o.id)}',this.open)"><summary><span class="car">${ab ? "▾" : "▸"}</span><b>🏠 Dados da obra usados no orçamento</b>${nF ? `<i class="rd">⚠ ${nF} faltando</i>` : `<span class="mu">${dados.lista.length} dados · tudo preenchido</span>`}</summary>
+      <div class="od-aj">Vêm da obra, do formulário de obra e do Revit. O que falta aparece em laranja — corrija na aba Dados ou no formulário de obra.</div>
+      <div class="orc-dados pg">${dados.lista.map(x => `<div class="od ${x.falta ? "falta" : ""}"><span>${escH(x.rot)}</span><b>${x.falta ? "falta" : escH(x.val)}</b>${x.orig || x.obs ? `<small>${escH((x.orig || "") + (x.obs ? " · " + x.obs : ""))}</small>` : ""}</div>`).join("")}</div></details>`;
   }
+  const DADOS_AB = {};
   function html(o, ctx) {
     const s = ST[sT(o.id)];
     const dados = ctx.dados || { lista: [], faltas: [] };
@@ -1208,18 +1315,20 @@
       <button class="bt" ${s.salvando || s.podeSalvar === false ? "disabled" : ""} onclick="OrcObra.salvar()">${s.salvando ? "Salvando…" : "💾 Salvar"}</button></div>`;
     if (sub === "conf") return h + (s.sujo && !ro ? salvarMini() : "") + conferenciaHtml(s, CFt);
     if (/^ct\d+$/.test(sub)) { const k = s.contratos[Number(sub.slice(2))]; return h + salvarMini() + (k ? envioBloco(s, "ct:" + k.id) : "") + contratoHtml(s, Number(sub.slice(2))); }
-    h += `<div class="orc-kpis">
+    h += `<div class="orc-cab"><div class="orc-kpis">
       <div class="kp"><b>${moeda(tot)}</b><span>total previsto</span></div>
       <div class="kp st"><span>${s.salvoEm ? "Salva por <b>" + escH(s.salvoPor || "") + "</b> em " + escH(new Date(s.salvoEm).toLocaleString("pt-BR")) + (s.versao ? " · versão " + s.versao : "") : "Ainda não salva"}${s.sujo ? ` <i class="sujo">• alterações não salvas</i>` : ""}</span>
         <span>${CAT_LIDO ? "Catálogo do MC lido em " + escH(new Date(CAT_LIDO).toLocaleString("pt-BR")) : CAT_ERRO ? "⚠ catálogo do MC indisponível (" + escH(CAT_ERRO) + ") — sem custos" : ""}${s.revitEm ? " · Revit publicado em " + escH(new Date(s.revitEm).toLocaleString("pt-BR")) : ""}</span></div>
       ${ro ? "" : `<button class="bt ghost" onclick="OrcObra.atualizarRevit()" title="Puxa de novo os quantitativos do Revit e troca só as linhas que você não editou — quantidade ou código mudados na mão, linhas acrescentadas e apagadas ficam como estão">⟳ Atualizar do Revit</button>
       <button class="bt ghost" onclick="OrcObra.regerar()" title="Monta a planilha de novo pelo modelo, pelos quantitativos do Revit e pelos dados da obra (descarta as edições não salvas)">↻ Gerar de novo</button>`}
-      <button class="bt ghost" onclick="OrcObra.baixar()" title="Baixa a planilha em CSV (abre no Excel)">⬇ Baixar planilha</button>
-      <button class="bt ghost" onclick="OrcObra.baixarMC()" title="Baixa a planilha no modelo de importação do Mais Controle — no MC: Obras › Orçamento › abrir o orçamento da obra › Importar Excel ou PDF">⬇ Planilha p/ importar no MC</button>
+      <button class="bt ghost" onclick="OrcObra.baixar()" title="Baixa a planilha em CSV (abre no Excel)">⬇ CSV</button>
+      <button class="bt ghost" onclick="OrcObra.baixarMC()" title="Baixa a planilha no modelo de importação do Mais Controle — no MC: Obras › Orçamento › abrir o orçamento da obra › Importar Excel ou PDF">⬇ Importar no MC</button>
       ${ro ? "" : `<button class="bt" ${s.salvando || s.podeSalvar === false ? "disabled" : ""} onclick="OrcObra.salvar()">${s.salvando ? "Salvando…" : "💾 Salvar"}</button>`}
     </div>`;
-    h += projetosHtml(s);
-    h += envioBloco(s, "orcamento");
+    h += envioBloco(s, "orcamento") + `</div>`;   /* fecha o .orc-cab (total + botões + envio ao MC) */
+    if (s.migrou && s.migrou.length) h += `<div class="orc-mig"><b>🔧 A planilha foi acertada às regras novas do modelo</b> (${s.migrou.length} ${s.migrou.length === 1 ? "mudança" : "mudanças"}) — ${travaEd(s) ? "libere a planilha e salve (💾) para gravar" : "salve (💾) para gravar"}.
+      <details><summary>ver o que mudou</summary><ul>${s.migrou.map(x => `<li>${escH(x)}</li>`).join("")}</ul></details><button class="av-ok" onclick="OrcObra.migVisto()">✓ visto</button></div>`;
+    h += projetosHtml(s).replace(/^<div class="orc-proj"><\/div>$/, "");
     const marca = {}; CF.forEach(x => { if (x.id) (marca[x.id] = marca[x.id] || []).push(x); });
     h += `<div class="orc-bar">
       <input class="busca" placeholder="Buscar na planilha (nome ou código)…" value="${escH(s.filtro || "")}" oninput="OrcObra.filtrar(this.value)">
@@ -1534,6 +1643,8 @@
     resolver: (k, on) => { const a = atual(); if (!a.s) return; k = decodeURIComponent(k); const R = Object.assign({}, a.s.resolvidos);
       if (on) R[k] = { por: quem(), em: new Date().toISOString() }; else delete R[k]; a.s.resolvidos = R; guardarOk(a.s); if (!travaEd(a.s)) a.s.sujo = true; g.OrcObra.repintar(); },
     verResolvidos: v => { const a = atual(); if (a.s) a.s.verResolvidos = !!v; },
+    dadosAberto: (id, v) => { DADOS_AB[sT(id)] = !!v; const c = document.querySelector("#orc-dados-box summary .car"); if (c) c.textContent = v ? "▾" : "▸"; },
+    migVisto: () => { const a = atual(); if (a.s) { a.s.migrou = null; g.OrcObra.repintar(); } },
     verMudancas: () => { const a = atual(); if (!a.s) return; a.s.verMud = !a.s.verMud; g.OrcObra.repintar(); },
     mudancasVistas: () => { const a = atual(); if (!a.s || !a.s.mudancas) return; a.s.revitVisto = a.s.mudancas.sig; a.s.verMud = false; guardarOk(a.s); if (!travaEd(a.s)) a.s.sujo = true; g.OrcObra.repintar(); },
     verificarRevit: () => { const a = atual(); if (a.o) verificarRevit(a.o); },
