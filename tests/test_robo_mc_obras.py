@@ -736,3 +736,23 @@ def test_tempo_esgotado_diz_o_passo():
     assert "ao abrir o formulário da obra" in r.explicar_erro('Locator.wait_for: Timeout 15000ms exceeded. waiting for locator("input[name=name]")', {})
     assert "ao salvar a obra" in r.explicar_erro("Timeout 30000ms exceeded.", {"_etapa": "salvar a obra"})
     assert r.explicar_erro("Timeout 1ms exceeded.", {}).startswith("o Mais Controle demorou a responder (tempo esgotado). Costuma")
+
+
+def test_existe_na_lista_compara_nome_padronizado():
+    assert r.existe_na_lista([["FL 27 QD 38 LT 21", "Em andamento"]], "FL 27 QD 38 LT 21")
+    assert not r.existe_na_lista([["FL 27 QD 38 LT 21A", "Em andamento"]], "FL 27 QD 38 LT 21")   # antes: "contém" achava
+    assert r.existe_na_lista([["FL 27 QD 38 LT 2"]], "FL 27 QD 38 LT 02")                          # antes: não achava
+    assert r.existe_na_lista(["FL 27 QD 38 LOTE 15\nEm andamento"], "FL 27 QD 38 LT 15")
+    assert not r.existe_na_lista([], "FL 27 QD 38 LT 15")
+
+
+def test_conferencia_que_falha_nao_cria():
+    class Pg:
+        def locator(self, *a, **k):
+            raise TimeoutError("Timeout 25000ms exceeded")
+    try:
+        r.ja_existe_no_mc(Pg(), "FL 27 QD 38 LT 20")
+        assert False, "devia lançar"
+    except RuntimeError as e:
+        assert "não criei para não duplicar" in str(e)
+        assert "não criei, para não duplicar" in r.explicar_erro(str(e), {})
