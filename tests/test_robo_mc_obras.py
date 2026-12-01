@@ -702,3 +702,29 @@ def test_prop_conta_prefere_relacao_so_quando_ligada():
     assert r.prop_conta(pr) == _sel("X")
     pr["CONTA BANCÁRIA"]["relation"] = [{"id": "pg"}]
     assert r.prop_conta(pr)["type"] == "relation"
+
+
+# 01/12/26 — MACEIO QD 129 LT 71A ficou sem cliente no MC e sem alerta
+def test_motivo_cliente_duplicado_e_ausente():
+    nome = "MORAIS EMPREENDIMENTOS GOIANIA SPE I LTDA"
+    dup = ["MORAIS EMPREENDIMENTOS GOIÂNIA SPE I LTDA", "MORAIS EMPREENDIMENTOS GOIANIA SPE I", "MORAIS EMPREENDIMENTOS GOIÂNIA SPE II LTDA"]
+    assert r.escolha_cliente(dup, nome) is None
+    assert r.motivo_cliente(dup, nome) == ("duplicado", 2)
+    assert r.motivo_cliente(["OUTRO CLIENTE"], nome) == ("ausente", 0)
+    assert r.escolha_cliente(["MORAIS EMPREENDIMENTOS GOIÂNIA SPE I LTDA", "MORAIS EMPREENDIMENTOS GOIÂNIA SPE II LTDA"], nome) == 0
+
+
+def test_campo_que_fica_vazio_vira_alerta():
+    o = {"cliente": "MORAIS EMPREENDIMENTOS GOIANIA SPE I LTDA"}
+    r._falha(o, "cliente", "cliente 'MORAIS EMPREENDIMENTOS GOIANIA SPE I LTDA' aparece 2 vezes com o mesmo nome na lista do MC (cadastro duplicado)")
+    r._falha(o, "CEP", "não achei o CEP de 'Rua MACEIO' no ViaCEP")
+    for res in ("campos pendentes", "ja_existe_com_pendencia", "criada_com_pendencia"):
+        m = r.motivo_do_resultado(res, o)
+        assert m.startswith("campos:")
+        txt = r.explicar_erro(m, o)
+        assert txt.startswith("Ficou vazio ou sem corrigir no Mais Controle: cliente (")
+        assert "mais de uma vez" in txt and "CEP (" in txt and "próxima rodada" in txt
+    o["_erro_orc"] = "timeout"
+    assert "também não foi criado" in r.explicar_erro(r.motivo_do_resultado("campos pendentes", o), o)
+    assert r.motivo_do_resultado("simulado", o) is None
+    assert r.motivo_do_resultado("completada", {}) is None
