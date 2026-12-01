@@ -1050,27 +1050,30 @@ def main():
     def _trimestres(vet, meta_mes):
         """Os QUATRO trimestres do ano, não só o corrente.
 
-        AQUI A REGRA É DIFERENTE da média anual, a pedido: o trimestre divide
-        pelos meses INICIADOS, incluindo o mês vigente. Motivo prático — no
-        primeiro mês de um trimestre não existiria nenhum mês fechado, e o
-        card apareceria vazio o tempo todo. Em agosto, T3 divide por 2
-        (julho + agosto), não por 1.
-        A média ANUAL continua só com meses fechados (ver meses_cheios): lá o
-        mês pela metade dilui um total grande e distorce muito mais."""
+        01/12/2026 (pedido do dono): a média do trimestre passa a usar só os
+        MESES FECHADOS, igual à média anual. Antes contava o mês vigente — em
+        dezembro o T4 dividia por 3 com dezembro ainda no começo, e a média
+        ficava bem abaixo da meta até o trimestre fechar.
+        Exceção: no 1º mês de um trimestre não há mês fechado nele; aí a média
+        usa o mês em curso (com aviso na tela), para o cartão não ficar vazio.
+        "total" continua sendo a contagem cheia do trimestre (mês atual incluído)."""
         out = []
         for t in range(4):
             ini = t * 3
             meses_t = vet[ini:ini + 3]
-            # meses do trimestre que já COMEÇARAM (o vigente conta)
-            iniciados_t = max(0, min(3, mes_atual - ini))
-            soma_t = sum(meses_t[:iniciados_t])
-            media_t = _media(soma_t, iniciados_t)
+            iniciados_t = max(0, min(3, mes_atual - ini))   # meses que já começaram
+            fechados_t = max(0, min(3, mes_atual - 1 - ini))  # meses já encerrados
+            usa_em_curso = fechados_t == 0 and iniciados_t > 0
+            contados = iniciados_t if usa_em_curso else fechados_t
+            soma_t = sum(meses_t[:contados])
+            media_t = _media(soma_t, contados)
             out.append({
                 "n": t + 1,
                 "rotulo": ROT_TRI[t],
                 "total": round(sum(meses_t), 2),
-                "mesesContados": iniciados_t,
+                "mesesContados": contados,
                 "temMesEmCurso": (t + 1) == tri_atual,
+                "mediaComMesEmCurso": usa_em_curso,
                 "media": round(media_t, 2) if media_t is not None else None,
                 "pct": round(media_t / meta_mes * 100, 1) if (media_t is not None and meta_mes) else None,
                 "corrente": (t + 1) == tri_atual,
