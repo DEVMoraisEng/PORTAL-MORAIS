@@ -971,6 +971,13 @@ body.standalone{overflow-y:auto}
 body{display:flex;flex-direction:column;min-height:100vh}
 #st-vendidas .metas-body{flex:1}
 #st-vendidas .rank-grid{grid-template-columns:1fr}
+/* 01/12/2026 — celular: os cartões de número (Total, Média/Mês, VGV…) ficavam em 2 colunas de ~200 px numa
+   tela de 375 px e saíam cortados pela direita (o #st-vendidas tem overflow:hidden). Uma coluna só e menos margem. */
+@media(max-width:560px){
+  #st-vendidas .metas-body{padding:16px 12px 32px}
+  #st-vendidas .kpi-row{grid-template-columns:1fr !important}
+  #st-vendidas .kpi-row>*{min-width:0}
+}
 
 /* ==================== CELULAR ====================
    Regras concentradas aqui, no fim, pra sobrepor o que vem antes sem precisar
