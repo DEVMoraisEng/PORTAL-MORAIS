@@ -1074,24 +1074,52 @@ def desmarcar_compras(page):
             print("  Exibir obra para: Compras desmarcado", flush=True)
 
 
+def existe_na_lista(textos, titulo):
+    """Função PURA (01/12/26): alguma linha da lista de obras do MC é ESTA obra? Compara o nome padronizado
+    (LT 2 = LT 02, LOTE = LT…) célula por célula, e não "contém": antes "FL 27 QD 38 LT 21" achava a
+    "FL 27 QD 38 LT 21A", e uma obra gravada no MC como "LT 2" não era achada pela "LT 02"."""
+    alvo = padronizar_endereco(titulo)
+    for linha in textos or []:
+        partes = linha if isinstance(linha, (list, tuple)) else str(linha or "").split("\n")
+        if any(padronizar_endereco(p) == alvo for p in partes if str(p or "").strip()):
+            return True
+    return False
+
+
 def ja_existe_no_mc(page, titulo):
     """Confere AO VIVO na lista do MC antes de criar. A planilha do ERP (que a
     fila usa) só atualiza de tempos em tempos: se a rodada de ontem criou a
     obra e não conseguiu marcar "Criada" no Notion, sem esta conferência a
-    obra nasceria de novo, duplicada."""
+    obra nasceria de novo, duplicada.
+
+    01/12/26: busca pelo começo do endereço (sem o LT, para achar "LT 2" e "LT 02"), espera a lista parar de
+    mudar (com o MC lento, 2 s não bastavam e a obra parecia não existir) e, se não conseguir conferir,
+    NÃO devolve "não existe" — lança erro e a obra não é criada nesta rodada (melhor atrasar que duplicar)."""
+    termo = re.split(r"\s+LT\s", padronizar_endereco(titulo))[0] or titulo
     try:
+        linhas = page.locator("table tbody tr, [class*=row]")
         busca = page.locator("input[placeholder*='Busque uma obra']").first
-        busca.fill(titulo)
-        page.wait_for_timeout(2000)
-        linhas = page.locator("table tbody tr, [class*=row]").filter(has_text=titulo)
-        for i in range(min(linhas.count(), 5)):
-            if N(titulo) in N(linhas.nth(i).inner_text()):
-                busca.fill("")
-                return True
+        busca.wait_for(state="visible", timeout=25000)
+        busca.fill(termo)
+        antes, iguais = None, 0
+        for _ in range(16):                       # até ~16 s: duas leituras seguidas iguais = lista assentou
+            page.wait_for_timeout(1000)
+            agora = linhas.evaluate_all("rs => rs.map(r => r.innerText)")
+            if agora == antes:
+                iguais += 1
+                if iguais >= 2:
+                    break
+            else:
+                iguais = 0
+            antes = agora
+        textos = linhas.evaluate_all(
+            "rs => rs.map(r => { const td = [...r.querySelectorAll('td')].map(c => c.innerText.trim()); return td.length ? td : r.innerText.split('\\n'); })")
+        achou = existe_na_lista(textos, titulo)
         busca.fill("")
-    except Exception:
-        pass
-    return False
+        return achou
+    except Exception as e:
+        raise RuntimeError(f"não consegui conferir na lista do MC se a obra já existe ({str(e)[:80]}) — "
+                           "não criei para não duplicar; tento de novo na próxima rodada")
 
 
 def criar_no_mc(page, o):
@@ -1382,6 +1410,9 @@ def explicar_erro(motivo, o=None):
         return "a obra não apareceu para escolher na tela de orçamento do Mais Controle."
     if "CODIGO" in n and ("NAO CONSEGUI" in n or "NAO APARECEU" in n):
         return "o Mais Controle não aceitou o código 'sem orça'."
+    if "NAO CRIEI PARA NAO DUPLICAR" in n:
+        return ("Não consegui conferir na lista do Mais Controle se a obra já existe — não criei, para não "
+                "duplicar. Costuma ser lentidão do MC; o robô tenta de novo na próxima rodada.")
     if "TIMEOUT" in n:
         # 01/12/26 (dono: "o que foi esse problema?" — 3 obras FL 27 QD 38 só com "tempo esgotado"):
         # o alerta passa a dizer EM QUE PASSO o MC não respondeu.
