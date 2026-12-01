@@ -971,6 +971,13 @@ body.standalone{overflow-y:auto}
 body{display:flex;flex-direction:column;min-height:100vh}
 #st-vendidas .metas-body{flex:1}
 #st-vendidas .rank-grid{grid-template-columns:1fr}
+/* 01/12/2026 — celular: os cartões de número (Total, Média/Mês, VGV…) ficavam em 2 colunas de ~200 px numa
+   tela de 375 px e saíam cortados pela direita (o #st-vendidas tem overflow:hidden). Uma coluna só e menos margem. */
+@media(max-width:560px){
+  #st-vendidas .metas-body{padding:16px 12px 32px}
+  #st-vendidas .kpi-row{grid-template-columns:1fr !important}
+  #st-vendidas .kpi-row>*{min-width:0}
+}
 
 /* ==================== CELULAR ====================
    Regras concentradas aqui, no fim, pra sobrepor o que vem antes sem precisar
@@ -5921,8 +5928,15 @@ function buildVendas(){
   const metaTot=metaAnoAnt?metaAnoAnt.meta_casas:0;
   const metaMes=metaTot?metaTot/12:0;
   // no modo semanal todas as 7 semanas já são passadas — divisor é o próprio total
-  const nMeses=(semanal||diario)?ms.length:mesesEfetivos(ms);
-  const mediaMes=nMeses?tQ/nMeses:0;
+  // 01/12/2026 (pedido do dono): a média por mês conta só os MESES FECHADOS — o mês atual,
+  // ainda pela metade, puxava a média para baixo. Sem nenhum mês fechado no recorte (ex.: só o
+  // mês atual), cai no jeito antigo para não mostrar zero.
+  const mesHojeV=(()=>{const h=new Date();return h.getFullYear()+'-'+String(h.getMonth()+1).padStart(2,'0');})();
+  const fechados=(semanal||diario)?[]:ms.filter(m=>m<mesHojeV);
+  const nMeses=(semanal||diario)?ms.length:(fechados.length||mesesEfetivos(ms));
+  const qtMedia=fechados.length?fechados.reduce((s,m)=>s+(pm[m]?.qt||0),0):tQ;
+  const mediaMes=nMeses?qtMedia/nMeses:0;
+  const notaMed=fechados.length?`Só meses fechados (${fechados.length})`:'';
   // Cores: verde >= meta, vermelho < meta
   const corTot=metaTot>0?(tQ>=metaTot?'g':'r'):'';
   const corMed=metaMes>0?(mediaMes>=metaMes?'g':'r'):'';
@@ -5931,9 +5945,9 @@ function buildVendas(){
   const subAlerta=metaTot>0
     ? `${tQ}/${metaTot} casas · ${tQ>=metaTot?'<span style="color:var(--verde);font-weight:700">✓ meta atingida</span>':'<span style="color:#c0392b;font-weight:700">⚠ '+fmtN((tQ/metaTot)*100,0)+'% da meta</span>'}`
     : 'Meta do ano anterior não cadastrada';
-  const subMed=metaMes>0
+  const subMed=(metaMes>0
     ? `Meta mensal: ${fmtN(metaMes,1)} · ${mediaMes>=metaMes?'<span style="color:var(--verde);font-weight:700">✓ acima da meta</span>':'<span style="color:#c0392b;font-weight:700">⚠ '+fmtN((mediaMes/metaMes)*100,0)+'% da meta mensal</span>'}`
-    : '';
+    : '')+(notaMed?(metaMes>0?'<br>':'')+notaMed:'');
   document.getElementById('kpi-v-res').innerHTML=[
     kpi('Total Casas Vendidas',tQ,subAlerta,corTot),
     kpi('Média/Mês',fmtN(mediaMes,1),subMed,corMed),
