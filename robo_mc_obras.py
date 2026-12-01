@@ -544,6 +544,7 @@ def garantir_orcamento(page, o):
     """Cria o orçamento 'sem orça N' da obra, se ela ainda não tiver nenhum.
     Devolve um texto curto do que aconteceu. Se der erro no meio, recarrega a
     página: um modal aberto que sobra bloqueia os cliques da próxima obra."""
+    o["_etapa"] = "conferir/criar o orçamento 'sem orça'"
     try:
         return _garantir_orcamento(page, o)
     except Exception:
@@ -1101,9 +1102,11 @@ def criar_no_mc(page, o):
         # olhar. Aviso sem nome de conta (repo público).
         print(f"  ! {o['titulo']}: conta bancária pedida pela relação não se resolve — não criei", flush=True)
         return "conta_nao_resolvida"
+    o["_etapa"] = "abrir a lista de obras"
     ir_lista_obras(page)
     if ja_existe_no_mc(page, o["titulo"]):
         return "ja_existe"
+    o["_etapa"] = "abrir o formulário de Nova Obra"
     clicar_texto(page, "Nova Obra", exato=False)
     page.locator(CAMPO["nome"]).wait_for(state="visible", timeout=15000)
 
@@ -1172,6 +1175,7 @@ def criar_no_mc(page, o):
         page.wait_for_timeout(600)
         return "simulado"
 
+    o["_etapa"] = "salvar a obra"
     salvar = page.locator("button:visible").filter(has_text=re.compile(r"salvar\s+obra", re.I)).last
     salvar.scroll_into_view_if_needed()
     page.wait_for_timeout(400)
@@ -1315,6 +1319,26 @@ def conta_confere(valor_mc, o):
 COL_MC_ERRO = "MC ERRO"
 
 
+def passo_do_timeout(msg):
+    """Função PURA: do texto do erro de tempo esgotado do Playwright, o passo da tela em que o MC travou."""
+    t = str(msg or "")
+    regras = [
+        (r"Busque uma obra", "abrir a lista de obras"),
+        (r"Digite aqui sua busca|#/customer", "buscar o cliente em Contatos > Clientes"),
+        (r"navigation|/work/\[", "abrir a página da obra"),
+        (r"editar\\s\+obra|Editar Obra", "clicar em Editar Obra"),
+        (r"input\[name=.?name.?\]|name=name", "abrir o formulário da obra"),
+        (r"salvar|Salvar Obra", "salvar a obra"),
+        (r"onEdit|planning|Começar|Comecar|sem orça|budget", "criar o orçamento 'sem orça'"),
+        (r"listbox|role=option", "escolher uma opção numa lista"),
+        (r"viacep", "buscar o CEP no ViaCEP"),
+    ]
+    for pad, passo in regras:
+        if re.search(pad, t, re.I):
+            return passo
+    return ""
+
+
 def explicar_erro(motivo, o=None):
     """Função PURA: texto curto, em português, do problema — o que aparece no
     alerta do portal. NUNCA leva nome/número de conta (o portal é público)."""
@@ -1359,7 +1383,11 @@ def explicar_erro(motivo, o=None):
     if "CODIGO" in n and ("NAO CONSEGUI" in n or "NAO APARECEU" in n):
         return "o Mais Controle não aceitou o código 'sem orça'."
     if "TIMEOUT" in n:
-        return "o Mais Controle demorou a responder (tempo esgotado)."
+        # 01/12/26 (dono: "o que foi esse problema?" — 3 obras FL 27 QD 38 só com "tempo esgotado"):
+        # o alerta passa a dizer EM QUE PASSO o MC não respondeu.
+        passo = o.get("_etapa") or passo_do_timeout(m)
+        return "o Mais Controle demorou a responder (tempo esgotado)" + (f" ao {passo}" if passo else "") + \
+               ". Costuma ser lentidão do MC — o robô tenta de novo na próxima rodada."
     return re.sub(r"\s+", " ", m)[:200] or "erro sem detalhe."
 
 
@@ -1608,6 +1636,7 @@ def completar_no_mc(page, o):
     e corrige o diferente (08/10/26). Campo vazio no Notion não mexe no MC.
     Conta bancária: nunca imprime nome/número (log público)."""
     mudou = []
+    o["_etapa"] = "abrir a obra para editar"
     # 16/10/26: obra com endereço alterado no Notion — abre pelo nome que ainda está no MC
     if o.get("nome_mc"):
         try:
@@ -1622,6 +1651,7 @@ def completar_no_mc(page, o):
             mudou.append(f"nome {nome_atual or '(vazio)'} -> {o['titulo']}")
     else:
         abrir_edicao(page, o["titulo"])
+    o["_etapa"] = "conferir os campos da obra"
 
     # --- tipo da obra (pelo Nº DE CASAS)
     n = int(o["casas"]) if isinstance(o["casas"], (int, float)) else 0
@@ -1747,6 +1777,7 @@ def completar_no_mc(page, o):
     if not APLICAR:
         page.keyboard.press("Escape")
         return "simulado"
+    o["_etapa"] = "salvar a obra"
     salvar = page.locator("button:visible").filter(has_text=re.compile(r"salvar\s+obra", re.I)).last
     salvar.scroll_into_view_if_needed()
     salvar.click(force=True)
