@@ -662,6 +662,14 @@ function cardMes(lab,valor,anterior,nomeAnterior,fmt,cls){
    trimestre corrente. "total" é a contagem cheia do trimestre; a média e o
    percentual usam só os meses FECHADOS — trimestre em andamento com um mês
    só teria média enganosa se contasse o mês pela metade. */
+/* 01/12/2026: a média do trimestre corrente usa só os meses FECHADOS (dado do fetch_vendas.py);
+   no 1º mês do trimestre, sem mês fechado, ela usa o mês em curso e avisa. */
+function notaTri(t){
+  if(!t.corrente) return "";
+  if(t.mediaComMesEmCurso) return " · mês em curso";
+  const n=Number(t.mesesContados)||0;
+  return n ? ` · ${n} ${n===1?"mês fechado":"meses fechados"}` : "";
+}
 function faixaTrimestral(tris, metaMes, ano, unidade){
   if(!tris || !tris.length) return "";
   const cel = t => {
@@ -673,7 +681,7 @@ function faixaTrimestral(tris, metaMes, ano, unidade){
       const pct=t.media/metaMes*100, f=faixaMeta(pct);
       barra=`<div class="mbar"><i class="${f}" style="width:${Math.max(2,Math.min(100,pct)).toFixed(1)}%"></i></div>`;
       sub=`<div class="msub"><b class="pct ${f}">${dec(pct,0)}%</b>
-             <span class="txt">${dec(t.media)}/mês de ${dec(metaMes)}${t.corrente?" · mês em curso incluído":""}</span></div>`;
+             <span class="txt">${dec(t.media)}/mês de ${dec(metaMes)}${notaTri(t)}</span></div>`;
     }else{
       sub=`<div class="tri-nota">média ${dec(t.media)} por mês</div>`;
     }
