@@ -86,7 +86,7 @@
  * fazer a conferência da conclusão, além do ADM).
  *************************************************************************/
 
-var MO_VERSAO = "2026-11-30 mo19";   // mo19: o Felipe também desbloqueia o envio ao MC (além da Paula) · mo18: conferência de OC com a data da solicitação + ocSolicitacoes (solicitações de Bancada / Janela / Calhas e rufos / Portão ainda sem OC) · mo17: um envio por item (orçamento e cada contrato) · mo16: Enviar ao Mais Controle (trava o envio; só a senha da Paula desbloqueia) · mo15: catálogo do orçamento lido em páginas (passava de 1.000 linhas) · mo14: orçamento da obra (catálogo do MC + prévia salva) · mo13: conferência de compras (OC) — ocLista / ocResponder ·   // mo12: vistoria na nuvem (quem criou edita de qualquer aparelho) · mo11: estagiários lançam a medição
+var MO_VERSAO = "2026-12-01 mo21";   // mo21: envio do orçamento com modo (editar | novo) · mo19: o Felipe também desbloqueia o envio ao MC (além da Paula) · mo18: conferência de OC com a data da solicitação + ocSolicitacoes (solicitações de Bancada / Janela / Calhas e rufos / Portão ainda sem OC) · mo17: um envio por item (orçamento e cada contrato) · mo16: Enviar ao Mais Controle (trava o envio; só a senha da Paula desbloqueia) · mo15: catálogo do orçamento lido em páginas (passava de 1.000 linhas) · mo14: orçamento da obra (catálogo do MC + prévia salva) · mo13: conferência de compras (OC) — ocLista / ocResponder ·   // mo12: vistoria na nuvem (quem criou edita de qualquer aparelho) · mo11: estagiários lançam a medição
 var MO_EVENTO = "obras_notion_update";            // TEM que bater com o types: do fetch_notion.yml
 var MO_JANELA_MS = 2 * 60 * 1000;                  // no máximo 1 build a cada 2 min
 var MO_CAMPOS = {
@@ -1562,9 +1562,13 @@ function moOrcEnviarMC_(sess, p) {
     var quem = String(sess.n || sess.u || "").slice(0, 80), agora = new Date().toISOString();
     envio.itens[item] = { travado: true, situacao: "NA FILA", pedido_em: agora, pedido_por: quem, versao: atual.versao,
                           nome: nome, total: Math.round(total * 100) / 100, linhas: nLinhas, robo: null };
+    /* 01/12/26 (dono, PDF "Melhorias e ajustes", item 1): o orçamento vai como "editar" (fluxo combinado: acha, guarda
+       cópia e acerta) ou "novo" (compartilha as pastas, habilita Editar Orçamento, remove o que está no MC e cria outro
+       pelo NOVO, escolhendo a obra pelo endereço). O robô lê envio.itens.orcamento.modo. Contratos: sem modo. */
+    if (item === "orcamento") envio.itens[item].modo = p.modo === "novo" ? "novo" : "editar";
     envio.tem_fila = true;
     envio.historico = (envio.historico || []).slice(-40);
-    envio.historico.push({ acao: "envio", item: item, por: quem, em: agora, versao: atual.versao });
+    envio.historico.push({ acao: "envio", item: item, por: quem, em: agora, versao: atual.versao, modo: envio.itens[item].modo || null });
     /* o pedido é o próprio item "NA FILA" (envio.tem_fila): o robô do servidor (C:\AUTOMAÇÕES MAIS CONTROLE\orcamento-mc,
        a cada 2 min) procura aqui no Supabase. Não vai para a FILA DO ROBÔ do Notion: o robo_fila.py marcaria ERRO
        num tipo que ele não conhece. */

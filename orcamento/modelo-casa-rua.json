@@ -1,5 +1,5 @@
 {
- "versao": "2026-11-30b",
+ "versao": "2026-12-01",
  "origem": "REF 127 do Mais Controle — PR 06 QD 07 LT 27 (Goiânia, 2 casas)",
  "casas_ref": 2,
  "multiplicadores": {
@@ -785,7 +785,8 @@
    "q_ref": 2.0,
    "regra": {
     "t": "casa",
-    "f": 1
+    "f": 1,
+    "migrar": true
    }
   },
   {
@@ -1547,7 +1548,8 @@
     "revit": [
      "Revestimento da ducha"
     ],
-    "obs": "30/11/26: padrão por casa; o nome do Revit fica só para o contrato de cerâmica (tabelas de MÃO DE OBRA)"
+    "obs": "30/11/26: padrão por casa; o nome do Revit fica só para o contrato de cerâmica (tabelas de MÃO DE OBRA)",
+    "migrar": true
    }
   },
   {
