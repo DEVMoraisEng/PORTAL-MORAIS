@@ -969,10 +969,10 @@ def preencher_endereco(page, o, so=None):
             if e["cidade"]:
                 escolher_na_lista(page, "#city", e["cidade"][:12], alvo=e["cidade"])
         except Exception as ex:
-            print(f"  ! estado/cidade: {str(ex)[:110]}", flush=True)
+            _falha(o, "estado/cidade", ex)
     texto = f"{e['logradouro']}, {e['numero']}, {e['bairro']}, {e['cep'] or '(sem CEP)'}, {e['cidade']} - GO ({e['complemento']})"
     if not e["cep"]:
-        print(f"  ! {o['titulo']}: CEP não achado no ViaCEP para '{e['logradouro']}' — ficou sem CEP", flush=True)
+        _falha(o, "CEP", f"não achei o CEP de '{e['logradouro']}' no ViaCEP")
     print(f"  endereço: {texto}", flush=True)
     return e
 
@@ -1116,28 +1116,28 @@ def criar_no_mc(page, o):
         escolher_na_lista(page, CAMPO["tipo"], "", alvo=tipo, exato=True)
         print(f"  tipo: {tipo}", flush=True)
     except Exception as e:
-        print(f"  ! tipo '{tipo}': {str(e)[:110]}", flush=True)
+        _falha(o, "tipo da obra", e)
     try:
         escolher_status(page)
         print(f"  status: {STATUS_OBRA}", flush=True)
     except Exception as e:
-        print(f"  ! status: {str(e)[:110]}", flush=True)
+        _falha(o, "status", e)
 
     try:
         ajustar_visiveis(page, o.get("resp") or "")
     except Exception as e:
-        print(f"  ! Visível para: {str(e)[:110]}", flush=True)
+        _falha(o, "visível para", e)
 
     abrir_secao(page, "Dados gerais")
     try:
         if o["area"]:
-            escrever(page, CAMPO["area"], f"{float(o['area']):.2f}".replace(".", ","))
+            _escrever_ou_falha(page, o, "área", CAMPO["area"], f"{float(o['area']):.2f}".replace(".", ","))
         if o["rt"]:
-            escrever(page, CAMPO["rt"], o["rt"])
+            _escrever_ou_falha(page, o, "responsável técnico", CAMPO["rt"], o["rt"])
         if o["resp"]:
-            escrever(page, CAMPO["resp"], o["resp"])
+            _escrever_ou_falha(page, o, "responsável da obra", CAMPO["resp"], o["resp"])
     except Exception as e:
-        print(f"  ! dados gerais: {str(e)[:110]}", flush=True)
+        _falha(o, "dados gerais", e)
 
     abrir_secao(page, "Dados do cliente")
     cliente = escolher_cliente(page, o["cliente"])
@@ -1148,7 +1148,7 @@ def criar_no_mc(page, o):
     try:
         preencher_endereco(page, o)
     except Exception as e:
-        print(f"  ! endereço: {str(e)[:110]}", flush=True)
+        _falha(o, "endereço", e)
     abrir_secao(page, "Conta bancária padrão")
     conta_ok = True
     try:
@@ -1162,7 +1162,7 @@ def criar_no_mc(page, o):
         print(f"  Exibir obra para: Lançamento e Faturamento ativados, Compras desativado"
               + (f" ({', '.join(m)})" if m else ""), flush=True)
     except Exception as e:
-        print(f"  ! Exibir obra para: {str(e)[:110]}", flush=True)
+        _falha(o, "exibir obra para", e)
 
     # sensivel=True: a tela mostra a conta bancária escolhida, e o artefato
     # mc-evidencias do Actions é público (repo público) — só com DESCOBRIR=1
@@ -1222,6 +1222,8 @@ def criar_no_mc(page, o):
         # painel); aviso SEM o nome da conta (repo público).
         print(f"  ! {o['titulo']}: obra criada, mas a conta bancária pedida não foi escolhida — não marco 'Criada'", flush=True)
         return "criada_sem_conta"
+    if o.get("_falhas"):
+        return "criada_com_pendencia"
     return "criada" if orc_ok else "criada_sem_orcamento"
 
 
@@ -1331,9 +1333,16 @@ def explicar_erro(motivo, o=None):
         det = explicar_erro(m[len("orcamento:"):], o)
         return "Obra está no Mais Controle, mas o orçamento 'sem orça' não foi criado: " + det + \
                " O robô tenta de novo na próxima rodada."
-    if m.startswith("cliente:"):
-        return "Cliente não preenchido no Mais Controle: " + explicar_erro(m[len("cliente:"):], o) + \
-               " O robô tenta de novo na próxima rodada."
+    if m.startswith("campos:"):
+        corpo, _, orc = m[len("campos:"):].partition(" ##orc:")
+        partes = []
+        for item in [x for x in corpo.split(" || ") if x]:
+            campo, _, det = item.partition("=")
+            partes.append(campo + " (" + explicar_erro(det, o).rstrip(".") + ")")
+        txt = "Ficou vazio ou sem corrigir no Mais Controle: " + "; ".join(partes) + "."
+        if orc:
+            txt += " Orçamento 'sem orça' também não foi criado: " + explicar_erro(orc, o)
+        return txt + " O robô tenta de novo na próxima rodada."
     if "CADASTRO DUPLICADO" in n and "CLIENTE" in n:
         return (f"Cliente '{o.get('cliente') or ''}' está cadastrado mais de uma vez no Mais Controle com o mesmo "
                 "nome — o robô não escolhe entre iguais. Deixe um só cadastro (ou escolha o cliente na obra do MC).").replace("'' ", "")
@@ -1579,6 +1588,21 @@ def _orcamento_na_conferencia(page, o):
         return False
 
 
+def _falha(o, campo, e):
+    """01/12/26 (dono: "se não conseguir e ficar vazio, avisar nos alertas"): campo que o robô não conseguiu
+    preencher/corrigir no MC fica anotado; no fim vira alerta (MC ERRO) e a obra volta na próxima rodada."""
+    msg = re.sub(r"\s+", " ", str(e or "")).strip()
+    o.setdefault("_falhas", []).append((campo, msg[:160]))
+    print(f"  ! {campo}: {msg[:160]}", flush=True)
+
+
+def _escrever_ou_falha(page, o, campo, sel, valor):
+    if not escrever(page, sel, valor):
+        _falha(o, campo, "o Mais Controle não aceitou o valor (campo continuou vazio)")
+        return False
+    return True
+
+
 def completar_no_mc(page, o):
     """Abre a obra no MC e deixa cada campo IGUAL ao Notion: preenche o vazio
     e corrige o diferente (08/10/26). Campo vazio no Notion não mexe no MC.
@@ -1617,7 +1641,7 @@ def completar_no_mc(page, o):
             escolher_na_lista(page, CAMPO["tipo"], "", alvo=TIPOS[n], exato=True)
             mudou.append(f"tipo {tipo_atual or '(vazio)'} -> {TIPOS[n]}")
         except Exception as e:
-            print(f"  ! tipo: {str(e)[:90]}", flush=True)
+            _falha(o, "tipo da obra", e)
 
     # --- status: obra que ficou "Em orçamento" (padrão do MC) vira Em andamento.
     # Paralisada/Finalizada/A iniciar são decisões de alguém: não mexe.
@@ -1627,7 +1651,7 @@ def completar_no_mc(page, o):
             if m:
                 mudou.append(m)
         except Exception as e:
-            print(f"  ! status: {str(e)[:90]}", flush=True)
+            _falha(o, "status", e)
 
     # --- visível para (equipe do responsável)
     try:
@@ -1635,7 +1659,7 @@ def completar_no_mc(page, o):
         if m:
             mudou.append("visível para " + ", ".join(m))
     except Exception as e:
-        print(f"  ! Visível para: {str(e)[:90]}", flush=True)
+        _falha(o, "visível para", e)
 
     # --- dados gerais: área, responsável técnico, responsável da obra
     area_atual = valor_campo(page, CAMPO["area"])
@@ -1645,14 +1669,11 @@ def completar_no_mc(page, o):
     resp_dif = bool(o["resp"]) and N(resp_atual) != N(o["resp"])
     if area_dif or rt_dif or resp_dif:
         abrir_secao(page, "Dados gerais")
-        if area_dif:
-            escrever(page, CAMPO["area"], f"{float(o['area']):.2f}".replace(".", ","))
+        if area_dif and _escrever_ou_falha(page, o, "área", CAMPO["area"], f"{float(o['area']):.2f}".replace(".", ",")):
             mudou.append(f"área {area_atual or '(vazio)'} -> {o['area']}")
-        if rt_dif:
-            escrever(page, CAMPO["rt"], o["rt"])
+        if rt_dif and _escrever_ou_falha(page, o, "responsável técnico", CAMPO["rt"], o["rt"]):
             mudou.append(f"responsável técnico {rt_atual or '(vazio)'} -> {o['rt']}")
-        if resp_dif:
-            escrever(page, CAMPO["resp"], o["resp"])
+        if resp_dif and _escrever_ou_falha(page, o, "responsável da obra", CAMPO["resp"], o["resp"]):
             mudou.append(f"responsável da obra {resp_atual or '(vazio)'} -> {o['resp']}")
 
     # --- cliente (= Proprietário)
@@ -1667,8 +1688,7 @@ def completar_no_mc(page, o):
             # 01/12/26 (MACEIO QD 129 LT 71A): a falha só ia para o log e a obra era marcada
             # conferida — o cliente ficava vazio sem alerta nenhum. Agora vira alerta (MC ERRO)
             # e a obra volta na próxima rodada.
-            o["_erro_cli"] = str(e)
-            print(f"  ! cliente: {str(e)[:160]}", flush=True)
+            _falha(o, "cliente", e)
 
     # --- endereço completo (CEP, Rua, s/n, QD/LT, bairro, Goiás, cidade)
     try:
@@ -1681,7 +1701,7 @@ def completar_no_mc(page, o):
             preencher_endereco(page, o, so=dif)
             mudou.append("endereço (" + ", ".join(dif) + ")")
     except Exception as e:
-        print(f"  ! endereço: {str(e)[:90]}", flush=True)
+        _falha(o, "endereço", e)
 
     # --- exibir obra para: NÃO mexe na conferência (08/10/26). "Só Lançamento
     # e Faturamento" vale apenas para obra NOVA (criar_no_mc); nas existentes,
@@ -1718,8 +1738,8 @@ def completar_no_mc(page, o):
         orc_ok = _orcamento_na_conferencia(page, o)
         if conta_pendente:
             return "conta não escolhida"
-        if o.get("_erro_cli"):
-            return "cliente pendente"
+        if o.get("_falhas"):
+            return "campos pendentes"
         # 08/10/26: sem orçamento não conta como conferida — a próxima rodada
         # tenta de novo (antes ficava 7 dias sem olhar).
         return "nada a completar" if orc_ok else "orçamento pendente"
@@ -1744,8 +1764,8 @@ def completar_no_mc(page, o):
     # "completada"/"nada a completar", nunca para este status.
     if conta_pendente:
         return "conta não escolhida"
-    if o.get("_erro_cli"):
-        return "cliente pendente"
+    if o.get("_falhas"):
+        return "campos pendentes"
     return "completada" if orc_ok else "orçamento pendente"
 
 
@@ -1798,7 +1818,7 @@ def main():
                         marcar_criada(o["id"])
                         if r in ("completada", "nada a completar"):
                             marcar_conferida(o["id"])
-                        elif r in ("orçamento pendente", "cliente pendente"):
+                        elif r in ("orçamento pendente", "campos pendentes"):
                             marcar_para_rever(o["id"])
                     _alerta_do_resultado(o, r)
                 except Exception as e:
@@ -1811,7 +1831,7 @@ def main():
                     print(f"  {o['titulo']}: {r}", flush=True)
                     if r in ("completada", "nada a completar") and APLICAR:
                         marcar_conferida(o["id"])
-                    elif r in ("orçamento pendente", "cliente pendente") and APLICAR:
+                    elif r in ("orçamento pendente", "campos pendentes") and APLICAR:
                         marcar_para_rever(o["id"])
                     _alerta_do_resultado(o, r)
                 except Exception as e:
@@ -1833,13 +1853,13 @@ def main():
                             r = "criada_sem_conta"
                         elif r2 == "orçamento pendente":
                             r = "ja_existe_sem_orcamento"
-                        elif r2 == "cliente pendente":
-                            r = "ja_existe_sem_cliente"
+                        elif r2 == "campos pendentes":
+                            r = "ja_existe_com_pendencia"
                     print(f"  {o['titulo']}: {r}", flush=True)
-                    if r in ("criada", "ja_existe", "ja_existe_sem_orcamento", "criada_sem_orcamento", "ja_existe_sem_cliente") and APLICAR:
+                    if r in ("criada", "ja_existe", "ja_existe_sem_orcamento", "criada_sem_orcamento", "ja_existe_com_pendencia", "criada_com_pendencia") and APLICAR:
                         marcar_criada(o["id"])
                         try:
-                            if r in ("ja_existe_sem_orcamento", "criada_sem_orcamento", "ja_existe_sem_cliente"):
+                            if r in ("ja_existe_sem_orcamento", "criada_sem_orcamento", "ja_existe_com_pendencia", "criada_com_pendencia"):
                                 marcar_para_rever(o["id"])
                             else:
                                 marcar_conferida(o["id"])
@@ -1863,8 +1883,9 @@ def motivo_do_resultado(r, o):
         return "conta_nao_escolhida"
     if r == "conta_nao_resolvida":
         return "conta_nao_resolvida"
-    if r in ("cliente pendente", "ja_existe_sem_cliente"):
-        return "cliente:" + (o.get("_erro_cli") or "")
+    if o.get("_falhas") and r != "simulado":
+        campos = " || ".join(f"{c}={m}" for c, m in o["_falhas"])
+        return "campos:" + campos + ((" ##orc:" + o["_erro_orc"]) if o.get("_erro_orc") else "")
     if r in ("orçamento pendente", "criada_sem_orcamento", "ja_existe_sem_orcamento"):
         return "orcamento:" + (o.get("_erro_orc") or "")
     return None
