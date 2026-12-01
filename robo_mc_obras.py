@@ -479,14 +479,27 @@ def nome_cliente_no_mc(page, nome):
     return achado
 
 
+def motivo_cliente(textos, nome):
+    """Função PURA (01/12/26): por que a escolha do cliente falhou — "duplicado"
+    (mais de uma opção com o mesmo nome) ou "ausente" (nenhuma igual)."""
+    n = sum(1 for t in textos if mesmo_nome(nome, t))
+    return ("duplicado", n) if n > 1 else ("ausente", n)
+
+
 def escolher_cliente(page, nome):
+    vistos = []
+    def crit(textos):
+        vistos[:] = list(textos)
+        return escolha_cliente(textos, nome)
     for busca in (nome[:25], nome[:12]):
         try:
-            return escolher_na_lista(page, CAMPO["cliente"], busca, alvo=nome,
-                                     criterio=lambda textos: escolha_cliente(textos, nome))
+            return escolher_na_lista(page, CAMPO["cliente"], busca, alvo=nome, criterio=crit)
         except Exception as e:
             ultimo = e
-    raise RuntimeError(f"cliente '{nome}' não apareceu igual na lista do MC ({str(ultimo)[:80]})")
+    tipo, n = motivo_cliente(vistos, nome)
+    if tipo == "duplicado":
+        raise RuntimeError(f"cliente '{nome}' aparece {n} vezes com o mesmo nome na lista do MC (cadastro duplicado)")
+    raise RuntimeError(f"cliente '{nome}' não apareceu igual na lista do MC ({len(vistos)} opções vistas; {str(ultimo)[:80]})")
 
 
 # ---------------------------------------------------------------- orçamento
@@ -1318,6 +1331,12 @@ def explicar_erro(motivo, o=None):
         det = explicar_erro(m[len("orcamento:"):], o)
         return "Obra está no Mais Controle, mas o orçamento 'sem orça' não foi criado: " + det + \
                " O robô tenta de novo na próxima rodada."
+    if m.startswith("cliente:"):
+        return "Cliente não preenchido no Mais Controle: " + explicar_erro(m[len("cliente:"):], o) + \
+               " O robô tenta de novo na próxima rodada."
+    if "CADASTRO DUPLICADO" in n and "CLIENTE" in n:
+        return (f"Cliente '{o.get('cliente') or ''}' está cadastrado mais de uma vez no Mais Controle com o mesmo "
+                "nome — o robô não escolhe entre iguais. Deixe um só cadastro (ou escolha o cliente na obra do MC).").replace("'' ", "")
     if "NAO APARECEU IGUAL NA LISTA DO MC" in n and "CLIENTE" in n:
         return (f"Cliente '{o.get('cliente') or ''}' não encontrado no Mais Controle (busquei pelo nome e "
                 "pela razão social). Cadastre o cliente no MC ou corrija o Proprietário no Notion.").replace("'' ", "")
@@ -1645,7 +1664,11 @@ def completar_no_mc(page, o):
             fechar_replicar(page)
             mudou.append(f"cliente {cliente_atual or '(vazio)'} -> {c}")
         except Exception as e:
-            print(f"  ! cliente: {str(e)[:90]}", flush=True)
+            # 01/12/26 (MACEIO QD 129 LT 71A): a falha só ia para o log e a obra era marcada
+            # conferida — o cliente ficava vazio sem alerta nenhum. Agora vira alerta (MC ERRO)
+            # e a obra volta na próxima rodada.
+            o["_erro_cli"] = str(e)
+            print(f"  ! cliente: {str(e)[:160]}", flush=True)
 
     # --- endereço completo (CEP, Rua, s/n, QD/LT, bairro, Goiás, cidade)
     try:
@@ -1695,6 +1718,8 @@ def completar_no_mc(page, o):
         orc_ok = _orcamento_na_conferencia(page, o)
         if conta_pendente:
             return "conta não escolhida"
+        if o.get("_erro_cli"):
+            return "cliente pendente"
         # 08/10/26: sem orçamento não conta como conferida — a próxima rodada
         # tenta de novo (antes ficava 7 dias sem olhar).
         return "nada a completar" if orc_ok else "orçamento pendente"
@@ -1719,6 +1744,8 @@ def completar_no_mc(page, o):
     # "completada"/"nada a completar", nunca para este status.
     if conta_pendente:
         return "conta não escolhida"
+    if o.get("_erro_cli"):
+        return "cliente pendente"
     return "completada" if orc_ok else "orçamento pendente"
 
 
@@ -1771,7 +1798,7 @@ def main():
                         marcar_criada(o["id"])
                         if r in ("completada", "nada a completar"):
                             marcar_conferida(o["id"])
-                        elif r == "orçamento pendente":
+                        elif r in ("orçamento pendente", "cliente pendente"):
                             marcar_para_rever(o["id"])
                     _alerta_do_resultado(o, r)
                 except Exception as e:
@@ -1784,7 +1811,7 @@ def main():
                     print(f"  {o['titulo']}: {r}", flush=True)
                     if r in ("completada", "nada a completar") and APLICAR:
                         marcar_conferida(o["id"])
-                    elif r == "orçamento pendente" and APLICAR:
+                    elif r in ("orçamento pendente", "cliente pendente") and APLICAR:
                         marcar_para_rever(o["id"])
                     _alerta_do_resultado(o, r)
                 except Exception as e:
@@ -1806,11 +1833,13 @@ def main():
                             r = "criada_sem_conta"
                         elif r2 == "orçamento pendente":
                             r = "ja_existe_sem_orcamento"
+                        elif r2 == "cliente pendente":
+                            r = "ja_existe_sem_cliente"
                     print(f"  {o['titulo']}: {r}", flush=True)
-                    if r in ("criada", "ja_existe", "ja_existe_sem_orcamento", "criada_sem_orcamento") and APLICAR:
+                    if r in ("criada", "ja_existe", "ja_existe_sem_orcamento", "criada_sem_orcamento", "ja_existe_sem_cliente") and APLICAR:
                         marcar_criada(o["id"])
                         try:
-                            if r in ("ja_existe_sem_orcamento", "criada_sem_orcamento"):
+                            if r in ("ja_existe_sem_orcamento", "criada_sem_orcamento", "ja_existe_sem_cliente"):
                                 marcar_para_rever(o["id"])
                             else:
                                 marcar_conferida(o["id"])
@@ -1834,6 +1863,8 @@ def motivo_do_resultado(r, o):
         return "conta_nao_escolhida"
     if r == "conta_nao_resolvida":
         return "conta_nao_resolvida"
+    if r in ("cliente pendente", "ja_existe_sem_cliente"):
+        return "cliente:" + (o.get("_erro_cli") or "")
     if r in ("orçamento pendente", "criada_sem_orcamento", "ja_existe_sem_orcamento"):
         return "orcamento:" + (o.get("_erro_orc") or "")
     return None
