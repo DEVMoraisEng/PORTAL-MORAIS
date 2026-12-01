@@ -728,3 +728,11 @@ def test_campo_que_fica_vazio_vira_alerta():
     assert "também não foi criado" in r.explicar_erro(r.motivo_do_resultado("campos pendentes", o), o)
     assert r.motivo_do_resultado("simulado", o) is None
     assert r.motivo_do_resultado("completada", {}) is None
+
+
+def test_tempo_esgotado_diz_o_passo():
+    m = 'Page.wait_for_url: Timeout 20000ms exceeded.\n=========================== logs ===========================\nwaiting for navigation to "/work/[0-9a-f-]{20,}/" until "load"'
+    assert "ao abrir a página da obra" in r.explicar_erro(m, {})
+    assert "ao abrir o formulário da obra" in r.explicar_erro('Locator.wait_for: Timeout 15000ms exceeded. waiting for locator("input[name=name]")', {})
+    assert "ao salvar a obra" in r.explicar_erro("Timeout 30000ms exceeded.", {"_etapa": "salvar a obra"})
+    assert r.explicar_erro("Timeout 1ms exceeded.", {}).startswith("o Mais Controle demorou a responder (tempo esgotado). Costuma")
