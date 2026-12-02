@@ -132,7 +132,7 @@
   /* ---------------- carregamentos ---------------- */
   async function carregarModelo() {
     if (MODELO) return MODELO;
-    const r = await fetch("orcamento/modelo-casa-rua.json?v=7", { cache: "no-cache" });
+    const r = await fetch("orcamento/modelo-casa-rua.json?v=8", { cache: "no-cache" });
     if (!r.ok) throw new Error("não carregou o modelo do orçamento (HTTP " + r.status + ")");
     MODELO = await r.json();
     try { const g = await fetch("orcamento/grupos-mc.json?v=1", { cache: "no-cache" }); if (g.ok) { const j = await g.json(); GRUPOS_ITENS = j.itens || {}; GRUPOS_ITENS_N = j.n || 8; } } catch (e) {}
@@ -429,7 +429,8 @@
       const r = it.regra || {};
       /* 30/11/26: item que virou PADRÃO POR CASA mas que o Revit ainda traz (revestimento da ducha) — as linhas do Revit
          com esse nome ficam "usadas" para não entrarem de novo no fim da etapa como item sem código */
-      if (r.absorve) { const re = new RegExp(r.absorve, "i"); (revit && revit.linhas || []).forEach(x => { if ((!r.disc || x.disc === r.disc) && re.test(NN(x.nome))) usados.add(x); }); }
+      const abs = [];
+      if (r.absorve) { const re = new RegExp(r.absorve, "i"); (revit && revit.linhas || []).forEach(x => { if ((!r.disc || x.disc === r.disc) && re.test(NN(x.nome))) { usados.add(x); abs.push(x); } }); }
       if (r.cond === "arrimo" && !(f.arrimoSim === true || arrimoRevit)) return;
       if (r.cond === "fossa" && !canedo && f.semEsgoto === false) return;
       const ln = nova(it);
@@ -448,6 +449,12 @@
             const base = rows.reduce((s, x) => s + x.q, 0), m = mult[r.disc] || 1, fa = r.fator || 1;
             Object.assign(ln, { q: arred(base * m * fa, r.arred), revit: { base: base, disc: r.disc, fator: fa, arred: r.arred }, refs: refsDe(rows), unRevit: rows[0].un,
               origem: "Revit " + r.disc + ": " + numBr(base) + (m !== 1 ? " × " + m : "") + (fa !== 1 ? " × " + fa : "") });
+          } else if (r.padraoSemRevit && r.padrao) {
+            /* 02/12/26 (dono: "não está com o quantitativo de locação de obra no 3D"): sem a linha no Revit publicado, fica o
+               padrão do modelo, com aviso — não some da planilha */
+            ln.q = qtdSimples(r.padrao, nC); ln.padrao = true;
+            ln.origem = "PADRÃO da base: " + descr(r.padrao, nC) + " (o Revit publicado não traz «" + ((r.revit || [])[0] || it.nome) + "»)";
+            ln.aviso = (ln.aviso ? ln.aviso + " · " : "") + "sem a locação no quantitativo do Revit — ficou o padrão; publique a tabela no 3D para valer a medida do projeto";
           } else {
             falta(it, !temRevit ? "sem quantitativo do Revit" : !discsRevit[r.disc] ? (r.disc || "disciplina") + " não publicado" : "não está no quantitativo do Revit");
             return;
@@ -525,6 +532,12 @@
           if (r.variavel) { falta(it, "item variável, sem quantidade padrão"); return; }
           ln.q = qtdSimples(r, nC); ln.origem = "PADRÃO da base: " + descr(r, nC); ln.padrao = true;
           if (r.rt) placaDoRT(ln, o, f);
+      }
+      /* 02/12/26 (dono: "o quadro de distribuição já entra numa composição padrão — não precisamos dele no quantitativo,
+         mas ele não pode sumir"): a linha do Revit absorvida fica ligada a este item (o 3D marca as peças) e anotada */
+      if (abs.length) {
+        ln.refs = (ln.refs || []).concat(refsDe(abs));
+        ln.origem = (ln.origem ? ln.origem + " · " : "") + "já inclui do Revit: " + [...new Set(abs.map(x => "«" + x.nome + "» " + numBr(x.q)))].slice(0, 3).join("; ");
       }
       L.push(ln);
     });
@@ -817,7 +830,7 @@
      já está na planilha na mesma etapa (linha trazida do MC pela sincronização, que perde a origem; linha de uma versão
      antiga do modelo) NÃO entra de novo: casa com a que já existe. */
   const raizL = l => String(l.etapa && l.etapa !== "_revit" ? l.etapa : (l.idx || "_revit")).split(".")[0];
-  function jaNaPlanilha(L, n, usadas) {
+  function jaNaPlanilha(L, n, usadas, unicos) {
     if (!n || !n.cod || String(n.nome || "").indexOf(" — CASA ") >= 0) return null;
     const mesma = L.find(l => l !== n && !(usadas && usadas.has(l)) && l.cod && String(l.cod) === String(n.cod) && String(l.nome || "").indexOf(" — CASA ") < 0 &&
       (raizL(l) === raizL(n) || raizL(n) === "_revit" || raizL(l) === "_revit"));
@@ -825,6 +838,9 @@
     /* 02/12/26 (dono: "os itens do quantitativo não estão sendo relacionados ao que já veio do MC"): a linha que a
        sincronização trouxe do MC fica na etapa do MC (ex.: arrimo na 18), que nem sempre é a etapa do modelo. Se ela é a
        ÚNICA linha com o código e ainda não está ligada ao Revit, o quantitativo casa com ela. */
+    /* 02/12/26 (2ª): só quando o código sai UMA vez do Revit/modelo — "Estacas de 8 mm" do arrimo (18) não pode cair
+       na linha das estacas da fundação (4) */
+    if (!unicos || !unicos.has(String(n.cod))) return null;
     const doMc = L.filter(l => l !== n && !(usadas && usadas.has(l)) && l.cod && String(l.cod) === String(n.cod) && l.mc && !l.revit && !l.extra && !l.orig &&
       String(l.nome || "").indexOf(" — CASA ") < 0);
     return doMc.length === 1 ? doMc[0] : null;
@@ -916,13 +932,14 @@
     // itens novos que vieram do Revit (não estavam na planilha e você não apagou): entram no fim da etapa, marcados
     const faltam = Object.keys(novas).filter(k => !vistas.has(k) && !apagados.has(k));
     let seq = Date.now(), casadas = 0;
-    const usadas = new Set();
+    const usadas = new Set(), unicos = codUnicos(gx.linhas);
     faltam.forEach(k => { const n = novas[k];
-      const ja = jaNaPlanilha(s.linhas, n, usadas);
+      const ja = jaNaPlanilha(s.linhas, n, usadas, unicos);
       if (ja) {        /* o item já está na planilha (sem a marca de origem): casa com ele em vez de entrar repetido */
         usadas.add(ja); casadas++;
-        /* 02/12/26: excluída no MC fica com 0 — a coluna Portal × MC mostra a quantidade do Revit e o botão para voltar */
-        if (!ja.editado && ja.mc !== "excluído no MC") {
+        /* 02/12/26 (2ª, dono: "o que tiver quantitativo no Revit já é para preencher"): vale também para a excluída no MC */
+        if (!ja.editado) {
+          if (ja.mc === "excluído no MC") delete ja.mc;
           const qMc = Number(ja.q) || 0, doMc = ja.mc && !ja.revit && !ja.orig;
           Object.assign(ja, { q: n.q, revit: n.revit, refs: n.refs, unRevit: n.unRevit, origem: n.origem, orig: n.orig || ja.orig, extra: n.extra, padrao: n.padrao });
           if (doMc && syncOn(s) && Math.abs(qMc - (Number(n.q) || 0)) > 0.0001)
@@ -933,7 +950,7 @@
       s.linhas.push(Object.assign({}, n, { id: "r" + (seq++), idx: "", etapa: n.etapa || (n.idx ? paiDe(n.idx) : "_revit"), somaIds: null,
       aviso: "Item novo trazido pelo ⟳ Atualizar do Revit — confira" + (n.aviso ? " · " + n.aviso : "") })); });
     ordenar(s.linhas); recalcSomas(s.linhas); precificar(s); s.alertas = gx.alertas || s.alertas;
-    const mig = migrarRegras(s, o); if (mig.length) s.migrou = mig;
+    const mig = migrarRegras(s, o).concat(completarDoRevit(s, gx.linhas)); if (mig.length) s.migrou = mig;
     s.mo = rv.mo || []; s.faltando = gx.faltando || [];
     if (s.contratos) { const nv = gerarContratos(s); s.contratos = s.contratos.map(k => { const n = nv.find(x => x.id === k.id); if (!n || k.id !== "412") return k;
       n.linhas.forEach(l => { const v = k.linhas.find(x => x.casa === l.casa && x.item === l.item); if (v) l.preco = v.preco; }); return Object.assign({}, k, { linhas: n.linhas }); }); }
@@ -954,8 +971,13 @@
     s.verificando = false;
     if (!rv || rv.erro || s.carregando) return;
     const M = mudancasDoRevit(s, o, rv);
-    try { revitPorCod(s, novasDoRevit(s, o, rv).gx.linhas); } catch (e) {}
+    let glNovas = null; try { glNovas = novasDoRevit(s, o, rv).gx.linhas; revitPorCod(s, glNovas); } catch (e) {}
     s.mudancas = M; s.rvNovo = { em: rv.em, projetos: rv.projetos || [] };
+    if (orcNoMC(s) && glNovas && s.podeSalvar !== false) {
+      let fz = []; try { fz = completarDoRevit(s, glNovas); } catch (e) {}
+      if (fz.length) { s.migrou = (s.migrou || []).concat(fz);
+        g.toast && g.toast(fz.length + " linha(s) zerada(s) ou faltando foram preenchidas com o Revit/padrão — " + (travaEd(s) ? "libere a planilha e salve (💾) para ir ao MC" : "salve (💾) para ir ao MC")); }
+    }
     registrarHist(s, rv, M);
     if (!s.projetos || !s.projetos.length) s.projetos = rv.projetos || [];
     /* 02/12/26 (dono: "sempre que mudar no Revit já atualiza na planilha automaticamente, desde que o orçamento não tenha
@@ -984,18 +1006,66 @@
      não está mostrando?"). Coluna PORTAL × MC: para cada linha, onde o item está e as três quantidades — Revit (o que o
      projeto publicado dá hoje para o código), planilha e MC (o último retrato que o robô leu). Tudo por CÓDIGO, que é como
      o robô compara. Só mostra: quem muda a quantidade é você (↩ Usar a do Revit) ou o robô. */
+  /* 02/12/26 (2ª): o que o Revit e o modelo dão hoje, por código e com a etapa — as "Estacas de 8 mm" saem na fundação (4)
+     e no arrimo (18) e cada linha compara com a da sua etapa */
   function revitPorCod(s, linhas) {
     const m = {};
-    (linhas || []).forEach(n => { if (!n || !n.cod || !(n.revit || n.extra)) return; const c = String(n.cod);
-      const r = m[c] || (m[c] = { q: 0, un: n.unRevit || n.un || "", n: 0 }); r.q = Math.round((r.q + (Number(n.q) || 0)) * 10000) / 10000; r.n++; });
-    s.rvCod = m;
+    (linhas || []).forEach(n => { if (!n || !n.cod || String(n.nome || "").indexOf(" — CASA ") >= 0) return; (m[String(n.cod)] = m[String(n.cod)] || []).push(n); });
+    s.genCod = m;
+  }
+  function codUnicos(linhas) {
+    const c = {}; (linhas || []).forEach(n => { if (n && n.cod && String(n.nome || "").indexOf(" — CASA ") < 0) c[String(n.cod)] = (c[String(n.cod)] || 0) + 1; });
+    return new Set(Object.keys(c).filter(k => c[k] === 1));
+  }
+  /* a linha do Revit/modelo que corresponde a esta linha da planilha: a mesma origem, senão o mesmo código na mesma
+     etapa, senão o código que só sai uma vez */
+  function genPara(s, l) {
+    const arr = (s.genCod || {})[String(l.cod || "")]; if (!arr || !arr.length) return null;
+    if (l.orig) { const o = arr.find(n => n.orig === l.orig); if (o) return o; }
+    return arr.find(n => raizL(n) === raizL(l)) || (arr.length === 1 ? arr[0] : null);
+  }
+  /* 02/12/26 (2ª, dono: "a parte de arrimo continua errada e o que tiver quantitativo no Revit já é para preencher";
+     "não está preenchendo a vigota para laje, que é em função do número de casas"). Na planilha que veio do MC
+     (sincronizada), linha ZERADA que o Revit ou o padrão do modelo dá com quantidade é preenchida — inclusive a
+     "excluída no MC" — e passa a ser ligada à origem (o ⟳ Atualizar do Revit acompanha). Item do REVIT que falta na
+     etapa (ex.: estacas e pilares de 8 mm do arrimo) entra. O que tem quantidade não muda aqui: a mudança do Revit
+     continua no alerta, para o ⟳ Atualizar do Revit. Linha editada à mão e linha apagada não voltam. */
+  function completarDoRevit(s, gl) {
+    if (!gl || !gl.length) return [];
+    revitPorCod(s, gl);
+    const feitos = [], apag = new Set(s.apagados || []), usados = new Set(), unicos = codUnicos(gl);
+    s.linhas.forEach(l => { if (l.orig) { const n = gl.find(x => x.orig === l.orig); if (n) usados.add(n); } });
+    s.linhas.forEach(l => {
+      if (!l.cod || l.editado || l.manual || (Number(l.q) || 0) > 0 || String(l.nome || "").indexOf(" — CASA ") >= 0) return;
+      const n = genPara(s, l); if (!n || !(Number(n.q) > 0) || (usados.has(n) && n.orig !== l.orig)) return;
+      const exc = l.mc === "excluído no MC", fonte = n.revit || n.extra ? "Revit" : "padrão";
+      Object.assign(l, { q: n.q, revit: n.revit || null, refs: n.refs, unRevit: n.unRevit, orig: n.orig || l.orig, extra: n.extra, padrao: n.padrao,
+        origem: (n.origem || "") + " — preenchido sozinho (a linha estava zerada" + (exc ? ", excluída no MC" : "") + ")" });
+      if (l.mc) delete l.mc;
+      usados.add(n);
+      feitos.push("preenchida com o " + fonte + ": " + (l.idx ? l.idx + " · " : "") + l.nome + " — " + numBr(n.q) + " " + (l.un || "") + (exc ? " (estava excluída no MC)" : ""));
+    });
+    let seq = Date.now();
+    gl.forEach(n => {
+      if (usados.has(n) || !n.cod || !(Number(n.q) > 0) || !(n.revit || n.extra)) return;
+      const k = chaveLinha(n); if (k && apag.has(k)) return;
+      if (n.orig && s.linhas.some(l => l.orig === n.orig)) return;
+      /* código que sai uma vez só: se já está em qualquer etapa da planilha (o MC pode tê-lo em outra), não repete */
+      if (s.linhas.some(l => String(l.cod || "") === String(n.cod) && (raizL(l) === raizL(n) || unicos.has(String(n.cod))))) return;
+      s.linhas.push(Object.assign({}, n, { id: "r" + (seq++), idx: "", etapa: n.etapa || (n.idx ? paiDe(n.idx) : "_revit"), somaIds: null,
+        aviso: "Item do Revit que faltava na planilha — entrou sozinho; confira" }));
+      usados.add(n);
+      feitos.push("entrou do Revit: " + n.nome + " — " + numBr(n.q) + " " + (n.un || "") + " (etapa " + raizL(n) + ")");
+    });
+    if (feitos.length) { ordenar(s.linhas); recalcSomas(s.linhas); precificar(s); s.sujo = true; }
+    return feitos;
   }
   function vincInfo(s, l) {
     const cod = String(l.cod || ""), sy = sincro(s) || {}, on = syncOn(s), rm = on && sy.retrato && sy.retrato.mc ? sy.retrato.mc : null;
     const mesmas = cod ? s.linhas.filter(x => String(x.cod || "") === cod) : [l];
     const qPl = Math.round(mesmas.reduce((t, x) => t + (Number(x.q) || 0), 0) * 10000) / 10000;
     const qMc = rm ? (rm[cod] ? Number(rm[cod].q) || 0 : 0) : null;
-    const rv = cod && s.rvCod ? s.rvCod[cod] : null, qRv = rv ? rv.q : null;
+    const rv = cod ? genPara(s, l) : null, qRv = rv ? Number(rv.q) || 0 : null, fonte = rv ? (rv.revit || rv.extra ? "Revit" : "Padrão") : "Revit";
     const q = Number(l.q) || 0, doMc = l.mc && l.mc !== "só no portal" && !l.revit && !l.extra && !l.orig;
     let st;
     if (!cod) st = ["sem", "✗ Sem item do MC", "escolha o código em «escolher…»"];
@@ -1005,18 +1075,18 @@
     else if (qMc > 0) st = ["smc", "↓ Só no MC", "no MC com quantidade; aqui está 0"];
     else if (q > 0 || qPl > 0) st = ["spt", "⚠ Só no portal", "não está no MC — vai quando a planilha for salva"];
     else st = ["zer", "Fora dos dois", "0 aqui e fora do MC"];
-    return { cod, st, qPl, qMc, qRv, un: l.un || (rv && rv.un) || "", n: mesmas.length, q, doMc };
+    return { cod, st, qPl, qMc, qRv, fonte, un: l.un || (rv && rv.un) || "", n: mesmas.length, q, doMc };
   }
   function vincHtml(s, l, ro) {
     const v = vincInfo(s, l), d = (a, b) => a != null && b != null && Math.abs(a - b) > 0.0001;
     const lin = (rot, val, dif, tit) => `<div class="vc-q ${dif ? "dif" : ""}" title="${escH(tit)}"><span>${rot}</span><b>${val == null ? "—" : numBr(val)}</b></div>`;
     let h = `<div class="vc ${v.st[0]}" title="${escH(v.st[2])}">${escH(v.st[1])}</div>`;
     if (v.cod) {
-      h += lin("Revit", v.qRv, d(v.qRv, v.qPl), v.qRv == null ? "O quantitativo publicado do Revit não tem este código" : "Quantidade que o Revit publicado dá hoje para este código" + (s.rvCod[v.cod].n > 1 ? " (soma de " + s.rvCod[v.cod].n + " linhas)" : ""));
-      h += lin("Planilha", v.qPl, false, v.n > 1 ? "Soma das " + v.n + " linhas com este código na planilha" : "Quantidade nesta planilha");
-      if (v.qMc != null) h += lin("MC", v.qMc, d(v.qMc, v.qPl), "Quantidade no orçamento do Mais Controle na última leitura do robô");
-      if (v.n > 1) h += `<div class="vc-n" title="O robô compara pela soma do código">${v.n} linhas com este código</div>`;
-      if (!ro && v.qRv > 0 && v.q === 0 && v.n === 1) h += `<button class="vc-b" title="Põe nesta linha a quantidade do Revit (${escH(numBr(v.qRv))}). Ao salvar, o robô leva ao MC" onclick="OrcObra.usarRevit('${l.id}')">↩ Usar a do Revit</button>`;
+      h += lin(v.fonte, v.qRv, d(v.qRv, v.q), v.qRv == null ? "O Revit publicado e o modelo não dão este código nesta etapa" : v.fonte === "Revit" ? "Quantidade que o Revit publicado dá hoje para esta linha (mesmo código, mesma etapa)" : "Quantidade padrão do modelo para esta linha");
+      h += lin("Planilha", v.q, false, "Quantidade desta linha");
+      if (v.qMc != null) h += lin("MC", v.qMc, d(v.qMc, v.qPl), "Quantidade do código no orçamento do Mais Controle na última leitura do robô" + (v.n > 1 ? " — compare com a soma das " + v.n + " linhas (" + numBr(v.qPl) + ")" : ""));
+      if (v.n > 1) h += `<div class="vc-n" title="O robô compara pela soma do código">${v.n} linhas com este código · soma ${numBr(v.qPl)}</div>`;
+      if (!ro && v.qRv > 0 && v.q === 0) h += `<button class="vc-b" title="Põe nesta linha a quantidade do ${escH(v.fonte)} (${escH(numBr(v.qRv))}). Ao salvar, o robô leva ao MC" onclick="OrcObra.usarRevit('${l.id}')">↩ Usar a do ${escH(v.fonte)}</button>`;
     }
     return h;
   }
@@ -1033,9 +1103,9 @@
       if (dq || dc) M.push({ t: "muda", disc: discDe(n) || discDe(l), ed: !!l.editado,
         txt: nm(l) + ": " + (dq ? numBr(l.q) + " → " + numBr(n.q) + " " + (n.un || l.un || "") : "") + (dc ? (dq ? " · " : "") + "código " + (l.cod || "—") + " → " + (n.cod || "—") : "") + (l.editado ? " (você editou — fica como está)" : "") });
     });
-    const usadasM = new Set();
+    const usadasM = new Set(), unicosM = codUnicos(Object.keys(novas).map(k => novas[k]));
     Object.keys(novas).filter(k => !vistas.has(k) && !apagados.has(k)).forEach(k => { const n = novas[k];
-      const ja = jaNaPlanilha(s.linhas, n, usadasM);
+      const ja = jaNaPlanilha(s.linhas, n, usadasM, unicosM);
       if (ja) { usadasM.add(ja); if (!ja.editado && (Number(ja.q) || 0) !== (Number(n.q) || 0)) M.push({ t: "muda", disc: (n.revit && n.revit.disc) || "", txt: (ja.idx ? ja.idx + " · " : "") + ja.nome + ": " + numBr(ja.q) + " → " + numBr(n.q) + " " + (n.un || "") }); return; }
       M.push({ t: "entra", disc: discDe(n), txt: (n.nome || "") + " — " + numBr(n.q) + " " + (n.un || "") + " (" + (n.origem || "") + ")" }); });
     /* disciplinas publicadas de novo / que mudaram de origem */
@@ -1697,7 +1767,7 @@
     } catch (e) { return null; }
   }
   g.OrcObra = {
-    html: html, dados: dadosHtml, abrir: abrir, gerar: gerar, _st: ST, linhasRevit: j => lerTabelas(j), refKey: x => x.disc + "|" + x.tabela + "|" + x.k + "|" + (x.arrimo ? 1 : 0),
+    html: html, dados: dadosHtml, abrir: abrir, gerar: gerar, _st: ST, _completar: completarDoRevit, _carregarModelo: carregarModelo, linhasRevit: j => lerTabelas(j), refKey: x => x.disc + "|" + x.tabela + "|" + x.k + "|" + (x.arrimo ? 1 : 0),
     infoProjetos: infoProjetos,
     repintar: () => { if (typeof g.repintarOrcamento === "function") g.repintarOrcamento(); if (typeof g.pintarChips3d === "function") g.pintarChips3d(); const a = atual(); if (a.s && !a.s.carregando) guardarRascunho(a.s); },
     paraVisualizador: paraVisualizador, etapasModelo: () => MODELO ? MODELO.etapas : null,
@@ -1737,9 +1807,8 @@
     filtrar: v => { const a = atual(); if (!a.s) return; a.s.filtro = v; g.OrcObra.repintar(); setTimeout(() => { const i = document.querySelector(".orc-bar .busca"); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } }, 0); },
     soAvisos: v => { const a = atual(); if (!a.s) return; a.s.soAvisos = !!v; g.OrcObra.repintar(); },
     alternar: k => { const a = atual(); if (!a.s) return; a.s.aberto[k] = a.s.aberto[k] === false; g.OrcObra.repintar(); },
-    usarRevit: id => { const a = atual(); if (!a.s) return; const l = a.s.linhas.find(x => x.id === id); if (!l || !l.cod || !a.s.rvCod || !a.s.rvCod[String(l.cod)]) return;
-      const outras = a.s.linhas.filter(x => x !== l && String(x.cod || "") === String(l.cod)).reduce((t, x) => t + (Number(x.q) || 0), 0);
-      const q = Math.max(0, Math.round((a.s.rvCod[String(l.cod)].q - outras) * 10000) / 10000), antes = l.mc;
+    usarRevit: id => { const a = atual(); if (!a.s) return; const l = a.s.linhas.find(x => x.id === id); const n = l && l.cod && genPara(a.s, l); if (!n) return;
+      const q = Math.max(0, Number(n.q) || 0), antes = l.mc;
       Object.assign(l, { q: q, editado: true, origem: "Quantidade do Revit posta à mão (" + numBr(q) + " " + (l.un || "") + ")" + (antes === "excluído no MC" ? " — estava excluída no MC" : "") });
       if (antes === "excluído no MC") delete l.mc;
       recalcSomas(a.s.linhas); a.s.sujo = true; g.OrcObra.repintar();
