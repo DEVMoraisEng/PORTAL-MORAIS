@@ -4240,7 +4240,9 @@ let BUSCA_SENS=null, BUSCA_SENS_PEDIDO=null;
 function buscaSensCarregar(ctx){
   if(BUSCA_SENS||BUSCA_SENS_PEDIDO) return;
   if(typeof S==="undefined"||!S||!S.token) return;
-  const cols=(SCHEMA||[]).filter(c=>c.sensivel&&c.tipo!=="files").map(c=>c.nome);
+  /* só quem identifica a pessoa: nome, CPF/documento, telefone/WhatsApp e e-mail (endereço do cliente,
+     estado civil e profissão ficam de fora — "solteiro" acharia meia planilha) */
+  const cols=(SCHEMA||[]).filter(c=>c.sensivel&&c.tipo!=="files"&&/CLIENTE|NOME|CPF|DOCUMENTO|WHATS|TELEFONE|E-?MAIL/.test(normNome(c.nome))).map(c=>c.nome.trim());
   if(!cols.length){ BUSCA_SENS={}; return; }
   BUSCA_SENS_PEDIDO=ler({action:"vendasBuscaSens",colunas:cols}).then(r=>{
     if(r&&r.ok){

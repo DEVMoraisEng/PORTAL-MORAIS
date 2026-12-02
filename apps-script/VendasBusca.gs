@@ -21,7 +21,7 @@
  * (Alertas.gs) e CONFIG.DB.VENDAS.
  *************************************************************************/
 
-var VB_VERSAO = "2026-12-02 vb1";
+var VB_VERSAO = "2026-12-02 vb2";
 var VB_CACHE_S = 300;            // 5 min no cache do servidor (dado pessoal: curto)
 var VB_MAX_COLS = 12;
 
@@ -39,7 +39,10 @@ function vbIndice_(p) {
   /* só colunas que existem na base VENDAS e são de texto/contato (anexo nunca) */
   var db = notion_("GET", "/databases/" + CONFIG.DB.VENDAS, null), props = db.properties || {};
   var tiposOk = { title: 1, rich_text: 1, phone_number: 1, email: 1, number: 1, select: 1, status: 1, multi_select: 1, date: 1, url: 1 };
-  var cols = pedidas.filter(function (n) { return props[n] && tiposOk[props[n].type]; }).sort();
+  /* o nome pode ter espaço sobrando no Notion ("CLIENTES ", "CPF ") — casa pelo nome sem espaços nas pontas */
+  var porNome = {}; Object.keys(props).forEach(function (n) { porNome[n.trim()] = n; });
+  var cols = pedidas.map(function (n) { return porNome[n]; })
+    .filter(function (n, i, arr) { return n && tiposOk[props[n].type] && arr.indexOf(n) === i; }).sort();
   if (!cols.length) return { ok: true, itens: {}, versao: VB_VERSAO };
 
   var chave = "vb_sens_" + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, cols.join("|"))).slice(0, 16);
