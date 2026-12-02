@@ -1320,6 +1320,31 @@
   const sincro = s => ((normEnvio(s.envio).sync) || null);
   const syncOn = s => !!(sincro(s) || {}).ligado;
   const travaEd = s => syncOn(s) && travado(s, "orcamento");
+  /* 02/12/26 (dono: "esses erros devem ser listados aqui e ter a opção de clicar em resolvido"): o que o robô não
+     conseguiu pôr no MC (item sem código, código que o MC não acha, cliente vazio) vira uma lista com ✓ Resolvido.
+     O "resolvido" fica no envio (envio.itens.orcamento.resolvidos), salvo pelo Apps Script (orcPendenciaResolver). */
+  function pendenciasMC(s, item) {
+    const e = itemEnvio(s, item || "orcamento") || {}, rb = e.robo || {}, R = e.resolvidos || {};
+    const L = (rb.pendencia ? [String(rb.pendencia)] : []).concat((rb.fora_do_mc || []).map(String));
+    if (!L.length) return "";
+    const abertas = L.filter(t => !R[t.slice(0, 300)]);
+    const dt = x => x ? new Date(x).toLocaleString("pt-BR") : "";
+    const q = "'" + (item || "orcamento") + "'";
+    return `<div class="oe-pend ${abertas.length ? "" : "ok"}"><div class="op-h">${abertas.length ? "⚠ Pendências do envio ao MC · " + abertas.length + " em aberto" : "✓ Pendências do envio ao MC resolvidas"}</div><ul>
+      ${L.map((t, i) => { const r = R[t.slice(0, 300)];
+        return r ? `<li class="ok"><span>✓ ${escH(t)}</span><small class="mu">resolvido por ${escH(r.por || "")} em ${escH(dt(r.em))}</small></li>`
+          : `<li><span>${escH(t)}</span><button class="bt ghost" ${s.podeSalvar === false ? "disabled" : ""} onclick="OrcObra.pendResolver(${q},${i})">✓ Resolvido</button></li>`; }).join("")}</ul></div>`;
+  }
+  async function pendResolver(o, item, i) {
+    const s = ST[sT(o.id)]; if (!s) return;
+    const e = itemEnvio(s, item) || {}, rb = e.robo || {};
+    const L = (rb.pendencia ? [String(rb.pendencia)] : []).concat((rb.fora_do_mc || []).map(String)), t = L[i];
+    if (!t) return;
+    let r; try { r = await g.chamar({ action: "orcPendenciaResolver", obra_id: o.id, item: item, texto: t.slice(0, 300) }, 60000); } catch (x) { r = { ok: false, erro: "sem conexão" }; }
+    if (r && r.ok && r.envio) s.envio = r.envio;
+    g.toast && g.toast(r && r.ok ? "Marcado como resolvido ✓" : "Não marcou: " + (ERR_ENVIO[r && r.erro] || (r && r.erro) || "erro"));
+    g.OrcObra.repintar();
+  }
   function syncBloco(s) {
     const sy = sincro(s) || {}, u = sy.ultimo || {}, e = itemEnvio(s, "orcamento") || {};
     const dt = x => x ? new Date(x).toLocaleString("pt-BR") : "";
@@ -1333,6 +1358,7 @@
       <div class="oe-m">Última conferência do robô: <b>${escH(dt(u.quando || sy.passada_em) || "ainda não")}</b> · ${ultTxt}</div>
       ${feitos.length ? `<div class="oe-m">${feitos.map(escH).join("<br>")}</div>` : ""}
       ${avisos.length ? `<div class="oe-m rd">${avisos.map(escH).join("<br>")}</div>` : ""}
+      ${pendenciasMC(s, "orcamento")}
       ${e.travado ? `<div class="oe-m">🔒 A planilha está <b>travada</b>: para editar à mão, peça a liberação (senha: ${escH(quemDesbloqueia(s))}).</div>`
         : `<div class="oe-m">✏ <b>Liberada para editar</b>${ult ? " por " + escH(ult.por || "") + " com a senha de " + escH(ult.autorizou || "") : ""}. Ao salvar, o robô leva as mudanças ao MC e a planilha trava de novo.</div>`}
       ${lerPend ? `<div class="oe-m">⚡ Leitura do MC pedida por <b>${escH(sy.ler_agora.por || "")}</b> em ${escH(dt(sy.ler_agora.em))} — o robô lê na próxima rodada (até 2 min).</div>` : ""}
@@ -1364,6 +1390,7 @@
           <span class="oe-sit">${sit[0]} ${escH(sit[1])}</span></div>
         ${rb.msg ? `<div class="oe-m">${escH(rb.msg)}</div>` : ""}
         ${rb.copia ? `<div class="oe-m">Cópia de segurança do que estava no MC: <b>${escH(rb.copia)}</b></div>` : ""}
+        ${pendenciasMC(s, item)}
         ${mudou ? `<div class="oe-m rd">A planilha mudou depois do envio (agora versão ${escH(s.versao)}). O Mais Controle recebe a versão ${escH(e.versao)}; para mandar a nova é preciso desbloquear.</div>` : ""}
         <div class="oe-b"><button class="bt ghost" onclick="OrcObra.envioAtualizar()">↻ Atualizar situação</button>
           <button class="bt ghost" onclick="OrcObra.desbloquear(${q})">🔓 Desbloquear (senha: ${escH(nomeP)})</button></div>
@@ -1796,6 +1823,7 @@
     desbloquearConfirmado: item => { const a = atual(); if (a.o) desbloquearConfirmado(a.o, item || "orcamento"); },
     envioAtualizar: () => { const a = atual(); if (a.o) envioAtualizar(a.o); },
     syncLerAgora: () => { const a = atual(); if (a.o) syncLerAgora(a.o); },
+    pendResolver: (item, i) => { const a = atual(); if (a.o) pendResolver(a.o, item, i); },
     fecharJanela: fecharJanela,
     baixar: () => { const a = atual(); if (a.o) baixar(a.o); },
     baixarMC: () => { const a = atual(); if (a.o) baixarMC(a.o); },

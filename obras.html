@@ -656,7 +656,15 @@ html[data-tema="escuro"] .orc-tab .vc-q.dif b{color:#ffaba1}
 .orc-envio.livre{flex-direction:row;align-items:center;gap:8px;border-style:dashed;border-color:var(--border2);background:var(--sup);color:var(--text3)}
 .orc-envio .oe-t{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--text)}
 .orc-envio .oe-sit{margin-left:auto;background:var(--sup);border:1px solid var(--border2);border-radius:20px;padding:3px 10px;font-weight:700;font-size:11.5px}
-.orc-envio .oe-m{color:var(--text3)}.orc-envio .oe-m.rd{color:#B45309;font-weight:700}
+.orc-envio .oe-m{color:var(--text3)}
+/* 02/12/26: pendências do envio ao MC com ✓ Resolvido */
+.oe-pend{border:1px solid #F5C26B;background:#FFF8EB;border-radius:8px;padding:8px 10px;margin:4px 0}.oe-pend.ok{border-color:var(--border2);background:transparent}
+.oe-pend .op-h{font-weight:800;color:#B45309;margin-bottom:4px}.oe-pend.ok .op-h{color:#1E7A4C}
+.oe-pend ul{list-style:none;margin:0;padding:0}.oe-pend li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:3px 0;border-top:1px dashed var(--border2);flex-wrap:wrap}
+.oe-pend li:first-child{border-top:0}.oe-pend li span{flex:1 1 220px;min-width:0;overflow-wrap:anywhere;color:var(--text)}.oe-pend li.ok span{color:var(--text4);text-decoration:line-through}
+.oe-pend li small{flex:0 0 auto}
+@media(max-width:700px){.oe-pend li .bt{min-height:44px}}
+html[data-tema="escuro"] .oe-pend{background:rgba(245,194,107,.08)}html[data-tema="escuro"] .oe-pend .op-h{color:#f3c27a}.orc-envio .oe-m.rd{color:#B45309;font-weight:700}
 .orc-envio .oe-b{display:flex;gap:8px;flex-wrap:wrap}
 .orc-mod{position:fixed;inset:0;background:rgba(10,20,30,.55);z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px}
 .orc-mod .om-c{background:var(--bg2);color:var(--text);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.35);width:min(560px,100%);max-height:90vh;overflow:auto;padding:20px 22px;display:flex;flex-direction:column;gap:10px;border-top:5px solid var(--verde-btn)}
@@ -939,7 +947,7 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
 <script src="app.js?v=47"></script>
 <script src="rf-rotas.js?v=11"></script>
 <script src="atv-contadores.js?v=1"></script>
-<script src="js/obra-orcamento.js?v=31"></script>
+<script src="js/obra-orcamento.js?v=32"></script>
 <script src="js/obra-obs-projeto.js?v=3"></script>
 <script>
 /* ---------- tema ---------- */
