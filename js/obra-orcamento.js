@@ -1154,6 +1154,7 @@
     const dt = x => x ? new Date(x).toLocaleString("pt-BR") : "";
     const ult = (normEnvio(s.envio).historico || []).filter(x => x.acao === "desbloqueio" && x.item === "orcamento").slice(-1)[0];
     const feitos = (u.feitos || []).slice(0, 8), avisos = (u.avisos || []).slice(0, 6);
+    const lerPend = sy.ler_agora && sy.ler_agora.em && (!sy.mc_lido_em || new Date(sy.ler_agora.em) > new Date(sy.mc_lido_em));
     const ultTxt = u.erro ? `⚠ ${escH(u.erro)}` : u.simulado ? `só simulando — ${escH(u.msg || "falta a chave do dono no servidor")}` : feitos.length ? `${feitos.length} mudança(s)` : "nada a acertar";
     return `<div class="orc-envio sync ${u.erro || avisos.length ? "erro" : "ok"}">
       <div class="oe-t">🔄 <b>Sincronizado com o Mais Controle</b> desde ${escH(dt(sy.desde))}
@@ -1163,7 +1164,9 @@
       ${avisos.length ? `<div class="oe-m rd">${avisos.map(escH).join("<br>")}</div>` : ""}
       ${e.travado ? `<div class="oe-m">🔒 A planilha está <b>travada</b>: para editar à mão, peça a liberação (senha: ${escH(quemDesbloqueia(s))}).</div>`
         : `<div class="oe-m">✏ <b>Liberada para editar</b>${ult ? " por " + escH(ult.por || "") + " com a senha de " + escH(ult.autorizou || "") : ""}. Ao salvar, o robô leva as mudanças ao MC e a planilha trava de novo.</div>`}
+      ${lerPend ? `<div class="oe-m">⚡ Leitura do MC pedida por <b>${escH(sy.ler_agora.por || "")}</b> em ${escH(dt(sy.ler_agora.em))} — o robô lê na próxima rodada (até 2 min).</div>` : ""}
       <div class="oe-b"><button class="bt ghost" onclick="OrcObra.envioAtualizar()">↻ Atualizar situação</button>
+        <button class="bt ghost" ${lerPend || s.podeSalvar === false ? "disabled" : ""} title="Pede ao robô para ler o MC agora (sem esperar os 10 min)" onclick="OrcObra.syncLerAgora()">⚡ Ler o MC agora</button>
         ${e.travado ? `<button class="bt ghost" onclick="OrcObra.desbloquear('orcamento')">🔓 Liberar para editar (senha: ${escH(quemDesbloqueia(s))})</button>` : ""}</div>
     </div>`;
   }
@@ -1186,7 +1189,7 @@
       const sit = SIT_ENVIO[e.situacao] || ["•", String(e.situacao || "").toLowerCase()], rb = e.robo || {};
       const mudou = s.versao && e.versao && Number(s.versao) !== Number(e.versao);
       return `<div class="orc-envio ${e.situacao === "ERRO" ? "erro" : e.situacao === "FEITO" ? "ok" : ""}">
-        <div class="oe-t">🔒 <b>${escH(rot.charAt(0).toUpperCase() + rot.slice(1))} foi enviado ao Mais Controle</b>${e.modo === "novo" ? " como <b>🆕 orçamento novo</b>" : e.modo === "editar" ? " para <b>✏ editar</b>" : ""} em ${escH(new Date(e.pedido_em).toLocaleString("pt-BR"))} por <b>${escH(e.pedido_por || "")}</b> · versão ${escH(e.versao)} · ${escH(moeda(e.total || 0))}
+        <div class="oe-t">🔒 <b>${escH(rot.charAt(0).toUpperCase() + rot.slice(1))} foi enviado ao Mais Controle</b>${e.modo === "novo" ? " como <b>🆕 orçamento novo</b>" : e.modo === "editar" ? " para <b>✏ editar</b>" : e.modo === "ligar" ? " para <b>🔗 ligar a sincronização</b>" : ""} em ${escH(new Date(e.pedido_em).toLocaleString("pt-BR"))} por <b>${escH(e.pedido_por || "")}</b> · versão ${escH(e.versao)} · ${escH(moeda(e.total || 0))}
           <span class="oe-sit">${sit[0]} ${escH(sit[1])}</span></div>
         ${rb.msg ? `<div class="oe-m">${escH(rb.msg)}</div>` : ""}
         ${rb.copia ? `<div class="oe-m">Cópia de segurança do que estava no MC: <b>${escH(rb.copia)}</b></div>` : ""}
@@ -1220,6 +1223,7 @@
         <fieldset class="om-modo"><legend>Como o robô faz no Mais Controle</legend>
           <label class="om-op"><input type="radio" name="om-modo" value="editar" checked><span><b>✏ Editar orçamento</b> — acha o orçamento desta obra no MC, <b>guarda uma cópia do que está lá</b> e coloca no lugar o desta planilha (com as etapas e os índices daqui). Se a obra ainda não tiver orçamento, ele cria.</span></label>
           <label class="om-op"><input type="radio" name="om-modo" value="novo"><span><b>🆕 Criar novo orçamento</b> — no orçamento que já existe: confere se todas as pastas de Arquivos estão com <i>“Compartilhar esta pasta na rotina de Gestão”</i>, habilita o <i>Editar Orçamento</i>, guarda a cópia e <b>remove o orçamento</b> (⋮ › Remover › CONFIRMAR). Depois clica em NOVO, escolhe a obra pelo endereço, confere o cliente (sem cliente vira alerta), Começar, e segue o mesmo caminho do editar.</span></label>
+          <label class="om-op"><input type="radio" name="om-modo" value="ligar"><span><b>🔗 Só ligar a sincronização</b> — não apaga nem coloca nada por cima. Se o orçamento da obra no MC <b>tem itens</b>, o robô lê tudo e relaciona pelo código: o que está nos dois fica com a quantidade do MC, o que só está no MC entra aqui, e <b>o que só está aqui fica, destacado</b> (⚠ só no portal). Se está <b>vazio</b>, esta planilha é a base e o robô importa. Depois, portal e MC ficam sempre iguais. O robô lê o MC na próxima rodada (até 2 min).</span></label>
         </fieldset>
         <p class="mu">Os contratos vão cada um pela guia dele.</p>`;
     } else {
@@ -1240,12 +1244,13 @@
   const ERR_ENVIO = { SALVE_ANTES: "Salve a planilha antes de enviar (a versão salva mudou).", JA_ENVIADO: "Esta obra já foi enviada — o envio está travado.", NAO_SALVO: "Salve a planilha antes de enviar.",
     FALTA_COLUNA_ENVIO: "Falta preparar o Supabase para o envio (coluna envio da orc_previas).", SEM_PERMISSAO: "Sem permissão para enviar.",
     SENHA_INCORRETA: "Senha incorreta.", BLOQUEADO: "Muitas tentativas erradas — espere alguns minutos e tente de novo.", INFORME_A_SENHA: "Digite a senha.",
-    SEM_LOGIN_PAULA: "Não achei o login da Paula nem do Felipe no portal (LOGINS).", MAIS_DE_UMA_PAULA: "Há mais de um login com Paula — falta dizer qual (Propriedade ORC_DESBLOQUEIO_LOGIN).", NAO_ENVIADO: "Este item não tem envio para desbloquear.", JA_SINCRONIZADO: "O orçamento já está sincronizado com o Mais Controle — cada salvar vai sozinho.", ITEM_INVALIDO: "Item inválido.", CONTRATO_NAO_SALVO: "Este contrato não está na versão salva — salve a planilha antes." };
+    SEM_LOGIN_PAULA: "Não achei o login da Paula nem do Felipe no portal (LOGINS).", MAIS_DE_UMA_PAULA: "Há mais de um login com Paula — falta dizer qual (Propriedade ORC_DESBLOQUEIO_LOGIN).", NAO_ENVIADO: "Este item não tem envio para desbloquear.", JA_SINCRONIZADO: "O orçamento já está sincronizado com o Mais Controle — cada salvar vai sozinho.", ITEM_INVALIDO: "Item inválido.", NAO_SINCRONIZADO: "O orçamento desta obra ainda não está sincronizado com o Mais Controle.", CONTRATO_NAO_SALVO: "Este contrato não está na versão salva — salve a planilha antes." };
   async function enviarConfirmado(o, item) {
     const s = ST[sT(o.id)]; if (!s) return;
     const b = document.getElementById("om-ok"); if (b) { b.disabled = true; b.textContent = "Enviando…"; }
     /* 01/12/26 (dono, PDF "Melhorias e ajustes", item 1): orçamento vai como EDITAR (o fluxo combinado) ou CRIAR NOVO */
     const mo = document.querySelector('input[name="om-modo"]:checked'), modo = item === "orcamento" && mo ? mo.value : undefined;
+    if (modo === "ligar" && !confirm("Só ligar a sincronização: se o orçamento do MC já tiver itens, as quantidades DESTA PLANILHA passam a ser as do MC e os itens que só estão no MC entram aqui. O que só está aqui fica, destacado. Confirma?")) { if (b) { b.disabled = false; b.textContent = "📤 Enviar"; } return; }
     if (modo === "novo" && !confirm("Criar novo orçamento: o robô vai REMOVER o orçamento desta obra que já está no Mais Controle (depois de guardar a cópia) e criar outro do zero. Confirma?")) { if (b) { b.disabled = false; b.textContent = "📤 Enviar"; } return; }
     let r; try { r = await g.chamar({ action: "orcEnviarMC", obra_id: o.id, versao: s.versao, item: item, modo: modo }, 60000); } catch (e) { r = { ok: false, erro: "sem conexão" }; }
     if (r && (r.ok || r.erro === "JA_ENVIADO") && r.envio) s.envio = r.envio;
@@ -1273,6 +1278,14 @@
     if (r && r.ok) { s.envio = r.envio; fecharJanela(); g.toast && g.toast(item === "orcamento" && syncOn(s) ? "Planilha liberada para editar ✓ — ao salvar, o robô leva ao MC" : "Envio desbloqueado ✓"); g.OrcObra.repintar(); return; }
     if (b) { b.disabled = false; b.textContent = "Desbloquear"; }
     if (er) er.textContent = (ERR_ENVIO[r && r.erro] || (r && r.erro) || "erro") + (r && r.restantes != null ? " Restam " + r.restantes + " tentativa(s)." : "") + (r && r.nomes && r.nomes.length ? " (" + r.nomes.join(", ") + ")" : "");
+  }
+  /* 01/12/26 (dono): forçar a leitura do MC na hora — o robô relê na próxima rodada (até 2 min), sem esperar os 10 min */
+  async function syncLerAgora(o) {
+    const s = ST[sT(o.id)]; if (!s) return;
+    let r; try { r = await g.chamar({ action: "orcSyncLerAgora", obra_id: o.id }, 60000); } catch (e) { r = { ok: false, erro: "sem conexão" }; }
+    if (r && r.ok && r.envio) s.envio = r.envio;
+    g.toast && g.toast(r && r.ok ? "Pedido ✓ — o robô lê o Mais Controle na próxima rodada (até 2 min)" : "Não pediu: " + (ERR_ENVIO[r && r.erro] || (r && r.erro) || "erro"));
+    g.OrcObra.repintar();
   }
   async function envioAtualizar(o) {
     const s = ST[sT(o.id)]; if (!s) return;
@@ -1382,7 +1395,7 @@
         return `<tr class="${av.length || cf.length ? "av" : ""} ${cf.some(x => x.nivel === "alto") ? "erro" : ""} ${l.editado ? "ed" : ""} ${l.padrao && !l.editado ? "pd" : ""} ${l.grupoFalta && !(Number(l.q) > 0) ? "gz" : ""}" data-id="${l.id}">
           <td><input class="ix" value="${escH(l.idx)}" placeholder="${escH(l.etapa && l.etapa !== "_revit" ? l.etapa + ".?" : "?")}" onchange="OrcObra.indice('${l.id}',this.value)" title="Índice — ex.: 8.12 leva a linha para a etapa 8, item 12"></td>
           <td><button class="cod" onclick="OrcObra.trocar('${l.id}')" title="Trocar a composição/insumo">${l.cod ? escH(l.cod) : "escolher…"}</button></td>
-          <td><div class="nm">${l.padrao && !l.editado ? `<span class="pdb" title="Quantidade padrão da base (por casa / por lote / fixa) — não veio do Revit">PADRÃO</span> ` : ""}${escH(l.nome)}</div><div class="tgs">${l.mc ? `<span class="tg mc" title="Mudança que o robô trouxe do Mais Controle">↔ ${escH(l.mc)}</span>` : ""}${l.revit || l.extra ? `<span class="tg ok" title="A quantidade vem do quantitativo do Revit">✓ Revit</span>` : ""}${l.cod && !l.semCat ? `<span class="tg ok" title="${l.mcAuto ? "Item do MC achado pelo nome/medida do Revit — confira" : "Item do Mais Controle"}">✓ MC</span>` : `<span class="tg no" title="Clique no código para escolher o item do MC">✗ sem item no MC — escolha no «escolher…»</span>`}</div><div class="og">${escH(l.origem || "")}${av.length ? ` <span class="w">⚠ ${escH(av.join(" · "))}</span>${avisoVivo(l) ? ` <button class="av-ok" title="Resolvido — tira o aviso desta linha" onclick="OrcObra.avisoOk('${l.id}')">✓</button>` : ""}` : ""}${cf.length ? ` <span class="w cf">🔎 ${escH(cf.map(x => x.txt.replace(/^[^:]*: /, "")).join(" · "))}</span>` : ""}</div></td>
+          <td><div class="nm">${l.padrao && !l.editado ? `<span class="pdb" title="Quantidade padrão da base (por casa / por lote / fixa) — não veio do Revit">PADRÃO</span> ` : ""}${escH(l.nome)}</div><div class="tgs">${l.mc ? (l.mc === "só no portal" ? `<span class="tg no" title="Ao ligar a sincronização, este item não estava no orçamento do Mais Controle. Fica aqui; vai ao MC quando a linha for mudada e salva">⚠ só no portal — não está no MC</span>` : `<span class="tg mc" title="Mudança que o robô trouxe do Mais Controle">↔ ${escH(l.mc)}</span>`) : ""}${l.revit || l.extra ? `<span class="tg ok" title="A quantidade vem do quantitativo do Revit">✓ Revit</span>` : ""}${l.cod && !l.semCat ? `<span class="tg ok" title="${l.mcAuto ? "Item do MC achado pelo nome/medida do Revit — confira" : "Item do Mais Controle"}">✓ MC</span>` : `<span class="tg no" title="Clique no código para escolher o item do MC">✗ sem item no MC — escolha no «escolher…»</span>`}</div><div class="og">${escH(l.origem || "")}${av.length ? ` <span class="w">⚠ ${escH(av.join(" · "))}</span>${avisoVivo(l) ? ` <button class="av-ok" title="Resolvido — tira o aviso desta linha" onclick="OrcObra.avisoOk('${l.id}')">✓</button>` : ""}` : ""}${cf.length ? ` <span class="w cf">🔎 ${escH(cf.map(x => x.txt.replace(/^[^:]*: /, "")).join(" · "))}</span>` : ""}</div></td>
           <td class="mu">${escH(l.un)}</td>
           <td class="n"><input type="number" step="any" min="0" value="${escH(l.q)}" onchange="OrcObra.qtd('${l.id}',this.value)"></td>
           <td class="n mu">${l.custo ? moeda(l.custo) : "—"}</td>
@@ -1610,6 +1623,7 @@
     desbloquear: item => { const a = atual(); if (a.o) pedirDesbloqueio(a.o, item || "orcamento"); },
     desbloquearConfirmado: item => { const a = atual(); if (a.o) desbloquearConfirmado(a.o, item || "orcamento"); },
     envioAtualizar: () => { const a = atual(); if (a.o) envioAtualizar(a.o); },
+    syncLerAgora: () => { const a = atual(); if (a.o) syncLerAgora(a.o); },
     fecharJanela: fecharJanela,
     baixar: () => { const a = atual(); if (a.o) baixar(a.o); },
     baixarMC: () => { const a = atual(); if (a.o) baixarMC(a.o); },

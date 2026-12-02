@@ -30,6 +30,8 @@
  *   orcPreviaSalvar (mo14) grava a planilha prévia (quem tem acesso OBRAS ou DOCUMENTOS, ou ADM)
  *   orcEnviarMC    (mo16/mo17, 17/11) "Enviar ao Mais Controle" de UM item (orçamento ou um contrato): TRAVA esse item e deixa o pedido "NA FILA" em
  *                  orc_previas.envio; o robô do servidor (orcamento-mc) faz o resto e escreve o andamento ali
+ *   orcSyncLerAgora (mo22, 01/12) obra sincronizada com o MC: pede ao robô do servidor para reler o MC já na próxima
+ *                  rodada (até 2 min), sem esperar os 10 min (zera envio.sync.mc_lido_em e grava envio.sync.ler_agora)
  *   orcEnvioDesbloquear (mo16/mo17) destrava o envio de um item — com a SENHA DA PAULA ou do FELIPE (mo19, 30/11; logins
  *                  no LOGINS; Propriedade ORC_DESBLOQUEIO_LOGIN, separada por vírgula, se precisar fixar quais), 5 erros = bloqueia por um tempo
  *   ocSolicitacoes (mo18, 19/11) SOLICITAÇÕES SEM OC — solicitações de compra com item de Bancada,
@@ -86,7 +88,7 @@
  * fazer a conferência da conclusão, além do ADM).
  *************************************************************************/
 
-var MO_VERSAO = "2026-12-01 mo21";   // mo21: envio do orçamento com modo (editar | novo) · mo19: o Felipe também desbloqueia o envio ao MC (além da Paula) · mo18: conferência de OC com a data da solicitação + ocSolicitacoes (solicitações de Bancada / Janela / Calhas e rufos / Portão ainda sem OC) · mo17: um envio por item (orçamento e cada contrato) · mo16: Enviar ao Mais Controle (trava o envio; só a senha da Paula desbloqueia) · mo15: catálogo do orçamento lido em páginas (passava de 1.000 linhas) · mo14: orçamento da obra (catálogo do MC + prévia salva) · mo13: conferência de compras (OC) — ocLista / ocResponder ·   // mo12: vistoria na nuvem (quem criou edita de qualquer aparelho) · mo11: estagiários lançam a medição
+var MO_VERSAO = "2026-12-01 mo22";   // mo22: envio do orçamento também com modo "ligar" (só liga a sincronização: MC com itens = base) e orcSyncLerAgora (forçar a leitura do MC) · mo21: envio do orçamento com modo (editar | novo) · mo19: o Felipe também desbloqueia o envio ao MC (além da Paula) · mo18: conferência de OC com a data da solicitação + ocSolicitacoes (solicitações de Bancada / Janela / Calhas e rufos / Portão ainda sem OC) · mo17: um envio por item (orçamento e cada contrato) · mo16: Enviar ao Mais Controle (trava o envio; só a senha da Paula desbloqueia) · mo15: catálogo do orçamento lido em páginas (passava de 1.000 linhas) · mo14: orçamento da obra (catálogo do MC + prévia salva) · mo13: conferência de compras (OC) — ocLista / ocResponder ·   // mo12: vistoria na nuvem (quem criou edita de qualquer aparelho) · mo11: estagiários lançam a medição
 var MO_EVENTO = "obras_notion_update";            // TEM que bater com o types: do fetch_notion.yml
 var MO_JANELA_MS = 2 * 60 * 1000;                  // no máximo 1 build a cada 2 min
 var MO_CAMPOS = {
@@ -163,6 +165,7 @@ function moRotear_(action, sess, p) {
     case "orcPreviaSalvar":  return moOrcPreviaSalvar_(sess, p || {});
     case "orcEnviarMC":      return moOrcEnviarMC_(sess, p || {});
     case "orcEnvioDesbloquear": return moOrcDesbloquear_(sess, p || {});
+    case "orcSyncLerAgora":  return moOrcSyncLerAgora_(sess, p || {});
     case "posFeriasLer":     return moPosFeriasLer_(sess);
     case "posFeriasSalvar":  return moPosFeriasSalvar_(sess, p || {});
     case "mapaVersao":       return { ok: true, versao: MO_VERSAO };
@@ -1528,6 +1531,23 @@ function moOrcTemFila_(e) {
   for (var k in (e.itens || {})) { var x = e.itens[k]; if (x && x.travado && x.situacao === "NA FILA") return true; }
   return false;
 }
+/* mo22 (01/12/26, dono): "⚡ Ler o MC agora" — o robô (orcamento-mc) relê o MC de cada obra sincronizada a cada 10 min;
+   mc_lido_em vazio faz ele reler na próxima rodada (a tarefa roda a cada 2 min). Só mexe em envio.sync. */
+function moOrcSyncLerAgora_(sess, p) {
+  if (!moPodeOrc_(sess) || ehTestes_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
+  var id = moOrcId_(p.obra_id); if (!id) return { ok: false, erro: "OBRA_INVALIDA" };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var atual = (moSupa_("get", "orc_previas?select=envio&obra_id=eq." + id) || [])[0];
+    var envio = moOrcEnvioNorm_(atual && atual.envio);
+    if (!envio.sync || !envio.sync.ligado) return { ok: false, erro: "NAO_SINCRONIZADO", envio: envio };
+    var quem = String(sess.n || sess.u || "").slice(0, 80);
+    envio.sync.mc_lido_em = null;
+    envio.sync.ler_agora = { em: new Date().toISOString(), por: quem };
+    moSupa_("patch", "orc_previas?obra_id=eq." + id, { envio: envio });
+    return { ok: true, envio: envio };
+  } finally { lock.releaseLock(); }
+}
 function moOrcItem_(v) { var s = String(v || "orcamento"); return /^(orcamento|ct:[0-9A-Za-z_-]{1,12})$/.test(s) ? s : ""; }
 function moOrcEnviarMC_(sess, p) {
   if (!moPodeOrc_(sess) || ehTestes_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
@@ -1565,7 +1585,9 @@ function moOrcEnviarMC_(sess, p) {
     /* 01/12/26 (dono, PDF "Melhorias e ajustes", item 1): o orçamento vai como "editar" (fluxo combinado: acha, guarda
        cópia e acerta) ou "novo" (compartilha as pastas, habilita Editar Orçamento, remove o que está no MC e cria outro
        pelo NOVO, escolhendo a obra pelo endereço). O robô lê envio.itens.orcamento.modo. Contratos: sem modo. */
-    if (item === "orcamento") envio.itens[item].modo = p.modo === "novo" ? "novo" : "editar";
+    /* mo22 (01/12/26, dono): "ligar" = só liga a sincronização — MC com itens é a base (o portal fica igual a ele);
+       MC vazio, a planilha é a base (importa). */
+    if (item === "orcamento") envio.itens[item].modo = p.modo === "novo" ? "novo" : p.modo === "ligar" ? "ligar" : "editar";
     envio.tem_fila = true;
     envio.historico = (envio.historico || []).slice(-40);
     envio.historico.push({ acao: "envio", item: item, por: quem, em: agora, versao: atual.versao, modo: envio.itens[item].modo || null });
