@@ -789,7 +789,7 @@
     if (rv && rv.hidErro) gx.alertas.push("Hidro por casa: " + rv.hidErro);
     Object.assign(s, { linhas: gx.linhas, mult: gx.mult, alertas: gx.alertas, info: gx.info, nomesEtapa: {}, mo: rv && rv.mo || [], faltando: gx.faltando || [], revitEm: rv && rv.em || "", sujo: true, carregando: false, msg: "", origemTxt: "gerada", nCasas: Number(o.n_casas) || 1,
       projetos: (rv && rv.projetos) || [], mudancas: null, rvNovo: null });
-    lerOk(s); lerHist(s, null); if (rv && !rv.erro) registrarHist(s, rv, null);
+    lerOk(s); lerHist(s, null); if (rv && !rv.erro) { registrarHist(s, rv, null); revitPorCod(s, gx.linhas); }
     s.contratos = gerarContratos(s);
     precificar(s); g.OrcObra.repintar(); return s;
   }
@@ -819,8 +819,15 @@
   const raizL = l => String(l.etapa && l.etapa !== "_revit" ? l.etapa : (l.idx || "_revit")).split(".")[0];
   function jaNaPlanilha(L, n, usadas) {
     if (!n || !n.cod || String(n.nome || "").indexOf(" — CASA ") >= 0) return null;
-    return L.find(l => l !== n && !(usadas && usadas.has(l)) && l.cod && String(l.cod) === String(n.cod) && String(l.nome || "").indexOf(" — CASA ") < 0 &&
-      (raizL(l) === raizL(n) || raizL(n) === "_revit" || raizL(l) === "_revit")) || null;
+    const mesma = L.find(l => l !== n && !(usadas && usadas.has(l)) && l.cod && String(l.cod) === String(n.cod) && String(l.nome || "").indexOf(" — CASA ") < 0 &&
+      (raizL(l) === raizL(n) || raizL(n) === "_revit" || raizL(l) === "_revit"));
+    if (mesma) return mesma;
+    /* 02/12/26 (dono: "os itens do quantitativo não estão sendo relacionados ao que já veio do MC"): a linha que a
+       sincronização trouxe do MC fica na etapa do MC (ex.: arrimo na 18), que nem sempre é a etapa do modelo. Se ela é a
+       ÚNICA linha com o código e ainda não está ligada ao Revit, o quantitativo casa com ela. */
+    const doMc = L.filter(l => l !== n && !(usadas && usadas.has(l)) && l.cod && String(l.cod) === String(n.cod) && l.mc && !l.revit && !l.extra && !l.orig &&
+      String(l.nome || "").indexOf(" — CASA ") < 0);
+    return doMc.length === 1 ? doMc[0] : null;
   }
   /* 01/12/26 (dono: "o revestimento ducha continua errado — é para ele se tornar padrão por casa"; "itens duplicados
      continuam"). A planilha SALVA antes de uma mudança de regra do modelo continuava com o jeito antigo. Ao abrir, o portal
@@ -892,6 +899,7 @@
      Usado pelo ⟳ Atualizar do Revit e, desde 02/12/26, sozinho ao abrir a planilha (verificarRevit). Devolve o resumo. */
   function aplicarRevit(s, o, rv) {
     const { gx, novas } = novasDoRevit(s, o, rv);
+    revitPorCod(s, gx.linhas);
     if (rv.hidPorCasa) s.mult = Object.assign({}, s.mult, { HID: 1 });
     if (rv.hidErro) gx.alertas.push("Hidro por casa: " + rv.hidErro);
     const apagados = new Set(s.apagados || []), vistas = new Set();
@@ -913,7 +921,13 @@
       const ja = jaNaPlanilha(s.linhas, n, usadas);
       if (ja) {        /* o item já está na planilha (sem a marca de origem): casa com ele em vez de entrar repetido */
         usadas.add(ja); casadas++;
-        if (!ja.editado) Object.assign(ja, { q: n.q, revit: n.revit, refs: n.refs, unRevit: n.unRevit, origem: n.origem, orig: n.orig || ja.orig, extra: n.extra, padrao: n.padrao });
+        /* 02/12/26: excluída no MC fica com 0 — a coluna Portal × MC mostra a quantidade do Revit e o botão para voltar */
+        if (!ja.editado && ja.mc !== "excluído no MC") {
+          const qMc = Number(ja.q) || 0, doMc = ja.mc && !ja.revit && !ja.orig;
+          Object.assign(ja, { q: n.q, revit: n.revit, refs: n.refs, unRevit: n.unRevit, origem: n.origem, orig: n.orig || ja.orig, extra: n.extra, padrao: n.padrao });
+          if (doMc && syncOn(s) && Math.abs(qMc - (Number(n.q) || 0)) > 0.0001)
+            ja.aviso = "Quantidade do Revit ligada ao item que veio do MC (no MC: " + numBr(qMc) + " " + (ja.un || "") + ") — ao salvar, vai ao MC";
+        }
         return;
       }
       s.linhas.push(Object.assign({}, n, { id: "r" + (seq++), idx: "", etapa: n.etapa || (n.idx ? paiDe(n.idx) : "_revit"), somaIds: null,
@@ -940,6 +954,7 @@
     s.verificando = false;
     if (!rv || rv.erro || s.carregando) return;
     const M = mudancasDoRevit(s, o, rv);
+    try { revitPorCod(s, novasDoRevit(s, o, rv).gx.linhas); } catch (e) {}
     s.mudancas = M; s.rvNovo = { em: rv.em, projetos: rv.projetos || [] };
     registrarHist(s, rv, M);
     if (!s.projetos || !s.projetos.length) s.projetos = rv.projetos || [];
@@ -964,6 +979,47 @@
   }
   /* o orçamento desta obra já está no MC: importado/editado pelo robô (situação FEITO) ou sincronizado */
   const orcNoMC = s => { const e = itemEnvio(s, "orcamento") || {}; return syncOn(s) || e.situacao === "FEITO"; };
+  /* 02/12/26 (dono: "está muito ruim essa visualização do que só está no portal, o que está só no MC e o que está
+     vinculado entre os dois — cria uma coluna só para essa info"; "foi excluído do MC, mas tem quantitativo disso, por que
+     não está mostrando?"). Coluna PORTAL × MC: para cada linha, onde o item está e as três quantidades — Revit (o que o
+     projeto publicado dá hoje para o código), planilha e MC (o último retrato que o robô leu). Tudo por CÓDIGO, que é como
+     o robô compara. Só mostra: quem muda a quantidade é você (↩ Usar a do Revit) ou o robô. */
+  function revitPorCod(s, linhas) {
+    const m = {};
+    (linhas || []).forEach(n => { if (!n || !n.cod || !(n.revit || n.extra)) return; const c = String(n.cod);
+      const r = m[c] || (m[c] = { q: 0, un: n.unRevit || n.un || "", n: 0 }); r.q = Math.round((r.q + (Number(n.q) || 0)) * 10000) / 10000; r.n++; });
+    s.rvCod = m;
+  }
+  function vincInfo(s, l) {
+    const cod = String(l.cod || ""), sy = sincro(s) || {}, on = syncOn(s), rm = on && sy.retrato && sy.retrato.mc ? sy.retrato.mc : null;
+    const mesmas = cod ? s.linhas.filter(x => String(x.cod || "") === cod) : [l];
+    const qPl = Math.round(mesmas.reduce((t, x) => t + (Number(x.q) || 0), 0) * 10000) / 10000;
+    const qMc = rm ? (rm[cod] ? Number(rm[cod].q) || 0 : 0) : null;
+    const rv = cod && s.rvCod ? s.rvCod[cod] : null, qRv = rv ? rv.q : null;
+    const q = Number(l.q) || 0, doMc = l.mc && l.mc !== "só no portal" && !l.revit && !l.extra && !l.orig;
+    let st;
+    if (!cod) st = ["sem", "✗ Sem item do MC", "escolha o código em «escolher…»"];
+    else if (!on) st = orcNoMC(s) ? ["env", "📤 Enviado ao MC", "sem sincronização — o MC não volta para cá"] : ["pt0", "Só no portal", "o orçamento ainda não foi ao MC"];
+    else if (l.mc === "excluído no MC") st = ["exc", "✕ Excluído no MC", "o robô zerou aqui porque saiu do MC"];
+    else if (qMc > 0 && qPl > 0) st = doMc && !(qRv > 0) ? ["smc", "↓ Só no MC", "veio do MC — o Revit/modelo não tem este código"] : ["lig", "🔗 Portal + MC", "o mesmo código nos dois"];
+    else if (qMc > 0) st = ["smc", "↓ Só no MC", "no MC com quantidade; aqui está 0"];
+    else if (q > 0 || qPl > 0) st = ["spt", "⚠ Só no portal", "não está no MC — vai quando a planilha for salva"];
+    else st = ["zer", "Fora dos dois", "0 aqui e fora do MC"];
+    return { cod, st, qPl, qMc, qRv, un: l.un || (rv && rv.un) || "", n: mesmas.length, q, doMc };
+  }
+  function vincHtml(s, l, ro) {
+    const v = vincInfo(s, l), d = (a, b) => a != null && b != null && Math.abs(a - b) > 0.0001;
+    const lin = (rot, val, dif, tit) => `<div class="vc-q ${dif ? "dif" : ""}" title="${escH(tit)}"><span>${rot}</span><b>${val == null ? "—" : numBr(val)}</b></div>`;
+    let h = `<div class="vc ${v.st[0]}" title="${escH(v.st[2])}">${escH(v.st[1])}</div>`;
+    if (v.cod) {
+      h += lin("Revit", v.qRv, d(v.qRv, v.qPl), v.qRv == null ? "O quantitativo publicado do Revit não tem este código" : "Quantidade que o Revit publicado dá hoje para este código" + (s.rvCod[v.cod].n > 1 ? " (soma de " + s.rvCod[v.cod].n + " linhas)" : ""));
+      h += lin("Planilha", v.qPl, false, v.n > 1 ? "Soma das " + v.n + " linhas com este código na planilha" : "Quantidade nesta planilha");
+      if (v.qMc != null) h += lin("MC", v.qMc, d(v.qMc, v.qPl), "Quantidade no orçamento do Mais Controle na última leitura do robô");
+      if (v.n > 1) h += `<div class="vc-n" title="O robô compara pela soma do código">${v.n} linhas com este código</div>`;
+      if (!ro && v.qRv > 0 && v.q === 0 && v.n === 1) h += `<button class="vc-b" title="Põe nesta linha a quantidade do Revit (${escH(numBr(v.qRv))}). Ao salvar, o robô leva ao MC" onclick="OrcObra.usarRevit('${l.id}')">↩ Usar a do Revit</button>`;
+    }
+    return h;
+  }
   function mudancasDoRevit(s, o, rv) {
     const { novas } = novasDoRevit(s, o, rv), apagados = new Set(s.apagados || []), vistas = new Set(), M = [];
     const discDe = l => (l && l.revit && l.revit.disc) || (l && l.refs && l.refs[0] && String(l.refs[0]).split("|")[0]) || "";
@@ -1400,8 +1456,8 @@
     /* 30/11/26: os avisos gerais também têm ✓ (somem até mudar o texto) */
     const alx = (s.alertas || []).concat(s.aviso ? [s.aviso] : []).filter(a => !(s.alertasOk || {})[a]);
     if (alx.length) h += `<div class="orc-av">${alx.map(a => `<div class="oa-l"><span>${escH(a)}</span><button class="av-ok" title="Resolvido — tira este aviso" onclick="OrcObra.alertaOk('${encK(a)}')">✓ resolvido</button></div>`).join("")}</div>`;
-    h += `${ro ? `<fieldset class="orc-fs" disabled>` : ""}<div class="orc-tab"><table><colgroup><col style="width:84px"><col style="width:132px"><col><col style="width:54px"><col style="width:104px"><col style="width:104px"><col style="width:116px"><col style="width:170px"><col style="width:44px"></colgroup>
-      <thead><tr><th title="Mude o índice para mover a linha de lugar ou de etapa">Índice ✎</th><th>Código</th><th>Descrição · de onde veio</th><th>Un</th><th class="n">Qtd</th><th class="n">Custo un.</th><th class="n">Total</th><th title="Observação da linha — só para ver aqui no portal (não vai para o Mais Controle)">Obs.</th><th></th></tr></thead>`;
+    h += `${ro ? `<fieldset class="orc-fs" disabled>` : ""}<div class="orc-tab"><table><colgroup><col style="width:84px"><col style="width:132px"><col><col style="width:150px"><col style="width:54px"><col style="width:104px"><col style="width:104px"><col style="width:116px"><col style="width:170px"><col style="width:44px"></colgroup>
+      <thead><tr><th title="Mude o índice para mover a linha de lugar ou de etapa">Índice ✎</th><th>Código</th><th>Descrição · de onde veio</th><th title="Onde o item está (só no portal, só no MC ou nos dois) e as quantidades do Revit, da planilha e do MC, por código">Portal × MC</th><th>Un</th><th class="n">Qtd</th><th class="n">Custo un.</th><th class="n">Total</th><th title="Observação da linha — só para ver aqui no portal (não vai para o Mais Controle)">Obs.</th><th></th></tr></thead>`;
     const GF = gruposFaltando(s), comLinha = new Set(grupos(s).map(g => g.k));
     const etSem = Object.keys(GF).filter(et => !comLinha.has(et)).sort((a, b) => a - b);
     if (etSem.length) h += `<div class="orc-gf-top">⚠ <b>Etapas sem nenhum item:</b> ${etSem.map(et => { const e = MODELO && MODELO.etapas.find(x => x.idx === et); return `<span>${escH(et + " · " + (e ? e.nome.replace(/\*$/, "").replace(/ - falta.*$/i, "") : "etapa"))} <i>(${escH(GF[et].map(g => g.nome).join(", "))})</i></span>`; }).join("")}</div>`;
@@ -1410,12 +1466,12 @@
       const fechado = s.aberto[gp.k] === false, st = gp.linhas.reduce((t, l) => t + (l.q || 0) * (l.custo || 0), 0), na = gp.linhas.filter(l => avisoVivo(l) || l.semCat || !l.cod || marca[l.id]).length;
       const novaEt = gp.k !== "_revit" && !(MODELO && MODELO.etapas.some(x => x.idx === gp.k));
       const ft = (s.faltando || []).filter(x => String(x.etapa || x.idx).split(".")[0] === gp.k && !s.linhas.some(l => l.orig === x.idx)), ftAb = s.ftAberto && s.ftAberto[gp.k];
-      h += `<tbody class="g"><tr class="gh"><td colspan="6" onclick="OrcObra.alternar('${gp.k}')"><span class="car">${fechado ? "▸" : "▾"}</span> <b>${escH(gp.k === "_revit" ? "" : gp.k + " · ")}${escH(gp.nome)}</b> <span class="cnt">${gp.linhas.length} ${gp.linhas.length === 1 ? "linha" : "linhas"}${na ? ` · <i>⚠ ${na}</i>` : ""}</span>${ft.length ? `<button class="gh-b ft" title="Itens do modelo REF 127 desta etapa que não vieram do Revit — não estão na planilha. Confira se faltou modelar ou publicar a tabela." onclick="event.stopPropagation();OrcObra.verFaltando('${gp.k}')">${ftAb ? "▾" : "▸"} ${ft.length} não vieram do Revit</button>` : ""}
+      h += `<tbody class="g"><tr class="gh"><td colspan="7" onclick="OrcObra.alternar('${gp.k}')"><span class="car">${fechado ? "▸" : "▾"}</span> <b>${escH(gp.k === "_revit" ? "" : gp.k + " · ")}${escH(gp.nome)}</b> <span class="cnt">${gp.linhas.length} ${gp.linhas.length === 1 ? "linha" : "linhas"}${na ? ` · <i>⚠ ${na}</i>` : ""}</span>${ft.length ? `<button class="gh-b ft" title="Itens do modelo REF 127 desta etapa que não vieram do Revit — não estão na planilha. Confira se faltou modelar ou publicar a tabela." onclick="event.stopPropagation();OrcObra.verFaltando('${gp.k}')">${ftAb ? "▾" : "▸"} ${ft.length} não vieram do Revit</button>` : ""}
         ${gp.k !== "_revit" ? `<button class="gh-b" title="Renumerar os itens desta etapa" onclick="event.stopPropagation();OrcObra.renumerar('${gp.k}')">1·2·3</button>` : ""}${novaEt || (s.nomesEtapa || {})[gp.k] ? `<button class="gh-b" title="Dar nome a esta etapa" onclick="event.stopPropagation();OrcObra.nomeEtapa('${gp.k}')">✎ nome</button>` : ""}</td>
         <td class="n"><b>${moeda(st)}</b></td><td></td><td></td></tr></tbody>`;
-      if (gf.length) h += `<tbody class="gfb"><tr class="gf"><td colspan="9">⚠ <b>Faltando nesta etapa:</b> ${gf.map(g => `<span title="Aparece em ${g.n} de ${GRUPOS_N} orçamentos de casa do Mais Controle">${escH(g.nome)}</span>`).join("")} <small>— nenhum item com quantidade; costumam estar em quase todos os orçamentos</small></td></tr></tbody>`;
+      if (gf.length) h += `<tbody class="gfb"><tr class="gf"><td colspan="10">⚠ <b>Faltando nesta etapa:</b> ${gf.map(g => `<span title="Aparece em ${g.n} de ${GRUPOS_N} orçamentos de casa do Mais Controle">${escH(g.nome)}</span>`).join("")} <small>— nenhum item com quantidade; costumam estar em quase todos os orçamentos</small></td></tr></tbody>`;
       if (fechado) return;
-      if (ft.length && ftAb) h += `<tbody class="ftb">${ft.map(x => `<tr class="ft"><td>${escH(x.idx)}</td><td class="mu">${escH(x.cod)}</td><td colspan="6"><b>${escH(x.nome)}</b> <small>— ${escH(x.motivo || "não veio do Revit")}</small></td><td></td></tr>`).join("")}</tbody>`;
+      if (ft.length && ftAb) h += `<tbody class="ftb">${ft.map(x => `<tr class="ft"><td>${escH(x.idx)}</td><td class="mu">${escH(x.cod)}</td><td colspan="7"><b>${escH(x.nome)}</b> <small>— ${escH(x.motivo || "não veio do Revit")}</small></td><td></td></tr>`).join("")}</tbody>`;
       /* 24/11/26 (dono: "como essas subetapas vão ser criadas?"): a subetapa (3.1, 3.3.4…) aparece como faixa dentro da
          etapa — é ela que o envio ao Mais Controle cria (etapa → subetapa → itens, pelo índice) */
       /* 25/11/26 (dono): cada subetapa abre/fecha (▾/▸) e mostra o subtotal */
@@ -1430,7 +1486,7 @@
           if (antes[n] === ix) return;
           if (cad.slice(0, n).some(a => subFech[a])) return;            // o pai está fechado: não mostra a faixa de baixo
           const f = !!subFech[ix];
-          sh += `<tr class="sh n${n}" onclick="OrcObra.alternarSub('${escH(ix)}')"><td colspan="6"><span class="car">${f ? "▸" : "▾"}</span> ${escH(ix + " · " + (subNome(ix) || "subetapa nova"))} <span class="cnt">${subN[ix]} ${subN[ix] === 1 ? "linha" : "linhas"}</span></td><td class="n">${moeda(subTot[ix])}</td><td></td><td></td></tr>`;
+          sh += `<tr class="sh n${n}" onclick="OrcObra.alternarSub('${escH(ix)}')"><td colspan="7"><span class="car">${f ? "▸" : "▾"}</span> ${escH(ix + " · " + (subNome(ix) || "subetapa nova"))} <span class="cnt">${subN[ix]} ${subN[ix] === 1 ? "linha" : "linhas"}</span></td><td class="n">${moeda(subTot[ix])}</td><td></td><td></td></tr>`;
         });
         antes = cad;
         if (cad.some(ix => subFech[ix])) return sh;
@@ -1440,7 +1496,8 @@
         return `<tr class="${av.length || cf.length ? "av" : ""} ${cf.some(x => x.nivel === "alto") ? "erro" : ""} ${l.editado ? "ed" : ""} ${l.padrao && !l.editado ? "pd" : ""} ${l.grupoFalta && !(Number(l.q) > 0) ? "gz" : ""}" data-id="${l.id}">
           <td><input class="ix" value="${escH(l.idx)}" placeholder="${escH(l.etapa && l.etapa !== "_revit" ? l.etapa + ".?" : "?")}" onchange="OrcObra.indice('${l.id}',this.value)" title="Índice — ex.: 8.12 leva a linha para a etapa 8, item 12"></td>
           <td><button class="cod" onclick="OrcObra.trocar('${l.id}')" title="Trocar a composição/insumo">${l.cod ? escH(l.cod) : "escolher…"}</button></td>
-          <td><div class="nm">${l.padrao && !l.editado ? `<span class="pdb" title="Quantidade padrão da base (por casa / por lote / fixa) — não veio do Revit">PADRÃO</span> ` : ""}${escH(l.nome)}</div><div class="tgs">${l.mc ? (l.mc === "só no portal" ? `<span class="tg no" title="Ao ligar a sincronização, este item não estava no orçamento do Mais Controle. Fica aqui; vai ao MC quando a linha for mudada e salva">⚠ só no portal — não está no MC</span>` : `<span class="tg mc" title="Mudança que o robô trouxe do Mais Controle">↔ ${escH(l.mc)}</span>`) : ""}${l.revit || l.extra ? `<span class="tg ok" title="A quantidade vem do quantitativo do Revit">✓ Revit</span>` : ""}${l.cod && !l.semCat ? `<span class="tg ok" title="${l.mcAuto ? "Item do MC achado pelo nome/medida do Revit — confira" : "Item do Mais Controle"}">✓ MC</span>` : `<span class="tg no" title="Clique no código para escolher o item do MC">✗ sem item no MC — escolha no «escolher…»</span>`}</div><div class="og">${escH(l.origem || "")}${av.length ? ` <span class="w">⚠ ${escH(av.join(" · "))}</span>${avisoVivo(l) ? ` <button class="av-ok" title="Resolvido — tira o aviso desta linha" onclick="OrcObra.avisoOk('${l.id}')">✓</button>` : ""}` : ""}${cf.length ? ` <span class="w cf">🔎 ${escH(cf.map(x => x.txt.replace(/^[^:]*: /, "")).join(" · "))}</span>` : ""}</div></td>
+          <td><div class="nm">${l.padrao && !l.editado ? `<span class="pdb" title="Quantidade padrão da base (por casa / por lote / fixa) — não veio do Revit">PADRÃO</span> ` : ""}${escH(l.nome)}</div><div class="tgs">${l.revit || l.extra ? `<span class="tg ok" title="A quantidade desta linha vem do quantitativo do Revit">✓ quantidade do Revit</span>` : ""}${l.mc && l.mc !== "só no portal" && l.mc !== "excluído no MC" ? `<span class="tg mc" title="Mudança que o robô trouxe do Mais Controle">↔ ${escH(l.mc)}</span>` : ""}${l.cod && l.semCat ? `<span class="tg no" title="O código não está no catálogo do Mais Controle — clique no código para trocar">✗ código fora do catálogo do MC</span>` : ""}${l.mcAuto ? `<span class="tg mc" title="Item do catálogo do MC achado pelo nome/medida do Revit — confira">item do MC achado pelo nome — confira</span>` : ""}</div><div class="og">${escH(l.origem || "")}${av.length ? ` <span class="w">⚠ ${escH(av.join(" · "))}</span>${avisoVivo(l) ? ` <button class="av-ok" title="Resolvido — tira o aviso desta linha" onclick="OrcObra.avisoOk('${l.id}')">✓</button>` : ""}` : ""}${cf.length ? ` <span class="w cf">🔎 ${escH(cf.map(x => x.txt.replace(/^[^:]*: /, "")).join(" · "))}</span>` : ""}</div></td>
+          <td class="vcc">${vincHtml(s, l, ro)}</td>
           <td class="mu">${escH(l.un)}</td>
           <td class="n"><input type="number" step="any" min="0" value="${escH(l.q)}" onchange="OrcObra.qtd('${l.id}',this.value)"></td>
           <td class="n mu">${l.custo ? moeda(l.custo) : "—"}</td>
@@ -1448,9 +1505,9 @@
           <td class="obs"><span role="button" tabindex="0" class="ob-cel ${obsLista(l).length ? "tem" : ""}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();OrcObra.obsAbrir('${l.id}')}" title="${escH(obsLista(l).slice().reverse().map(x => obsQuando(x) + ": " + x.t).join("\n") || "Escrever uma observação nesta linha")}" onclick="OrcObra.obsAbrir('${l.id}')">${obsCelula(l)}</span></td>
           <td class="ac"><button title="Apagar a linha" onclick="OrcObra.apagar('${l.id}')">✕</button></td></tr>`;
         })();
-      }).join("") + `<tr class="add"><td></td><td colspan="8"><button onclick="OrcObra.acrescentar('${gp.k}')">+ acrescentar item nesta etapa</button></td></tr></tbody>`;
+      }).join("") + `<tr class="add"><td></td><td colspan="9"><button onclick="OrcObra.acrescentar('${gp.k}')">+ acrescentar item nesta etapa</button></td></tr></tbody>`;
     });
-    h += `<tfoot><tr><td colspan="6"><b>TOTAL PREVISTO</b></td><td class="n"><b>${moeda(tot)}</b></td><td></td><td></td></tr></tfoot></table></div>${ro ? "</fieldset>" : ""}`;
+    h += `<tfoot><tr><td colspan="7"><b>TOTAL PREVISTO</b></td><td class="n"><b>${moeda(tot)}</b></td><td></td><td></td></tr></tfoot></table></div>${ro ? "</fieldset>" : ""}`;
     h += `<div class="ajuda" style="margin:8px 0 0">Modelo: orçamento REF 127 (casa de rua). Quantidades do Revit seguem o que foi publicado no 3D; o resto sai das regras por casa/lote, do formulário de obra e dos dados da obra. Custo: catálogo do Mais Controle. Para criar uma etapa nova, ponha na linha um índice com outro número de etapa (ex.: 19.1).</div>`;
     return h;
   }
@@ -1680,6 +1737,13 @@
     filtrar: v => { const a = atual(); if (!a.s) return; a.s.filtro = v; g.OrcObra.repintar(); setTimeout(() => { const i = document.querySelector(".orc-bar .busca"); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } }, 0); },
     soAvisos: v => { const a = atual(); if (!a.s) return; a.s.soAvisos = !!v; g.OrcObra.repintar(); },
     alternar: k => { const a = atual(); if (!a.s) return; a.s.aberto[k] = a.s.aberto[k] === false; g.OrcObra.repintar(); },
+    usarRevit: id => { const a = atual(); if (!a.s) return; const l = a.s.linhas.find(x => x.id === id); if (!l || !l.cod || !a.s.rvCod || !a.s.rvCod[String(l.cod)]) return;
+      const outras = a.s.linhas.filter(x => x !== l && String(x.cod || "") === String(l.cod)).reduce((t, x) => t + (Number(x.q) || 0), 0);
+      const q = Math.max(0, Math.round((a.s.rvCod[String(l.cod)].q - outras) * 10000) / 10000), antes = l.mc;
+      Object.assign(l, { q: q, editado: true, origem: "Quantidade do Revit posta à mão (" + numBr(q) + " " + (l.un || "") + ")" + (antes === "excluído no MC" ? " — estava excluída no MC" : "") });
+      if (antes === "excluído no MC") delete l.mc;
+      recalcSomas(a.s.linhas); a.s.sujo = true; g.OrcObra.repintar();
+      g.toast && g.toast("Quantidade do Revit na linha (" + numBr(q) + "). Salve (💾) — o robô leva ao MC."); },
     qtd: (id, v) => { const a = atual(); if (!a.s) return; const l = a.s.linhas.find(x => x.id === id); if (!l) return; l.q = Math.max(0, Number(String(v).replace(",", ".")) || 0); l.editado = true; a.s.sujo = true;
       /* 30/11/26: o aviso "zerado: preencha a quantidade" some quando a quantidade é preenchida */
       if (l.q > 0 && l.aviso && /zerado:/.test(l.aviso)) l.aviso = l.aviso.replace(/zerado: preencha a quantidade ou exclua( · )?/, "").trim();
