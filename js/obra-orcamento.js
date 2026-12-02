@@ -1069,6 +1069,9 @@
   }
   async function salvar(o, msgOk) {
     const s = ST[sT(o.id)]; if (!s) return;
+    /* 02/12/26 (dono): ao salvar, a linha sem índice (item novo do Revit, linha nova) já ganha o número na etapa dela —
+       o mesmo do "1-2-3 Renumerar tudo", só nas etapas com linha sem índice ou índice repetido */
+    try { ordenar(s.linhas); renumerar(s.linhas, false, null); } catch (e) {}
     s.salvando = true; g.OrcObra.repintar();
     const dados = { modelo: MODELO && MODELO.versao, linhas: s.linhas.map(l => { const c = Object.assign({}, l); delete c.semCat; delete c.inativo; return c; }),
       mult: s.mult, alertas: s.alertas, revit_em: s.revitEm || "", apagados: s.apagados || [], mo: s.mo || [], faltando: s.faltando || [], total: total(s), gerado_em: new Date().toISOString(),
