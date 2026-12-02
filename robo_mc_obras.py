@@ -236,7 +236,10 @@ CAMPO = {
     "area": "input[name=estimatedArea]",
     "rt": "input[name='responsible.technicalResponsible']",
     "resp": "input[name='responsible.workResponsible']",
-    "cliente": "#participants",
+    # 02/12/26: o MC trocou o formulário da obra (gaveta "Editar dados da Obra") e o Cliente perdeu o id fixo
+    # #participants — agora o id é gerado (":r82:") e só o rótulo "Cliente" aponta para ele (label for=).
+    # Sem achar o campo, o robô lia o cliente como VAZIO e dava "cliente não encontrado" em obra que já tinha cliente.
+    "cliente": "xpath=(//input[@id='participants'] | //input[@id=//label[normalize-space()='Cliente']/@for])",
     "logradouro": "input[name='address.address']",
     "complemento": "input[name='address.complement']",
     "quem_paga": "input[name=defaultWhoPays]",
@@ -462,12 +465,14 @@ def nome_cliente_no_mc(page, nome):
     try:
         base = (MC_URL.split("#")[0] or "https://acessar.maiscontroleerp.com.br/").rstrip("/") + "/#/customer"
         page.goto(base)
-        page.locator("table tbody tr").first.wait_for(state="visible", timeout=20000)
-        busca = page.locator("input[placeholder*='Digite aqui sua busca']").first
+        page.locator("table tbody tr, [role=row][data-id]").first.wait_for(state="visible", timeout=20000)
+        # 02/12/26: Contatos > Clientes virou tabela nova (MUI DataGrid): busca "Buscar" e linhas [role=row][data-id]
+        busca = page.locator("input[placeholder*='Digite aqui sua busca'], input[placeholder='Buscar']").first
         busca.fill(nome)
         page.wait_for_timeout(3000)
-        nomes = page.locator("table tbody tr").evaluate_all(
-            "rs => rs.map(r => { const td = r.querySelectorAll('td'); return td.length > 1 ? td[1].innerText.trim() : ''; })")
+        nomes = page.locator("table tbody tr, [role=row][data-id]").evaluate_all(
+            """rs => rs.map(r => { const td = r.querySelectorAll('td, [role=cell], [role=gridcell]');
+                return td.length > 1 ? td[1].innerText.trim() : ''; })""")
         escolha = escolha_nome_fantasia(nomes, nome)
         if escolha:
             achado = escolha
@@ -1204,7 +1209,7 @@ def criar_no_mc(page, o):
         return "simulado"
 
     o["_etapa"] = "salvar a obra"
-    salvar = page.locator("button:visible").filter(has_text=re.compile(r"salvar\s+obra", re.I)).last
+    salvar = page.locator("button:visible").filter(has_text=re.compile(r"salvar\s+(dados\s+da\s+)?obra", re.I)).last
     salvar.scroll_into_view_if_needed()
     page.wait_for_timeout(400)
     try:
@@ -1809,7 +1814,7 @@ def completar_no_mc(page, o):
         page.keyboard.press("Escape")
         return "simulado"
     o["_etapa"] = "salvar a obra"
-    salvar = page.locator("button:visible").filter(has_text=re.compile(r"salvar\s+obra", re.I)).last
+    salvar = page.locator("button:visible").filter(has_text=re.compile(r"salvar\s+(dados\s+da\s+)?obra", re.I)).last
     salvar.scroll_into_view_if_needed()
     salvar.click(force=True)
     try:
