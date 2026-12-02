@@ -88,7 +88,7 @@
  * fazer a conferência da conclusão, além do ADM).
  *************************************************************************/
 
-var MO_VERSAO = "2026-12-01 mo22";   // mo22: envio do orçamento também com modo "ligar" (só liga a sincronização: MC com itens = base) e orcSyncLerAgora (forçar a leitura do MC) · mo21: envio do orçamento com modo (editar | novo) · mo19: o Felipe também desbloqueia o envio ao MC (além da Paula) · mo18: conferência de OC com a data da solicitação + ocSolicitacoes (solicitações de Bancada / Janela / Calhas e rufos / Portão ainda sem OC) · mo17: um envio por item (orçamento e cada contrato) · mo16: Enviar ao Mais Controle (trava o envio; só a senha da Paula desbloqueia) · mo15: catálogo do orçamento lido em páginas (passava de 1.000 linhas) · mo14: orçamento da obra (catálogo do MC + prévia salva) · mo13: conferência de compras (OC) — ocLista / ocResponder ·   // mo12: vistoria na nuvem (quem criou edita de qualquer aparelho) · mo11: estagiários lançam a medição
+var MO_VERSAO = "2026-12-02 mo23";   // mo23: orcPendenciaResolver (✓ Resolvido nas pendências do envio ao MC) · mo22: envio do orçamento também com modo "ligar" (só liga a sincronização: MC com itens = base) e orcSyncLerAgora (forçar a leitura do MC) · mo21: envio do orçamento com modo (editar | novo) · mo19: o Felipe também desbloqueia o envio ao MC (além da Paula) · mo18: conferência de OC com a data da solicitação + ocSolicitacoes (solicitações de Bancada / Janela / Calhas e rufos / Portão ainda sem OC) · mo17: um envio por item (orçamento e cada contrato) · mo16: Enviar ao Mais Controle (trava o envio; só a senha da Paula desbloqueia) · mo15: catálogo do orçamento lido em páginas (passava de 1.000 linhas) · mo14: orçamento da obra (catálogo do MC + prévia salva) · mo13: conferência de compras (OC) — ocLista / ocResponder ·   // mo12: vistoria na nuvem (quem criou edita de qualquer aparelho) · mo11: estagiários lançam a medição
 var MO_EVENTO = "obras_notion_update";            // TEM que bater com o types: do fetch_notion.yml
 var MO_JANELA_MS = 2 * 60 * 1000;                  // no máximo 1 build a cada 2 min
 var MO_CAMPOS = {
@@ -166,6 +166,7 @@ function moRotear_(action, sess, p) {
     case "orcEnviarMC":      return moOrcEnviarMC_(sess, p || {});
     case "orcEnvioDesbloquear": return moOrcDesbloquear_(sess, p || {});
     case "orcSyncLerAgora":  return moOrcSyncLerAgora_(sess, p || {});
+    case "orcPendenciaResolver": return moOrcPendenciaResolver_(sess, p || {});
     case "posFeriasLer":     return moPosFeriasLer_(sess);
     case "posFeriasSalvar":  return moPosFeriasSalvar_(sess, p || {});
     case "mapaVersao":       return { ok: true, versao: MO_VERSAO };
@@ -1544,6 +1545,26 @@ function moOrcSyncLerAgora_(sess, p) {
     var quem = String(sess.n || sess.u || "").slice(0, 80);
     envio.sync.mc_lido_em = null;
     envio.sync.ler_agora = { em: new Date().toISOString(), por: quem };
+    moSupa_("patch", "orc_previas?obra_id=eq." + id, { envio: envio });
+    return { ok: true, envio: envio };
+  } finally { lock.releaseLock(); }
+}
+/* mo23 (02/12/26, dono): "esses erros devem ser listados aqui e ter a opção de clicar em resolvido". O robô do
+   orçamento grava em envio.itens[item].robo o que ficou fora do MC (fora_do_mc) e a pendência (cliente vazio); aqui
+   fica quem marcou cada uma como resolvida: envio.itens[item].resolvidos[texto] = {por, em}. Só mexe nisso. */
+function moOrcPendenciaResolver_(sess, p) {
+  if (!moPodeOrc_(sess) || ehTestes_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
+  var id = moOrcId_(p.obra_id); if (!id) return { ok: false, erro: "OBRA_INVALIDA" };
+  var item = moOrcItem_(p.item || "orcamento"); if (!item) return { ok: false, erro: "ITEM_INVALIDO" };
+  var texto = String(p.texto || "").slice(0, 300); if (!texto) return { ok: false, erro: "ITEM_INVALIDO" };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var atual = (moSupa_("get", "orc_previas?select=envio&obra_id=eq." + id) || [])[0];
+    var envio = moOrcEnvioNorm_(atual && atual.envio);
+    var x = envio.itens && envio.itens[item];
+    if (!x) return { ok: false, erro: "ITEM_INVALIDO", envio: envio };
+    x.resolvidos = x.resolvidos || {};
+    x.resolvidos[texto] = { por: String(sess.n || sess.u || "").slice(0, 80), em: new Date().toISOString() };
     moSupa_("patch", "orc_previas?obra_id=eq." + id, { envio: envio });
     return { ok: true, envio: envio };
   } finally { lock.releaseLock(); }
