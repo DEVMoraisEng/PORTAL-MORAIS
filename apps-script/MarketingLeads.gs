@@ -51,10 +51,14 @@
  * mk2 (25/11/2026):
  *   - LEADS CLIENTES (aba da planilha de marketing) recebe sozinha cada atendimento novo da
  *     HyperFlow (acionador de 10 em 10 min — rodar mkLigarAcionador uma vez), na próxima linha
- *     livre (a coluna IMOBILIÁRIA já vem com o rodízio pré-preenchido e é mantida). Lead que já
- *     está na planilha de uma imobiliária entra com a IMOBILIÁRIA real e HUDSON TRANSPÔS = SIM.
- *     O envio pelo portal também marca IMOBILIÁRIA e HUDSON TRANSPÔS.
- *   - o envio sugere a imobiliária da linha da LEADS CLIENTES (o rodízio).
+ *     livre. Lead que já está na planilha de uma imobiliária entra com a IMOBILIÁRIA real e
+ *     HUDSON TRANSPÔS = SIM. O envio pelo portal também marca IMOBILIÁRIA e HUDSON TRANSPÔS.
+ *
+ * mk5 (02/12/2026, pedido do Morais): SEM RODÍZIO. A coluna IMOBILIÁRIA da LEADS CLIENTES só fica
+ *   preenchida em quem foi enviado de verdade (registro de envio do portal ou telefone achado na
+ *   planilha da imobiliária). O acionador apaga a IMOBILIÁRIA das linhas ainda não enviadas
+ *   (TRANSPÔS = NÃO ou vazio) e das linhas pré-preenchidas sem cliente; linha com TRANSPÔS = SIM
+ *   marcado à mão não é mexida. O portal não sugere mais imobiliária no envio.
  *   - campanhas: qualquer aba (menos a 1ª, a HYPERFLOW e as conhecidas) com ad_name e adset_name;
  *     a aba HYPERFLOW vai para o fim da planilha.
  *   - mkCampanhas devolve também quem já foi enviado à imobiliária e se tem retorno (funil da
@@ -73,7 +77,7 @@
  *      ACESSOS e marcar em quem usa (Hudson, marketing).
  *************************************************************************/
 
-var MK_VERSAO = "mk4";
+var MK_VERSAO = "mk5";
 var MK_ACESSO = "ANÁLISE DE MARKETING";
 var MK_FUSO = "America/Sao_Paulo";
 
@@ -465,7 +469,7 @@ function mkLeads_(forcar) {
     it.enviadoPor = e ? e.por : "";
     it.foraDoPortal = it.enviado && !e;
     if (na && it.tipo === "corretor") { it.retorno = na.ret; it.atualizacao = na.atu; it.linhaDestino = na.linha; it.temRetorno = na.tem; }
-    if (it.tipo === "corretor" && it.k && lc[it.k]) { it.sugestao = mkDoCurto_(lc[it.k].imob); it.linhaClientes = lc[it.k].linha; }
+    if (it.tipo === "corretor" && it.k && lc[it.k]) it.linhaClientes = lc[it.k].linha;   // mk5: sem sugestão de rodízio
     if (it.tipo === "corretor" && it.enviado && !it.temRetorno) {
       var base = it.enviadoEm || it.t;
       var d = base ? new Date(base.replace("T", " ").replace(/-/g, "/")).getTime() : 0;
@@ -569,7 +573,8 @@ function mkTestarAcesso() { console.log(JSON.stringify(mkVersao_(), null, 1)); }
 /* ===================== LEADS CLIENTES (mk2) ===================== */
 /* A aba LEADS CLIENTES da planilha de marketing: linhas 1–4 = legenda das planilhas, linha com CLIENTE =
    cabeçalho (DATA sem título na coluna A · CLIENTE · TELEFONE · EMAIL · OBSERVAÇÕES · IMOBILIÁRIA ·
-   HUDSON TRANSPÔS PRA OUTRA PLANILHA?). Abaixo dos clientes as linhas já têm a IMOBILIÁRIA do rodízio. */
+   HUDSON TRANSPÔS PRA OUTRA PLANILHA?). mk5: sem rodízio — IMOBILIÁRIA só em quem foi enviado.
+   "vazias" = linhas sem cliente e sem telefone que têm algo na IMOBILIÁRIA (rodízio pré-preenchido). */
 function mkClientesMapa_(ssM) {
   var sh = ssM.getSheetByName(MK_ABA_CLIENTES);
   if (!sh) throw new Error("aba " + MK_ABA_CLIENTES + " não existe");
@@ -579,17 +584,20 @@ function mkClientesMapa_(ssM) {
   var cab = v[h].map(String);
   var ix = { cli: mkCol_(cab, ["CLIENTE"]), tel: mkCol_(cab, ["TELEFONE"]), mail: mkCol_(cab, ["EMAIL", "E-MAIL"]),
              obs: mkCol_(cab, ["OBSERVAÇÕES", "OBSERVACOES"]), imob: mkCol_(cab, ["IMOBILIÁRIA", "IMOBILIARIA"]),
-             hud: mkCol_(cab, ["HUDSON TRANSP"]) };
+             hud: mkCol_(cab, ["HUDSON TRANSP", "TRANSP"]) };
   ix.data = ix.cli > 0 ? ix.cli - 1 : -1;
-  var porK = {}, ultima = h + 1, linhas = [];
+  var porK = {}, ultima = h + 1, linhas = [], vazias = [];
   for (var i = h + 1; i < v.length; i++) {
-    if (!mkTxt_(v[i][ix.cli]) && !mkTxt_(v[i][ix.tel])) continue;
+    if (!mkTxt_(v[i][ix.cli]) && !mkTxt_(v[i][ix.tel])) {
+      if (ix.imob >= 0 && mkTxt_(v[i][ix.imob])) vazias.push(i + 1);
+      continue;
+    }
     ultima = i + 1;
     var k = mkChaveTel_(v[i][ix.tel]);
     linhas.push({ linha: i + 1, k: k, imob: ix.imob >= 0 ? mkTxt_(v[i][ix.imob]) : "", hud: ix.hud >= 0 ? mkTxt_(v[i][ix.hud]) : "" });
     if (k && !porK[k]) porK[k] = { linha: i + 1, imob: ix.imob >= 0 ? mkTxt_(v[i][ix.imob]) : "", hud: ix.hud >= 0 ? mkTxt_(v[i][ix.hud]) : "" };
   }
-  return { sh: sh, ix: ix, h: h, porK: porK, ultima: ultima, largura: cab.length, linhas: linhas };
+  return { sh: sh, ix: ix, h: h, porK: porK, ultima: ultima, largura: cab.length, linhas: linhas, vazias: vazias };
 }
 /* copia para a LEADS CLIENTES os atendimentos que ainda não estão lá (mais antigos primeiro) */
 function mkSincClientes_() {
@@ -597,11 +605,22 @@ function mkSincClientes_() {
   var ssM = SpreadsheetApp.openById(mkProp_("MK_PLANILHA_MARKETING"));
   var m = mkClientesMapa_(ssM), at = mkAtendimentos_(ssA).itens.slice();
   at.sort(function (a, b) { return (a.t || "").localeCompare(b.t || ""); });
-  var achado = {};
+  var achado = {}, emTodas = {}, lidas = {};
   MK_CORRETORES.forEach(function (c) {
-    try { mkLerCorretor_(c).linhas.forEach(function (l) { if (l.k && !achado[l.k]) achado[l.k] = c.nome; }); } catch (e) {}
+    try {
+      mkLerCorretor_(c).linhas.forEach(function (l) {
+        if (!l.k) return;
+        if (!achado[l.k]) achado[l.k] = c.nome;
+        (emTodas[l.k] = emTodas[l.k] || {})[c.nome] = 1;
+      });
+      lidas[c.nome] = 1;
+    } catch (e) {}
   });
-  var envios = mkEnviosMapa_(ssA), novos = 0, linha = m.ultima;
+  /* mk5: se alguma planilha de imobiliária não abriu, não apaga nada (não dá para ter certeza de quem foi enviado) */
+  var todasLidas = MK_CORRETORES.every(function (c) { return lidas[c.nome]; });
+  var envios = mkEnviosMapa_(ssA), novos = 0, linha = m.ultima, apagados = 0;
+  /* mk5: apaga o rodízio pré-preenchido nas linhas sem cliente (antes de escrever os novos nelas) */
+  if (todasLidas && m.ix.imob >= 0) m.vazias.forEach(function (r) { m.sh.getRange(r, m.ix.imob + 1).clearContent(); apagados++; });
   at.forEach(function (it) {
     if (!it.k || m.porK[it.k]) return;
     linha++;
@@ -617,27 +636,47 @@ function mkSincClientes_() {
     if (destino) {
       if (m.ix.imob >= 0) m.sh.getRange(linha, m.ix.imob + 1).setValue(MK_CURTO[destino] || destino);
       if (m.ix.hud >= 0) m.sh.getRange(linha, m.ix.hud + 1).setValue("SIM");
-    } else if (m.ix.hud >= 0) {
-      m.sh.getRange(linha, m.ix.hud + 1).setValue(/^SIM/i.test(it.mandou || "") ? "SIM" : "NÃO");
+    } else {
+      var mandou = /^SIM/i.test(it.mandou || "");
+      /* mk5: não enviado → IMOBILIÁRIA vazia (a linha pode ter vindo com rodízio pré-preenchido) */
+      if (m.ix.imob >= 0 && !mandou && todasLidas) m.sh.getRange(linha, m.ix.imob + 1).clearContent();
+      if (m.ix.hud >= 0) m.sh.getRange(linha, m.ix.hud + 1).setValue(mandou ? "SIM" : "NÃO");
     }
     m.porK[it.k] = { linha: linha };
     novos++;
   });
-  /* mk3 (25/11): linha sem HUDSON TRANSPÔS ganha SIM (está na planilha de uma imobiliária, com o nome dela na
-     IMOBILIÁRIA) ou NÃO (ainda não foi enviada) */
-  var mandouK = {}; at.forEach(function (it) { if (it.k && /^SIM/i.test(it.mandou || "")) mandouK[it.k] = 1; });
-  var marcados = 0;
-  if (m.ix.hud >= 0) m.linhas.forEach(function (l) {
-    if (l.hud) return;
-    var d = l.k ? achado[l.k] : "";
-    if (d) {
-      if (m.ix.imob >= 0 && !l.imob) m.sh.getRange(l.linha, m.ix.imob + 1).setValue(MK_CURTO[d] || d);
-      m.sh.getRange(l.linha, m.ix.hud + 1).setValue("SIM");
-    } else m.sh.getRange(l.linha, m.ix.hud + 1).setValue(l.k && mandouK[l.k] ? "SIM" : "NÃO");
-    marcados++;
+  /* mk5 (02/12): sem rodízio. Para cada cliente já na aba:
+     - foi enviado (registro do portal ou telefone achado numa imobiliária) → IMOBILIÁRIA = onde está, TRANSPÔS = SIM;
+     - TRANSPÔS = SIM à mão, ou SIM na ATENDIMENTOS → não mexe;
+     - senão → IMOBILIÁRIA vazia e TRANSPÔS = NÃO. */
+  var mandouK = {}, enviadoK = {};
+  at.forEach(function (it) {
+    if (!it.k) return;
+    if (/^SIM/i.test(it.mandou || "")) mandouK[it.k] = 1;
+    var e = envios[it.chave];
+    if (e && e.destino && e.destino !== MK_HUDSON && !enviadoK[it.k]) enviadoK[it.k] = e.destino;
   });
-  if (novos || marcados) mkLimparCache_();
-  return { ok: true, novos: novos, marcados: marcados };
+  var marcados = 0;
+  m.linhas.forEach(function (l) {
+    var d = l.k ? (enviadoK[l.k] || achado[l.k] || "") : "";
+    if (d) {
+      /* mantém a imobiliária escrita se o lead está mesmo na planilha dela (lead em duas planilhas) */
+      var atual = mkDoCurto_(l.imob);
+      var certo = atual && ((emTodas[l.k] || {})[atual] || atual === enviadoK[l.k]);
+      if (m.ix.imob >= 0 && !certo) { m.sh.getRange(l.linha, m.ix.imob + 1).setValue(MK_CURTO[d] || d); marcados++; }
+      if (m.ix.hud >= 0 && !/^SIM/i.test(l.hud)) { m.sh.getRange(l.linha, m.ix.hud + 1).setValue("SIM"); marcados++; }
+      return;
+    }
+    if (/^SIM/i.test(l.hud) || (l.k && mandouK[l.k])) {
+      if (m.ix.hud >= 0 && !l.hud) { m.sh.getRange(l.linha, m.ix.hud + 1).setValue("SIM"); marcados++; }
+      return;
+    }
+    if (todasLidas && m.ix.imob >= 0 && l.imob) { m.sh.getRange(l.linha, m.ix.imob + 1).clearContent(); apagados++; }
+    if (m.ix.hud >= 0 && !l.hud) { m.sh.getRange(l.linha, m.ix.hud + 1).setValue("NÃO"); marcados++; }
+  });
+  if (novos || marcados || apagados) mkLimparCache_();
+  if (apagados) console.log("LEADS CLIENTES: rodízio apagado em " + apagados + " célula(s)");
+  return { ok: true, novos: novos, marcados: marcados, apagados: apagados, todasLidas: todasLidas };
 }
 function mkClientesMarcar_(ssM, it, destino) {
   var m = mkClientesMapa_(ssM), r = it.k ? m.porK[it.k] : null;
