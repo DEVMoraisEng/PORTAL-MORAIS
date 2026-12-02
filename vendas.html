@@ -1166,7 +1166,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
         </select>
         <select id="hub-ano" onchange="aplicarFiltros('hub')"><option value="">Todos os anos</option></select>
           <select id="hub-periodo" onchange="aoTrocarPeriodo('hub')"><option value="">Qualquer período</option><option value="7d">Últimos 7 dias</option><option value="30d">Últimos 30 dias</option><option value="mes">Mês (escolher)</option><option value="intervalo">Intervalo (escolher)</option></select><select id="hub-mes" style="display:none" onchange="aplicarFiltros('hub')"><option value="">Mês…</option><option value="01">Janeiro</option><option value="02">Fevereiro</option><option value="03">Março</option><option value="04">Abril</option><option value="05">Maio</option><option value="06">Junho</option><option value="07">Julho</option><option value="08">Agosto</option><option value="09">Setembro</option><option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option></select><input type="date" id="hub-de" style="display:none" title="Data inicial" onchange="aplicarFiltros('hub')"><input type="date" id="hub-ate" style="display:none" title="Data final" onchange="aplicarFiltros('hub')">
-        <input class="busca" type="search" readonly onfocus="this.removeAttribute('readonly')" id="hub-busca" name="q_planilha_hub" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="Buscar por endereço, setor ou cidade…" oninput="aplicarFiltros('hub')">
+        <input class="busca" type="search" readonly onfocus="this.removeAttribute('readonly')" id="hub-busca" name="q_planilha_hub" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="Buscar em qualquer coluna: endereço, cliente, corretor, data…" oninput="aplicarFiltros('hub')">
         <span class="count" id="hub-count"></span>
       </div>
       <div class="info-bar" id="hub-info"></div>
@@ -1219,7 +1219,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
           </select>
           <select id="set-ano" onchange="aplicarFiltros('set')"><option value="">Todos os anos</option></select>
           <select id="set-periodo" onchange="aoTrocarPeriodo('set')"><option value="">Qualquer período</option><option value="7d">Últimos 7 dias</option><option value="30d">Últimos 30 dias</option><option value="mes">Mês (escolher)</option><option value="intervalo">Intervalo (escolher)</option></select><select id="set-mes" style="display:none" onchange="aplicarFiltros('set')"><option value="">Mês…</option><option value="01">Janeiro</option><option value="02">Fevereiro</option><option value="03">Março</option><option value="04">Abril</option><option value="05">Maio</option><option value="06">Junho</option><option value="07">Julho</option><option value="08">Agosto</option><option value="09">Setembro</option><option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option></select><input type="date" id="set-de" style="display:none" title="Data inicial" onchange="aplicarFiltros('set')"><input type="date" id="set-ate" style="display:none" title="Data final" onchange="aplicarFiltros('set')">
-          <input class="busca" type="search" readonly onfocus="this.removeAttribute('readonly')" id="set-busca" name="q_planilha_set" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="Buscar…" oninput="aplicarFiltros('set')">
+          <input class="busca" type="search" readonly onfocus="this.removeAttribute('readonly')" id="set-busca" name="q_planilha_set" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="Buscar em qualquer coluna: endereço, cliente, corretor, data…" oninput="aplicarFiltros('set')">
           <span class="count" id="set-count"></span>
         </div>
         <div class="info-bar" id="set-info"></div>
@@ -3997,9 +3997,9 @@ function renderTabela(ctx){
     const dv=getV(v.valores,"DATA DA VENDA");
     const vendida=!!dv;
     const completo=processoCompleto(v.valores);
-    // cliente e CPF saíram do dist/ (dado pessoal) — a busca da planilha cobre
-    // o que continua público: endereço, setor e cidade.
-    const busca=[getV(v.valores,"ENDEREÇO"),getV(v.valores,"SETOR"),getV(v.valores,"CIDADE")].join(" ").toLowerCase();
+    /* 02/12/2026 (dono): a busca procura em QUALQUER coluna da planilha. As colunas publicadas vão aqui;
+       as protegidas (CLIENTES, CPF, WhatsApp…) vêm do servidor só para quem tem acesso (buscaSensCarregar). */
+    const busca=textoBuscaLinha(v);
     const cidade=getV(v.valores,"CIDADE")||"";
     const sit=situacoesDe(v.valores,v).join(",");
     const ano=anoDe(v.valores);
@@ -4212,8 +4212,48 @@ function intervaloDoPeriodo(ctx){
   }
   return null;
 }
+/* ---------- BUSCA EM QUALQUER COLUNA (02/12/2026, pedido do dono) ----------
+   "Escreve algo que existe e filtra": endereço, cliente, corretor, banco, data (dd/mm/aaaa), valor…
+   Vários termos = todos têm que aparecer na linha ("joao ravena"). Sem diferença de acento e maiúscula. */
+function normBusca(t){ return String(t==null?"":t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," "); }
+function textoBuscaLinha(v){
+  const partes=[getV(v.valores,"ENDEREÇO"),getV(v.valores,"SETOR"),getV(v.valores,"CIDADE")];
+  const casa=getV(v.valores,"CASA"); if(casa!=null&&casa!=="") partes.push("casa "+casa);
+  (SCHEMA||[]).forEach(c=>{
+    if(c.sensivel||c.tipo==="files") return;
+    const val=getV(v.valores,c.nome); if(val==null||val==="") return;
+    const txt=celulaTexto(c,val); if(txt) partes.push(txt);
+    if(c.tipo==="number"||c.tipo==="date") partes.push(String(val));   // também o valor cru (250000, 2026-11-30)
+  });
+  return normBusca(partes.join(" | "));
+}
+function buscaBate(termos, pub, sens){
+  const alvo=(pub||"")+(sens?" | "+sens:"");
+  if(alvo.indexOf(termos.join(" "))>=0) return true;                     // o texto inteiro, como foi escrito
+  /* palavras soltas em qualquer ordem ("joao ravena") — só com palavras de 3+ letras, senão "casa 2"
+     acharia toda casa que tem um "2" em qualquer coluna */
+  return termos.length>1 && termos.every(t=>t.length>=3) && termos.every(t=>alvo.indexOf(t)>=0);
+}
+/* campos protegidos: o servidor devolve o texto (id → texto) só para quem tem acesso VENDAS/OBRAS.
+   Fica só na memória desta aba — nunca no localStorage. */
+let BUSCA_SENS=null, BUSCA_SENS_PEDIDO=null;
+function buscaSensCarregar(ctx){
+  if(BUSCA_SENS||BUSCA_SENS_PEDIDO) return;
+  if(typeof S==="undefined"||!S||!S.token) return;
+  const cols=(SCHEMA||[]).filter(c=>c.sensivel&&c.tipo!=="files").map(c=>c.nome);
+  if(!cols.length){ BUSCA_SENS={}; return; }
+  BUSCA_SENS_PEDIDO=ler({action:"vendasBuscaSens",colunas:cols}).then(r=>{
+    if(r&&r.ok){
+      const m={}; Object.keys(r.itens||{}).forEach(k=>{ m[k.replace(/-/g,"")]=normBusca(r.itens[k]); });
+      BUSCA_SENS=m;
+      ["hub","set"].forEach(c=>{ const el=document.getElementById(c+"-busca"); if(el&&el.value.trim()) aplicarFiltros(c); });
+    } else { setTimeout(()=>{ BUSCA_SENS_PEDIDO=null; },60000); }   /* servidor sem a ação ainda / sem acesso: tenta de novo depois */
+  }).catch(()=>{ setTimeout(()=>{ BUSCA_SENS_PEDIDO=null; },60000); });
+}
 function aplicarFiltros(ctx){
-  const q=(document.getElementById(ctx+"-busca").value||"").toLowerCase();
+  const qBruto=(document.getElementById(ctx+"-busca").value||"").trim();
+  const termos=normBusca(qBruto).split(/\s+/).filter(Boolean);
+  if(termos.length) buscaSensCarregar(ctx);
   const cid=document.getElementById(ctx+"-cidade").value;
   const sit=document.getElementById(ctx+"-situacao").value;
   const ano=document.getElementById(ctx+"-ano").value;
@@ -4228,7 +4268,7 @@ function aplicarFiltros(ctx){
   const gcapCasa=g=>gcapFiltro.some(f=>f===g||(f==="apagar"&&(g==="vencido"||g==="semana"||g==="aberto")));
   let visiveis=0;
   document.querySelectorAll("#"+ctx+"-wrap tbody tr").forEach(tr=>{
-    let ok = tr.dataset.b.indexOf(q)>=0;
+    let ok = !termos.length || buscaBate(termos, tr.dataset.b, BUSCA_SENS&&BUSCA_SENS[String(tr.dataset.id||"").replace(/-/g,"")]);
     if(ok && cid) ok = tr.dataset.cidade===cid;
     if(ok && sit){
       const tags=","+tr.dataset.sit+",";
