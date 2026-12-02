@@ -4227,6 +4227,73 @@
     "q": 1,
     "cond": "arrimo"
    }
+  },
+  {
+   "idx": "18.14",
+   "cod": "MAI-SIN-105071",
+   "cat": "C",
+   "nome": "Pilares de 8 mm, seção 7 x 14 cm",
+   "un": "m",
+   "q_ref": 0.0,
+   "regra": {
+    "t": "revit",
+    "arred": "teto",
+    "disc": "EST",
+    "revit": [
+     "Pilares de 8 mm, seção 7 x 14 cm"
+    ],
+    "padrao": {
+     "t": "fixo",
+     "q": 0
+    },
+    "secao": "arrimo",
+    "cond": "arrimo"
+   }
+  },
+  {
+   "idx": "18.15",
+   "cod": "MAI-SIN-105121",
+   "cat": "C",
+   "nome": "Vigas de arrimo 8 mm, seção 7 x 14 cm",
+   "un": "m",
+   "q_ref": 0.0,
+   "regra": {
+    "t": "revit",
+    "arred": "teto",
+    "disc": "EST",
+    "revit": [
+     "Viga 8 mm, seção 7 x 14 cm",
+     "Vigas de arrimo 8 mm, seção 7 x 14 cm"
+    ],
+    "padrao": {
+     "t": "fixo",
+     "q": 0
+    },
+    "secao": "arrimo",
+    "cond": "arrimo"
+   }
+  },
+  {
+   "idx": "18.16",
+   "cod": "MAI-SIN-105060",
+   "cat": "C",
+   "nome": "Viga de baldrame 8 mm, seção 7 x 14 cm",
+   "un": "m",
+   "q_ref": 0.0,
+   "regra": {
+    "t": "revit",
+    "arred": "teto",
+    "disc": "EST",
+    "revit": [
+     "Viga de baldrame 8 mm, seção 7 x 14 cm"
+    ],
+    "padrao": {
+     "t": "fixo",
+     "q": 0
+    },
+    "secao": "arrimo",
+    "cond": "arrimo"
+   }
   }
  ]
 }
