@@ -405,7 +405,7 @@ html[data-tema="escuro"] .orc-kpis .kp b{color:var(--text)}
 .orc-vazio{padding:30px;text-align:center;color:var(--text3);background:var(--sup);border:1px dashed var(--border2);border-radius:12px}
 .orc-tab{border:1px solid var(--border2);border-radius:12px;overflow:auto;background:var(--sup)}
 .orc-tab table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px}
-.orc-tab table{min-width:1030px}   /* 30/11: no celular a planilha rola dentro do quadro em vez de espremer a descrição */
+.orc-tab table{min-width:1180px}   /* 30/11: no celular a planilha rola dentro do quadro em vez de espremer a descrição */
 .orc-tab thead th{position:sticky;top:0;background:var(--azul);color:#fff;font-size:10px;letter-spacing:.4px;text-transform:uppercase;padding:8px 8px;text-align:center;z-index:1;border-right:1px solid rgba(255,255,255,.18)}
 .orc-tab th.n,.orc-tab td.n{text-align:right}
 /* 25/11/26 (dono): colunas centralizadas e com divisão vertical (a descrição continua à esquerda) */
@@ -631,6 +631,26 @@ html[data-tema="escuro"] .d3-inf .d3-al{background:#3d1d1a;color:#ffb4ab}
 @media (max-width:700px){.obs-proj{margin:10px 10px 0}.obs-proj textarea,.op-pa select,.hc-l select,.orc-tab td.obs textarea{font-size:16px}.op-bs .bt,.op-fin,.cf-ok,.ob-ft,.av-ok,.op-al{min-height:44px}.op-cola{display:none}.av-ok{padding:0 12px}}
 
 html[data-tema="escuro"] .orc-tab .tg.mc{color:#d4b8f5;background:#2c2140;border-color:#4b3870}
+/* 02/12/26 — coluna PORTAL × MC: onde o item está e as quantidades Revit / planilha / MC (por código) */
+.orc-tab td.vcc{padding:5px 6px;vertical-align:middle}
+.orc-tab .vc{display:block;font-size:10.5px;font-weight:800;border-radius:6px;padding:3px 6px;border:1px solid;line-height:1.25;margin-bottom:3px}
+.orc-tab .vc.lig{color:#1E7A4C;background:#E8F6EE;border-color:#BFE5CF}
+.orc-tab .vc.spt{color:#9A5B00;background:#FFF4E0;border-color:#F5D9A6}
+.orc-tab .vc.smc{color:#1D4E89;background:#E8F0FB;border-color:#BCD0EE}
+.orc-tab .vc.exc,.orc-tab .vc.sem{color:#B42318;background:#FEF0EE;border-color:#F7C6C0}
+.orc-tab .vc.pt0,.orc-tab .vc.env,.orc-tab .vc.zer{color:var(--text3);background:var(--bg2,#F2F4F7);border-color:var(--border2)}
+.orc-tab .vc-q{display:flex;justify-content:space-between;gap:6px;font-size:10.5px;color:var(--text3);padding:0 2px;line-height:1.35}
+.orc-tab .vc-q b{color:var(--text);font-weight:700}
+.orc-tab .vc-q.dif b{color:#B42318}
+.orc-tab .vc-n{font-size:9.5px;color:#9A5B00;font-weight:700;margin-top:2px}
+.orc-tab .vc-b{margin-top:4px;width:100%;min-height:44px;border:1px solid var(--azul);background:transparent;color:var(--azul);border-radius:6px;font:inherit;font-size:10.5px;font-weight:800;cursor:pointer}
+.orc-tab .vc-b:hover{background:var(--azul);color:#fff}
+html[data-tema="escuro"] .orc-tab .vc.lig{color:#7EE0A8;background:#173528;border-color:#24533d}
+html[data-tema="escuro"] .orc-tab .vc.spt{color:#FFCF85;background:#3a2a10;border-color:#6b4d1c}
+html[data-tema="escuro"] .orc-tab .vc.smc{color:#9CC3F5;background:#15263d;border-color:#2b4a72}
+html[data-tema="escuro"] .orc-tab .vc.exc,html[data-tema="escuro"] .orc-tab .vc.sem{color:#ffaba1;background:#3d1d1a;border-color:#6b2d27}
+html[data-tema="escuro"] .orc-tab .vc.pt0,html[data-tema="escuro"] .orc-tab .vc.env,html[data-tema="escuro"] .orc-tab .vc.zer{background:#1f2933}
+html[data-tema="escuro"] .orc-tab .vc-q.dif b{color:#ffaba1}
 .orc-envio.pronto{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1.5px dashed var(--verde);background:rgba(76,217,100,.06);color:var(--text)}
 .orc-envio.pronto small.mu{color:var(--text4);font-weight:600}
 .orc-envio.livre{flex-direction:row;align-items:center;gap:8px;border-style:dashed;border-color:var(--border2);background:var(--sup);color:var(--text3)}
@@ -919,7 +939,7 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
 <script src="app.js?v=47"></script>
 <script src="rf-rotas.js?v=11"></script>
 <script src="atv-contadores.js?v=1"></script>
-<script src="js/obra-orcamento.js?v=29"></script>
+<script src="js/obra-orcamento.js?v=30"></script>
 <script src="js/obra-obs-projeto.js?v=3"></script>
 <script>
 /* ---------- tema ---------- */
