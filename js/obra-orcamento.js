@@ -132,7 +132,7 @@
   /* ---------------- carregamentos ---------------- */
   async function carregarModelo() {
     if (MODELO) return MODELO;
-    const r = await fetch("orcamento/modelo-casa-rua.json?v=6", { cache: "no-cache" });
+    const r = await fetch("orcamento/modelo-casa-rua.json?v=7", { cache: "no-cache" });
     if (!r.ok) throw new Error("não carregou o modelo do orçamento (HTTP " + r.status + ")");
     MODELO = await r.json();
     try { const g = await fetch("orcamento/grupos-mc.json?v=1", { cache: "no-cache" }); if (g.ok) { const j = await g.json(); GRUPOS_ITENS = j.itens || {}; GRUPOS_ITENS_N = j.n || 8; } } catch (e) {}
@@ -309,6 +309,13 @@
           loucas: loucas, txt: NN(v.filter(c => typeof c === "string").join(" ")) });
       });
     });
+    /* 02/12/26 (dono: "não está colocando os itens de arrimo na etapa deles, está ficando sem o bloco"): no Revit a
+       tabela QUANTITATIVO EM m² agrupa os blocos do arrimo na seção "23.2 Blocos de concreto" — sem "arrimo" no nome.
+       Vale o número: seção cujo índice começa pelo número de uma seção "… Muro de arrimo" (23 nas tabelas da MACEIO)
+       também é do arrimo. */
+    const raizSec = sc => (String(sc || "").match(/^(\d+)(?:\.\d+)*\s/) || [])[1] || "";
+    const raizesArrimo = new Set(out.filter(x => x.arrimo).map(x => raizSec(x.secao)).filter(Boolean));
+    out.forEach(x => { if (!x.arrimo && raizesArrimo.has(raizSec(x.secao))) x.arrimo = true; });
     return out;
   }
   /* mão de obra por casa: seções "Casa 1", "Casa 2"… e linhas DESCRIÇÃO | ÁREA | AMBIENTE */
@@ -408,6 +415,10 @@
     (revit && revit.linhas || []).forEach(x => { if (x.dims) { const b = bancadaCat(x); x.cat = b.cod; x.perto = b.perto; } });
     /* 30/11/26: a tabela LOUÇAS E METAIS serve só para contar (tanques) — as peças dela não viram linha da planilha */
     (revit && revit.linhas || []).forEach(x => { if (x.loucas) usados.add(x); });
+    /* 02/12/26: nomes do Revit que algum item FORA do arrimo usa. Item do arrimo (regra.secao) pega também a linha do
+       Revit que veio sem a seção do arrimo quando nenhum item de fora a usa (ex.: blocos e canaletas do arrimo) */
+    const foraArrimo = new Set();
+    M.itens.forEach(i => { const r = i.regra || {}; if (r.t === "revit" && !r.secao) [i.nome].concat(r.revit || []).forEach(n => foraArrimo.add(chave(n))); });
     let seq = 0;
     const nova = (it, extra) => Object.assign({ id: "l" + (++seq), etapa: paiDe(it.idx), idx: it.idx, orig: it.idx, cod: it.cod, cat: it.cat, nome: it.nome, un: it.un, q: 0, origem: "", aviso: "",
       qref: it.q_ref ? Math.round(it.q_ref / (M.casas_ref || 2) * (nC || 1) * 100) / 100 : null }, extra);
@@ -431,7 +442,7 @@
           /* 30/11/26: o JOELHO ESG 50 x 90 saía duas vezes porque o modelo tinha o item 13.2.18 (hidráulicas) com o mesmo
              nome/código do 13.1.14 (esgoto) — o 13.2.18 saiu do modelo. Aqui NÃO se bloqueia linha já usada: o 18.1 (mão de
              obra do arrimo) e o 18.4 (reboco do arrimo) usam de propósito a mesma linha do Revit. */
-          const rows = (revit && revit.linhas || []).filter(x => (ks.has(x.k) || (x.cat && it.cod && String(x.cat[1]) === String(it.cod))) && (!r.disc || x.disc === r.disc) && (!!r.secao === x.arrimo));
+          const rows = (revit && revit.linhas || []).filter(x => (ks.has(x.k) || (x.cat && it.cod && String(x.cat[1]) === String(it.cod))) && (!r.disc || x.disc === r.disc) && (r.secao ? (x.arrimo || !foraArrimo.has(x.k)) : !x.arrimo));
           if (rows.length) {
             rows.forEach(x => usados.add(x));
             const base = rows.reduce((s, x) => s + x.q, 0), m = mult[r.disc] || 1, fa = r.fator || 1;
@@ -529,7 +540,7 @@
     /* o que veio do Revit e não está no modelo: entra no fim da etapa pelo índice da seção do Revit */
     (revit && revit.linhas || []).filter(x => !usados.has(x)).forEach(x => {
       const c = x.dims ? x.cat : CAT_MAP && CAT_MAP.chave[x.k];   // 25/11: item do MC com o mesmo nome (ou a mesma medida, nas bancadas)
-      const et = etapaDaSecao(x.secao);
+      const et = etapaDaSecao(x.secao, x.arrimo);
       const m = mult[x.disc] || 1;
       /* 30/11/26 (dono: "esse item está aparecendo duas vezes" — GRAMA ESMERALDA pela área dos ambientes e de novo pela
          tabela QUANTITATIVO EM m²): o item do MC já está na planilha por uma regra do modelo — não entra outra linha.
@@ -661,7 +672,10 @@
     return "";
   }
   function paiDe(idx) { const p = String(idx || "").split("."); p.pop(); return p.join(".") || String(idx || ""); }
-  function etapaDaSecao(secao) {
+  function etapaDaSecao(secao, arrimo) {
+    /* 02/12/26: linha do arrimo vai para a etapa do arrimo antes de tudo — o número da seção é o do Revit ("17 Muro de
+       arrimo", "23.2 Blocos de concreto") e não bate com o índice do orçamento (17 aqui é Documentação final) */
+    if (arrimo) { const e = MODELO.etapas.find(x => /ARRIMO/.test(NN(x.nome))); if (e) return e.idx; }
     const m = String(secao || "").match(/^(\d+(?:\.\d+)*)\s+(.*)$/);
     if (m) { const e = MODELO.etapas.find(x => x.idx === m[1]) || MODELO.etapas.find(x => NN(x.nome) === NN(m[2])); if (e) return e.idx; }
     if (/ARRIMO/.test(NN(secao))) { const e = MODELO.etapas.find(x => /ARRIMO/.test(NN(x.nome))); if (e) return e.idx; }
