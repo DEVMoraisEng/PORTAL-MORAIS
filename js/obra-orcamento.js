@@ -773,7 +773,7 @@
       if (p && p.ok && p.previa && p.previa.dados && Array.isArray(p.previa.dados.linhas)) {
         const d = p.previa.dados;
         { let k = 0; (d.linhas || []).forEach(l => { if (!l.id) l.id = "m" + Date.now().toString(36) + (++k); }); }     /* 30/11: linha que o robô trouxe do MC vem sem id */
-        Object.assign(s, { resolvidos: d.resolvidos || {}, alertasOk: d.alertas_ok || {}, hidCasas: d.hid_casas || [], projetos: d.projetos || [], revitVisto: d.revit_visto || "" });
+        Object.assign(s, { resolvidos: d.resolvidos || {}, alertasOk: d.alertas_ok || {}, hidCasas: d.hid_casas || [], projetos: d.projetos || [], revitVisto: d.revit_visto || "", autoMud: d.auto_mud || null });
         Object.assign(s, { linhas: d.linhas, apagados: d.apagados || [], mo: d.mo || [], faltando: d.faltando || [], mult: d.mult || {}, alertas: d.alertas || [], contratos: d.contratos || null, info: d.info || null, nomesEtapa: d.nomes_etapa || {}, nCasas: d.n_casas || Number(o.n_casas) || 1, versao: p.previa.versao, salvoPor: p.previa.salvo_por,
           salvoEm: p.previa.salvo_em, revitEm: d.revit_em || "", sujo: false, carregando: false, msg: "", origemTxt: "salva" });
         lerOk(s); lerHist(s, d.proj_hist); precificar(s);
@@ -883,6 +883,14 @@
     if (rv && rv.hidPub && !hidPorCasa(s)) s.hidCasas = rv.hidPub;
     if (!rv || rv.erro) { s.carregando = false; s.msg = ""; g.OrcObra.repintar(); g.toast && g.toast("Não li o Revit: " + ((rv && rv.erro) || "erro") + " — a planilha ficou como estava."); return; }
     try { registrarHist(s, rv, mudancasDoRevit(s, o, rv)); } catch (e) {}      /* a versão nova guarda o que mudou ANTES de aplicar */
+    const t = aplicarRevit(s, o, rv);
+    Object.assign(s, { mudancas: null, rvNovo: null });
+    g.OrcObra.repintar();
+    g.toast && g.toast(t + ". Confira e salve (💾).");
+  }
+  /* aplica na planilha o que o Revit (e as regras do modelo) dão hoje, sem mexer no que foi editado à mão.
+     Usado pelo ⟳ Atualizar do Revit e, desde 02/12/26, sozinho ao abrir a planilha (verificarRevit). Devolve o resumo. */
+  function aplicarRevit(s, o, rv) {
     const { gx, novas } = novasDoRevit(s, o, rv);
     if (rv.hidPorCasa) s.mult = Object.assign({}, s.mult, { HID: 1 });
     if (rv.hidErro) gx.alertas.push("Hidro por casa: " + rv.hidErro);
@@ -915,11 +923,10 @@
     s.mo = rv.mo || []; s.faltando = gx.faltando || [];
     if (s.contratos) { const nv = gerarContratos(s); s.contratos = s.contratos.map(k => { const n = nv.find(x => x.id === k.id); if (!n || k.id !== "412") return k;
       n.linhas.forEach(l => { const v = k.linhas.find(x => x.casa === l.casa && x.item === l.item); if (v) l.preco = v.preco; }); return Object.assign({}, k, { linhas: n.linhas }); }); }
-    Object.assign(s, { revitEm: rv.em || s.revitEm || "", sujo: true, carregando: false, msg: "", projetos: rv.projetos || s.projetos || [], mudancas: null, rvNovo: null });
-    g.OrcObra.repintar();
-    g.toast && g.toast("Revit atualizado: " + trocadas + " linha(s) com quantidade nova · " + mantidas + " editada(s) por você ficaram como estavam" + (tiradas ? " · " + tiradas + " linha(s) que não vêm mais do Revit saíram" : "") +
+    Object.assign(s, { revitEm: rv.em || s.revitEm || "", sujo: true, carregando: false, msg: "", projetos: rv.projetos || s.projetos || [] });
+    return "Revit atualizado: " + trocadas + " linha(s) com quantidade nova · " + mantidas + " editada(s) por você ficaram como estavam" + (tiradas ? " · " + tiradas + " linha(s) que não vêm mais do Revit saíram" : "") +
       (faltam.length - casadas > 0 ? " · " + (faltam.length - casadas) + " item(ns) novo(s) do Revit entrou(aram) marcado(s) no fim da etapa" : "") +
-      (casadas ? " · " + casadas + " já estava(m) na planilha e foi(ram) casado(s), sem repetir" : "") + ". Confira e salve (💾).");
+      (casadas ? " · " + casadas + " já estava(m) na planilha e foi(ram) casado(s), sem repetir" : "");
   }
   /* 30/11/26 (dono: "alerta sobre alterações — sempre que tiver uma alteração no projeto, colocar um alerta; ao passar o
      mouse ou clicar, listar tudo que trocou em relação à versão antiga"). Ao abrir a planilha salva, o portal lê de novo,
@@ -932,11 +939,31 @@
     let rv; try { await carregarModelo(); await carregarCatalogo(); rv = await carregarRevit(o.id, { hidCasas: s.hidCasas }); } catch (e) { rv = { erro: String(e.message || e) }; }
     s.verificando = false;
     if (!rv || rv.erro || s.carregando) return;
-    s.mudancas = mudancasDoRevit(s, o, rv); s.rvNovo = { em: rv.em, projetos: rv.projetos || [] };
-    registrarHist(s, rv, s.mudancas);
+    const M = mudancasDoRevit(s, o, rv);
+    s.mudancas = M; s.rvNovo = { em: rv.em, projetos: rv.projetos || [] };
+    registrarHist(s, rv, M);
     if (!s.projetos || !s.projetos.length) s.projetos = rv.projetos || [];
+    /* 02/12/26 (dono: "sempre que mudar no Revit já atualiza na planilha automaticamente, desde que o orçamento não tenha
+       sido gerado no MC — mas mantém o alerta das alterações"). Mudou alguma coisa e o orçamento ainda não está no MC
+       (nem importado, nem sincronizado): aplica sozinho (o que foi editado à mão fica) e salva, se não havia edição por
+       salvar. O alerta continua, com a lista do que mudou, até alguém clicar ✓ Visto — vai salvo com a planilha. */
+    if ((M.lista.length || M.projetos.length) && !orcNoMC(s) && s.podeSalvar !== false) {
+      const tinhaEdicao = !!s.sujo && !(s.migrou && s.migrou.length);     /* sujo só pelas regras novas do modelo: salva junto */
+      let t = "";
+      try { t = aplicarRevit(s, o, rv); } catch (e) { g.OrcObra.repintar(); return; }
+      s.autoMud = Object.assign({}, M, { auto: true, aplicado_em: new Date().toISOString(), sig: "auto|" + M.sig });
+      s.mudancas = s.autoMud; s.rvNovo = null;
+      g.OrcObra.repintar();
+      if (!tinhaEdicao) await salvar(o, "Projeto do Revit mudou — planilha atualizada e salva sozinha (" + t.replace(/^Revit atualizado: /, "") + ")");
+      else g.toast && g.toast("Projeto do Revit mudou — " + t + ". Você tinha edições por salvar: confira e salve (💾).");
+      return;
+    }
+    /* sem mudança nova: continua o alerta da última atualização automática até alguém dar ✓ Visto */
+    if (!M.lista.length && !M.projetos.length && s.autoMud && s.revitVisto !== s.autoMud.sig) s.mudancas = s.autoMud;
     g.OrcObra.repintar();
   }
+  /* o orçamento desta obra já está no MC: importado/editado pelo robô (situação FEITO) ou sincronizado */
+  const orcNoMC = s => { const e = itemEnvio(s, "orcamento") || {}; return syncOn(s) || e.situacao === "FEITO"; };
   function mudancasDoRevit(s, o, rv) {
     const { novas } = novasDoRevit(s, o, rv), apagados = new Set(s.apagados || []), vistas = new Set(), M = [];
     const discDe = l => (l && l.revit && l.revit.disc) || (l && l.refs && l.refs[0] && String(l.refs[0]).split("|")[0]) || "";
@@ -1026,21 +1053,21 @@
     if (vis) {
       const n = M.lista.length + M.projetos.length, temProj = M.doRevit.length || M.projetos.length;
       const dica = M.projetos.map(x => x.txt).concat(M.lista.map(x => x.txt)).slice(0, 14).join("\n") + (n > 14 ? "\n… e mais " + (n - 14) : "");
-      h += `<button class="op-al ${temProj ? "" : "rg"}" title="${escH(dica)}" onclick="OrcObra.verMudancas()" aria-expanded="${!!s.verMud}">${temProj ? "⚠ Projeto alterado" : "ℹ Regras do orçamento mudaram"} · ${n} ${n === 1 ? "mudança" : "mudanças"} ${s.verMud ? "▾" : "▸"}</button>`;
+      h += `<button class="op-al ${temProj ? "" : "rg"}" title="${escH(dica)}" onclick="OrcObra.verMudancas()" aria-expanded="${!!s.verMud}">${temProj ? "⚠ Projeto alterado" : "ℹ Regras do orçamento mudaram"} · ${n} ${n === 1 ? "mudança" : "mudanças"}${M.auto ? " · já aplicadas na planilha" : ""} ${s.verMud ? "▾" : "▸"}</button>`;
     } else if (s.verificando) h += `<span class="mu">conferindo se o projeto mudou…</span>`;
     h += `</div>`;
     if (vis && s.verMud) {
       const grupo = (tit, L) => L.length ? `<div class="om-g"><b>${escH(tit)}</b><ul>${L.map(x => `<li class="${x.t || ""}${x.ed ? " ed" : ""}">${x.t === "entra" ? "＋ " : x.t === "sai" ? "－ " : "↻ "}${escH(x.txt)}</li>`).join("")}</ul></div>` : "";
       const porD = {}; M.doRevit.forEach(x => { (porD[x.disc] = porD[x.disc] || []).push(x); });
-      h += `<div class="orc-mud"><div class="om-h">O que mudou em relação à versão desta planilha${M.em ? " · Revit publicado em " + escH(dtBr(M.em)) : ""}</div>
+      h += `<div class="orc-mud"><div class="om-h">${M.auto ? "Aplicado sozinho na planilha em " + escH(dtBr(M.aplicado_em)) + " (o orçamento ainda não foi gerado no MC) — o que mudou" : "O que mudou em relação à versão desta planilha"}${M.em ? " · Revit publicado em " + escH(dtBr(M.em)) : ""}</div>
         ${M.projetos.length ? `<div class="om-g"><b>Projetos publicados de novo</b><ul>${M.projetos.map(x => `<li>📐 ${escH(x.txt)}</li>`).join("")}</ul></div>` : ""}
         ${Object.keys(porD).sort().map(d => grupo("Revit · " + (NOME_D[d] || d), porD[d])).join("")}
         ${grupo("Regras do orçamento / dados da obra", M.regras)}
-        <div class="om-b">${travaEd(s) ? `<span class="mu">🔒 a planilha está travada — libere para aplicar</span>` : `<button class="bt" onclick="OrcObra.atualizarRevit()">⟳ Aplicar (Atualizar do Revit)</button>`}<button class="bt ghost" onclick="OrcObra.mudancasVistas()">✓ Visto — esconder até a próxima mudança</button></div></div>`;
+        <div class="om-b">${M.auto ? "" : travaEd(s) ? `<span class="mu">🔒 a planilha está travada — libere para aplicar</span>` : `<button class="bt" onclick="OrcObra.atualizarRevit()">⟳ Aplicar (Atualizar do Revit)</button>`}<button class="bt ghost" onclick="OrcObra.mudancasVistas()">✓ Visto — esconder até a próxima mudança</button></div></div>`;
     }
     return h;
   }
-  async function salvar(o) {
+  async function salvar(o, msgOk) {
     const s = ST[sT(o.id)]; if (!s) return;
     s.salvando = true; g.OrcObra.repintar();
     const dados = { modelo: MODELO && MODELO.versao, linhas: s.linhas.map(l => { const c = Object.assign({}, l); delete c.semCat; delete c.inativo; return c; }),
@@ -1048,11 +1075,12 @@
       n_casas: s.nCasas || null, contratos: s.contratos || null, info: s.info || null, nomes_etapa: s.nomesEtapa || {},
       /* 30/11/26: pontos da conferência resolvidos, avisos gerais vistos, hidro por casa, datas dos projetos e a última
          publicação do Revit que alguém já conferiu (o alerta de projeto alterado some até publicarem de novo) */
-      resolvidos: s.resolvidos || {}, alertas_ok: s.alertasOk || {}, hid_casas: s.hidCasas || [], projetos: s.projetos || [], revit_visto: s.revitVisto || "", proj_hist: s.projHist || {} };
+      resolvidos: s.resolvidos || {}, alertas_ok: s.alertasOk || {}, hid_casas: s.hidCasas || [], projetos: s.projetos || [], revit_visto: s.revitVisto || "", proj_hist: s.projHist || {},
+      auto_mud: s.autoMud || null };
     let r; try { r = await g.chamar({ action: "orcPreviaSalvar", obra_id: o.id, obra: o.titulo || "", versao: s.versao == null ? null : s.versao, dados: dados }, 60000); } catch (e) { r = { ok: false, erro: "sem conexão" }; }
     s.salvando = false;
     if (r && r.ok) { Object.assign(s, { versao: r.versao, salvoPor: r.salvo_por, salvoEm: r.salvo_em, sujo: false }); if (r.envio) s.envio = r.envio;
-      g.toast && g.toast(r.retravou ? "Orçamento salvo ✓ — o robô leva ao Mais Controle em até 2 min e a planilha travou de novo" : "Orçamento salvo ✓"); }
+      g.toast && g.toast(r.retravou ? "Orçamento salvo ✓ — o robô leva ao Mais Controle em até 2 min e a planilha travou de novo" : (msgOk || "Orçamento salvo ✓")); }
     else if (r && r.erro === "TRAVADO_SYNC") { if (r.envio) s.envio = r.envio; g.toast && g.toast("Não salvou: a planilha está travada (sincronizada com o MC). Peça a liberação de " + quemDesbloqueia(s) + " para editar."); }
     else if (r && r.erro === "OUTRA_VERSAO") g.toast && g.toast("Não salvou: " + (r.salvo_por || "alguém") + " salvou outra versão antes. Abra de novo para ver.");
     else g.toast && g.toast("Não salvou: " + ((r && r.erro) || "erro"));
