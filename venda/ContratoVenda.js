@@ -1593,7 +1593,11 @@ var ContratoVenda = (function () {
       if (g === "Conta de recebimento") { conta = true; outras.push(s); return; }
       if (g === "Corretor" && FALTA_CORRETOR[item]) {
         if (/^cadastro/.test(item)) criar.corretor = true;
-        return poe("corretor", FALTA_CORRETOR[item]);
+        poe("corretor", FALTA_CORRETOR[item]);
+        /* 03/12/2026 (Juliana: "preenche certinho e no final não gera"): casa de rua exige o e-mail do corretor (ele assina).
+           Cadastro novo pedia só CRECI e CPF/CNPJ, salvava e voltava cobrando o e-mail — agora pede tudo de uma vez. */
+        if (/^cadastro/.test(item) && opts.modelo !== "CONDOMINIO") poe("corretor", ["E-MAIL"]);
+        return;
       }
       if (g === "Loteamento" || g === "Condomínio") {
         if (/^cadastro em LOTEAMENTOS/.test(item)) {
@@ -1780,6 +1784,14 @@ var ContratoVenda = (function () {
     v = v || {};
     return !!txt(v.pix).trim() && !txt(v.banco).trim() && !txt(v.agencia).trim() && !txt(v.conta).trim();
   }
+  /* 03/12/2026 (Juliana: "não aceita pôr o banco, não salva"): o que falta numa conta para ela servir ao contrato — a MESMA
+     régua do faltasContrato (banco + agência + conta, ou só a chave Pix). [] = serve. Só nomes de campo, nenhum valor. */
+  function faltaNaConta(v) {
+    v = v || {};
+    if (contaSoPix(v)) return [];
+    return [["banco", "banco"], ["agencia", "agência"], ["conta", "número da conta"]]
+      .filter(function (x) { return !txt(v[x[0]]).trim(); }).map(function (x) { return x[1]; });
+  }
   /* 27/11/2026: ", representada por seu corretor FULANO, CRECI nº X, CPF nº Y" (só o que o cadastro tiver) */
   function corretorPessoaTexto(pe) {
     if (!pe || !txt(pe.nome).trim()) return "";
@@ -1914,7 +1926,7 @@ var ContratoVenda = (function () {
     apelidos: apelidos, creciDaLeitura: creciDaLeitura, planoCreci: planoCreci,   /* 27/11/2026 */
     CAMPOS_PAGAMENTO_CORRETOR: CAMPOS_PAGAMENTO_CORRETOR, formaComissaoCorretor: formaComissaoCorretor,   /* 05/11/2026 */
     estadoComissaoCorretor: estadoComissaoCorretor, formaPorExtenso: formaPorExtenso,
-    validarContaDigitada: validarContaDigitada, contaSoPix: contaSoPix, cnpjValido: cnpjValido, telefoneFormatado: telefoneFormatado,
+    validarContaDigitada: validarContaDigitada, contaSoPix: contaSoPix, faltaNaConta: faltaNaConta, cnpjValido: cnpjValido, telefoneFormatado: telefoneFormatado,
     COL: COL, TIPOS: TIPOS, moedaBR: moedaBR, valorPorExtenso: valorPorExtenso,
     dataBR: dataBR, dataPorExtenso: dataPorExtenso, loteQuadra: loteQuadra,
     escolherModelo: escolherModelo, qualificacao: qualificacao, nomeComprador1: nomeComprador1,

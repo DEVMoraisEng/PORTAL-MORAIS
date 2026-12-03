@@ -193,11 +193,14 @@ function ctrContaPorNome_(nome) {
 }
 /* Dados de depósito da linha da CONTAS BANCÁRIAS: { banco, agencia, conta, pix } ou null (ilegível).
    Banco sai como está ("756" ou "756 - Sicoob"; sem tabela de nomes). Log só com id, nunca valor. */
+function ctrDepositoDaLinha_(props) {
+  var c = ctrPorChave_(props || {});
+  function t(nome) { return ctrTxt_(ctrCampo_(c, nome)).trim(); }
+  return { banco: t("Banco"), agencia: t("Agência"), conta: t("Número"), pix: t("CHAVE PIX") };
+}
 function ctrDadosDaConta_(contaId) {
   try {
-    var c = ctrPorChave_(notion_("GET", "/pages/" + contaId, null).properties || {});
-    function t(nome) { return ctrTxt_(ctrCampo_(c, nome)).trim(); }
-    return { banco: t("Banco"), agencia: t("Agência"), conta: t("Número"), pix: t("CHAVE PIX") };
+    return ctrDepositoDaLinha_(notion_("GET", "/pages/" + contaId, null).properties);
   } catch (e) { ctrErro_("contrato: conta da obra " + String(contaId).slice(0, 8) + " ilegivel", e); return null; }
 }
 
@@ -1175,7 +1178,8 @@ function ctrLerContaReceb_(pageId) {
   }
   return null;
 }
-/* Contas da CONTAS BANCÁRIAS para a lista da tela: [{ id, nome }] (só o título). */
+/* Contas da CONTAS BANCÁRIAS para a lista da tela: [{ id, nome[, falta] }] — só o título e, na conta que não serve ao
+   contrato, os NOMES dos campos que faltam (03/12/2026: 58 das 80 contas da produção estavam incompletas). */
 function ctrListaContas_() {
   var db = prop_("DB_CONTAS_BANCARIAS"), lista = [];
   if (!db) return lista;
@@ -1186,7 +1190,10 @@ function ctrListaContas_() {
     var r = notion_("POST", "/databases/" + db + "/query", corpo);
     (r.results || []).forEach(function (l) {
       var nome = ctrTitulo_(l.properties || {}).trim();
-      if (nome && l.id) lista.push({ id: ctrIdLimpo_(l.id), nome: nome });
+      if (!nome || !l.id) return;
+      var item = { id: ctrIdLimpo_(l.id), nome: nome }, falta = ContratoVenda.faltaNaConta(ctrDepositoDaLinha_(l.properties));
+      if (falta.length) item.falta = falta;
+      lista.push(item);
     });
     cursor = r.has_more ? r.next_cursor : null;
   } while (cursor && ++voltas < 10);
@@ -1221,6 +1228,10 @@ function ctrConferirContaReceb_(c) {
     var pg;
     try { pg = notion_("GET", "/pages/" + id, null); } catch (e) { ctrErro_("conta: escolhida ilegivel", e); return { ok: false, erro: "CONTA_INVALIDA" }; }
     if (ctrIdLimpo_(pg.parent && pg.parent.database_id) !== ctrIdLimpo_(db)) return { ok: false, erro: "CONTA_INVALIDA" };
+    /* 03/12/2026 (Juliana): conta sem banco/agência/número era "salva" e o contrato recusava depois, sem dizer que o problema
+       era a conta escolhida. Agora recusa na hora e diz o que falta; a tela abre as caixas para digitar. */
+    var falta = ContratoVenda.faltaNaConta(ctrDepositoDaLinha_(pg.properties));
+    if (falta.length) return { ok: false, erro: "CONTA_SEM_DADOS", falta: falta };
     return { ok: true, valor: { contaId: ctrIdLimpo_(id) } };
   }
   var v = ContratoVenda.validarContaDigitada(c);
@@ -1254,7 +1265,7 @@ function escolherContaRecebimento_(col, sess, p) {
   ctrLerPaginaVenda_(p.pageId, info);   // mesma checagem de base das outras ações
   if (info.base === "CONDOMINIO") return { ok: false, erro: "CONTA_FIXA_CONDOMINIO" };
   var c = ctrConferirContaReceb_(p.conta);
-  if (!c.ok) return c.erros ? { ok: false, erro: c.erro, erros: c.erros } : { ok: false, erro: c.erro };
+  if (!c.ok) return c;   /* { ok:false, erro[, erros | falta] } */
   ctrGravarContaReceb_(p.pageId, c.valor);
   ctrLog_("escolherContaRecebimento " + String(p.pageId).slice(0, 8) + (c.valor === null ? " padrao" : c.valor.contaId ? " lista" : " digitada"));
   var r = { ok: true, conta: contaRecebEstado_(p.pageId) };
@@ -1545,7 +1556,7 @@ function salvarCamposContrato_(col, sess, p) {
     if (!val.ok) { ctrLog_(rot + " " + pid + " invalidos " + val.erros.length); return { ok: false, erro: "CAMPOS_INVALIDOS", erros: val.erros }; }
   }
   var conta = temConta ? ctrConferirContaReceb_(p.conta) : null;
-  if (conta && !conta.ok) return conta.erros ? { ok: false, erro: conta.erro, erros: conta.erros } : { ok: false, erro: conta.erro };
+  if (conta && !conta.ok) return conta;
 
   var salvos = [], plano = [];
   if (val.total) {

@@ -45,7 +45,7 @@ test("camposAbertos: corretor sem cadastro vira 'criar'; casa de rua não abre f
   const faltas = CV.faltasContrato(CV.montarDadosContrato({ venda: { CORRETOR: "Corretor Novo" }, obra: { obraFinalizada: "SIM" } }));
   const f = CV.camposAbertos(faltas, { modelo: "PRONTO", chaveLoteamento: "Setor Novo" });
   const cor = f.grupos.find((g) => g.grupo === "corretor"), lot = f.grupos.find((g) => g.grupo === "loteamento");
-  assert.deepEqual([cor.criar, cor.campos.map((c) => c.coluna)], [true, ["CRECI", "CPF/CNPJ"]]);
+  assert.deepEqual([cor.criar, cor.campos.map((c) => c.coluna)], [true, ["CRECI", "CPF/CNPJ", "E-MAIL"]]);
   assert.equal(lot, undefined, "loteamento vem da matrícula da casa, nunca digitado");
   assert.ok(f.outras.includes("Imóvel: matrícula-mãe do loteamento — anexe a matrícula da casa e clique em Ler"));
   assert.ok(f.outras.includes("Vendedor: cadastro em VENDEDORES – CONTRATO"));
