@@ -77,6 +77,14 @@
  *     CORRETOR)?" (J) preenchida tira o lead de "não enviado"; J e OBSERVAÇÕES (K) editáveis pelo portal
  *     (ação mkSiteEditar). O lead do site não vai mais todo para o Hudson.
  *
+ * mk7 (03/12/2026): CLASSIFICAÇÃO EM TEMPO REAL PELA HYPERFLOW, sem a rodada no Chrome.
+ *   O fluxo "[Reserva dos Ipês] Disparo ativo" manda, logo depois de cada evento "Disparo ativo", um POST para
+ *   esta Web App: { action:"mkRobo", op:"evento", chave:<MK_ROBO_CHAVE>, telefone, leadgen, etapa, perfil }.
+ *   Etapa → classificação: Qualificado = CLIENTE completo; Respondeu/Aceitou perguntas/Concordou LGPD/Pendente/
+ *   Recusou de cliente = CLIENTE; qualquer etapa de corretor = CORRETOR; Fora do roteiro = RESPONDEU E PAROU.
+ *   Nunca rebaixa (SEM RESPOSTA < RESPONDEU E PAROU < CLIENTE/CORRETOR < CLIENTE completo) e nunca mexe em MANUAL.
+ *   Lead da planilha desde MK_EVENTOS_DESDE, com telefone e sem nenhum aviso há 1 h, aparece como SEM RESPOSTA.
+ *
  * COMO INSTALAR (projeto PORTAL-LEITURA — o da URL padrão do portal):
  *   1) Arquivo novo "MarketingLeads" (script) com este conteúdo.
  *   2) Melhorias.gs — DENTRO de melhoriasRotear_, junto dos outros ganchos:
@@ -90,7 +98,7 @@
  *      ACESSOS e marcar em quem usa (Hudson, marketing).
  *************************************************************************/
 
-var MK_VERSAO = "mk6";
+var MK_VERSAO = "mk7";
 var MK_ACESSO = "ANÁLISE DE MARKETING";
 var MK_FUSO = "America/Sao_Paulo";
 
@@ -100,7 +108,8 @@ var MK_PADRAO = {
   MK_PLANILHA_MARKETING: "1JmfYYgClX3ci2l3ImdJ4Z60ElW_qfEM6XhbGI0AYM4Y",
   MK_PLANILHA_ATENDIMENTOS: "1z0k_zDXjZdVDxoNhz5dQ_HE11dXpokPaFQ1y-uizcBc",
   MK_SITE_INICIO: "2026-11-24",     // leads da aba Site a partir deste dia entram na fila do Hudson
-  MK_META_DESDE: "2026-09-01"       // mk6: 1º dia lido da Meta
+  MK_META_DESDE: "2026-09-01",      // mk6: 1º dia lido da Meta
+  MK_EVENTOS_DESDE: "2026-12-01"    // mk7: a partir daqui a HyperFlow avisa cada etapa (lead sem aviso há 1 h = sem resposta)
 };
 var MK_CORRETORES = [
   { nome: "JESSICA",          id: "1obZVybjRgSduGXFRYBdiCzYfFzXIwmJkcHCXr_foZBA" },
@@ -328,6 +337,7 @@ function mkCampanhas_(op) {
     catch (e) { console.warn("mkCampanhas: " + c.nome + " " + e); }
   });
   var abas = [];
+  var limSemResp = Utilities.formatDate(new Date(Date.now() - 3600000), MK_FUSO, "yyyy-MM-dd'T'HH:mm");   // mk7
   ss.getSheets().forEach(function (sh, idx) {
     var nome = sh.getName();
     if (idx === 0 || nome === MK_ABA_HYPER || nome === MK_ABA_SITE || nome === MK_ABA_CLIENTES) return;   // Página1 = campanha antiga
@@ -348,6 +358,7 @@ function mkCampanhas_(op) {
       var h = k ? hyper[k] : null, cls, etapa = "", fonte = "", completo = false;
       if (h) { cls = h.tipo; etapa = h.etapa; fonte = h.fonte; completo = h.completo; }
       else if (k && atend[k]) { cls = "CLIENTE"; etapa = "Gravado na planilha de atendimentos"; fonte = "ATENDIMENTOS"; completo = true; }
+      else if (k && mkIso_(row[iT]) >= mkProp_("MK_EVENTOS_DESDE") && mkIso_(row[iT]) <= limSemResp) { cls = "SEM RESPOSTA"; etapa = "Sem resposta ao disparo (nenhum aviso da HyperFlow)"; fonte = "HYPERFLOW-EVENTOS"; }
       else cls = "";
       var sem = function (x) { x = mkTxt_(x); return /permiss[aã]o suficiente/i.test(x) ? "(sem permissão na Meta)" : (x || "(sem nome)"); };
       leads.push({
@@ -771,6 +782,7 @@ function mkRobo_(p) {
         return { ok: true, gravados: n };
       } finally { lock.releaseLock(); }
     }
+    if (p.op === "evento") return mkEvento_(ssM, p);   // mk7
     if (p.op === "status") {
       PropertiesService.getScriptProperties().setProperty("MK_ROBO_ULTIMA", JSON.stringify({
         em: mkAgora_(), ok: !!p.ok, msg: String(p.msg || "").slice(0, 300), lidos: p.lidos || 0, gravados: p.gravados || 0 }));
@@ -881,4 +893,48 @@ function mkMetaTestar() {
   console.log("Conta usada: " + m.contaId + " (" + m.conta + ") · desde " + m.desde + " · " + m.dias.length + " linhas dia×anúncio · " +
     Object.keys(m.ads).length + " anúncios · investido R$ " + g.toFixed(2) + " · com capa: " +
     Object.keys(m.ads).filter(function (k) { return m.ads[k].img; }).length);
+}
+
+/* ===================== EVENTOS DA HYPERFLOW (mk7, 03/12/2026) ===================== */
+var MK_RANK = { "": 0, "SEM CONVERSA": 0, "SEM RESPOSTA": 1, "RESPONDEU E PAROU": 2, "CLIENTE": 3, "CORRETOR": 3 };
+function mkEventoTipo_(etapa, perfil) {
+  var e = mkNorm_(etapa), pf = mkNorm_(perfil);
+  if (/FALHA/.test(e)) return null;
+  if (pf === "CORRETOR" || /^CORRETOR/.test(e)) return { tipo: "CORRETOR", completo: false };
+  if (e === "QUALIFICADO") return { tipo: "CLIENTE", completo: true };
+  if (/FORA DO ROTEIRO/.test(e)) return { tipo: "RESPONDEU E PAROU", completo: false };
+  if (/^(RESPONDEU|ACEITOU|CONCORDOU|PENDENTE|RECUSOU)/.test(e)) return { tipo: "CLIENTE", completo: false };
+  return null;
+}
+function mkEvento_(ssM, p) {
+  var t = mkEventoTipo_(p.etapa, p.perfil);
+  if (!t) return { ok: true, ignorado: "etapa sem classificação: " + String(p.etapa || "").slice(0, 40) };
+  var k = mkChaveTel_(p.telefone);
+  if (!k && p.leadgen) {   /* sem telefone: acha pelo id do lead da Meta nas abas de campanha */
+    var g = String(p.leadgen).replace(/\D/g, "");
+    ssM.getSheets().some(function (sh) {
+      var v = mkValores_(sh); if (v.length < 2) return false;
+      var cab = v[0].map(String), iId = mkCol_(cab, ["id"]), iTel = mkCol_(cab, ["telefone", "phone_number"]);
+      if (iId < 0 || iTel < 0) return false;
+      for (var r = 1; r < v.length; r++) if (String(v[r][iId]).replace(/\D/g, "") === g) { k = mkChaveTel_(v[r][iTel]); return true; }
+      return false;
+    });
+  }
+  if (!k) return { ok: false, erro: "SEM_TELEFONE" };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var atual = mkHyperMapa_(ssM)[k];
+    if (atual && atual.fonte === "MANUAL") return { ok: true, ignorado: "correção manual" };
+    var rn = (MK_RANK[t.tipo] || 0) + (t.completo ? 1 : 0);
+    var ra = atual ? (MK_RANK[atual.tipo] || 0) + (atual.tipo === "CLIENTE" && atual.completo ? 1 : 0) : -1;
+    if (atual && rn < ra) return { ok: true, ignorado: "não rebaixa " + atual.tipo };
+    var n = mkGravarHyper_(ssM, [{ k: k, nome: p.nome || (atual && atual.nome) || "", tipo: t.tipo, completo: t.completo,
+      etapa: "Disparo: " + String(p.etapa || "").slice(0, 60), fonte: "HYPERFLOW-EVENTOS", at: mkAgora_(), por: "HyperFlow" }], null);
+    return { ok: true, gravados: n, tipo: t.tipo, completo: t.completo };
+  } finally { lock.releaseLock(); }
+}
+/* teste pelo editor: simula o aviso da HyperFlow para um telefone (não grava se for MANUAL) */
+function mkEventoTestar() {
+  console.log(JSON.stringify(mkEventoTipo_("Qualificado", "cliente")) + " " + JSON.stringify(mkEventoTipo_("Respondeu", "corretor")) + " " +
+    JSON.stringify(mkEventoTipo_("Fora do roteiro", "")) + " " + JSON.stringify(mkEventoTipo_("Falha na transferencia", "cliente")));
 }
