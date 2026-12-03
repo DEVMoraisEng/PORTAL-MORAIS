@@ -88,7 +88,7 @@ test("dados de pagamento do corretor nunca viram falta do contrato nem campo obr
   const d = C.montarDadosContrato(corretorCom({ pix: "", banco: "", agencia: "", conta: "", titular: "" }));
   assert.deepEqual(C.faltasContrato(d), []);
   const ab = C.camposAbertos(["Corretor: cadastro em CORRETORES – CONTRATO", "Corretor: CRECI"], {});
-  assert.deepEqual(ab.grupos[0].campos.map((c) => c.coluna), ["CRECI", "CPF/CNPJ"]);
+  assert.deepEqual(ab.grupos[0].campos.map((c) => c.coluna), ["CRECI", "CPF/CNPJ", "E-MAIL"]);   /* 03/12: o e-mail vem junto */
 });
 
 test("cadastro do corretor: os 5 campos novos (texto) na lista branca; validarCampos aceita e não exige", () => {

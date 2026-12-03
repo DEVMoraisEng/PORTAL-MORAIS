@@ -498,6 +498,7 @@
     VENDEDOR_SEM_CADASTRO: "O dono da obra não está no cadastro de vendedores — o cadastro do vendedor é feito no Notion, não pelo portal.",
     CORRETOR_NA_VENDA_FALTANDO: "A venda não tem corretor preenchido — preencha o CORRETOR na venda.",
     LOTEAMENTO_SEM_SETOR: "A venda não tem SETOR preenchido — sem ele não dá para criar o cadastro do loteamento.",
+    CONTA_SEM_DADOS: "Essa conta está sem os dados bancários no cadastro — digite a conta abaixo.",
     CONTA_INVALIDA: "Essa conta não está mais na lista — recarregue e escolha de novo.",
     GRAVACAO_FALHOU: "Não consegui gravar no cadastro — tente de novo.",
     /* 29/10: Alterar fluxo */
@@ -521,10 +522,14 @@
     /* 03/11: a trava central do envelope aberto (contrato ou termo) e o contrato desatualizado já mandam o texto */
     if ((e === "ENVELOPE_ABERTO" || e === "CONTRATO_DESATUALIZADO") && r && typeof r.mensagem === "string" && r.mensagem) return r.mensagem;
     if (e === "CAMPOS_INVALIDOS" && r && Array.isArray(r.erros) && r.erros.length) return "Confira: " + r.erros.join("; ") + ".";
+    /* 03/12/2026: diz o que falta na conta escolhida (nada foi gravado) */
+    if (e === "CONTA_SEM_DADOS" && r && Array.isArray(r.falta) && r.falta.length)
+      return "Conta não salva: no cadastro ela está sem " + listaE(r.falta) + ". Digite os dados abaixo (valem só para esta venda).";
     var m = MSG_CONTRATO[e] || mensagemDeErro(e);
     if (r && Array.isArray(r.salvos) && r.salvos.length && e !== "FALTAM_DADOS") m = "Dados salvos (" + r.salvos.join(", ") + "), mas: " + m;
     return m;
   }
+  function listaE(l) { return l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l[l.length - 1] : String(l[0] || ""); }
   /* "NENHUM" | "PRE" | "FINAL" (resposta antiga, sem etapa: pelo gerado) */
   function etapaContrato(e) {
     if (!e) return "NENHUM";
@@ -578,8 +583,11 @@
     else if (esc && (esc.banco || esc.conta || esc.pix))   /* 23/11/2026: conta só com a chave Pix */
       escolhida = { banco: String(esc.banco || ""), agencia: String(esc.agencia || ""), operacao: String(esc.operacao || ""),
                     conta: String(esc.conta || ""), pix: String(esc.pix || "") };
-    return { opcoes: c.opcoes.map(function (o) { return { id: String(o.id || ""), nome: String(o.nome || "") }; }),
-             escolhida: escolhida, padrao: String(c.padrao || "") };
+    return { opcoes: c.opcoes.map(function (o) {
+               var x = { id: String(o.id || ""), nome: String(o.nome || "") };
+               if (Array.isArray(o.falta) && o.falta.length) x.falta = o.falta.map(String);   /* 03/12: conta que não serve ao contrato */
+               return x;
+             }), escolhida: escolhida, padrao: String(c.padrao || "") };
   }
   var CONTA_DIGITAR = "__digitar";
   /* entrega 14: Operação (opcional) — vazia, o "– Operação:" sai do contrato */
@@ -601,11 +609,24 @@
     var atual = digitar ? CONTA_DIGITAR : (esc.id || (ids.indexOf(conta.padrao) >= 0 ? conta.padrao : ""));
     var h = '<div class="dz-linha"><span class="dz-rot">Conta de recebimento (vai no contrato):</span><select data-conta' + dis + ">";
     if (!atual) h += '<option value="" selected>' + (conta.padrao ? "Conta da obra (padrão)" : "— escolha a conta —") + "</option>";
+    /* 03/12/2026 (Juliana): só entra na lista a conta com banco, agência e número (ou só Pix). A que está em uso agora
+       continua visível mesmo incompleta, com o que falta escrito. */
+    var escondidas = 0, usada = null;
     h += conta.opcoes.map(function (o) {
+      var emUso = o.id === atual || o.id === conta.padrao;
+      if (o.id === atual) usada = o;
+      if (o.falta && !emUso) { escondidas++; return ""; }
       return '<option value="' + esc_(o.id) + '"' + (o.id === atual ? " selected" : "") + ">" + esc_(o.nome) +
-        (o.id === conta.padrao ? " (conta da obra)" : "") + "</option>";
+        (o.id === conta.padrao ? " (conta da obra)" : "") + (o.falta ? " — falta " + esc_(listaE(o.falta)) : "") + "</option>";
     }).join("");
     h += '<option value="' + CONTA_DIGITAR + '"' + (digitar ? " selected" : "") + ">Digitar outra conta</option></select></div>";
+    /* 03/12/2026: a resposta do salvar aparece AQUI — no cartão de cima (Gerar) ela ficava fora da tela e parecia que não salvou */
+    if (u.ocupadoContrato === "conta") h += '<div class="dz-linha"><b>salvando a conta…</b></div>';
+    if (u.msgConta) h += '<div class="dz-msg" role="status">' + esc_(u.msgConta) + "</div>";
+    if (usada && usada.falta)
+      h += '<div class="dz-aviso">A conta ' + esc_(usada.nome) + " está sem " + esc_(listaE(usada.falta)) +
+        ' no cadastro e o contrato não sai assim. Escolha outra ou "Digitar outra conta".</div>';
+    if (escondidas) h += '<div class="dz-msg dz-nota">Não achou a conta? As que estão sem banco, agência ou número no cadastro não aparecem: use "Digitar outra conta".</div>';
     if (digitar) {
       h += '<div class="dz-linha dz-conta">' + CAMPOS_CONTA.map(function (x) {
         var k = "conta|" + x[0], v = k in rasc ? rasc[k] : (esc.id ? "" : (esc[x[0]] || ""));
@@ -655,6 +676,17 @@
     var p = { campos: campos };
     if (contaDigitada) p.conta = contaDigitada;
     return n || contaDigitada ? p : null;
+  }
+  /* 03/12/2026 (Juliana: "preenche certinho e no final não gera"): o "Gerar pré-contrato" ignorava o que estava digitado e
+   * ainda não salvo (cadastro do corretor, conta de recebimento) — só o "Salvar dados e gerar" e o "Salvar conta" gravavam.
+   * true = há algo digitado: o Gerar salva antes. Conta digitada igual à já gravada não conta. */
+  function temDigitado(entradas, contaDigitada, contaGravada) {
+    if (pedidoCampos(entradas, null)) return true;
+    if (!contaDigitada) return false;
+    var g = contaGravada || {};
+    return ["banco", "agencia", "operacao", "conta", "pix"].some(function (k) {
+      return String(contaDigitada[k] || "").trim() !== String(g[k] || "").trim();
+    });
   }
   /* ---- 05/11/2026 (dono): casa de rua — "Pagamento da comissão — <corretor>" na aba Contrato, sempre ----
    * A forma ({{COMISSAO_FORMA}}) sai do cadastro do corretor em CORRETORES – CONTRATO (chave PIX, banco, agência,
@@ -2128,7 +2160,7 @@
                    resumo: resumo, escala: escala, tipoAceito: tipoAceito, painelCarregando: painelCarregando,
                    htmlContrato: htmlContrato, htmlPerguntaTipo: htmlPerguntaTipo, resumoCondicoes: resumoCondicoes, htmlCondicoesResumo: htmlCondicoesResumo, htmlContratoLeitura: htmlContratoLeitura, MSG_SO_LEITURA: MSG_SO_LEITURA, htmlReservaContrato: htmlReservaContrato, MSG_RESERVA_VENCIDA: MSG_RESERVA_VENCIDA, etapaContrato: etapaContrato, estadoContrato: estadoContrato, mensagemContrato: mensagemContrato, htmlMC: htmlMC, pedidoParado: pedidoParado, mensagemMC: mensagemMC,
                    topicosMC: topicosMC, htmlComissao: htmlComissao, parcelasDoForm: parcelasDoForm, comParcelasDaPrevia: comParcelasDaPrevia, comCalculo: comCalculo, novoUiCom: novoUiCom, MC_URL_VENDA: MC_URL_VENDA, htmlTestemunhas: htmlTestemunhas, htmlConjugePR: htmlConjugePR,
-                   htmlCampos: htmlCampos, htmlConta: htmlConta, htmlFluxo: htmlFluxo, htmlFluxoVivo: htmlFluxoVivo, htmlFluxoDesconto: htmlFluxoDesconto, htmlFluxoBem: htmlFluxoBem, aplicarCrlv: aplicarCrlv, permutaSemBem: permutaSemBem, guiarEditor: guiarEditor, fxMexeu: fxMexeu, guardarDataAntes: guardarDataAntes, preMexida: preMexida, fluxoDoPdf: fluxoDoPdf, travarLinha: travarLinha, aplicarSugestao: aplicarSugestao, limparGuia: limparGuia, travasAoApagar: travasAoApagar, faltasDoBem: faltasDoBem, campoBem: campoBem, lerNumBR: lerNumBR, contaDoEstado: contaDoEstado, pedidoCampos: pedidoCampos,
+                   htmlCampos: htmlCampos, htmlConta: htmlConta, htmlFluxo: htmlFluxo, htmlFluxoVivo: htmlFluxoVivo, htmlFluxoDesconto: htmlFluxoDesconto, htmlFluxoBem: htmlFluxoBem, aplicarCrlv: aplicarCrlv, permutaSemBem: permutaSemBem, guiarEditor: guiarEditor, fxMexeu: fxMexeu, guardarDataAntes: guardarDataAntes, preMexida: preMexida, fluxoDoPdf: fluxoDoPdf, travarLinha: travarLinha, aplicarSugestao: aplicarSugestao, limparGuia: limparGuia, travasAoApagar: travasAoApagar, faltasDoBem: faltasDoBem, campoBem: campoBem, lerNumBR: lerNumBR, contaDoEstado: contaDoEstado, pedidoCampos: pedidoCampos, temDigitado: temDigitado,
                    contaDasEntradas: contaDasEntradas, faltasDaResposta: faltasDaResposta, detalheFluxoGravado: detalheFluxoGravado,
                    htmlFiadores: htmlFiadores, fiadoresDoEstado: fiadoresDoEstado, valoresFiadores: valoresFiadores,
                    rascunhoFia: rascunhoFia, perguntaConjugeFiador2: perguntaConjugeFiador2,
@@ -3338,6 +3370,13 @@
       raiz.querySelectorAll("[data-conta-campo]").forEach(function (x) { v[x.getAttribute("data-conta-campo")] = x.value; });
       return contaDasEntradas(v);
     }
+    var PERGUNTA_GERAR_DE_NOVO = "Gerar de novo? Primeiro sai um pré-contrato para conferir; o contrato atual só é substituído quando você conferir.";
+    function entradasCampos() {
+      var l = [];
+      if (raiz) raiz.querySelectorAll("[data-campo]").forEach(function (x) { l.push({ chave: x.getAttribute("data-campo"), valor: x.value }); });
+      return l;
+    }
+    function contaDaTelaC() { return contaDigitando(estadoC && estadoC.conta, uiC) ? contaDigitadaNaTela() : null; }
     function limparRascunhoConta() { Object.keys(uiC.rascunho).forEach(function (k) { if (/^conta\|/.test(k)) delete uiC.rascunho[k]; }); }
     function pintar() {
       if (!raiz) return;
@@ -4316,10 +4355,13 @@
         return;
       }
       uiC.reservaRespondida = false;
+      uiC.msgConta = "";
+      /* 03/12/2026: Gerar com campo digitado e não salvo = salvar e gerar (antes o digitado era ignorado) */
+      if (acao === "c-pre" && temDigitado(entradasCampos(), contaDaTelaC(), estadoC && estadoC.conta && estadoC.conta.escolhida)) acao = "c-salvar-campos";
       if (acao === "c-pre" || acao === "c-aprovar") {
         var aprovar = acao === "c-aprovar";
         if (!aprovar && etapaContrato(estadoC) === "FINAL" &&
-            !window.confirm("Gerar de novo? Primeiro sai um pré-contrato para conferir; o contrato atual só é substituído quando você conferir.")) return;
+            !window.confirm(PERGUNTA_GERAR_DE_NOVO)) return;
         if (aprovar && !window.confirm("Você conferiu o pré-contrato e está tudo certo? O contrato final será gerado (sem grifos).")) return;
         uiC.ocupadoContrato = aprovar ? "aprovar" : "pre"; uiC.msg = ""; uiC.faltas = null; uiC.campos = null; uiC.link = null; pintar();
         seq = ++seqC;
@@ -4330,11 +4372,9 @@
       if (acao === "c-salvar-campos") {
         /* entrega 12: grava no cadastro o que foi digitado (e a conta digitada, se houver) e gera o pré-contrato */
         guardarRascunho();
-        var entradas = [];
-        raiz.querySelectorAll("[data-campo]").forEach(function (x) { entradas.push({ chave: x.getAttribute("data-campo"), valor: x.value }); });
-        var contaTela = contaDigitando(estadoC && estadoC.conta, uiC) ? contaDigitadaNaTela() : null;
-        var pedido = pedidoCampos(entradas, contaTela);
+        var pedido = pedidoCampos(entradasCampos(), contaDaTelaC());
         if (!pedido) { uiC.msg = "Preencha ao menos um campo."; pintar(); return; }
+        if (etapaContrato(estadoC) === "FINAL" && !window.confirm(PERGUNTA_GERAR_DE_NOVO)) return;
         uiC.ocupadoContrato = "salvar"; uiC.msg = ""; uiC.link = null; pintar();
         seq = ++seqC;
         r = await chamarVenda({ action: "salvarCamposContrato", pageId: pageId, campos: pedido.campos, conta: pedido.conta }, 150000);
@@ -4391,7 +4431,7 @@
       if (/^c-fluxo-/.test(acao)) return aoClicarFluxo(acao, b);
       if (acao === "c-salvar-conta") {
         var conta = contaDigitadaNaTela();
-        if (!conta) { uiC.msg = "Digite banco, agência e conta."; pintar(); return; }
+        if (!conta) { uiC.msgConta = "Digite banco, agência e conta (ou só a chave Pix)."; pintar(); return; }
         return salvarConta(conta);
       }
     }
@@ -4825,6 +4865,9 @@
         if (antes.conta) estadoC.conta = antes.conta;
         if (antes.fluxo) estadoC.fluxo = antes.fluxo;              /* 29/10: os blocos do fluxo e das condições */
         if (antes.condicoes) estadoC.condicoes = antes.condicoes;  /* especiais não somem depois de gerar */
+        /* 03/12/2026 (Juliana): o cartão da comissão (corretor × imobiliária) e a pergunta pronta × em construção sumiam
+           depois de gerar, até recarregar a página */
+        ["comissaoCorretor", "intermediador", "casaDeRua", "tipoCasa", "historico"].forEach(function (k) { if (antes[k] !== undefined) estadoC[k] = antes[k]; });
         uiC.faltas = null; uiC.campos = null;
         var feito = aprovar ? "Contrato gerado." : "Pré-contrato gerado — abra, confira o que está grifado e clique em Conferi.";
         if (aprovar) avisarContratoGerado(pageId, estadoC);
@@ -4882,7 +4925,7 @@
       if (Array.isArray(uiC.faltas)) uiC.faltas = uiC.faltas.filter(function (f) { return !/^Conta de recebimento:/.test(String(f)); });
     }
     async function salvarConta(conta) {
-      uiC.ocupadoContrato = "conta"; uiC.msg = ""; pintar();
+      uiC.ocupadoContrato = "conta"; uiC.msg = ""; uiC.msgConta = ""; pintar();
       var seq = ++seqC;
       var r = await chamarVenda({ action: "escolherContaRecebimento", pageId: pageId, conta: conta });
       if (seq !== seqC || !vivo()) return;
@@ -4894,8 +4937,11 @@
         }
         uiC.contaDigitar = undefined; limparRascunhoConta();
         contaResolvidaNaTela();
-        uiC.msg = "Conta de recebimento salva." + (r.desatualizado ? " Gere o pré-contrato de novo (botão acima)." : "");
-      } else uiC.msg = mensagemContrato(r);
+        uiC.msgConta = "Conta de recebimento salva." + (r.desatualizado ? " Gere o pré-contrato de novo (botão acima)." : "");
+      } else {
+        if (r.erro === "CONTA_SEM_DADOS") uiC.contaDigitar = true;   /* 03/12: abre as caixas para digitar */
+        uiC.msgConta = mensagemContrato(r);
+      }
       pintar();
     }
 
