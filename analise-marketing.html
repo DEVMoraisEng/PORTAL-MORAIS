@@ -137,6 +137,10 @@ input[type=search]{min-width:0;width:240px}
 .kpi .n{font-family:'Barlow Condensed';font-weight:800;font-size:32px;line-height:1}
 .kpi .r{font-size:12px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.3px;margin-top:4px}
 .kpi .p{font-size:12px;color:var(--text3)}
+/* v6.2: percentuais do card em linhas separadas (antes ficavam embolados numa frase só) */
+.kpi .pcts{margin-top:8px;padding-top:7px;border-top:1px solid var(--border2);display:grid;gap:3px}
+.kpi .pcts div{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:12px;color:var(--text3);white-space:nowrap}
+.kpi .pcts b{font-family:'Barlow Condensed';font-size:17px;font-weight:800;color:var(--text);line-height:1}
 .kpi i.sw{position:absolute;top:12px;right:12px;width:12px;height:12px;border-radius:4px}
 .dois{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 @media(max-width:900px){.dois{grid-template-columns:1fr}}
@@ -274,7 +278,7 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
  * Servidor: apps-script/MarketingLeads.gs (PORTAL-LEITURA). Acesso:
  * "ANÁLISE DE MARKETING" na coluna ACESSOS do LOGINS (ADM/MASTER sempre).
  * ============================================================================ */
-const PAGINA_VERSAO = "v6.1";
+const PAGINA_VERSAO = "v6.2";
 const SESS = exigirSessao();
 const $ = s => document.querySelector(s);
 const escA = s => String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -382,19 +386,24 @@ function metricas(ls){
   const n=c.n, validos=n-c.INV;
   return Object.assign(c,{ resp, comp, validos, tCli: n? c.CLIENTE/n : 0, tResp: n? resp/n : 0, tCor: n? c.CORRETOR/n : 0, tCliV: validos? c.CLIENTE/validos : 0 });
 }
+function pct1(x){ return ((x||0)*100).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1})+"%"; }
+function pcts(v,m,soLeads){
+  const l=(r,x)=>'<div><span>'+r+'</span><b>'+pct1(x)+'</b></div>';
+  return '<div class="pcts">'+l("dos leads",m.n? v/m.n : 0)+(soLeads?'':l("dos válidos",m.validos? v/m.validos : 0))+'</div>';
+}
 function dl(v,m){ return pctT(m.n? v/m.n : 0)+' dos leads'; }
 function dlv(v,m){ return dl(v,m)+' · '+pctT(m.validos? v/m.validos : 0)+' dos válidos'; }
 function kpis(m){
-  const k=(n,r,sub,sw)=>'<div class="kpi">'+(sw?'<i class="sw '+sw+'"></i>':'')+'<div class="n">'+n+'</div><div class="r">'+r+'</div>'+(sub?'<div class="p">'+sub+'</div>':'')+'</div>';
+  const k=(n,r,sub,sw)=>'<div class="kpi">'+(sw?'<i class="sw '+sw+'"></i>':'')+'<div class="n">'+n+'</div><div class="r">'+r+'</div>'+(sub||'')+'</div>';
   return '<div class="kpis">'+
     k(m.n,"Leads captados")+
-    k(m.validos,"Leads válidos",dl(m.validos,m))+
-    k(m.CLIENTE,"Clientes",dlv(m.CLIENTE,m),"sw-cli")+
-    k(m.comp,"Finalizaram o fluxo",dlv(m.comp,m))+
-    k(m.CORRETOR,"Corretores",dlv(m.CORRETOR,m),"sw-cor")+
-    (m["RESPONDEU E PAROU"]? k(m["RESPONDEU E PAROU"],"Respondeu e parou",dl(m["RESPONDEU E PAROU"],m),"sw-par") : "")+
-    k(m["SEM RESPOSTA"],"Sem resposta",dl(m["SEM RESPOSTA"],m),"sw-sr")+
-    k(m.INV,"Sem número válido / sem conversa",dl(m.INV,m),"sw-nc")+
+    k(m.validos,"Leads válidos",pcts(m.validos,m,true))+
+    k(m.CLIENTE,"Clientes",pcts(m.CLIENTE,m),"sw-cli")+
+    k(m.comp,"Finalizaram o fluxo",pcts(m.comp,m))+
+    k(m.CORRETOR,"Corretores",pcts(m.CORRETOR,m),"sw-cor")+
+    (m["RESPONDEU E PAROU"]? k(m["RESPONDEU E PAROU"],"Respondeu e parou",pcts(m["RESPONDEU E PAROU"],m,true),"sw-par") : "")+
+    k(m["SEM RESPOSTA"],"Sem resposta",pcts(m["SEM RESPOSTA"],m,true),"sw-sr")+
+    k(m.INV,"Sem número válido / sem conversa",pcts(m.INV,m,true),"sw-nc")+
   '</div>';
 }
 
@@ -859,25 +868,33 @@ function desenharTabela(){
   const lista=filtrados();
   const el=$("#tabela-leads"); if(!el) return;
   if(!lista.length){ el.innerHTML='<p class="vazio dica" style="padding:12px 2px">Nenhum lead neste filtro.</p>'; return; }
-  el.innerHTML='<div class="tbl-wrap alta"><table class="tred"><thead><tr><th>Situação</th><th>Data/hora</th><th>Origem</th><th>Nome</th><th>Consent.</th><th>WhatsApp</th><th title="MANDOU PRA TABELA DE LEADS (SE CLIENTE)? MANDOU LINK E TRANSFERIU ATENDIMENTO (SE CORRETOR)?">Mandou p/ tabela? / transferiu?</th><th>Observações</th><th>E-mail</th><th>Faixa de renda / entrada</th><th>Profissão / objetivo</th><th>Preferência / parcela</th><th>Envio</th><th>Retorno da imobiliária</th></tr></thead><tbody>'+
-    lista.map(l=>'<tr'+(l.tipo==="hudson"?' class="hud"':'')+'>'+
+  /* v6.2 (03/12): Envio e Retorno logo depois do número. As colunas MANDOU/OBSERVAÇÕES são só da aba Site
+     (editáveis) e o Retorno só dos leads da HyperFlow: cada uma só aparece quando a lista tem esse tipo de lead. */
+  const temSite=lista.some(l=>l.tipo==="hudson"), temImob=lista.some(l=>l.tipo!=="hudson");
+  const vazio='<td class="muted">—</td>';
+  el.innerHTML='<div class="tbl-wrap alta"><table class="tred"><thead><tr><th>Situação</th><th>Data/hora</th><th>Origem</th><th>Nome</th><th>Consent.</th><th>WhatsApp</th><th>Envio</th>'+
+    (temImob?'<th>Retorno da imobiliária</th>':'')+
+    (temSite?'<th title="Coluna J da aba Site: MANDOU PRA TABELA DE LEADS (SE CLIENTE)? MANDOU LINK E TRANSFERIU ATENDIMENTO (SE CORRETOR)?">Site · mandou p/ tabela? / transferiu?</th><th title="Coluna K da aba Site">Site · observações</th>':'')+
+    '<th>E-mail</th><th>Faixa de renda / entrada</th><th>Profissão / objetivo</th><th>Preferência / parcela</th></tr></thead><tbody>'+
+    lista.map(l=>{ const site=l.tipo==="hudson";
+      return '<tr'+(site?' class="hud"':'')+'>'+
       '<td>'+statusLead(l)+'</td>'+
       '<td style="white-space:nowrap">'+fmtDH(l.t)+'</td>'+
-      '<td><span class="origem'+(l.tipo==="hudson"?' site':'')+'" title="'+escA(l.origem)+'">'+escA(String(l.origem||"").replace(/\s*-\s*Reserva dos Ip[êe]s/i,""))+'</span></td>'+
+      '<td><span class="origem'+(site?' site':'')+'" title="'+escA(l.origem)+'">'+escA(String(l.origem||"").replace(/\s*-\s*Reserva dos Ip[êe]s/i,""))+'</span></td>'+
       '<td class="nome">'+escA(l.nome||"—")+'</td>'+
       '<td>'+escA(l.cons||"—")+'</td>'+
       '<td style="white-space:nowrap">'+(l.telCru?'<a href="https://wa.me/'+escA((l.telCru.length<=11?"55":"")+l.telCru)+'" target="_blank" rel="noopener">'+escA(l.tel)+'</a>':escA(l.tel||"—"))+'</td>'+
-      (l.tipo==="hudson"
+      '<td>'+celulaEnvio(l,l.i)+'</td>'+
+      (temImob? (site? vazio : '<td><div class="ret">'+(escA(l.retorno||"")||'<span class="muted">vazio</span>')+'</div></td>') : '')+
+      (temSite? (site
         ? '<td><input class="ed" list="mandou-opc" value="'+escA(l.mandou||"")+'" placeholder="ex.: em contato" aria-label="Mandou p/ tabela de '+escA(l.nome)+'" onchange="salvarSite('+l.i+',\'mandou\',this)"></td>'+
           '<td><textarea class="ed" rows="2" aria-label="Observações de '+escA(l.nome)+'" onchange="salvarSite('+l.i+',\'obs\',this)">'+escA(l.obs||"")+'</textarea></td>'
-        : '<td>'+escA(l.mandou||(l.enviado?"SIM":"—"))+'</td><td class="muted">—</td>')+
+        : vazio+vazio) : '')+
       '<td>'+escA(l.email||"—")+'</td>'+
-      '<td>'+escA(l.tipo==="hudson"? (l.entrada?"Entrada "+l.entrada:"—") : (l.renda||"—"))+'</td>'+
-      '<td>'+escA(l.tipo==="hudson"? (l.objetivo||"—") : (l.prof||"—"))+'</td>'+
-      '<td>'+escA(l.tipo==="hudson"? (l.parcela?"Parcela "+l.parcela:"—") : (l.pref||"—"))+'</td>'+
-      '<td>'+celulaEnvio(l,l.i)+'</td>'+
-      '<td><div class="ret">'+(l.tipo==="hudson"?'<span class="muted">—</span>':escA(l.retorno||"")||'<span class="muted">vazio</span>')+'</div></td>'+
-    '</tr>').join("")+'</tbody></table></div>';
+      '<td>'+escA(site? (l.entrada?"Entrada "+l.entrada:"—") : (l.renda||"—"))+'</td>'+
+      '<td>'+escA(site? (l.objetivo||"—") : (l.prof||"—"))+'</td>'+
+      '<td>'+escA(site? (l.parcela?"Parcela "+l.parcela:"—") : (l.pref||"—"))+'</td>'+
+    '</tr>'; }).join("")+'</tbody></table></div>';
 }
 function preEnviar(i){
   const sel=$("#dest-"+i); const destino=sel&&sel.value;

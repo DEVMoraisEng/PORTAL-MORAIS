@@ -50,6 +50,6 @@ test("ligação: o clique chama a ação lerCreciCorretor com o arquivo, e o cac
   assert.match(fonte, /acao === "c-creci-subir"/);
   assert.match(fonte, /action: "lerCreciCorretor", pageId: pageId, arquivo: arqCr\.base64, mime: arqCr\.mime, nomeArquivo: arqCr\.nome/);
   const sw = readFileSync(new URL("../../sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const CACHE = "portal-morais-v476";/);
+  assert.match(sw, /const CACHE = "portal-morais-v477";/);
   assert.match(readFileSync(new URL("../../vendas.html", import.meta.url), "utf8"), /venda-dossie\.js\?v=107/);
 });
