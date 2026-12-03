@@ -54,7 +54,10 @@ test("apelido em duas linhas = cadastro duplicado, como título repetido", () =>
   const c = cenario({ drive, venda: venda(), corretor: FULANO,
     duplicar: { "db-corr": { NOME: tit("BELTRANO DE TAL") } } });   /* a cópia leva o mesmo APELIDO */
   assert.equal(estado(c).duplicado, true);
-  const r = c.acao("gerarPreContrato");
+  const pre = c.acao("gerarPreContrato");   /* 03/12/2026: não segura o pré; o final continua parando */
+  assert.equal(pre.ok, true);
+  assert.deepEqual(pre.pendentes, ["Corretor: cadastro duplicado em CORRETORES – CONTRATO"]);
+  const r = c.acao("aprovarPreContrato");
   assert.equal(r.ok, false);
   assert.ok(JSON.stringify(r).includes("Corretor: cadastro duplicado"), JSON.stringify(r).slice(0, 300));
 });

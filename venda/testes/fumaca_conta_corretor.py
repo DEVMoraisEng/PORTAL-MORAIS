@@ -17,7 +17,7 @@ ESTADO = """() => {
   Object.assign(window.respostas, {
     contratoEstado: { ok: true, gerado: false, etapa: 'NENHUM', pre: null, nome: '', url: '', casaDeRua: true, tipoCasa: 'CASA PRONTA', conta: conta,
       intermediador: { modo: 'CORRETOR', escolhido: 'CORRETOR', corretor: 'FULANO NOVO', imobiliaria: 'IMOB TESTE', nome: 'FULANO NOVO', pessoa: '' },
-      comissaoCorretor: { pagaPor: 'COMPRADOR', corretor: 'FULANO NOVO', temCadastro: false, campos: [], colunasFaltando: [], forma: '' } },
+      comissaoCorretor: { pagaPor: 'COMPRADOR', corretor: 'FULANO NOVO', temCadastro: false, faltaDados: ['CRECI', 'CPF/CNPJ', 'E-MAIL'], campos: [], colunasFaltando: [], forma: '' } },
     gerarPreContrato: { ok: false, erro: 'FALTAM_DADOS', faltas: ['x'], campos: { conta: true, outras: [], grupos: [{ grupo: 'corretor', titulo: 'Corretor', criar: true,
       campos: [{ coluna: 'CRECI', rotulo: 'CRECI', tipo: 'texto' }, { coluna: 'CPF/CNPJ', rotulo: 'CPF/CNPJ', tipo: 'cpfcnpj' }, { coluna: 'E-MAIL', rotulo: 'E-mail', tipo: 'email' }] }] } },
     escolherContaRecebimento: { ok: false, erro: 'CONTA_SEM_DADOS', falta: ['banco', 'agência'] },
@@ -59,9 +59,43 @@ def main() -> int:
                 pg.screenshot(path=str(pathlib.Path(sys.argv[1]) / "conta-375.png"))
             pre = lambda: pg.locator('[data-acao="c-pre"]').first.click()
             tipo = lambda: (pg.wait_for_selector('[data-acao="c-tipo-escolher"]'), pg.locator('[data-acao="c-tipo-escolher"]').first.click(), pg.wait_for_timeout(400))
+            conf(pg.locator('[data-campo="corretor|E-MAIL"]').count() == 1, "CRECI, CPF/CNPJ e e-mail já abertos, antes de gerar")
+            # documento do corretor (PJ): de outro nome pergunta; confirmado, preenche e sugere o e-mail
+            pg.evaluate("""() => { const f0 = window.fetch; window.leituras = 0;
+              window.fetch = async (u, o) => { const b = JSON.parse(o.body);
+                if (b.action === 'lerCreciCorretor') { window.leituras++; window.corpos.push(b);
+                  const cc = Object.assign({}, window.respostas.contratoEstado.comissaoCorretor, { faltaDados: ['CRECI', 'E-MAIL'], temCadastro: true });
+                  if (b.confirmarNome) window.respostas.contratoEstado.comissaoCorretor = cc;
+                  const r = b.confirmarNome ? { ok: true, preenchidos: ['CPF/CNPJ'], divergencias: [], descartados: [], guardado: true, linhaNova: true, emailSugerido: 'lido@exemplo.test', comissaoCorretor: cc }
+                    : { ok: false, erro: 'DOC_DE_OUTRO_NOME', lido: 'EXEMPLAR LTDA', corretor: 'FULANO NOVO' };
+                  return { ok: true, status: 200, json: async () => r, text: async () => JSON.stringify(r) }; }
+                return f0(u, o); }; }""")
+            pg.evaluate("() => { window.perguntas = []; window.confirm = (m) => { window.perguntas.push(m); return true; }; }")
+            pg.locator('[data-campo="corretor|CRECI"]').fill("77.777")
+            with pg.expect_file_chooser() as fc:
+                pg.locator('[data-acao="c-creci-subir"]').click()
+            fc.value.set_files({"name": "cnpj.pdf", "mimeType": "application/pdf", "buffer": b"%PDF-1.4 falso"})
+            pg.wait_for_selector("[data-creci-msg]"); pg.wait_for_timeout(300)
+            conf(any("EXEMPLAR LTDA" in q for q in pg.evaluate("() => window.perguntas")), "documento de outro nome: pergunta antes")
+            conf(pg.locator('[data-campo="corretor|CPF/CNPJ"]').count() == 0, "o que o documento preencheu some das caixas")
+            conf(pg.input_value('[data-campo="corretor|E-MAIL"]') == "lido@exemplo.test", "e-mail do documento vem na caixa para conferir")
+            conf(pg.input_value('[data-campo="corretor|CRECI"]') == "77.777", "o que já estava digitado não se perde")
+            if len(sys.argv) > 1:
+                pg.locator('[data-acao="c-creci-subir"]').scroll_into_view_if_needed()
+                pg.screenshot(path=str(pathlib.Path(sys.argv[1]) / "corretor-375.png"))
+            # só o CRECI digitado: gera assim mesmo e lista o que o final ainda cobra
+            pg.locator('[data-campo="corretor|E-MAIL"]').fill("")
+            pg.evaluate("""() => { window.respostas.salvarCamposContrato = { ok: true, nome: 'PRÉ.pdf', url: 'https://exemplo.invalid/p.pdf', salvos: ['corretor'], pendentes: ['Corretor: E-MAIL'],
+              comissaoCorretor: Object.assign({}, window.respostas.contratoEstado.comissaoCorretor, { faltaDados: ['E-MAIL'] }) }; }""")
+            pg.locator('select[data-conta]').select_option(label="Digitar outra conta")
             pre(); tipo()
-            conf(pg.locator('[data-campo="corretor|E-MAIL"]').count() == 1, "cadastro novo do corretor pede o e-mail junto")
-            for k, x in (("CRECI", "12.345"), ("CPF/CNPJ", "111.444.777-35"), ("E-MAIL", "fulano@exemplo.test")):
+            conf("ainda falta" in pg.inner_text("#pn-body") and pg.locator('[data-acao="c-ver-pre"]').count() == 1, "pré-contrato sai e a tela lista o que falta só para o final")
+            conf(pg.locator('[data-acao="c-aprovar"]').count() == 0, "com pendência não aparece o Conferi")
+            if len(sys.argv) > 1:
+                pg.locator('[data-acao="c-ver-pre"]').scroll_into_view_if_needed()
+                pg.screenshot(path=str(pathlib.Path(sys.argv[1]) / "pendente-375.png"))
+            pg.evaluate("() => { window.respostas.salvarCamposContrato = { ok: true, nome: 'PRÉ.pdf', url: 'https://exemplo.invalid/p.pdf', salvos: ['corretor', 'conta'] }; }")
+            for k, x in (("E-MAIL", "fulano@exemplo.test"),):
                 pg.locator('[data-campo="corretor|%s"]' % k).fill(x)
             for k, x in (("banco", "756"), ("agencia", "1"), ("conta", "2-3")):
                 pg.locator('[data-conta-campo="%s"]' % k).fill(x)

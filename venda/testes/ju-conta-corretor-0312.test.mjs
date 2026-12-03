@@ -59,7 +59,8 @@ test("corretor sem cadastro na casa de rua: o e-mail é pedido junto com CRECI e
 test("corretor novo: preencher o formulário UMA vez gera o pré-contrato", () => {
   const c = cenario({ venda: { CORRETOR: sel("Fulano Novo") },
     esquemas: { "db-corr": { NOME: "title", CRECI: "rich_text", "CPF/CNPJ": "rich_text", "E-MAIL": "email" } } });
-  const r = c.acao("gerarPreContrato");
+  c.acao("gerarPreContrato");
+  const r = c.acao("aprovarPreContrato");
   const g = r.campos.grupos.find((x) => x.grupo === "corretor");
   const valores = { CRECI: "12.345", "CPF/CNPJ": "111.444.777-35", "E-MAIL": "fulano@exemplo.test" };
   const campos = { corretor: Object.fromEntries(g.campos.map((x) => [x.coluna, valores[x.coluna]])) };
