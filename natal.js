@@ -4,6 +4,7 @@
  *   · neve caindo por alguns segundos ao entrar — SÓ na página principal (index.html);
  *     03/12: nas outras telas a neve atrapalhava a leitura (pedido do Morais);
  *   · pisca-pisca pendurado embaixo do cabeçalho e Papai Noel ao lado do título;
+ *   · Papai Noel tocando saxofone no canto da página principal: clicar toca músicas de Natal (03/12);
  *   · gorrinho no canto de cada cartão — SÓ na página principal (index.html);
  *     24/11: nas outras telas eram gorros demais (pedido do Morais).
  *
@@ -191,6 +192,226 @@
     requestAnimationFrame(quadro);
   }
 
+  /* ── Papai Noel do saxofone (03/12/26, pedido do Morais) ──────────────────────────────────────────────────
+   * Só na página principal. Fica no canto de baixo, à direita; clicar toca músicas de Natal de domínio público
+   * (Jingle Bells, Noite Feliz, We Wish You a Merry Christmas, Deck the Halls, Joy to the World), uma depois da
+   * outra. O som é sintetizado aqui mesmo (Web Audio): nada de arquivo de áudio, nada toca sem o clique.
+   * Clicar de novo para; ⏭ pula para a próxima; ✕ esconde o Noel até fechar o navegador. */
+  var NOEL_SAX =
+    '<svg viewBox="0 0 100 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+    /* corpo e casaco */
+    '<path d="M22 118 C22 88 33 72 49 72 C65 72 76 88 76 118 Z" fill="#d62828"/>' +
+    '<rect x="45" y="74" width="8" height="44" fill="#fff"/>' +
+    '<rect x="23" y="96" width="53" height="7" fill="#1d1d1d"/>' +
+    '<rect x="44" y="94.5" width="10" height="10" rx="1.5" fill="none" stroke="#f2c14e" stroke-width="2.2"/>' +
+    /* braço de trás */
+    '<path d="M36 80 C42 88 54 86 61 79" fill="none" stroke="#b51f1f" stroke-width="8" stroke-linecap="round"/>' +
+    /* rosto, barba e gorro */
+    '<circle cx="49" cy="47" r="13" fill="#f4c7a1"/>' +
+    '<circle cx="40.5" cy="51" r="3" fill="#f29a8a" opacity=".75"/><circle cx="57.5" cy="51" r="3" fill="#f29a8a" opacity=".75"/>' +
+    '<path d="M41.5 45 q3 -3 6 0 M51 45 q3 -3 6 0" fill="none" stroke="#3a2a20" stroke-width="1.6" stroke-linecap="round"/>' +
+    '<path d="M33 49 C33 66 41 77 49 79 C57 77 65 66 65 49 C61 56 55 58 49 58 C43 58 37 56 33 49 Z" fill="#fff"/>' +
+    '<ellipse cx="44.5" cy="55" rx="5.5" ry="3" fill="#fff"/><ellipse cx="53.5" cy="55" rx="5.5" ry="3" fill="#fff"/>' +
+    '<path d="M30 37 C30 19 45 8 61 10 C72 11 79 19 81 29 C77 26 72 25 68 27 C69 30 69 34 69 37 Z" fill="#d62828"/>' +
+    '<rect x="27" y="32" width="45" height="9" rx="4.5" fill="#fff"/><circle cx="80" cy="30" r="5" fill="#fff"/>' +
+    /* saxofone */
+    '<rect x="49.5" y="56" width="5" height="3" rx="1" fill="#1d1d1d"/>' +
+    '<path d="M54 57.5 C61 58 65 62 65 69" fill="none" stroke="#c99a2e" stroke-width="3" stroke-linecap="round"/>' +
+    '<path d="M65 69 L67 97 C68 106 78 107 80 98 L82 86" fill="none" stroke="#e9b949" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path d="M65 69 L67 97 C68 106 78 107 80 98 L82 86" fill="none" stroke="#fff1b8" stroke-width="1.6" stroke-linecap="round" opacity=".7" transform="translate(-1.6 0)"/>' +
+    '<path d="M77 88 C77 80 83 76 90 77 C92 82 88 88 83 90 Z" fill="#e9b949" stroke="#b8862b" stroke-width="1"/>' +
+    '<ellipse cx="85" cy="81" rx="4.2" ry="2.6" transform="rotate(-35 85 81)" fill="#7a5414"/>' +
+    '<circle cx="66" cy="75" r="1.8" fill="#fff6d6" stroke="#b8862b" stroke-width=".7"/>' +
+    '<circle cx="66.5" cy="81" r="1.8" fill="#fff6d6" stroke="#b8862b" stroke-width=".7"/>' +
+    '<circle cx="67" cy="87" r="1.8" fill="#fff6d6" stroke="#b8862b" stroke-width=".7"/>' +
+    /* braço da frente e luvas */
+    '<path d="M60 84 C68 92 72 92 70 92" fill="none" stroke="#b51f1f" stroke-width="8" stroke-linecap="round"/>' +
+    '<circle cx="62" cy="78" r="4.3" fill="#fff" stroke="#d8e2ea" stroke-width=".8"/>' +
+    '<circle cx="69" cy="91" r="4.3" fill="#fff" stroke="#d8e2ea" stroke-width=".8"/>' +
+    '</svg>';
+
+  /* Melodias de domínio público (tradicionais / anteriores a 1929). "nota:tempos"; "R" = pausa. */
+  var MUSICAS = [
+    { nome: "Jingle Bells", bpm: 150, notas:
+      "B4:1 B4:1 B4:2 B4:1 B4:1 B4:2 B4:1 D5:1 G4:1.5 A4:.5 B4:4 C5:1 C5:1 C5:1.5 C5:.5 C5:1 B4:1 B4:1 B4:.5 B4:.5 " +
+      "B4:1 A4:1 A4:1 B4:1 A4:2 D5:2 B4:1 B4:1 B4:2 B4:1 B4:1 B4:2 B4:1 D5:1 G4:1.5 A4:.5 B4:4 " +
+      "C5:1 C5:1 C5:1.5 C5:.5 C5:1 B4:1 B4:1 B4:.5 B4:.5 D5:1 D5:1 C5:1 A4:1 G4:4" },
+    { nome: "Noite Feliz", bpm: 96, notas:
+      "G4:1.5 A4:.5 G4:1 E4:3 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 B4:3 C5:2 C5:1 G4:3 " +
+      "A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 " +
+      "D5:2 D5:1 F5:1.5 D5:.5 B4:1 C5:3 E5:3 C5:1 G4:1 E4:1 G4:1.5 F4:.5 D4:1 C4:6" },
+    { nome: "We Wish You a Merry Christmas", bpm: 168, notas:
+      "D4:1 G4:1 G4:.5 A4:.5 G4:.5 F#4:.5 E4:1 E4:1 E4:1 A4:1 A4:.5 B4:.5 A4:.5 G4:.5 F#4:1 D4:1 D4:1 " +
+      "B4:1 B4:.5 C5:.5 B4:.5 A4:.5 G4:1 E4:1 D4:.5 D4:.5 E4:1 A4:1 F#4:1 G4:3" },
+    { nome: "Deck the Halls", bpm: 132, notas:
+      "C5:1.5 Bb4:.5 A4:1 G4:1 F4:1 G4:1 A4:1 F4:1 G4:.5 A4:.5 Bb4:.5 G4:.5 A4:1.5 G4:.5 F4:1 E4:1 F4:2 " +
+      "C5:1.5 Bb4:.5 A4:1 G4:1 F4:1 G4:1 A4:1 F4:1 G4:.5 A4:.5 Bb4:.5 G4:.5 A4:1.5 G4:.5 F4:1 E4:1 F4:2 " +
+      "G4:1.5 A4:.5 Bb4:1 G4:1 A4:1.5 Bb4:.5 C5:1 G4:1 A4:.5 B4:.5 C5:1 D5:.5 E5:.5 F5:1 E5:1 D5:1 C5:2 " +
+      "C5:1.5 Bb4:.5 A4:1 G4:1 F4:1 G4:1 A4:1 F4:1 D5:.5 D5:.5 D5:.5 D5:.5 C5:1.5 Bb4:.5 A4:1 G4:1 F4:2" },
+    { nome: "Joy to the World", bpm: 120, notas:
+      "C5:2 B4:1.5 A4:.5 G4:3 F4:1 E4:2 D4:2 C4:3 G4:1 A4:3 A4:1 B4:3 B4:1 C5:5 R:1 " +
+      "C5:1 C5:1 B4:1 A4:1 G4:1 G4:1.5 F4:.5 E4:1 C5:1 C5:1 B4:1 A4:1 G4:1 G4:1.5 F4:.5 E4:1 " +
+      "E4:1 E4:1 E4:1 E4:.5 F4:.5 G4:3 F4:.5 E4:.5 D4:1 D4:1 D4:1 D4:.5 E4:.5 F4:3 E4:.5 D4:.5 " +
+      "C4:1 C5:2 A4:1 G4:1.5 F4:.5 E4:1 F4:1 E4:2 D4:2 C4:4" }
+  ];
+  var SEMI = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 };
+  function freq(n){
+    var m = /^([A-G])(#|b)?(\d)$/.exec(n); if(!m) return 0;
+    var s = SEMI[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0) + (parseInt(m[3], 10) - 4) * 12;
+    return 440 * Math.pow(2, s / 12);
+  }
+
+  var SOM = { ctx: null, mestre: null, idx: 0, fim: null, tocando: false, ruido: null };
+  function audio(){
+    if(SOM.ctx) return SOM.ctx;
+    var AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null;
+    var c = new AC();
+    /* um pouco de "sala": eco curto, para o sax não soar seco */
+    var eco = c.createDelay(1); eco.delayTime.value = 0.27;
+    var volta = c.createGain(); volta.gain.value = 0.26;
+    var molhado = c.createGain(); molhado.gain.value = 0.2;
+    var saida = c.createDynamicsCompressor();
+    eco.connect(volta); volta.connect(eco); eco.connect(molhado); molhado.connect(saida);
+    saida.connect(c.destination);
+    SOM.ctx = c; SOM.saida = saida; SOM.eco = eco;
+    var b = c.createBuffer(1, c.sampleRate * 0.25, c.sampleRate), d = b.getChannelData(0);
+    for(var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    SOM.ruido = b;
+    return c;
+  }
+  /* uma nota de "saxofone": serra + quadrada filtradas, vibrato que entra devagar e um sopro no ataque */
+  function soprar(c, destino, f, t, dur){
+    var o1 = c.createOscillator(), o2 = c.createOscillator(), g2 = c.createGain();
+    o1.type = "sawtooth"; o2.type = "square"; o1.frequency.value = f; o2.frequency.value = f * 1.003; g2.gain.value = 0.28;
+    var lfo = c.createOscillator(), prof = c.createGain();
+    lfo.frequency.value = 5.3; prof.gain.setValueAtTime(0, t); prof.gain.linearRampToValueAtTime(f * 0.007, t + Math.min(dur, 0.35));
+    lfo.connect(prof); prof.connect(o1.frequency); prof.connect(o2.frequency);
+    var filtro = c.createBiquadFilter(); filtro.type = "lowpass"; filtro.Q.value = 2.2;
+    filtro.frequency.setValueAtTime(700, t); filtro.frequency.linearRampToValueAtTime(2600, t + 0.05);
+    filtro.frequency.exponentialRampToValueAtTime(1500, t + Math.max(0.12, dur * 0.7));
+    var env = c.createGain(), fimN = t + dur;
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(0.3, t + 0.035);
+    env.gain.linearRampToValueAtTime(0.22, t + 0.14);
+    env.gain.setValueAtTime(0.22, Math.max(t + 0.14, fimN - 0.06));
+    env.gain.linearRampToValueAtTime(0.0001, fimN);
+    o1.connect(filtro); o2.connect(g2); g2.connect(filtro); filtro.connect(env); env.connect(destino);
+    var r = c.createBufferSource(), bp = c.createBiquadFilter(), gr = c.createGain();
+    r.buffer = SOM.ruido; bp.type = "bandpass"; bp.frequency.value = 2400; bp.Q.value = 0.9;
+    gr.gain.setValueAtTime(0.05, t); gr.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    r.connect(bp); bp.connect(gr); gr.connect(destino);
+    o1.start(t); o2.start(t); lfo.start(t); r.start(t);
+    o1.stop(fimN + 0.05); o2.stop(fimN + 0.05); lfo.stop(fimN + 0.05); r.stop(t + 0.1);
+  }
+  function tocarMusica(i, aoMudar){
+    var c = audio(); if(!c) return false;
+    if(c.state === "suspended") c.resume();
+    var mus = MUSICAS[i % MUSICAS.length], tempo = 60 / mus.bpm;
+    var m = c.createGain(); m.gain.value = 0.55;
+    m.connect(SOM.saida); m.connect(SOM.eco);
+    SOM.mestre = m;
+    var t = c.currentTime + 0.12;
+    mus.notas.trim().split(/\s+/).forEach(function(tok){
+      var p = tok.split(":"), dur = parseFloat(p[1]) * tempo;
+      if(p[0] !== "R"){ var f = freq(p[0]); if(f) soprar(c, m, f, t, Math.max(0.06, dur - Math.min(0.05, dur * 0.12))); }
+      t += dur;
+    });
+    if(SOM.fim) clearTimeout(SOM.fim);
+    SOM.fim = setTimeout(function(){ if(!SOM.tocando) return; SOM.idx = (i + 1) % MUSICAS.length; soltar(); tocarMusica(SOM.idx, aoMudar); },
+                         (t - c.currentTime + 1.2) * 1000);
+    if(aoMudar) aoMudar(mus.nome);
+    return true;
+  }
+  function soltar(){
+    var m = SOM.mestre; SOM.mestre = null;
+    if(!m || !SOM.ctx) return;
+    var t = SOM.ctx.currentTime;
+    try{ m.gain.cancelScheduledValues(t); m.gain.setValueAtTime(m.gain.value, t); m.gain.linearRampToValueAtTime(0.0001, t + 0.15); }catch(e){}
+    setTimeout(function(){ try{ m.disconnect(); }catch(e){} }, 400);
+  }
+
+  function saxCss(){
+    if(document.getElementById("natal-sax-css")) return;
+    var s = document.createElement("style");
+    s.id = "natal-sax-css";
+    s.textContent =
+      "#natal-sax{position:fixed;right:14px;bottom:14px;z-index:9980;display:flex;align-items:flex-end;gap:6px;pointer-events:none}" +
+      "#natal-sax .ns-noel{pointer-events:auto;position:relative;width:96px;height:115px;min-width:44px;min-height:44px;padding:0;" +
+        "border:0;background:none;cursor:pointer;filter:drop-shadow(0 4px 8px rgba(0,0,0,.35));transform-origin:50% 95%}" +
+      "#natal-sax .ns-noel svg{width:100%;height:100%;display:block}" +
+      "#natal-sax .ns-noel:focus-visible{outline:3px solid #4db8ff;outline-offset:2px;border-radius:12px}" +
+      "#natal-sax.tocando .ns-noel{animation:ns-balanco 1.1s ease-in-out infinite}" +
+      "#natal-sax.parado .ns-noel{animation:none}" +
+      "@keyframes ns-balanco{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg) translateY(-2px)}}" +
+      "#natal-sax .ns-bal{pointer-events:auto;position:relative;align-self:center;margin-bottom:46px;display:flex;align-items:center;gap:4px;" +
+        "background:#fff;color:#1a3347;border-radius:14px;padding:4px 4px 4px 12px;font:600 13px/1.25 system-ui,-apple-system,'Segoe UI',sans-serif;" +
+        "box-shadow:0 4px 14px rgba(0,0,0,.3);max-width:min(230px,calc(100vw - 130px))}" +
+      "#natal-sax .ns-bal::after{content:'';position:absolute;right:-7px;top:50%;margin-top:-7px;border:7px solid transparent;border-right:0;border-left-color:#fff}" +
+      "#natal-sax .ns-txt{cursor:pointer;min-width:0;overflow-wrap:anywhere}" +
+      "#natal-sax .ns-txt small{display:block;font-weight:500;font-size:11px;color:#5a8099}" +
+      "#natal-sax .ns-bt{width:44px;height:44px;flex:0 0 44px;border:0;border-radius:12px;background:#eef4f7;color:#1a3347;font-size:17px;cursor:pointer}" +
+      "#natal-sax .ns-bt:hover{background:#dceaef}" +
+      "#natal-sax .ns-x{background:none;color:#8aacbb;font-size:15px}" +
+      "#natal-sax .ns-nota{position:absolute;left:78%;top:58%;font-size:20px;color:#f2c14e;text-shadow:0 1px 2px rgba(0,0,0,.5);" +
+        "pointer-events:none;animation:ns-nota 2.4s ease-out forwards}" +
+      "@keyframes ns-nota{0%{opacity:0;transform:translate(0,0) scale(.6)}15%{opacity:1}100%{opacity:0;transform:translate(var(--dx),-95px) scale(1.15) rotate(var(--rot))}}" +
+      "html[data-tema='escuro'] #natal-sax .ns-bal,body.escuro #natal-sax .ns-bal{background:#1a2c38;color:#e7eff5}" +
+      "html[data-tema='escuro'] #natal-sax .ns-bal::after{border-left-color:#1a2c38}" +
+      "html[data-tema='escuro'] #natal-sax .ns-bt{background:#243a4a;color:#e7eff5}" +
+      "@media(max-width:600px){#natal-sax{right:8px;bottom:8px}#natal-sax .ns-noel{width:66px;height:80px}#natal-sax .ns-bal{margin-bottom:28px;font-size:12px}}";
+    document.head.appendChild(s);
+  }
+  function saxofone(){
+    if(!PRINCIPAL || document.getElementById("natal-sax")) return;
+    try{ if(sessionStorage.getItem("morais_natal_sax") === "fechado") return; }catch(e){}
+    saxCss();
+    var box = document.createElement("div");
+    box.id = "natal-sax";
+    if(PARADO) box.className = "parado";
+    box.innerHTML =
+      '<div class="ns-bal" role="status"><span class="ns-txt">🎷 Clique para ouvir<small>músicas de Natal</small></span>' +
+      '<button type="button" class="ns-bt ns-prox" title="Próxima música" aria-label="Próxima música" hidden>⏭</button>' +
+      '<button type="button" class="ns-bt ns-x" title="Esconder o Papai Noel" aria-label="Esconder o Papai Noel">✕</button></div>' +
+      '<button type="button" class="ns-noel" aria-pressed="false" aria-label="Papai Noel no saxofone: tocar músicas de Natal" title="Tocar músicas de Natal">' +
+      NOEL_SAX + '</button>';
+    document.body.appendChild(box);
+    var bt = box.querySelector(".ns-noel"), txt = box.querySelector(".ns-txt"), prox = box.querySelector(".ns-prox"), notasT = null;
+    function rotulo(nome){
+      txt.innerHTML = SOM.tocando ? "♪ " + nome + "<small>clique no Noel para parar</small>" : "🎷 Clique para ouvir<small>músicas de Natal</small>";
+    }
+    function notas(liga){
+      if(notasT){ clearInterval(notasT); notasT = null; }
+      if(!liga || PARADO) return;
+      notasT = setInterval(function(){
+        var n = document.createElement("span");
+        n.className = "ns-nota"; n.textContent = Math.random() < 0.5 ? "♪" : "♫";
+        n.style.setProperty("--dx", (Math.random() * 40 - 10).toFixed(0) + "px");
+        n.style.setProperty("--rot", (Math.random() * 40 - 20).toFixed(0) + "deg");
+        bt.appendChild(n);
+        setTimeout(function(){ if(n.parentNode) n.parentNode.removeChild(n); }, 2500);
+      }, 520);
+    }
+    function parar(){
+      SOM.tocando = false; if(SOM.fim){ clearTimeout(SOM.fim); SOM.fim = null; }
+      soltar(); notas(false);
+      box.classList.remove("tocando"); bt.setAttribute("aria-pressed", "false"); prox.hidden = true; rotulo();
+    }
+    function tocar(){
+      SOM.tocando = true;
+      if(!tocarMusica(SOM.idx, rotulo)){ SOM.tocando = false; txt.innerHTML = "Este navegador não toca o som 🙁"; return; }
+      box.classList.add("tocando"); bt.setAttribute("aria-pressed", "true"); prox.hidden = false; notas(true);
+    }
+    function alternar(){ if(SOM.tocando) parar(); else tocar(); }
+    bt.addEventListener("click", alternar);
+    txt.addEventListener("click", alternar);
+    prox.addEventListener("click", function(){ if(!SOM.tocando) return; soltar(); SOM.idx = (SOM.idx + 1) % MUSICAS.length; tocarMusica(SOM.idx, rotulo); });
+    box.querySelector(".ns-x").addEventListener("click", function(){
+      parar(); try{ sessionStorage.setItem("morais_natal_sax", "fechado"); }catch(e){}
+      if(box.parentNode) box.parentNode.removeChild(box);
+    });
+    document.addEventListener("visibilitychange", function(){ if(document.hidden && SOM.tocando) parar(); });
+  }
+
   /* ── liga tudo ──────────────────────────────────────────── */
   var espera = null;
   function enfeitar(){
@@ -203,6 +424,7 @@
     estilo();
     enfeitar();
     neve();
+    saxofone();
     /* as telas repintam os cartões quando os dados chegam: repõe os enfeites */
     try{
       new MutationObserver(agendar).observe(document.body, { childList: true, subtree: true });
