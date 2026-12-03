@@ -456,8 +456,8 @@ def escolha_nome_fantasia(nomes, nome):
     iguais = [x for x in nomes if mesmo_nome(nome, x)]
     if len(iguais) == 1:
         return iguais[0]
-    if len(nomes) == 1:
-        return nomes[0]
+    # 03/12/26: saiu o "resultado único vale" — na grade nova do MC a coluna lida pode não ser o nome,
+    # e um resultado só NÃO prova que é o mesmo cliente. Só igual (ignorando LTDA/acento) vale.
     return None
 
 
@@ -536,9 +536,19 @@ def escolher_cliente(page, nome):
     ultimo = None
     for busca in buscas_cliente(nome):
         try:
-            return escolher_na_lista(page, CAMPO["cliente"], busca, alvo=nome, criterio=crit, digitar=True)
+            escolhido = escolher_na_lista(page, CAMPO["cliente"], busca, alvo=nome, criterio=crit, digitar=True)
         except Exception as e:
             ultimo = e
+            continue
+        # 03/12/26 (dono: "todas as obras que mudou cliente ficaram erradas"): a lista do combo novo do MC
+        # carrega enquanto digita — o índice lido podia apontar para OUTRA opção na hora do clique.
+        # Agora confere o que ficou no campo; diferente = não vale (e o chamador não salva).
+        page.wait_for_timeout(500)
+        ficou = valor_campo(page, CAMPO["cliente"])
+        if mesmo_nome(nome, ficou):
+            return ficou
+        ultimo = RuntimeError(f"cliquei em '{escolhido}' mas o campo ficou com '{ficou or '(vazio)'}'")
+        print(f"  ! cliente: {ultimo}", flush=True)
     tipo, n = motivo_cliente(vistos, nome)
     if tipo == "duplicado":
         raise RuntimeError(f"cliente '{nome}' aparece {n} vezes com o mesmo nome na lista do MC (cadastro duplicado)")
@@ -1256,6 +1266,8 @@ def criar_no_mc(page, o):
         page.wait_for_timeout(600)
         return "simulado"
 
+    o["_etapa"] = "conferir o cliente antes de salvar"
+    conferir_cliente_antes_de_salvar(page, o)
     o["_etapa"] = "salvar a obra"
     salvar = page.locator("button:visible").filter(has_text=re.compile(r"salvar\s+(dados\s+da\s+)?obra", re.I)).last
     salvar.scroll_into_view_if_needed()
@@ -1563,6 +1575,9 @@ def explicar_erro(motivo, o=None):
     if "NAO APARECEU IGUAL NA LISTA DO MC" in n and "CLIENTE" in n:
         return (f"Cliente '{o.get('cliente') or ''}' não encontrado no Mais Controle (busquei pelo nome e "
                 "pela razão social). Cadastre o cliente no MC ou corrija o Proprietário no Notion.").replace("'' ", "")
+    if "NAO SALVEI A OBRA" in n and "CLIENTE NO MAIS CONTROLE FICOU" in n:
+        return ("O robô não salvou a obra: o Cliente no Mais Controle não ficou igual ao Proprietário do Notion ("
+                + (o.get("cliente_notion") or o.get("cliente") or "") + "). Confira o cliente na obra do MC.")
     if "PAINEL CONTINUOU ABERTO DEPOIS DE SALVAR OBRA" in n:
         tela = m.split("Erros na tela:", 1)[1].split("| rede:")[0].strip() if "Erros na tela:" in m else ""
         return "O Mais Controle não aceitou salvar a obra" + (f": {tela}" if tela and tela != "(nenhum)" else ".")
@@ -1817,6 +1832,43 @@ def _orcamento_na_conferencia(page, o):
         return False
 
 
+class ClienteErrado(RuntimeError):
+    """O campo Cliente da obra no MC não é o Proprietário do Notion na hora de salvar."""
+
+
+def cliente_esperado(o):
+    return [x for x in (o.get("cliente"), o.get("cliente_notion")) if x]
+
+
+def conferir_cliente_antes_de_salvar(page, o):
+    """03/12/26: última conferência ANTES de clicar em Salvar Obra — o Cliente no MC tem que ser o
+    Proprietário do Notion (nome fantasia ou razão social). Se outra coisa trocou o cliente no meio
+    do caminho (lista que recarregou, conta, "replicar dados"), escolhe de novo uma vez; se continuar
+    errado, NÃO salva: fecha sem gravar e a obra vira alerta (MC ERRO)."""
+    alvos = cliente_esperado(o)
+    if not alvos:
+        return
+    abrir_secao(page, "Dados do cliente")
+    ficou = valor_campo(page, CAMPO["cliente"])
+    if any(mesmo_nome(a, ficou) for a in alvos):
+        return
+    print(f"  ! cliente antes de salvar: está '{ficou or '(vazio)'}', devia ser '{alvos[0]}' — escolhendo de novo", flush=True)
+    try:
+        escolher_cliente(page, alvos[0])
+        fechar_replicar(page)
+    except Exception as e:
+        print(f"  ! {str(e)[:150]}", flush=True)
+    ficou = valor_campo(page, CAMPO["cliente"])
+    if any(mesmo_nome(a, ficou) for a in alvos):
+        return
+    try:
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(600)
+    except Exception:
+        pass
+    raise ClienteErrado(f"o Cliente no Mais Controle ficou '{ficou or '(vazio)'}' e não '{alvos[0]}' — não salvei a obra")
+
+
 def _falha(o, campo, e):
     """01/12/26 (dono: "se não conseguir e ficar vazio, avisar nos alertas"): campo que o robô não conseguiu
     preencher/corrigir no MC fica anotado; no fim vira alerta (MC ERRO) e a obra volta na próxima rodada."""
@@ -1901,7 +1953,7 @@ def completar_no_mc(page, o):
     if area_dif or rt_dif or resp_dif:
         abrir_secao(page, "Dados gerais")
         if area_dif and _escrever_ou_falha(page, o, "área", CAMPO["area"], f"{float(o['area']):.2f}".replace(".", ",")):
-            mudou.append(f"área {area_atual or '(vazio)'} -> {o['area']}")
+            mudou.append(f"área {area_atual or '(vazio)'} -> {float(o['area']):.2f}".replace(".", ","))
         if rt_dif and _escrever_ou_falha(page, o, "responsável técnico", CAMPO["rt"], o["rt"]):
             mudou.append(f"responsável técnico {rt_atual or '(vazio)'} -> {o['rt']}")
         if resp_dif and _escrever_ou_falha(page, o, "responsável da obra", CAMPO["resp"], o["resp"]):
@@ -1980,6 +2032,8 @@ def completar_no_mc(page, o):
     if not APLICAR:
         page.keyboard.press("Escape")
         return "simulado"
+    o["_etapa"] = "conferir o cliente antes de salvar"
+    conferir_cliente_antes_de_salvar(page, o)
     o["_etapa"] = "salvar a obra"
     salvar = page.locator("button:visible").filter(has_text=re.compile(r"salvar\s+(dados\s+da\s+)?obra", re.I)).last
     salvar.scroll_into_view_if_needed()
@@ -2109,6 +2163,7 @@ def main():
             # 08/10/26: Proprietário do Notion (razão social) -> nome fantasia do MC
             for o in ja_com_conta + completar + fazer:
                 if o.get("cliente"):
+                    o["cliente_notion"] = o["cliente"]
                     o["cliente"] = nome_cliente_no_mc(page, o["cliente"])
             for funcao, o, rotulo in trabalho:
                 if MODO == "noite":

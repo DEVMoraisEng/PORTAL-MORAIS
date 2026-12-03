@@ -462,6 +462,8 @@ def _silenciar_apoios_completar_no_mc(monkeypatch, valor_conta=""):
     monkeypatch.setattr(r, "abrir_secao", lambda page, titulo: None)
     monkeypatch.setattr(r, "escrever", lambda page, sel, valor: str(valor))
     monkeypatch.setattr(r, "fechar_replicar", lambda page: None)
+    # 03/12/26: a conferência final do cliente tem teste próprio (test_robo_obras_cliente_0312.py)
+    monkeypatch.setattr(r, "conferir_cliente_antes_de_salvar", lambda page, o: None)
     monkeypatch.setattr(r, "preencher_endereco", lambda page, o: None)
     monkeypatch.setattr(r, "foto", lambda page, nome, sensivel=False: None)
     monkeypatch.setattr(r, "escolher_na_lista", lambda page, campo_sel, texto_busca, alvo=None, exato=False, prefixo=False, sigilo=False, numero="": alvo or texto_busca)
