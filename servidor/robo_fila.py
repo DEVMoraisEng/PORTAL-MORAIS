@@ -1182,10 +1182,40 @@ def alimentar_analista(agora=time.time) -> str | None:
         return "falhou"
 
 
-def cuidar_correcoes(rodar=subprocess.run, soltar=None) -> str | None:
-    """Garante a tarefa e atende o "rodar agora" do dono. Nunca atrapalha a fila."""
+#: 03/12: "Rodar de novo agora" no portal (o botão que era "Pedir de novo") — pedido NA FILA cujo último passo do
+#: histórico é "pediu de novo" há menos de AGORA_PRAZO_MIN roda na hora, de dia também.
+AGORA_PRAZO_MIN = 30
+
+
+def pedido_de_agora(historico: list, agora: dt.datetime | None = None) -> bool:
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    import robo_correcoes as C
+    return C.pedido_de_agora(historico, agora, AGORA_PRAZO_MIN)
+
+
+def correcoes_para_agora() -> int:
+    """Quantos pedidos NA FILA pediram para rodar agora (uma consulta curta ao Supabase)."""
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    import robo_correcoes as C
+    cfg = C.ler_config()
+    linhas = C.Supa(cfg["_supa_url"], cfg["_supa_key"]).rest(
+        "GET", "correcoes_projeto?select=id,historico&situacao=eq.NA%20FILA") or []
+    return sum(1 for l in linhas if pedido_de_agora(l.get("historico")))
+
+
+def cuidar_correcoes(rodar=subprocess.run, soltar=None, para_agora=None) -> str | None:
+    """Garante a tarefa e atende o "rodar agora" do dono (arquivo) ou do portal ("Rodar de novo agora")."""
     alimentar_analista()
     try:
+        if not CORRECOES_AGORA.exists():
+            try:
+                n = (para_agora or correcoes_para_agora)()
+            except Exception as e:
+                n = 0
+                log("[correcoes] não consegui ver a fila no Supabase: %s" % str(e)[:150], tela=False)
+            if n:
+                CORRECOES_AGORA.write_text("Rodar de novo agora (portal)", encoding="utf-8")
+                log("[correcoes] %d pedido(s) com \"Rodar de novo agora\" no portal" % n, tela=False)
         estado = garantir_tarefa_correcoes(rodar)
         if CORRECOES_AGORA.exists() and estado != "falhou":
             ok, msg = (soltar or rodar_tarefa)(TAREFA_CORRECOES)

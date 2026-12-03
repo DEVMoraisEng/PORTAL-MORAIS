@@ -506,19 +506,20 @@ function pintarLista(){
             return `<tr><td>${esc(i.pedido||"")}</td><td><span class="pill ${c}">${esc(rt)}</span></td><td>${esc(i.feito||i.motivo||"")}</td></tr>`;}).join("")}</table></div>`:""}
         <div class="links">${(p.anexos||[]).map(a=>linkArq(a)).join("")}</div>
         ${p.obs?`<p class="dica">Obs.: ${esc(p.obs)}</p>`:""}
-        ${p.pode_cancelar||p.pode_refazer?`<div class="acoes">${p.pode_cancelar?`<button class="btn sec" type="button" data-cancelar="${esc(p.id)}">Cancelar pedido</button>`:""}${p.pode_refazer?`<button class="btn sec" type="button" data-refazer="${esc(p.id)}">Pedir de novo</button>`:""}</div>`:""}
+        ${p.pode_cancelar||p.pode_refazer?`<div class="acoes">${p.pode_cancelar?`<button class="btn sec" type="button" data-cancelar="${esc(p.id)}">Cancelar pedido</button>`:""}${p.pode_refazer?`<button class="btn sec" type="button" data-refazer="${esc(p.id)}">Rodar de novo agora</button>`:""}</div>`:""}
       </div></article>`;
   }).join("");
 }
 $("lista").onclick=async e=>{
   const b=e.target.closest("[data-cancelar],[data-refazer]"); if(!b) return;
   const canc=!!b.dataset.cancelar, id=b.dataset.cancelar||b.dataset.refazer;
-  if (b.dataset.certo!=="1"){ b.dataset.certo="1"; b.textContent=canc?"Toque de novo para cancelar":"Toque de novo para pôr na fila"; return; }
+  if (b.dataset.certo!=="1"){ b.dataset.certo="1"; b.textContent=canc?"Toque de novo para cancelar":"Toque de novo para rodar agora no servidor"; return; }
   b.disabled=true;
   try{
     const j=await chamar({action:canc?"corrCancelar":"corrRefazer", id}, 60000);
-    if (!j||!j.ok){ alertaLista(texto(j&&j.erro)); }
-    carregar();
+    if (!j||!j.ok){ alertaLista(texto(j&&j.erro)); carregar(); return; }
+    await carregar();
+    if (!canc) $("lista").insertAdjacentHTML("afterbegin", `<div class="msg ok">Pedido de volta na fila. O servidor começa em até 1 minuto (abre o Revit sozinho); clique em Atualizar para acompanhar.</div>`);
   }catch(err){ alertaLista("Sem resposta do Apps Script."); b.disabled=false; }
 };
 /* 03/12: RODANDO sem sinal (o robô grava o passo de no máximo 20 em 20 s): mais de 30 min parado = caiu. */

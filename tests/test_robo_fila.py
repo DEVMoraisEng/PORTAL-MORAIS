@@ -696,9 +696,21 @@ def test_rodar_agora_das_correcoes_solta_a_tarefa(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "log", lambda *a, **k: None)
     soltas = []
     soltar = lambda nome: (soltas.append(nome) or True, "")
-    assert R.cuidar_correcoes(soltar=soltar) == "existe" and soltas == []
+    assert R.cuidar_correcoes(soltar=soltar, para_agora=lambda: 0) == "existe" and soltas == []
     R.CORRECOES_AGORA.write_text("x")
-    assert R.cuidar_correcoes(soltar=soltar) == "solta" and soltas == ["MoraisEng - Correcoes de projeto"]
+    assert R.cuidar_correcoes(soltar=soltar, para_agora=lambda: 0) == "solta" and soltas == ["MoraisEng - Correcoes de projeto"]
+    R.CORRECOES_AGORA.unlink()
+    assert R.cuidar_correcoes(soltar=soltar, para_agora=lambda: 1) == "solta" and R.CORRECOES_AGORA.exists()
+
+
+def test_pedir_de_novo_no_portal_roda_na_hora_por_30_min():
+    agora = dt.datetime(2026, 12, 3, 15, 0, tzinfo=dt.timezone.utc)
+    h = lambda acao, minutos: [{"acao": "enviou"}, {"acao": acao, "por": "felipe",
+                                                    "em": (agora - dt.timedelta(minutes=minutos)).isoformat()}]
+    assert R.pedido_de_agora(h("pediu de novo", 2), agora)
+    assert not R.pedido_de_agora(h("pediu de novo", 45), agora)
+    assert not R.pedido_de_agora(h("cancelou", 2), agora) and not R.pedido_de_agora([], agora)
+    assert R.pedido_de_agora([{"acao": "pediu de novo", "em": "2026-12-03T14:59:00.000Z"}], agora)
 
 
 def test_tarefa_das_correcoes_criada_uma_vez(tmp_path, monkeypatch):
