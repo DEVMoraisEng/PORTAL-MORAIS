@@ -192,3 +192,5 @@ No Corte A-A do RR 03 QD 03 LT 05 a linha saiu a 2,30 m do piso da garagem (+0,1
 área permeável. Agora a altura vem do topo do muro VISÍVEL que encosta na ponta do muro oculto (qualquer
 categoria, nasce no chão, topo de 1,60 a 2,70 m). Só sem vizinho vale a regra dos 2,30 m. Linha de muro do
 próprio robô (estilo "MORAIS - LINHA DE MURO") na mesma faixa em outra altura é apagada e refeita.
+Muro feito de pedaços: pedaço oculto curto na mesma profundidade emenda no muro grande (no RR 03 a linha vai de
+4,94 até a parede do banho, 5,18).

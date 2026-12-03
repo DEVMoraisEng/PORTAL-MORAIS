@@ -758,6 +758,25 @@ def fechar_muros(v, tirados, salas):
         RES["diag"].append(u"muro? %d oculto=%s s=%.2f..%.2f prof=%.2f..%.2f topo=%.2f" % (
             eid(w), oculto, wa * FT, wb * FT, (d - pb) * FT, (d - pa) * FT, topo * FT))
         muros.append((w, oculto, wa, wb, d - pb, topo))
+    # 03/12 14:00 (RR 03): o muro do fundo é feito de pedaços (7028928 até 4,94 + 7028844 de 4,93 a 5,24); o
+    # pedaço curto sozinho não conta como muro, mas emenda no grande — a linha vai até a parede do banho.
+    for i in range(len(muros)):
+        w, oculto, wa, wb, prof, topo = muros[i]
+        if not oculto or prof < 0.20 * M or wb - wa < 0.50 * M or topo < piso + 1.8 * M:
+            continue
+        mudou = True
+        while mudou:
+            mudou = False
+            for (w2, o2, a2, b2, p2, t2) in muros:
+                if w2 is w or not o2 or abs(p2 - prof) > 0.05 * M or t2 < piso + 1.8 * M:
+                    continue
+                if a2 <= wb + 0.10 * M and b2 > wb + 0.01 * M and a2 >= wa:
+                    RES["diag"].append(u"muro %d emenda no %d: vai até %.2f" % (eid(w2), eid(w), b2 * FT))
+                    wb, mudou = b2, True
+                elif b2 >= wa - 0.10 * M and a2 < wa - 0.01 * M and b2 <= wb:
+                    RES["diag"].append(u"muro %d emenda no %d: começa em %.2f" % (eid(w2), eid(w), a2 * FT))
+                    wa, mudou = a2, True
+        muros[i] = (w, oculto, wa, wb, prof, topo)
     # muro visível de altura de muro (1,80 a 2,60 m) — a linha nova segue a altura dele
     visiveis = [(wa, wb, topo) for (w, oculto, wa, wb, prof, topo) in muros
                 if not oculto and piso + 1.8 * M <= topo <= piso + 2.6 * M]
