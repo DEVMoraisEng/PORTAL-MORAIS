@@ -11,6 +11,28 @@ Peças:
 - `supabase/correcoes_projeto.sql` — tabela `correcoes_projeto` e bucket privado `correcoes-projeto`.
 - `servidor/robo_correcoes.py` — o robô da noite. `servidor/correcoes_motor.py` (fase 2) — IA + Revit.
 
+## c11 (03/12/2026) — como roda HOJE (vale mais que as seções antigas abaixo)
+
+- **Quem chama o robô**: a fila do servidor (`robo_fila.py`, de minuto em minuto) cria sozinha a tarefa
+  **"MoraisEng - Correcoes de projeto"** (das 22h às 6h, de 15 em 15 min, só com o usuário conectado — o Revit precisa
+  da sessão). Pedido que chega às 23h é atendido na mesma noite. Nada para clicar.
+- **Rodar agora (teste, fora da janela)**: criar o arquivo vazio `C:\AUTOMAÇÕES MAIS CONTROLE\_central\CORRECOES_AGORA.txt`.
+  Em até 1 min a fila solta a tarefa; o robô apaga o arquivo ao começar (vale para uma rodada).
+- **Motor ligado por padrão**, no modo **rotinas**: a IA (uma chamada) só lê o despacho e escolhe a rotina de cada item;
+  quem mexe no modelo é `servidor/correcoes_rotinas.py`. Antes de abrir o Revit o robô já tem o plano; se nenhum item tem
+  rotina, o Revit nem abre e o pedido volta PARCIAL com a lista do que fazer à mão. Para desligar: `"motor_ligado": false`
+  no bloco "correcoes" do `robos-portal.json`.
+- **Rotinas prontas**: `caixa_recarga_volume`, `seta_inclinacao_calcada`, `corte_area_descoberta`,
+  `area_privativa_fracao` (testadas no Revit do servidor em 01/12) e `quarto_empregada` (03/12, regra do Morais: Quarto 01
+  vira QUARTO DE EMPREGADA, os outros quartos sobem um número, sem mexer em parede; etiqueta encostando em anotação = CONFERIR).
+- **Pedido preso**: a trava agora é do Windows (`msvcrt.locking`) — robô que morre solta a trava. Ao começar, todo pedido
+  RODANDO é de uma rodada que morreu: volta para a fila (ou ERRO depois de 2 tentativas, com "Pedir de novo" no portal).
+  O portal avisa "Sem sinal do robô há …" em pedido RODANDO parado há mais de 30 min.
+- **Modelo não salvou** = os itens viram FALHOU (antes ficavam FEITO). **PDF não exportou** = item "PDF de aprovação" FALHOU.
+- **Caixa de recarga** só regrava o que está diferente (rodar de novo não salva o modelo à toa).
+- **Plano da IA**: se a API recusar a ferramenta obrigatória (raciocínio ligado), repete com `tool_choice` automático.
+- Escritório de Robôs: `_central\rodando\correcoes.json` mostra a obra e o passo enquanto roda.
+
 ## Fase 1 (agora): caminho portal → servidor → e-mail, sem mexer no Revit
 
 O robô baixa os anexos, acha a pasta da obra e o `.rvt` da arquitetura, monta o relatório e manda o e-mail. O pedido

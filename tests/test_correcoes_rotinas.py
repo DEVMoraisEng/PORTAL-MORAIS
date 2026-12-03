@@ -243,3 +243,78 @@ def test_json_do_ironpython_sai_ascii_com_acento_e_inteiro_grande():
     o = {"feito": ["VOLUME NECESSÁRIO = 1,00m³", 'aspas "x" \\ e quebra\r'], "vistas": [6175017], "mudou": True, "x": None}
     t = ns["js"](o)
     assert all(ord(c) < 128 for c in t) and json.loads(t) == o
+
+
+def test_plano_repete_sem_ferramenta_obrigatoria_quando_a_api_recusa():
+    """03/12: modelo com raciocínio ligado recusa tool_choice forçado (HTTP 400). O plano repete com "auto"."""
+    enviados = []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    import urllib.error
+
+    def urlopen(req, timeout=0):
+        corpo = json.loads(req.data.decode())
+        enviados.append(corpo)
+        if corpo["tool_choice"]["type"] == "tool":
+            raise urllib.error.HTTPError("u", 400, "bad", {}, io.BytesIO(
+                b'{"error": {"message": "Thinking may not be enabled when tool_choice forces tool use."}}'))
+        return Resp(json.dumps({"content": [{"type": "thinking", "thinking": "..."}, {"type": "tool_use", "id": "p", "name": "plano",
+                                "input": {"itens": [{"pedido": "Quarto 01", "acao": "ROTINA", "rotina": "quarto_empregada"}]}}]}).encode())
+    itens = R.planejar(lambda k, c: M.chamar_ia(k, c, urlopen=urlopen, espera=lambda s: None), "k", "m",
+                       [{"type": "text", "text": "d"}], "X", "Senador Canedo")
+    assert [i["rotina"] for i in itens] == ["quarto_empregada"]
+    assert [c["tool_choice"]["type"] for c in enviados] == ["tool", "auto"]
+
+
+def test_sem_nenhuma_rotina_o_revit_nem_abre(tmp_path):
+    arq, rvt, entrada, saida, chave = _pasta(tmp_path)
+    urlopen, _ = ia_plano([{"pedido": "Fachada lateral", "acao": "SEM_ROTINA"}])
+    rv = RevitFalso(arq)
+    r = M.rodar({"obra": "X", "prefeitura": "SC", "anexos": []}, {"ia_chave_arquivo": str(chave)}, rvt, entrada, saida,
+                log=lambda *_: None, revit=rv, urlopen=urlopen)
+    assert rv.chamadas == [] and [i["status"] for i in r["itens"]] == ["CONFERIR"]
+    assert "plano:" in (saida / "diagnostico.txt").read_text(encoding="utf-8")
+
+
+def test_modelo_que_nao_salva_nao_fica_feito(tmp_path):
+    arq, rvt, entrada, saida, chave = _pasta(tmp_path)
+    urlopen, _ = ia_plano([{"pedido": "Quarto 01", "acao": "ROTINA", "rotina": "quarto_empregada"}])
+
+    class NaoSalva(RevitFalso):
+        def chamar(self, rota, dados=None, tempo=0):
+            if rota == "salvar":
+                self.chamadas.append((rota, dados or {}))
+                return {"ok": False, "erro": "arquivo somente leitura"}
+            return super().chamar(rota, dados, tempo)
+    rv = NaoSalva(arq, {"QUARTO DE EMPREGADA": res(vistas=[])})
+    r = M.rodar({"obra": "X", "prefeitura": "SC", "anexos": []}, {"ia_chave_arquivo": str(chave)}, rvt, entrada, saida,
+                log=lambda *_: None, revit=rv, urlopen=urlopen)
+    assert [i["status"] for i in r["itens"]] == ["FALHOU"] and "não salvou" in r["itens"][0]["motivo"]
+    assert r["pdf"] is None and any("NÃO foi salvo" in a for a in r["avisos"])
+
+
+def test_pdf_que_nao_sai_vira_item_falhou(tmp_path):
+    arq, rvt, entrada, saida, chave = _pasta(tmp_path)
+    urlopen, _ = ia_plano([{"pedido": "Quarto 01", "acao": "ROTINA", "rotina": "quarto_empregada"}])
+
+    class SemPdf(RevitFalso):
+        def chamar(self, rota, dados=None, tempo=0):
+            if rota == "pdf":
+                return {"ok": False, "erro": "impressora"}
+            return super().chamar(rota, dados, tempo)
+    rv = SemPdf(arq, {"QUARTO DE EMPREGADA": res(vistas=[])})
+    r = M.rodar({"obra": "X", "prefeitura": "SC", "anexos": []}, {"ia_chave_arquivo": str(chave)}, rvt, entrada, saida,
+                log=lambda *_: None, revit=rv, urlopen=urlopen)
+    assert [i["status"] for i in r["itens"]] == ["FEITO", "FALHOU"] and "PDF" in r["itens"][1]["pedido"]
+
+
+def test_rotina_quarto_empregada_no_catalogo_e_no_plano():
+    assert "quarto_empregada" in R.CATALOGO and "quarto_empregada" in R.CODIGO
+    assert "QUARTO DE EMPREGADA" in R.montar("quarto_empregada", {"folha": 1})
+    assert "quarto_empregada" in R.instrucoes_plano("X", "Senador Canedo")

@@ -20,6 +20,12 @@ Uso (Agendador de Tarefas, todo dia às 22:00):
     python servidor\\robo_correcoes.py --id <uuid>  # um pedido só (com --agora fora do horário)
     python servidor\\robo_correcoes.py --verificar  # confere configuração, Supabase, pastas e e-mail; não roda nada
 
+03/12/2026 (c11): quem chama este robô é a FILA do servidor (servidor/robo_fila.py, de minuto em minuto): dentro da
+janela da noite, com pedido NA FILA, ela abre este robô em segundo plano — não depende de tarefa agendada própria.
+O arquivo _central\\CORRECOES_AGORA.txt (o dono cria) faz a fila abrir o robô na hora, fora da janela (teste).
+A trava é do Windows (msvcrt.locking): processo morto solta a trava sozinho, e todo pedido RODANDO que sobrar
+quando o robô consegue a trava é de uma rodada que morreu — volta para a fila na hora (antes ficava 4 h preso).
+
 Configuração (FORA do repositório): C:\\AUTOMAÇÕES MAIS CONTROLE\\_central\\robos-portal.json
     "robos": {... "vars": {"SUPABASE_URL": "..."}, "supabase_key_arquivo": "..."}     (já existe: o do escritório)
     "correcoes": {
@@ -52,17 +58,18 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-VERSAO = "c10"
+VERSAO = "c11"
 AQUI = pathlib.Path(__file__).resolve().parent
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
 CONFIG = CENTRAL / "robos-portal.json"
 TRAVA = CENTRAL / "correcoes.trava"
+AGORA = CENTRAL / "CORRECOES_AGORA.txt"      # 03/12: o dono cria para rodar já (fora da janela); o robô apaga
+RODANDO = CENTRAL / "rodando"                # a marca que o Escritório de Robôs lê (mesma do robo_fila)
 TRABALHO = CENTRAL / "correcoes"
 SAUDE = CENTRAL / "correcoes-saude.json"
 LOGS = CENTRAL / "logs"
 BUCKET = "correcoes-projeto"
 TABELA = "correcoes_projeto"
-PRESO_S = 4 * 3600            # RODANDO há mais que isto = o robô morreu no meio: volta para a fila
 MAX_TENTATIVAS = 2            # depois disso vira ERRO (não fica rodando toda noite o mesmo pedido quebrado)
 MAX_ANEXO_EMAIL = 20 * 1024 * 1024
 RE_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -112,7 +119,9 @@ PADRAO = {   # 30/11: o robô se configura sozinho; o bloco "correcoes" do robos
     "email_senha_arquivo": r"C:\AUTOMAÇÕES MAIS CONTROLE\_chaves\gmail-robo.txt",
     "email_para": ["felipebercan@gmail.com", "jcmorais.eng@gmail.com"],
     "ia_chave_arquivo": r"C:\AUTOMAÇÕES MAIS CONTROLE\_chaves\anthropic-correcoes.txt",
-    "inicio": "22:00", "fim": "06:00", "motor_ligado": False,
+    # 03/12 (c11): motor LIGADO por padrão. No modo "rotinas" quem mexe no modelo são as rotinas prontas e testadas;
+    # item sem rotina não é tocado (vira CONFERIR). Para desligar: "motor_ligado": false no bloco "correcoes".
+    "inicio": "22:00", "fim": "06:00", "motor_ligado": True,
 }
 
 
@@ -277,14 +286,20 @@ def fazer_backup(rvt: pathlib.Path, quando: dt.datetime) -> pathlib.Path:
 # ------------------------------------------------------------------ resultado
 def situacao_final(itens: list[dict], motor_ligado: bool) -> str:
     """FEITO só quando todo item de projeto foi feito; algum feito e algum não = PARCIAL; nenhum = ERRO.
-    Sem motor (fase 1) = CONFERIDO."""
+    Sem motor (fase 1) = CONFERIDO. 03/12: nada falhou, só ficou item para a equipe fazer/conferir (sem rotina,
+    item de documento) = PARCIAL — o robô cumpriu a parte dele, não é erro."""
     if not motor_ligado:
         return "CONFERIDO"
     de_projeto = [i for i in itens if str(i.get("status")).upper() not in ("NAO_E_PROJETO", "IGNORADO")]
     feitos = [i for i in de_projeto if str(i.get("status")).upper() == "FEITO"]
     if de_projeto and len(feitos) == len(de_projeto):
         return "FEITO"
-    return "PARCIAL" if feitos else "ERRO"
+    if feitos:
+        return "PARCIAL"
+    falhou = [i for i in de_projeto if str(i.get("status")).upper() in ("FALHOU", "PENDENTE", "")]
+    if itens and not falhou:
+        return "PARCIAL"
+    return "ERRO"
 
 
 ROTULO = {"FEITO": "Feito", "FALHOU": "Não deu", "CONFERIR": "Conferir", "NAO_E_PROJETO": "Não é projeto",
@@ -420,10 +435,12 @@ def atender(supa: Supa, cfg: dict, ped: dict) -> str:
                 if time.time() - ultimo[0] < 20:
                     return
                 ultimo[0] = time.time()
+                marcar_rodando("correção %s: %s" % (ped.get("obra") or "", limpo(texto)[:80]))
                 try:
                     supa.rest("PATCH", "%s?id=eq.%s&situacao=eq.RODANDO" % (TABELA, pid),
                               {"resultado": {"resumo": "Trabalhando: " + limpo(texto)[:200], "passos": res["passos"] + [limpo(p) for p in passos[-25:]],
-                                             "itens": [], "avisos": res["avisos"], "arquivos": []}}, prefer="return=minimal")
+                                             "itens": [], "avisos": res["avisos"], "arquivos": [],
+                                             "atualizado_em": agora_iso()}}, prefer="return=minimal")
                 except Exception:
                     pass
 
@@ -464,7 +481,9 @@ def _entregar(supa, cfg, ped, res, situacao, saida, pdf_novo) -> None:
     res["resumo"] = {
         "CONFERIDO": "Pedido conferido: pasta e modelo achados. A correção no Revit entra na fase 2 do robô.",
         "FEITO": "Todos os %d itens de projeto foram corrigidos e conferidos. PDF novo anexado." % n_feitos,
-        "PARCIAL": "%d item(ns) corrigido(s); os outros precisam de você (veja abaixo). PDF anexado para conferir." % n_feitos,
+        "PARCIAL": ("%d item(ns) corrigido(s) no Revit; os outros precisam de você (veja abaixo).%s" % (
+            n_feitos, " PDF novo anexado para conferir." if pdf_novo else " O modelo e o PDF não foram mexidos.")
+            if n_feitos else "Nenhum item tinha rotina pronta: o modelo e o PDF não foram mexidos. Veja abaixo o que fazer."),
         "ERRO": "O robô não conseguiu corrigir. Veja o motivo abaixo.",
     }.get(situacao, "")
 
@@ -497,16 +516,21 @@ def _entregar(supa, cfg, ped, res, situacao, saida, pdf_novo) -> None:
 
 # ------------------------------------------------------------------ fila
 def soltar_presos(supa: Supa) -> int:
-    """RODANDO há mais de PRESO_S: o robô morreu no meio (queda de energia, Revit travado). Volta para a fila;
-    depois de MAX_TENTATIVAS vira ERRO."""
-    limite = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=PRESO_S)).isoformat(timespec="seconds")
-    presos = supa.rest("GET", "%s?select=id,tentativas,resultado&situacao=eq.RODANDO&iniciado_em=lt.%s"
-                       % (TABELA, urllib.parse.quote(limite))) or []
+    """Chamado só COM a trava na mão: nenhum outro robô de correções está vivo, então todo pedido RODANDO é de uma
+    rodada que morreu no meio (queda de energia, janela fechada, processo derrubado). 03/12: o RR 03 QD 03 LT 05
+    ficou RODANDO de 30/11 20:22 até 03/12 — sem rodada nova, nada o soltava e o portal não deixava pedir de novo.
+    Volta para a fila; depois de MAX_TENTATIVAS vira ERRO (com o motivo) e a equipe usa "Pedir de novo"."""
+    presos = supa.rest("GET", "%s?select=id,tentativas,resultado&situacao=eq.RODANDO" % TABELA) or []
     for p in presos:
+        res = p.get("resultado") or {}
+        if not isinstance(res, dict):
+            res = {}
         if int(p.get("tentativas") or 0) >= MAX_TENTATIVAS:
-            res = p.get("resultado") or {}
-            res.setdefault("avisos", []).append("O robô parou no meio %d vezes; precisa de você." % MAX_TENTATIVAS)
-            supa.rest("PATCH", "%s?id=eq.%s" % (TABELA, p["id"]),
+            res.setdefault("avisos", []).append(
+                "O robô parou no meio desta correção (%d tentativa(s)). Use \"Pedir de novo\" para pôr na fila outra vez."
+                % int(p.get("tentativas") or 0))
+            res["resumo"] = "O robô parou no meio e não terminou esta correção."
+            supa.rest("PATCH", "%s?id=eq.%s&situacao=eq.RODANDO" % (TABELA, p["id"]),
                       {"situacao": "ERRO", "concluido_em": agora_iso(), "resultado": res}, prefer="return=minimal")
         else:
             supa.rest("PATCH", "%s?id=eq.%s&situacao=eq.RODANDO" % (TABELA, p["id"]),
@@ -514,61 +538,152 @@ def soltar_presos(supa: Supa) -> int:
     return len(presos)
 
 
-def travar() -> bool:
+def _travar_arquivo(f) -> bool:
+    """Trava do sistema (solta sozinha quando o processo morre). Windows: msvcrt; resto: fcntl."""
     try:
-        if TRAVA.exists() and time.time() - TRAVA.stat().st_mtime < 10 * 3600:
+        import msvcrt
+        try:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            return True
+        except OSError:
             return False
-        TRAVA.write_text(str(os.getpid()), encoding="utf-8")
-        return True
-    except OSError:
+    except ImportError:
+        import fcntl
+        try:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            return False
+
+
+class Trava:
+    """Um robô de correções por vez. `with Trava() as t: if t.ok: ...`"""
+
+    def __init__(self, arq: pathlib.Path | None = None):
+        self.arq = arq or TRAVA
+        self.f = None
+        self.ok = False
+
+    def __enter__(self):
+        try:
+            self.arq.parent.mkdir(parents=True, exist_ok=True)
+            self.f = open(self.arq, "a+")
+            self.ok = _travar_arquivo(self.f)
+        except OSError:
+            self.ok = False
+        return self
+
+    def __exit__(self, *a):
+        if self.f:
+            try:
+                if self.ok:
+                    try:
+                        import msvcrt
+                        self.f.seek(0)
+                        msvcrt.locking(self.f.fileno(), msvcrt.LK_UNLCK, 1)
+                    except ImportError:
+                        import fcntl
+                        fcntl.flock(self.f.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+            self.f.close()
         return False
 
 
+def esta_rodando(arq: pathlib.Path | None = None) -> bool:
+    """Outro processo está com a trava (usado pela fila do servidor antes de abrir o robô)."""
+    arq = arq or TRAVA
+    if not arq.exists():
+        return False
+    with Trava(arq) as t:
+        return not t.ok
+
+
+def marcar_rodando(fase: str | None) -> None:
+    """_central/rodando/correcoes.json — o Escritório de Robôs mostra "trabalhando" (mesmo formato do robo_fila)."""
+    try:
+        arq = RODANDO / "correcoes.json"
+        if fase is None:
+            arq.unlink(missing_ok=True)
+            return
+        RODANDO.mkdir(parents=True, exist_ok=True)
+        antes = {}
+        try:
+            antes = json.loads(arq.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+        arq.write_text(json.dumps({"robo": "correcoes", "fase": limpo(fase)[:120], "pid": os.getpid(),
+                                   "desde": antes.get("desde") or agora_iso(), "fase_em": agora_iso()},
+                                  ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+
 def rodar(args) -> int:
-    cfg = ler_config()
+    try:
+        cfg = ler_config()
+    except Exception as e:
+        log("correções: FALHOU ao ler a configuração (%s) — %s" % (CONFIG, limpo(e)[:200]))
+        return 1
     if getattr(args, "motor", False):
         cfg["motor_ligado"] = True
-    if not args.agora and not dentro_da_janela(dt.datetime.now(), cfg.get("inicio", "22:00"), cfg.get("fim", "06:00")):
-        log("correções: fora do horário (%s–%s); nada a fazer" % (cfg.get("inicio", "22:00"), cfg.get("fim", "06:00")))
+    agora_pedido = AGORA.exists()
+    if agora_pedido:
+        args.agora = True
+        try:
+            AGORA.unlink()        # um pedido do dono vale para UMA rodada (se cair, não fica rodando de novo e de novo)
+        except OSError:
+            pass
+    janela = (cfg.get("inicio", "22:00"), cfg.get("fim", "06:00"))
+    if not args.agora and not dentro_da_janela(dt.datetime.now(), *janela):
+        log("correções: fora do horário (%s–%s); nada a fazer" % janela)
         return 0
-    if not travar():
-        log("correções: outra rodada ainda está aberta (trava)")
-        return 0
-    feitos, saude = 0, {"versao": VERSAO, "inicio": agora_iso(), "pedidos": []}
-    try:
-        supa = Supa(cfg["_supa_url"], cfg["_supa_key"])
-        soltos = soltar_presos(supa)
-        if soltos:
-            log("correções: %d pedido(s) preso(s) em RODANDO voltaram para a fila" % soltos)
-        filtro = "&id=eq.%s" % args.id if args.id else ""
-        fila = supa.rest("GET", "%s?select=*&situacao=eq.%s%s&order=pedido_em.asc"
-                         % (TABELA, urllib.parse.quote("NA FILA"), filtro)) or []
-        log("correções: %d pedido(s) na fila" % len(fila))
-        for ped in fila:
-            if not args.agora and not dentro_da_janela(dt.datetime.now(), cfg.get("inicio", "22:00"), cfg.get("fim", "06:00")):
-                log("correções: a janela da noite acabou; o resto fica para amanhã")
-                break
-            pego = pegar(supa, ped)
-            if not pego:
-                continue
+    with Trava() as trava:
+        if not trava.ok:
+            log("correções: outra rodada ainda está rodando (trava)")
+            return 0
+        try:
+            TRAVA.with_suffix(".pid").write_text(str(os.getpid()), encoding="utf-8")
+        except OSError:
+            pass
+        saude = {"versao": VERSAO, "inicio": agora_iso(), "pedidos": [], "motor": bool(cfg.get("motor_ligado"))}
+        marcar_rodando("conferindo a fila")
+        try:
+            supa = Supa(cfg["_supa_url"], cfg["_supa_key"])
+            soltos = soltar_presos(supa)
+            if soltos:
+                log("correções: %d pedido(s) que estavam RODANDO de uma rodada que morreu foram soltos" % soltos)
+            filtro = "&id=eq.%s" % args.id if args.id else ""
+            fila = supa.rest("GET", "%s?select=*&situacao=eq.%s%s&order=pedido_em.asc"
+                             % (TABELA, urllib.parse.quote("NA FILA"), filtro)) or []
+            log("correções %s: %d pedido(s) na fila%s" % (VERSAO, len(fila), " (pedido do dono: rodar agora)" if agora_pedido else ""))
+            for ped in fila:
+                if not args.agora and not dentro_da_janela(dt.datetime.now(), *janela):
+                    log("correções: a janela da noite acabou; o resto fica para amanhã")
+                    break
+                pego = pegar(supa, ped)
+                if not pego:
+                    continue
+                marcar_rodando("correção %s" % (pego.get("obra") or ""))
+                try:
+                    sit = atender(supa, cfg, pego)
+                except Exception as e:      # nunca derruba a fila inteira
+                    sit = "ERRO"
+                    log("correções %s: caiu — %s" % (pego["id"][:8], limpo(e)[:200]))
+                saude["pedidos"].append({"id": pego["id"][:8], "situacao": sit})
+            return 0
+        except Exception as e:
+            saude["erro"] = limpo(e)[:300]
+            log("correções: FALHOU %s — %s" % (type(e).__name__, limpo(e)[:200]))
+            return 1
+        finally:
+            marcar_rodando(None)
+            saude["fim"] = agora_iso()
             try:
-                sit = atender(supa, cfg, pego)
-            except Exception as e:      # nunca derruba a fila inteira
-                sit = "ERRO"
-                log("correções %s: caiu — %s" % (pego["id"][:8], limpo(e)[:200]))
-            saude["pedidos"].append({"id": pego["id"][:8], "situacao": sit})
-            feitos += 1
-        return 0
-    finally:
-        saude["fim"] = agora_iso()
-        try:
-            SAUDE.write_text(json.dumps(saude, ensure_ascii=False), encoding="utf-8")
-        except OSError:
-            pass
-        try:
-            TRAVA.unlink()
-        except OSError:
-            pass
+                SAUDE.write_text(json.dumps(saude, ensure_ascii=False), encoding="utf-8")
+            except OSError:
+                pass
 
 
 def verificar() -> int:

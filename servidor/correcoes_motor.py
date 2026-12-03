@@ -502,6 +502,18 @@ def rodar(ped: dict, cfg: dict, rvt: pathlib.Path, entrada: pathlib.Path, saida:
         raise RuntimeError("não consegui ler o despacho anexado")
     primeira.append({"type": "text", "text": "Observações da equipe: %s" % (ped.get("obs") or "(nenhuma)")})
 
+    plano = None
+    if str(cfg.get("modo") or "rotinas").lower() != "livre":
+        # 03/12 (c11): o plano vem ANTES do Revit — se a IA cair, nada foi aberto; se nenhum item tem rotina, o Revit
+        # nem abre (o modelo não é tocado e o relatório sai na hora, com o que a equipe tem de fazer à mão).
+        progresso("lendo o despacho", [])
+        modelo = cfg.get("ia_modelo") or "claude-fable-5-2"
+        plano = correcoes_rotinas.planejar(lambda k, corpo: chamar_ia(k, corpo, urlopen=urlopen), chave, modelo, primeira,
+                                           ped.get("obra") or "", "Senador Canedo" if ped.get("prefeitura") == "SC" else "Goiânia")
+        log("motor: plano com %d item(ns), %d com rotina" % (len(plano), sum(1 for i in plano if i["acao"] == "ROTINA")))
+        if not any(i["acao"] == "ROTINA" for i in plano):
+            return _so_plano(ped, plano, saida, avisos)
+
     revit = revit or Revit(cfg, log=log)
     progresso("abrindo o Revit", [])
     revit.garantir()
@@ -515,9 +527,34 @@ def rodar(ped: dict, cfg: dict, rvt: pathlib.Path, entrada: pathlib.Path, saida:
     log("motor: modelo aberto; IA trabalhando")
 
     try:
+        if plano is not None:
+            return _trabalhar_rotinas(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso, plano=plano)
         return _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso)
     finally:
         revit.fechar()
+
+
+def item_sem_revit(i: dict) -> dict:
+    if i["acao"] == "NAO_E_PROJETO":
+        return {"pedido": i["pedido"], "status": "NAO_E_PROJETO", "motivo": "item de documento — fica com a equipe"}
+    return {"pedido": i["pedido"], "status": "CONFERIR",
+            "motivo": "ainda não há rotina pronta para este tipo de item — fazer à mão (o robô não mexeu)"}
+
+
+def _so_plano(ped, plano, saida, avisos) -> dict:
+    """Nenhum item com rotina: relatório com o plano, sem abrir o Revit e sem mexer no modelo."""
+    try:
+        with open(saida / "diagnostico.txt", "a", encoding="utf-8", errors="replace") as f:
+            f.write("%s === pedido %s · %s · modo ROTINAS\n%s plano: %s\n" % (
+                time.strftime("%H:%M:%S"), ped.get("id"), ped.get("obra"), time.strftime("%H:%M:%S"),
+                json.dumps(plano, ensure_ascii=False)))
+    except OSError:
+        pass
+    itens = [item_sem_revit(i) for i in plano]
+    if not itens:
+        avisos.append("A IA não achou nenhum item de correção no despacho anexado — confira se o arquivo certo foi anexado.")
+    return {"itens": itens, "avisos": avisos, "pdf": None,
+            "passos": ["IA: %d item(ns) no despacho; nenhum tem rotina pronta, o Revit não foi aberto." % len(itens)]}
 
 
 def _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso) -> dict:
@@ -603,7 +640,7 @@ def guardar_backups_do_revit(rvt: pathlib.Path, avisos: list[str]) -> list[pathl
     return movidos
 
 
-def _trabalhar_rotinas(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso) -> dict:
+def _trabalhar_rotinas(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso, plano=None) -> dict:
     """Modo "rotinas" (01/12): a IA só escolhe; as rotinas prontas corrigem e conferem."""
     sessao = Sessao(revit, log=log, progresso=progresso)
     sessao.diario_arquivo = saida / "diagnostico.txt"
@@ -615,18 +652,16 @@ def _trabalhar_rotinas(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos
         raise RuntimeError("não achei a folha ARQUITETÔNICO RESIDENCIAL (tipo .FOLHAS - APROVAÇÃO GERAL) no modelo")
     folha = folhas[0]
     sessao.diario("folha de aprovação: %d" % folha)
-    progresso("lendo o despacho", sessao.passos)
-    plano = correcoes_rotinas.planejar(lambda k, corpo: chamar_ia(k, corpo, urlopen=urlopen), chave, modelo, primeira,
-                                       ped.get("obra") or "", prefeitura)
+    if plano is None:
+        progresso("lendo o despacho", sessao.passos)
+        plano = correcoes_rotinas.planejar(lambda k, corpo: chamar_ia(k, corpo, urlopen=urlopen), chave, modelo, primeira,
+                                           ped.get("obra") or "", prefeitura)
     sessao.diario("plano: " + json.dumps(plano, ensure_ascii=False))
     sessao.passos.append("IA: %d item(ns) no despacho." % len(plano))
     mudou = False
     for i in plano:
-        if i["acao"] == "NAO_E_PROJETO":
-            item = {"pedido": i["pedido"], "status": "NAO_E_PROJETO", "motivo": "item de documento — fica com a equipe"}
-        elif i["acao"] == "SEM_ROTINA":
-            item = {"pedido": i["pedido"], "status": "CONFERIR",
-                    "motivo": "ainda não há rotina pronta para este tipo de item — fazer à mão (o robô não mexeu)"}
+        if i["acao"] != "ROTINA":
+            item = item_sem_revit(i)
         else:
             progresso("rotina %s" % i["rotina"], sessao.passos)
             try:
@@ -642,12 +677,23 @@ def _trabalhar_rotinas(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos
     progresso("salvando e exportando o PDF", sessao.passos)
     pdf_final = None
     if mudou:
-        s = revit.chamar("salvar", tempo=1800)
+        try:
+            s = revit.chamar("salvar", tempo=1800)
+        except Exception as e:
+            s = {"ok": False, "erro": "%s: %s" % (type(e).__name__, str(e)[:150])}
         if not s.get("ok"):
+            # 03/12: antes o item ficava FEITO no relatório mesmo com o modelo sem salvar
             avisos.append("O modelo NÃO foi salvo (%s); as mudanças se perderam." % (s.get("erro") or "sem detalhe"))
+            for it in sessao.itens:
+                if it.get("mudou") and it.get("status") in ("FEITO", "CONFERIR"):
+                    it["status"] = "FALHOU"
+                    it["motivo"] = "a correção foi feita mas o Revit não salvou o modelo — refazer"
         else:
             guardar_backups_do_revit(rvt, avisos)
             pdf_final = exportar_pdf(revit, rvt, [folha], saida, avisos)
+            if not pdf_final:
+                sessao.itens.append({"pedido": "PDF de aprovação (ARQUITETÔNICO RESIDENCIAL)", "status": "FALHOU",
+                                     "motivo": "o modelo foi corrigido e salvo, mas o PDF não foi exportado — exportar à mão"})
     else:
         sessao.passos.append("Nenhuma rotina mudou o modelo: não salvei nem troquei o PDF.")
     return {"itens": sessao.itens, "avisos": avisos, "pdf": str(pdf_final) if pdf_final else None,

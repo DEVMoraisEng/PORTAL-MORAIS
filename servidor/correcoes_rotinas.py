@@ -43,6 +43,12 @@ CATALOGO = {
         "quando": "Corte mostra cobertura/laje sobre ambiente que é descoberto na planta (ex.: garagem no corte AA).",
         "params": {"corte": "letra do corte (ex.: \"A\" para CORTE A-A)", "ambiente": "nome do ambiente (ex.: \"GARAGEM\")"},
     },
+    "quarto_empregada": {
+        "quando": "Senador Canedo: \"rever a dimensão do ambiente Quarto 01\" (o círculo de 2,50 m não cabe). Regra do "
+                  "Morais: NÃO mexe em parede — o Quarto 01 vira QUARTO DE EMPREGADA e os outros quartos sobem um "
+                  "número (Quarto 02 vira QUARTO 01…), em todas as casas do projeto.",
+        "params": {},
+    },
     "area_privativa_fracao": {
         "quando": "Revisar a informação da área privativa / fração de cada unidade (planta baixa, implantação) ou a "
                   "divisa das frações.",
@@ -285,6 +291,8 @@ def fazer():
     for chave, rx in REGRAS_TXT:
         t = achados[chave]
         antes = limpo(t.Text)
+        if antes == C["textos"][chave]:
+            continue                      # 03/12: já está certo — não mexe (o robô não salva à toa)
         t.Text = C["textos"][chave]
         RES["feito"].append(u"memorial: '%s' -> '%s'" % (antes, C["textos"][chave]))
     cotas = {}
@@ -304,6 +312,8 @@ def fazer():
         d = cotas[chave]
         antigo = d.ValueOverride or u""
         sufixo = u"⁭" if u"⁭" in antigo else u""
+        if antigo.replace(u"⁭", u"") == C["cotas"][chave]:
+            continue
         d.ValueOverride = C["cotas"][chave] + sufixo
         RES["feito"].append(u"cota %s: '%s' -> '%s'" % (chave, (antigo or d.ValueString).replace(u"⁭", u""), C["cotas"][chave]))
     doc.Regenerate()
@@ -316,7 +326,9 @@ def fazer():
             raise Falha(u"conferência: a cota %s não ficou como devia" % chave)
 try:
     transacao(u"Correção prefeitura - caixa de recarga", fazer)
-    RES["mudou"] = True
+    RES["mudou"] = bool(RES["feito"])
+    if not RES["feito"]:
+        RES["feito"].append(u"memorial e cotas já estavam com %s m / %s m" % (C["cotas"]["diametro"], C["cotas"]["altura"]))
     RES["status"] = "CONFERIR" if C["escolhida"] else "FEITO"
     if C["escolhida"]:
         RES["motivo"] = u"altura %s m escolhida pelo robô para dar o volume mínimo — confirme a decisão de engenharia" % C["cotas"]["altura"]
@@ -636,7 +648,66 @@ except Falha as e:
 fim()
 '''
 
-CODIGO = {"caixa_recarga_volume": CAIXA, "seta_inclinacao_calcada": SETA,
+# ---- 5. Quarto 01 que não comporta o círculo -> QUARTO DE EMPREGADA (regra do Morais, 03/12) ----------------------
+QUARTO = r'''
+def nome(r):
+    p = r.get_Parameter(BuiltInParameter.ROOM_NAME)
+    return p, (p.AsString() or u"") if p is not None else u""
+def numero(nm):
+    m = re.match(r"^QUARTO\s*0*(\d+)$", N(nm).strip())
+    return int(m.group(1)) if m else None
+def fazer():
+    salas = [r for r in FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().ToElements()
+             if r.Location is not None and r.Area > 0]
+    quartos = [(r, numero(nome(r)[1])) for r in salas]
+    quartos = [(r, n) for r, n in quartos if n]
+    if not [r for r, n in quartos if n == 1]:
+        if [r for r in salas if "EMPREGADA" in N(nome(r)[1])]:
+            return "ja"
+        raise Falha(u"não achei o ambiente QUARTO 01 no modelo")
+    novo = {}
+    for r, n in quartos:
+        novo[eid(r)] = u"QUARTO DE EMPREGADA" if n == 1 else u"QUARTO %02d" % (n - 1)
+    for r, n in quartos:
+        antes = nome(r)[1]
+        nome(r)[0].Set(novo[eid(r)])
+        RES["feito"].append(u"ambiente '%s' -> '%s'" % (antes, novo[eid(r)]))
+    doc.Regenerate()
+    for r, n in quartos:
+        if nome(doc.GetElement(r.Id))[1] != novo[eid(r)]:
+            raise Falha(u"conferência: o ambiente %d não ficou com o nome novo" % eid(r))
+    # a etiqueta ficou mais comprida: não pode encostar em outra anotação na planta da prancha
+    ids = set(eid(r) for r, n in quartos)
+    for v in vistas_na_folha():
+        if v.ViewType != ViewType.FloorPlan:
+            continue
+        for t in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_RoomTags).WhereElementIsNotElementType().ToElements():
+            try:
+                sala = t.Room
+            except Exception:
+                sala = None
+            if sala is None or eid(sala) not in ids:
+                continue
+            if eid(v) not in RES["vistas"]:
+                RES["vistas"].append(eid(v))
+            bate = colisoes(v, caixa(t, v), set([eid(t)]))
+            if bate:
+                RES["avisos"].append(u"%s: a etiqueta de '%s' pode estar encostando em %s" % (v.Name, nome(sala)[1], bate[:5]))
+    return "feito"
+try:
+    r = transacao(u"Correção prefeitura - quarto de empregada", fazer)
+    if r == "ja":
+        RES["status"] = "CONFERIR"
+        RES["motivo"] = u"já existe QUARTO DE EMPREGADA e não há QUARTO 01; nada foi mudado"
+    else:
+        RES["mudou"] = True
+        RES["status"] = "CONFERIR" if RES["avisos"] else "FEITO"
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+'''
+
+CODIGO = {"caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "seta_inclinacao_calcada": SETA,
           "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA}
 
 
@@ -723,14 +794,31 @@ def instrucoes_plano(obra: str, prefeitura: str) -> str:
             "despacho ou a equipe disserem (dimensão da caixa de recarga, só se a equipe informou)." % (obra, prefeitura, cat))
 
 
+def _usos_plano(r: dict) -> list:
+    return [b for b in (r or {}).get("content") or [] if b.get("type") == "tool_use" and b.get("name") == "plano"]
+
+
 def planejar(chamar_ia, chave: str, modelo: str, primeira: list, obra: str, prefeitura: str) -> list[dict]:
-    """UMA chamada à IA, com a ferramenta 'plano' obrigatória. Devolve itens já limpos."""
-    r = chamar_ia(chave, {"model": modelo, "max_tokens": 4000, "system": instrucoes_plano(obra, prefeitura),
-                          "tools": [FERRAMENTA_PLANO], "tool_choice": {"type": "tool", "name": "plano"},
-                          "messages": [{"role": "user", "content": primeira}]})
-    usos = [b for b in r.get("content") or [] if b.get("type") == "tool_use" and b.get("name") == "plano"]
+    """UMA chamada à IA, com a ferramenta 'plano' obrigatória. Devolve itens já limpos.
+    03/12 (c11): se a API recusar a ferramenta obrigatória (modelo com raciocínio ligado não aceita tool_choice
+    forçado) ou a resposta vier sem o plano (cortada pelo tamanho), repete com tool_choice "auto" e mais espaço."""
+    corpo = {"model": modelo, "max_tokens": 16000, "system": instrucoes_plano(obra, prefeitura),
+             "tools": [FERRAMENTA_PLANO], "tool_choice": {"type": "tool", "name": "plano"},
+             "messages": [{"role": "user", "content": primeira}]}
+    usos, motivo = [], ""
+    try:
+        usos = _usos_plano(chamar_ia(chave, corpo))
+    except RuntimeError as e:
+        if "HTTP 400" not in str(e):
+            raise
+        motivo = str(e)[:200]
     if not usos:
-        raise RuntimeError("a IA não devolveu o plano dos itens")
+        corpo2 = dict(corpo, max_tokens=32000, tool_choice={"type": "auto"},
+                      messages=[{"role": "user", "content": list(primeira) + [
+                          {"type": "text", "text": "Responda chamando a ferramenta plano (uma vez, com todos os itens)."}]}])
+        usos = _usos_plano(chamar_ia(chave, corpo2))
+    if not usos:
+        raise RuntimeError("a IA não devolveu o plano dos itens%s" % ((" (" + motivo + ")") if motivo else ""))
     itens = []
     for i in (usos[0].get("input") or {}).get("itens") or []:
         acao = str(i.get("acao") or "").upper()
