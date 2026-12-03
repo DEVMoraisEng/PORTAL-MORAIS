@@ -668,7 +668,8 @@ def topo_vizinho(v, d, R, Vd, wa, wb, piso, muro):
                 continue
             if iv(e.Category.Id) in (int(BuiltInCategory.OST_Rooms), int(BuiltInCategory.OST_Topography),
                                      int(BuiltInCategory.OST_Lines), int(BuiltInCategory.OST_Roofs),
-                                     int(BuiltInCategory.OST_Floors)):
+                                     int(BuiltInCategory.OST_Floors), int(BuiltInCategory.OST_Doors),
+                                     int(BuiltInCategory.OST_Windows)):
                 continue
             if e.IsHidden(v):
                 continue
