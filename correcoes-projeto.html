@@ -250,6 +250,7 @@ const MSG = {
   REPETIDO: "Esse pedido acabou de ser enviado. Espere um minuto antes de mandar de novo.",
   JA_RODOU: "O robô já pegou esse pedido; não dá mais para cancelar.", AINDA_NA_FILA: "Esse pedido ainda está na fila.",
   SO_QUEM_PEDIU: "Só quem pediu (ou o ADM) pode mexer nesse pedido.", SEM_PROBLEMA: "Esse pedido não está com problema.", PEDIDO_NAO_ACHADO: "Pedido não encontrado.",
+  RODANDO_AGORA: "O robô está rodando esse pedido agora. Espere terminar para excluir.",
   ACAO_DESCONHECIDA: "O Apps Script do portal ainda não tem o módulo CorrecoesProjeto (falta instalar e implantar nova versão)."
 };
 const SIT = {
@@ -510,20 +511,21 @@ function pintarLista(){
         <div class="links">${(p.anexos||[]).map(a=>linkArq(a)).join("")}</div>
         ${p.obs?`<p class="dica">Obs.: ${esc(p.obs)}</p>`:""}
         ${okDado(p)?`<div class="msg ok">✓ OK dado por ${esc(okDado(p).por||"")} em ${esc(dataBR(okDado(p).em))} — estava ${esc((SIT[okDado(p).antes]||["",okDado(p).antes||""])[1])}.</div>`:""}
-        ${p.pode_cancelar||p.pode_refazer||p.pode_ok?`<div class="acoes">${p.pode_ok?`<button class="btn" type="button" data-ok="${esc(p.id)}">✓ Dar OK (resolvido)</button>`:""}${p.pode_cancelar?`<button class="btn sec" type="button" data-cancelar="${esc(p.id)}">Cancelar pedido</button>`:""}${p.pode_refazer?`<button class="btn sec" type="button" data-refazer="${esc(p.id)}">Rodar de novo agora</button>`:""}</div>`:""}
+        ${p.pode_cancelar||p.pode_refazer||p.pode_ok||p.pode_excluir?`<div class="acoes">${p.pode_ok?`<button class="btn" type="button" data-ok="${esc(p.id)}">✓ Dar OK (resolvido)</button>`:""}${p.pode_cancelar?`<button class="btn sec" type="button" data-cancelar="${esc(p.id)}">Cancelar pedido</button>`:""}${p.pode_refazer?`<button class="btn sec" type="button" data-refazer="${esc(p.id)}">Rodar de novo agora</button>`:""}${p.pode_excluir?`<button class="btn x" type="button" data-excluir="${esc(p.id)}">🗑 Excluir do histórico</button>`:""}</div>`:""}
       </div></article>`;
   }).join("");
 }
 $("lista").onclick=async e=>{
-  const b=e.target.closest("[data-cancelar],[data-refazer],[data-ok]"); if(!b) return;
-  const tipo=b.dataset.cancelar?"canc":b.dataset.ok?"ok":"refazer", id=b.dataset.cancelar||b.dataset.ok||b.dataset.refazer;
-  if (b.dataset.certo!=="1"){ b.dataset.certo="1"; b.textContent={canc:"Toque de novo para cancelar",ok:"Toque de novo: o que faltou já foi resolvido",refazer:"Toque de novo para rodar agora no servidor"}[tipo]; return; }
+  const b=e.target.closest("[data-cancelar],[data-refazer],[data-ok],[data-excluir]"); if(!b) return;
+  const tipo=b.dataset.cancelar?"canc":b.dataset.ok?"ok":b.dataset.excluir?"excluir":"refazer", id=b.dataset.cancelar||b.dataset.ok||b.dataset.excluir||b.dataset.refazer;
+  if (b.dataset.certo!=="1"){ b.dataset.certo="1"; b.textContent={canc:"Toque de novo para cancelar",ok:"Toque de novo: o que faltou já foi resolvido",refazer:"Toque de novo para rodar agora no servidor",excluir:"Toque de novo: apaga o pedido, o PDF e o relatório"}[tipo]; return; }
   b.disabled=true;
   try{
-    const j=await chamar({action:{canc:"corrCancelar",ok:"corrOk",refazer:"corrRefazer"}[tipo], id}, 60000);
+    const j=await chamar({action:{canc:"corrCancelar",ok:"corrOk",refazer:"corrRefazer",excluir:"corrExcluir"}[tipo], id}, 60000);
     if (!j||!j.ok){ alertaLista(texto(j&&j.erro)); carregar(); return; }
     await carregar();
     if (tipo==="refazer") $("lista").insertAdjacentHTML("afterbegin", `<div class="msg ok">Pedido de volta na fila. O servidor começa em até 1 minuto (abre o Revit sozinho); clique em Atualizar para acompanhar.</div>`);
+    if (tipo==="excluir") $("lista").insertAdjacentHTML("afterbegin", `<div class="msg ok">Pedido excluído do histórico.</div>`);
     if (tipo==="ok") $("lista").insertAdjacentHTML("afterbegin", `<div class="msg ok">OK dado: o pedido foi para Prontos.</div>`);
   }catch(err){ alertaLista("Sem resposta do Apps Script."); b.disabled=false; }
 };

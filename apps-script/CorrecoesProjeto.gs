@@ -21,6 +21,8 @@
  *   corrRefazer   devolve para a fila um pedido que deu ERRO ou PARCIAL
  *   corrOk        (c3, 03/12) a equipe resolveu o que faltou: ERRO/PARCIAL/CONFERIDO vira FEITO, com
  *                 "deu ok" no histórico (quem e quando); o relatório do robô fica como estava
+ *   corrExcluir   (c4, 03/12) tira do histórico um pedido (teste, enviado errado): apaga a linha e os
+ *                 arquivos dele (anexos, PDF e relatório). Não apaga pedido RODANDO.
  * Acesso: "CORREÇÕES DE PROJETO" na coluna ACESSOS do LOGINS (ADM, MASTER e
  * TESTES veem sempre; TESTES não envia nada). Cancelar e Refazer: quem pediu,
  * ADM ou MASTER.
@@ -37,7 +39,7 @@
  *      ACESSOS e marcar em quem vai pedir correção.
  *************************************************************************/
 
-var CORR_VERSAO = "c3";   // c3 (03/12): botão "Dar OK" nos pedidos com problema · c2 (30/11): até 12 anexos
+var CORR_VERSAO = "c4";   // c4 (03/12): "Excluir do histórico" · c3 (03/12): botão "Dar OK" nos pedidos com problema · c2 (30/11): até 12 anexos
 var CORR_ACESSO = "CORREÇÕES DE PROJETO";
 var CORR_BUCKET = "correcoes-projeto";
 var CORR_MAX_ARQ = 12;                 // anexos por pedido (c2: era 8)
@@ -51,7 +53,7 @@ function corrRotear_(action, sess, p) {
   if (action === "corrVersao") {
     return { ok: true, versao: CORR_VERSAO, supabase: !!(corrProp_("SUPABASE_URL") && corrProp_("SUPABASE_SERVICE_KEY")) };
   }
-  if (["corrLista", "corrEnviar", "corrCancelar", "corrRefazer", "corrOk"].indexOf(action) < 0) return null;
+  if (["corrLista", "corrEnviar", "corrCancelar", "corrRefazer", "corrOk", "corrExcluir"].indexOf(action) < 0) return null;
   if (!sess || !sess.u) return { ok: false, erro: "NAO_AUTORIZADO" };
   if (!temAcesso_(sess, CORR_ACESSO)) {
     console.log("BLOQUEADO por falta de acesso " + CORR_ACESSO + ": " + sess.u + " -> " + action);
@@ -63,6 +65,7 @@ function corrRotear_(action, sess, p) {
     if (action === "corrEnviar") return corrEnviar_(sess, p || {});
     if (action === "corrCancelar") return corrMudar_(sess, p || {}, "cancelar");
     if (action === "corrOk") return corrMudar_(sess, p || {}, "ok");
+    if (action === "corrExcluir") return corrExcluir_(sess, p || {});
     return corrMudar_(sess, p || {}, "refazer");
   } catch (e) {
     var msg = String(e && e.message || e);
@@ -90,6 +93,7 @@ function corrLista_(sess, p) {
     r.pode_cancelar = (meu || adm) && r.situacao === "NA FILA";
     r.pode_refazer = (meu || adm) && ["ERRO", "PARCIAL", "CANCELADO", "CONFERIDO", "FEITO"].indexOf(r.situacao) >= 0;
     r.pode_ok = (meu || adm) && ["ERRO", "PARCIAL", "CONFERIDO"].indexOf(r.situacao) >= 0;
+    r.pode_excluir = (meu || adm) && r.situacao !== "RODANDO";
   });
   return { ok: true, pedidos: rows, agora: new Date().toISOString() };
 }
@@ -175,6 +179,29 @@ function corrMudar_(sess, p, acao) {
     corrRest_("patch", "correcoes_projeto?id=eq." + id + "&situacao=eq." + encodeURIComponent(r.situacao), corpo, "return=minimal");
     console.log("CORREÇÕES: " + eu + " " + rotulo + " " + id);
     return { ok: true, situacao: nova };
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------- excluir do histórico (c4) ---------- */
+function corrExcluir_(sess, p) {
+  var id = String(p.id || "").toLowerCase();
+  if (!CORR_ID.test(id)) return { ok: false, erro: "PEDIDO_INVALIDO" };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var r = (corrRest_("get", "correcoes_projeto?select=id,situacao,pedido_por,anexos,resultado&id=eq." + id) || [])[0];
+    if (!r) return { ok: false, erro: "PEDIDO_NAO_ACHADO" };
+    var eu = String(sess.u || "").toLowerCase();
+    if (String(r.pedido_por || "").toLowerCase() !== eu && !corrAdm_(sess)) return { ok: false, erro: "SO_QUEM_PEDIU" };
+    if (r.situacao === "RODANDO") return { ok: false, erro: "RODANDO_AGORA" };
+    /* só apaga se o robô não pegou o pedido no meio */
+    corrRest_("delete", "correcoes_projeto?id=eq." + id + "&situacao=eq." + encodeURIComponent(r.situacao), null, "return=minimal");
+    var caminhos = [];
+    (r.anexos || []).forEach(function (a) { if (a && a.caminho) caminhos.push(a.caminho); });
+    ((r.resultado && r.resultado.arquivos) || []).forEach(function (a) { if (a && a.caminho) caminhos.push(a.caminho); });
+    corrApagar_(caminhos);
+    console.log("CORREÇÕES: " + eu + " excluiu " + id + " (" + r.situacao + ", " + caminhos.length + " arquivos)");
+    return { ok: true };
   } finally { lock.releaseLock(); }
 }
 
