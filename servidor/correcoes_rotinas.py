@@ -657,6 +657,62 @@ def tampam(v, d, R, Vd, prof_muro, z, muro):
         except Exception:
             pass
     return out
+def topo_vizinho(v, d, R, Vd, wa, wb, piso, muro):
+    """Topo do muro VISÍVEL que encosta no muro oculto (qualquer categoria: parede, modelo genérico...).
+    03/12 14:00 (RR 03): o muro da área permeável (s 0,12..2,15, topo 2,30 do terreno) não é parede na lista dos
+    muros e a linha saiu a 2,30 do piso da garagem (+0,15) — 15 cm acima do muro do lado."""
+    achados = []
+    for e in FilteredElementCollector(doc, v.Id).WhereElementIsNotElementType().ToElements():
+        try:
+            if e.Category is None or e.Category.CategoryType != CategoryType.Model or eid(e) == eid(muro):
+                continue
+            if iv(e.Category.Id) in (int(BuiltInCategory.OST_Rooms), int(BuiltInCategory.OST_Topography),
+                                     int(BuiltInCategory.OST_Lines), int(BuiltInCategory.OST_Roofs),
+                                     int(BuiltInCategory.OST_Floors)):
+                continue
+            if e.IsHidden(v):
+                continue
+            bb = e.get_BoundingBox(None)
+            if bb is None:
+                continue
+            pa, pb = faixa(cantos(bb), Vd)
+            if pa > d + 0.01 * M:
+                continue                 # na frente do plano do corte
+            s0, s1 = faixa(cantos(bb), R)
+            if s1 - s0 < 0.30 * M:
+                continue
+            encosta = (abs(s1 - wa) < 0.10 * M or abs(s0 - wb) < 0.10 * M
+                       or (s0 < wa - 0.15 * M < s1 <= wb + 0.05 * M) or (wa - 0.05 * M <= s0 < wb + 0.15 * M < s1))
+            if not encosta:
+                continue                 # não encosta na ponta do muro oculto
+            if bb.Min.Z > piso + 0.30 * M:
+                continue                 # não nasce no chão (bancada, prateleira...)
+            topo = bb.Max.Z
+            if not (piso + 1.6 * M <= topo <= piso + 2.7 * M):
+                continue
+            achados.append(topo)
+            RES["diag"].append(u"muro visível do lado: %d %s s=%.2f..%.2f z=%.2f..%.2f" % (
+                eid(e), e.Category.Name, s0 * FT, s1 * FT, bb.Min.Z * FT, topo * FT))
+        except Exception:
+            pass
+    return max(achados) if achados else None
+def apagar_linhas_robo_fora(linhas, wa, wb, altura, R, feitas, existentes):
+    """Linha de muro do PRÓPRIO robô (estilo MORAIS - LINHA DE MURO) na faixa do muro, mas em outra altura: sai."""
+    for ln in list(linhas):
+        if not eh_linha_do_robo(ln):
+            continue
+        c = ln.GeometryCurve
+        p0, p1 = c.GetEndPoint(0), c.GetEndPoint(1)
+        l0, l1 = faixa([p0, p1], R)
+        if l1 < wa - 0.05 * M or l0 > wb + 0.05 * M or abs(p0.Z - altura) < 0.01 * M:
+            continue
+        doc.Delete(ln.Id)
+        linhas.remove(ln)
+        feitas.append(-1)
+        for x in list(existentes):
+            if abs(x[0] - p0.Z) < 0.01 * M and abs(x[1] - l0) < 0.01 * M and abs(x[2] - l1) < 0.01 * M:
+                existentes.remove(x)
+        RES["feito"].append(u"linha do muro da rodada anterior (altura errada, %.2f) tirada" % (p0.Z * FT))
 def fechar_muros(v, tirados, salas):
     # 03/12 (Morais, RR 03 QD 03 LT 05): no Corte A-A, sem a cobertura da garagem, o muro do fundo ficou "vazio"
     # entre a área permeável e a churrasqueira. Muro oculto NESTA vista atrás do ambiente: desenha a linha do topo
@@ -714,7 +770,11 @@ def fechar_muros(v, tirados, salas):
             continue
         viz = [t for (a, b, t) in visiveis if abs(a - wb) < 0.10 * M or abs(b - wa) < 0.10 * M
                or (a < wb and b > wa)]
+        if not viz:
+            t = topo_vizinho(v, d, R, Vd, wa, wb, piso, w)
+            viz = [t] if t is not None else []
         altura = max(viz) if viz else min(topo, piso + 2.30 * M)   # sem vizinho: regra dos 2,30 m (19/11)
+        apagar_linhas_robo_fora(linhas_vista, wa, wb, altura, R, feitas, existentes)
         # a c17 (13:25) cortou a linha na faixa da garagem e passou por cima da churrasqueira: tira essa linha
         apagar_iguais(linhas_vista, max(wa, sa_ - 0.05 * M), min(wb, sb_ + 0.05 * M), altura, R, feitas,
                       u"linha do muro %d passava por cima da churrasqueira" % eid(w), existentes)
