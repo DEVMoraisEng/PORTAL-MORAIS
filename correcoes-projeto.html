@@ -190,7 +190,7 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
     <div class="pedeEsc hide" id="pedeEsc" aria-live="polite">
       <div id="pedeEscTxt"></div>
       <div class="solta" id="dropEsc" tabindex="0" role="button" aria-label="Anexar a escritura ou matrícula">
-        <b>Anexar a escritura / matrícula</b><span>PDF ou foto. Vai junto com o despacho para o robô.</span>
+        <b>Anexar a escritura / matrícula / certidão de inteiro teor</b><span>PDF ou foto. Vai junto com o despacho para o robô.</span>
       </div>
     </div>
     <input type="file" id="fileEsc" accept="application/pdf,image/jpeg,image/png" multiple hidden>
@@ -236,7 +236,7 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
  * Acesso: "CORREÇÕES DE PROJETO" na coluna ACESSOS (ADM, MASTER e TESTES sempre). */
 const CHAVE_ACESSO = "CORREÇÕES DE PROJETO";
 const $ = id => document.getElementById(id);
-const S = { obras:[], obra:null, pref:null, arqs:[], pedidos:[], filtro:"todos", enviando:false };
+const S = { obras:[], obra:null, pref:null, arqs:[], pedidos:[], filtro:"hoje", enviando:false };
 const MAX_ARQ = 12, MAX_BYTES = 15*1024*1024, MAX_TOTAL = 25*1024*1024;
 const TIPOS = ["application/pdf","image/jpeg","image/png"];
 const MSG = {
@@ -256,7 +256,10 @@ const SIT = {
   "NA FILA":["fila","Na fila"], "RODANDO":["rod","Rodando"], "FEITO":["ok","Feito"], "PARCIAL":["par","Parcial"],
   "ERRO":["erro","Erro"], "CANCELADO":["fila","Cancelado"], "CONFERIDO":["par","Conferido"]
 };
-const FILTROS = [["todos","Todos"],["fila","Na fila"],["feito","Prontos"],["problema","Com problema"]];
+/* 03/12: abre em "Hoje" (pedido do Morais) — o que está na fila/rodando e o que o robô terminou hoje. */
+const FILTROS = [["hoje","Hoje"],["todos","Todos"],["fila","Na fila"],["feito","Prontos"],["problema","Com problema"]];
+const ehHoje = iso => { if(!iso) return false; const d=new Date(iso), h=new Date(); return d.getFullYear()===h.getFullYear()&&d.getMonth()===h.getMonth()&&d.getDate()===h.getDate(); };
+const noFiltro = (p,f) => f==="todos" ? true : f==="hoje" ? (grupo(p)==="fila" || (p.situacao!=="CANCELADO" && ehHoje(p.concluido_em))) : grupo(p)===f;
 const nz = s => String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().replace(/\s+/g," ").trim();
 const dataBR = iso => { if(!iso) return ""; const d=new Date(iso); return isNaN(d)?"":d.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}); };
 const kb = n => n>=1048576 ? (n/1048576).toFixed(1).replace(".",",")+" MB" : Math.max(1,Math.round(n/1024))+" KB";
@@ -321,7 +324,7 @@ function pintarArqs(){
     <div class="ord">${S.arqs.length>1?`<button class="btn sec" type="button" data-sobe="${i}" aria-label="Subir ${esc(a.file.name)}"${i?"":" disabled"}>↑</button>`:""}<button class="btn x" type="button" data-rm="${i}" aria-label="Tirar ${esc(a.file.name)}">✕</button></div>
     <select data-papel="${i}" aria-label="O que é ${esc(a.file.name)}">
       <option value="despacho"${a.papel==="despacho"?" selected":""}>Despacho / parecer da prefeitura</option>
-      <option value="escritura"${a.papel==="escritura"?" selected":""}>Escritura / matrícula</option>
+      <option value="escritura"${a.papel==="escritura"?" selected":""}>Escritura / matrícula / certidão</option>
       <option value="outro"${a.papel==="outro"?" selected":""}>Outro (referência)</option>
     </select></div>`).join("");
   $("maisArq").classList.toggle("hide", !S.arqs.length);
@@ -401,7 +404,7 @@ async function juntarEmSeis(imgs){
 const PROMPT_LEITURA = `Você é o analista de projetos da Morais Engenharia. As imagens são o despacho/parecer de correção da prefeitura (às vezes vários prints de celular, lado a lado e em ordem: leia da esquerda para a direita, sem repetir o texto que aparece em dois prints) (Senador Canedo ou Goiânia) de um projeto arquitetônico de aprovação.
 Liste TODOS os itens que a prefeitura pediu, na ordem, cada um numa frase curta e fiel ao texto. Para cada item diga:
 - tipo: "projeto" (mudança no desenho/prancha) ou "documento" (ART/RRT, taxa, certidão, requerimento, assinatura, anexar documento);
-- escritura: true se, para corrigir, for preciso dado que está na escritura/matrícula/certidão do lote (CPF ou CNPJ do proprietário ou responsável legal, nome do proprietário, área do lote, medidas/testada/confrontações, número da matrícula); senão false.
+- escritura: true se, para corrigir OU CONFERIR, for preciso dado que está na escritura/matrícula/certidão de inteiro teor do lote (CPF ou CNPJ do proprietário ou responsável legal, nome do proprietário, área do lote ou do terreno, medidas/testada/confrontações/confrontantes, endereço/quadra/lote conforme o documento, número da matrícula), inclusive quando a prefeitura pede que as áreas ou medidas "confiram com a certidão/documento do imóvel"; senão false.
 Responda SÓ JSON: {"itens":[{"texto":"...","tipo":"projeto|documento","escritura":true|false}],"precisa_escritura":true|false,"motivo":"frase curta dizendo qual item precisa da escritura e por quê, ou vazio"}`;
 async function lerDespacho(){
   const vez=++leituraVez, desp=S.arqs.filter(a=>a.papel==="despacho");
@@ -439,7 +442,7 @@ function pintarPedeEsc(){
   $("pedeEsc").classList.toggle("ok", pede&&tem);
   $("dropEsc").classList.toggle("hide", pede&&tem);
   $("pedeEscTxt").textContent = !pede ? "" : tem ? "Escritura anexada. O robô usa os dados dela na correção."
-    : "Este despacho pede dado da escritura/matrícula. "+(S.leitura.motivo||"")+" Anexe a escritura para o robô conseguir corrigir.";
+    : "Este despacho pede dado da escritura, matrícula ou certidão de inteiro teor (área, medidas, confrontantes, CPF/CNPJ). "+(S.leitura.motivo||"")+" Anexe um deles para o robô conseguir corrigir e conferir as áreas.";
   S.avisouEsc=false; $("enviar").textContent="Enviar para a fila";
 }
 
@@ -475,13 +478,13 @@ $("enviar").onclick=async ()=>{
 /* ---------- lista ---------- */
 function grupo(p){ return p.situacao==="NA FILA"||p.situacao==="RODANDO" ? "fila" : p.situacao==="FEITO" ? "feito" : p.situacao==="CANCELADO" ? "cancel" : "problema"; }
 function pintarChips(){
-  const n=f=>f==="todos"?S.pedidos.length:S.pedidos.filter(p=>grupo(p)===f).length;
+  const n=f=>S.pedidos.filter(p=>noFiltro(p,f)).length;
   $("chips").innerHTML=FILTROS.map(([f,t])=>`<button type="button" data-f="${f}" aria-pressed="${S.filtro===f}">${t} (${n(f)})</button>`).join("");
 }
 $("chips").onclick=e=>{ const b=e.target.closest("[data-f]"); if(b){ S.filtro=b.dataset.f; pintarChips(); pintarLista(); } };
 function linkArq(a, cls){ return a.url ? `<a class="${cls||""}" href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.nome)}">${esc(a.nome)}</a>` : `<span class="dica">${esc(a.nome)} (link indisponível)</span>`; }
 function pintarLista(){
-  const ls=S.pedidos.filter(p=>S.filtro==="todos"||grupo(p)===S.filtro);
+  const ls=S.pedidos.filter(p=>noFiltro(p,S.filtro));
   if (!ls.length){ $("lista").innerHTML=`<div class="vazio">${S.pedidos.length?"Nenhum pedido neste filtro.":"Nenhum pedido ainda. Use o formulário para mandar o primeiro."}</div>`; return; }
   $("lista").innerHTML=ls.map(p=>{
     const [cls,rot]=SIT[p.situacao]||["fila",p.situacao];
