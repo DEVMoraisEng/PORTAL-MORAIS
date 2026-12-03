@@ -274,7 +274,7 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
  * Servidor: apps-script/MarketingLeads.gs (PORTAL-LEITURA). Acesso:
  * "ANÁLISE DE MARKETING" na coluna ACESSOS do LOGINS (ADM/MASTER sempre).
  * ============================================================================ */
-const PAGINA_VERSAO = "v6";
+const PAGINA_VERSAO = "v6.1";
 const SESS = exigirSessao();
 const $ = s => document.querySelector(s);
 const escA = s => String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -404,10 +404,16 @@ function prepMeta(M){
   M.dias.forEach(x=>{ const a=M.ads[x.a]||{}; x.an=a.n||""; x.sn=(M.sets||{})[x.s]||""; x.cn=(M.camps||{})[x.c]||""; });
 }
 function metaOk(){ const M=ST.C&&ST.C.meta; return !!(M&&M.ok); }
-/* campanhas (id e nome) dos leads — o gasto só conta o que é dessas campanhas */
+/* campanhas (id e nome) dos leads — o gasto só conta o que é dessas campanhas.
+   v6.1 (03/12): as duas abas da planilha (atual e antiga) são da MESMA campanha na Meta; sem limitar pela data, a aba
+   atual levava o gasto desde set/26. Agora o gasto vai do 1º ao último lead da aba (último lead nos últimos 3 dias =
+   até hoje). */
 function filtroLeads(ls){
-  const camps=new Set(); ls.forEach(l=>{ if(l.campId) camps.add(l.campId); if(l.camp && !/^\(/.test(l.camp)) camps.add(l.camp); });
-  return { camps: camps.size? camps : null };
+  const camps=new Set(); let de="", ate="";
+  ls.forEach(l=>{ if(l.campId) camps.add(l.campId); if(l.camp && !/^\(/.test(l.camp)) camps.add(l.camp);
+    const d=(l.t||"").slice(0,10); if(d){ if(!de||d<de) de=d; if(!ate||d>ate) ate=d; } });
+  const lim=new Date(Date.now()-3*86400000); const recente=new Date(lim.getTime()-lim.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  return { camps: camps.size? camps : null, de: de||null, ate: (ate && ate<recente)? ate : null };
 }
 function gasto(f){
   if(!metaOk()) return null;
@@ -477,6 +483,7 @@ function soMeta(lista, F, campo){
   if(!metaOk() || !F || !F.camps) return lista;
   const nomes=new Set(lista.map(g=>g.nome)), soma={};
   ST.C.meta.dias.forEach(x=>{ if(!noPeriodo({t:x.d})) return; if(!(F.camps.has(x.c)||F.camps.has(x.cn))) return;
+    if(F.de && x.d<F.de) return; if(F.ate && x.d>F.ate) return;
     if(F.set!=null && !(x.sn===F.set || (F.setIds&&F.setIds.has(x.s)))) return;
     const n=campo==="ad"? x.an : x.sn; if(!n||nomes.has(n)) return; soma[n]=(soma[n]||0)+x.g; });
   Object.keys(soma).filter(n=>soma[n]>0).forEach(n=>{
