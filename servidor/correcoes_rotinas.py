@@ -532,16 +532,23 @@ def fechar_paredes(v, tirados):
     d = v.Origin.X * Vd.X + v.Origin.Y * Vd.Y + v.Origin.Z * Vd.Z
     def ponto(s, z):
         return XYZ(R.X * s + Vd.X * d, R.Y * s + Vd.Y * d, z)
-    paredes = []
-    for w in FilteredElementCollector(doc, v.Id).OfClass(Wall).ToElements():
-        bb = w.get_BoundingBox(None)
-        if bb is None:
-            continue
-        pa, pb = faixa(cantos(bb), Vd)
-        if not (pa - 0.01 <= d <= pb + 0.01):
-            continue                 # só parede cortada pelo corte
-        wa, wb = faixa(cantos(bb), R)
-        paredes.append((w, wa, wb, bb.Min.Z, bb.Max.Z))
+    def cortadas(d):
+        out = []
+        for w in FilteredElementCollector(doc, v.Id).OfClass(Wall).ToElements():
+            bb = w.get_BoundingBox(None)
+            if bb is None:
+                continue
+            pa, pb = faixa(cantos(bb), Vd)
+            if not (pa - 0.05 * M <= d <= pb + 0.05 * M):
+                continue             # só parede cortada pelo corte
+            wa, wb = faixa(cantos(bb), R)
+            out.append((w, wa, wb, bb.Min.Z, bb.Max.Z))
+        return out
+    paredes = cortadas(d)
+    if not paredes:                  # plano do corte pela caixa de corte da vista
+        o = v.CropBox.Transform.Origin
+        d = o.X * Vd.X + o.Y * Vd.Y + o.Z * Vd.Z
+        paredes = cortadas(d)
     RES["diag"].append(u"corte: plano d=%.3f m; paredes cortadas: %s" % (d * FT, [u"%d s=%.2f..%.2f z=%.2f..%.2f" % (
         eid(pw_), pa_ * FT, pb_ * FT, pz0_ * FT, pz1_ * FT) for (pw_, pa_, pb_, pz0_, pz1_) in paredes]))
     existentes = []
@@ -566,18 +573,21 @@ def fechar_paredes(v, tirados):
         for (w, wa, wb, wz0, wz1) in paredes:
             if not (eb >= wa - tol and ea <= wb + tol):
                 continue
-            if wz0 > z0 + 0.01 or wz1 < z1 - 0.01:
-                continue             # a parede não cobre a altura do que saiu
+            # 03/12: no RR 03 a parede do banho vai até 2,95 e a de cima (platibanda) começa em 2,95 — a laje/telhado
+            # que saiu fica na emenda das duas. Cada parede fecha o trecho dela (antes exigia uma parede só cobrindo tudo).
+            s0, s1 = max(z0, wz0), min(z1, wz1)
+            if s1 - s0 < 0.01 * M:
+                continue
             face = wa if (ea + eb) / 2 < (wa + wb) / 2 else wb
-            ja = [x for x in existentes if abs(x[0] - face) < 0.01 * M and x[1] <= z0 + 0.01 and x[2] >= z1 - 0.01]
+            ja = [x for x in existentes if abs(x[0] - face) < 0.01 * M and x[1] <= s0 + 0.01 and x[2] >= s1 - 0.01]
             if ja:
                 continue
-            ln = doc.Create.NewDetailCurve(v, Line.CreateBound(ponto(face, z0), ponto(face, z1)))
+            ln = doc.Create.NewDetailCurve(v, Line.CreateBound(ponto(face, s0), ponto(face, s1)))
             if gs is not None:
                 ln.LineStyle = gs
-            existentes.append((face, z0, z1))
+            existentes.append((face, s0, s1))
             feitas.append(eid(ln))
-            RES["feito"].append(u"linha da parede %d fechada no %s (de %.2f a %.2f m de altura)" % (eid(w), v.Name, z0 * FT, z1 * FT))
+            RES["feito"].append(u"linha da parede %d fechada no %s (de %.2f a %.2f m de altura)" % (eid(w), v.Name, s0 * FT, s1 * FT))
     return feitas
 def fazer():
     if v is None:
