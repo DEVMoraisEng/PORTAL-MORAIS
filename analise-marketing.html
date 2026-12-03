@@ -137,6 +137,10 @@ input[type=search]{min-width:0;width:240px}
 .kpi .n{font-family:'Barlow Condensed';font-weight:800;font-size:32px;line-height:1}
 .kpi .r{font-size:12px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.3px;margin-top:4px}
 .kpi .p{font-size:12px;color:var(--text3)}
+/* v6.2: percentuais do card em linhas separadas (antes ficavam embolados numa frase só) */
+.kpi .pcts{margin-top:8px;padding-top:7px;border-top:1px solid var(--border2);display:grid;gap:3px}
+.kpi .pcts div{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:12px;color:var(--text3);white-space:nowrap}
+.kpi .pcts b{font-family:'Barlow Condensed';font-size:17px;font-weight:800;color:var(--text);line-height:1}
 .kpi i.sw{position:absolute;top:12px;right:12px;width:12px;height:12px;border-radius:4px}
 .dois{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 @media(max-width:900px){.dois{grid-template-columns:1fr}}
@@ -382,19 +386,24 @@ function metricas(ls){
   const n=c.n, validos=n-c.INV;
   return Object.assign(c,{ resp, comp, validos, tCli: n? c.CLIENTE/n : 0, tResp: n? resp/n : 0, tCor: n? c.CORRETOR/n : 0, tCliV: validos? c.CLIENTE/validos : 0 });
 }
+function pct1(x){ return ((x||0)*100).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1})+"%"; }
+function pcts(v,m,soLeads){
+  const l=(r,x)=>'<div><span>'+r+'</span><b>'+pct1(x)+'</b></div>';
+  return '<div class="pcts">'+l("dos leads",m.n? v/m.n : 0)+(soLeads?'':l("dos válidos",m.validos? v/m.validos : 0))+'</div>';
+}
 function dl(v,m){ return pctT(m.n? v/m.n : 0)+' dos leads'; }
 function dlv(v,m){ return dl(v,m)+' · '+pctT(m.validos? v/m.validos : 0)+' dos válidos'; }
 function kpis(m){
-  const k=(n,r,sub,sw)=>'<div class="kpi">'+(sw?'<i class="sw '+sw+'"></i>':'')+'<div class="n">'+n+'</div><div class="r">'+r+'</div>'+(sub?'<div class="p">'+sub+'</div>':'')+'</div>';
+  const k=(n,r,sub,sw)=>'<div class="kpi">'+(sw?'<i class="sw '+sw+'"></i>':'')+'<div class="n">'+n+'</div><div class="r">'+r+'</div>'+(sub||'')+'</div>';
   return '<div class="kpis">'+
     k(m.n,"Leads captados")+
-    k(m.validos,"Leads válidos",dl(m.validos,m))+
-    k(m.CLIENTE,"Clientes",dlv(m.CLIENTE,m),"sw-cli")+
-    k(m.comp,"Finalizaram o fluxo",dlv(m.comp,m))+
-    k(m.CORRETOR,"Corretores",dlv(m.CORRETOR,m),"sw-cor")+
-    (m["RESPONDEU E PAROU"]? k(m["RESPONDEU E PAROU"],"Respondeu e parou",dl(m["RESPONDEU E PAROU"],m),"sw-par") : "")+
-    k(m["SEM RESPOSTA"],"Sem resposta",dl(m["SEM RESPOSTA"],m),"sw-sr")+
-    k(m.INV,"Sem número válido / sem conversa",dl(m.INV,m),"sw-nc")+
+    k(m.validos,"Leads válidos",pcts(m.validos,m,true))+
+    k(m.CLIENTE,"Clientes",pcts(m.CLIENTE,m),"sw-cli")+
+    k(m.comp,"Finalizaram o fluxo",pcts(m.comp,m))+
+    k(m.CORRETOR,"Corretores",pcts(m.CORRETOR,m),"sw-cor")+
+    (m["RESPONDEU E PAROU"]? k(m["RESPONDEU E PAROU"],"Respondeu e parou",pcts(m["RESPONDEU E PAROU"],m,true),"sw-par") : "")+
+    k(m["SEM RESPOSTA"],"Sem resposta",pcts(m["SEM RESPOSTA"],m,true),"sw-sr")+
+    k(m.INV,"Sem número válido / sem conversa",pcts(m.INV,m,true),"sw-nc")+
   '</div>';
 }
 
