@@ -486,7 +486,7 @@ def candidatos(v, salas, so_visiveis, so_ocultos=False):
     eixo = v.RightDirection
     out = []
     for e in FilteredElementCollector(doc, v.Id).OwnedByView(v.Id).ToElements():
-        if not isinstance(e, CurveElement):
+        if not isinstance(e, CurveElement) or eh_linha_do_robo(e):
             continue
         oculto = e.IsHidden(v)
         if (so_visiveis and oculto) or (so_ocultos and not oculto):
@@ -597,6 +597,66 @@ def fechar_paredes(v, tirados):
         feitas.append(eid(ln))
         RES["feito"].append(u"linha da parede %d fechada no %s (de %.2f a %.2f m de altura)" % (eid(w), v.Name, s0 * FT, s1 * FT))
     return feitas
+NOME_ESTILO_MURO = u"MORAIS - LINHA DE MURO"
+def estilo_robo_muro():
+    """Estilo de linha próprio da linha de muro do robô: o robô reconhece e nunca oculta essa linha depois."""
+    cat = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines)
+    sub = None
+    for c in cat.SubCategories:
+        if N(c.Name) == N(NOME_ESTILO_MURO):
+            sub = c
+    if sub is None:
+        try:
+            sub = doc.Settings.Categories.NewSubcategory(cat, NOME_ESTILO_MURO)
+            sub.SetLineWeight(1, GraphicsStyleType.Projection)
+        except Exception:
+            return None
+    return sub.GetGraphicsStyle(GraphicsStyleType.Projection)
+def eh_linha_do_robo(e):
+    try:
+        return N(e.LineStyle.Name) == N(NOME_ESTILO_MURO)
+    except Exception:
+        return False
+def apagar_iguais(linhas, e0, e1, z, R, feitas, motivo, existentes=None):
+    for ln in list(linhas):
+        if eh_linha_do_robo(ln):
+            continue
+        c = ln.GeometryCurve
+        p0, p1 = c.GetEndPoint(0), c.GetEndPoint(1)
+        l0, l1 = faixa([p0, p1], R)
+        if abs(p0.Z - z) < 0.01 * M and abs(p1.Z - z) < 0.01 * M and abs(l0 - e0) < 0.01 * M and abs(l1 - e1) < 0.01 * M:
+            doc.Delete(ln.Id)
+            linhas.remove(ln)
+            feitas.append(-1)
+            if existentes is not None:
+                for x in list(existentes):
+                    if abs(x[0] - z) < 0.01 * M and abs(x[1] - l0) < 0.01 * M and abs(x[2] - l1) < 0.01 * M:
+                        existentes.remove(x)
+            RES["feito"].append(u"linha errada de rodada anterior tirada (%s)" % motivo)
+def tampam(v, d, R, Vd, prof_muro, z, muro):
+    """Trechos (s0, s1) em que um elemento visível do modelo, NA FRENTE do muro, cobre a altura z."""
+    out = []
+    for e in FilteredElementCollector(doc, v.Id).WhereElementIsNotElementType().ToElements():
+        try:
+            if e.Category is None or e.Category.CategoryType != CategoryType.Model or eid(e) == eid(muro):
+                continue
+            if iv(e.Category.Id) in (int(BuiltInCategory.OST_Rooms), int(BuiltInCategory.OST_Topography),
+                                     int(BuiltInCategory.OST_Lines)):
+                continue
+            bb = e.get_BoundingBox(None)
+            if bb is None or not (bb.Min.Z < z - 0.01 * M and bb.Max.Z > z + 0.01 * M):
+                continue
+            pa, pb = faixa(cantos(bb), Vd)
+            if pb <= prof_muro + 0.01 * M:
+                continue             # está atrás do muro (ou é o próprio plano dele)
+            s0, s1 = faixa(cantos(bb), R)
+            if s1 - s0 > 6.0 * M:
+                continue             # piso/laje/telhado grande não "tampa" o muro
+            out.append((s0, s1, e.Category.Name))
+            RES["diag"].append(u"tampa o muro: %d %s s=%.2f..%.2f" % (eid(e), e.Category.Name, s0 * FT, s1 * FT))
+        except Exception:
+            pass
+    return out
 def fechar_muros(v, tirados, salas):
     # 03/12 (Morais, RR 03 QD 03 LT 05): no Corte A-A, sem a cobertura da garagem, o muro do fundo ficou "vazio"
     # entre a área permeável e a churrasqueira. Muro oculto NESTA vista atrás do ambiente: desenha a linha do topo
@@ -645,38 +705,47 @@ def fechar_muros(v, tirados, salas):
     # muro visível de altura de muro (1,80 a 2,60 m) — a linha nova segue a altura dele
     visiveis = [(wa, wb, topo) for (w, oculto, wa, wb, prof, topo) in muros
                 if not oculto and piso + 1.8 * M <= topo <= piso + 2.6 * M]
+    estilo_muro = estilo_robo_muro()
     for (w, oculto, wa, wb, prof, topo) in muros:
-        # 03/12 12:53: o muro do fundo da garagem do RR 03 (7028928) tem 3,35 m e está oculto; a parede 7028887
-        # (a 2 cm do corte, 36 cm) não é muro. Muro = oculto, mais de 20 cm atrás do corte, 50 cm ou mais de comprimento.
         if oculto and (prof < 0.20 * M or wb - wa < 0.50 * M) and topo >= piso + 1.8 * M:
             # a c16 (rodada de 03/12 12:53) desenhou linha numa parede dessas; tira SÓ a linha idêntica à que ela fez
-            e0, e1 = max(wa, sa_), min(wb, sb_)
-            for ln in list(linhas_vista):
-                c = ln.GeometryCurve
-                p0, p1 = c.GetEndPoint(0), c.GetEndPoint(1)
-                l0, l1 = faixa([p0, p1], R)
-                if abs(p0.Z - topo) < 0.01 * M and abs(p1.Z - topo) < 0.01 * M and abs(l0 - e0) < 0.01 * M and abs(l1 - e1) < 0.01 * M:
-                    doc.Delete(ln.Id)
-                    linhas_vista.remove(ln)
-                    feitas.append(-1)
-                    RES["feito"].append(u"linha errada da rodada anterior tirada (parede %d não é muro)" % eid(w))
+            apagar_iguais(linhas_vista, max(wa, sa_), min(wb, sb_), topo, R, feitas, u"parede %d não é muro" % eid(w), existentes)
         if not oculto or prof < 0.20 * M or wb - wa < 0.50 * M or topo < piso + 1.8 * M:
             continue
         viz = [t for (a, b, t) in visiveis if abs(a - wb) < 0.10 * M or abs(b - wa) < 0.10 * M
                or (a < wb and b > wa)]
         altura = max(viz) if viz else min(topo, piso + 2.30 * M)   # sem vizinho: regra dos 2,30 m (19/11)
-        s0, s1 = max(wa, sa_ - 0.05 * M), min(wb, sb_ + 0.05 * M)
-        if s1 - s0 < 0.10 * M:
-            continue
-        if [x for x in existentes if abs(x[0] - altura) < 0.02 * M and x[1] <= s0 + 0.02 * M and x[2] >= s1 - 0.02 * M]:
-            continue
-        ln = doc.Create.NewDetailCurve(v, Line.CreateBound(ponto(s0, altura), ponto(s1, altura)))
-        if gs is not None:
-            ln.LineStyle = gs
-        existentes.append((altura, s0, s1))
-        feitas.append(eid(ln))
-        RES["feito"].append(u"muro %d continua oculto; linha do muro desenhada a %.2f m, de %.2f a %.2f" % (
-            eid(w), (altura - piso) * FT, s0 * FT, s1 * FT))
+        # a c17 (13:25) cortou a linha na faixa da garagem e passou por cima da churrasqueira: tira essa linha
+        apagar_iguais(linhas_vista, max(wa, sa_ - 0.05 * M), min(wb, sb_ + 0.05 * M), altura, R, feitas,
+                      u"linha do muro %d passava por cima da churrasqueira" % eid(w), existentes)
+        # 03/12 13:25 (PDF do RR 03): a linha vai do fim do muro visível até onde o muro oculto acaba, a 2,30 m (a
+        # altura do muro da área permeável), e para onde algo na frente tampa o muro (churrasqueira, bancada, parede).
+        trechos = [(wa, wb)]
+        for (o0, o1, nome) in tampam(v, d, R, Vd, d - prof, altura, w):
+            novos = []
+            for (t0, t1) in trechos:
+                if o1 <= t0 or o0 >= t1:
+                    novos.append((t0, t1))
+                    continue
+                if o0 > t0:
+                    novos.append((t0, o0))
+                if o1 < t1:
+                    novos.append((o1, t1))
+            trechos = novos
+        for (s0, s1) in trechos:
+            if s1 - s0 < 0.05 * M:
+                continue
+            if [x for x in existentes if abs(x[0] - altura) < 0.02 * M and x[1] <= s0 + 0.02 * M and x[2] >= s1 - 0.02 * M]:
+                continue
+            ln = doc.Create.NewDetailCurve(v, Line.CreateBound(ponto(s0, altura), ponto(s1, altura)))
+            if estilo_muro is not None:
+                ln.LineStyle = estilo_muro
+            elif gs is not None:
+                ln.LineStyle = gs
+            existentes.append((altura, s0, s1))
+            feitas.append(eid(ln))
+            RES["feito"].append(u"muro %d continua oculto; linha do muro a %.2f m, de %.2f a %.2f" % (
+                eid(w), (altura - piso) * FT, s0 * FT, s1 * FT))
     return feitas
 def fazer():
     if v is None:
