@@ -1041,7 +1041,7 @@ function moOcLista_(sess, p) {
   var l;
   try {
     /* mo18 (19/11): data da solicitação de cada OC — sem o SQL novo (colunas ainda não criadas) volta ao de antes */
-    try { l = moSupa_("get", "oc_conferencia?select=" + MO_OC_COLS + ",solicitacao_numero,solicitacao_em" + filtro) || []; }
+    try { try { l = moSupa_("get", "oc_conferencia?select=" + MO_OC_COLS + ",solicitacao_numero,solicitacao_em,aprovado_em" + filtro) || []; } catch (e0) { if (String(e0).indexOf("aprovado_em") < 0) throw e0; l = moSupa_("get", "oc_conferencia?select=" + MO_OC_COLS + ",solicitacao_numero,solicitacao_em" + filtro) || []; } }   /* 03/12: + aprovado_em (sem o SQL novo, volta ao de antes) */
     catch (e1) { if (String(e1).indexOf("solicitacao_") < 0) throw e1; l = moSupa_("get", "oc_conferencia?select=" + MO_OC_COLS + filtro) || []; }
   } catch (e) {
     var t = String(e);

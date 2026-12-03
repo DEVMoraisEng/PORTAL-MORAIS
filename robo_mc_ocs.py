@@ -531,6 +531,21 @@ def para_voltar(ocs: list, existentes: dict, novas: list, antigas: str | None = 
     return sorted(out, key=lambda o: (o.get("criada_em") or "", o.get("numero") or 0))
 
 
+def marcar_aprovado_em(linhas: list, ja: dict, agora: str | None = None) -> None:
+    """03/12 (dono): a OC aprovada no MC sai da lista padrão do Mapa de Obras (fica no filtro "Aprovadas") com a DATA
+    DA APROVAÇÃO. O MC não dá essa data na lista: vale a 1ª rodada do robô que viu a OC como Aprovada. Saiu de
+    Aprovada (o robô voltou para "Aguardando") = a data é apagada. Mexe só na linha que muda (as outras ficam sem a
+    chave e o merge do upsert mantém o que já está gravado)."""
+    agora = agora or dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    for ln in linhas:
+        aprovada = N(ln.get("aprovacao_mc")) in APROVADO and not ln.get("cancelada")
+        tinha = (ja or {}).get(ln.get("oc_id"))
+        if aprovada and not tinha:
+            ln["aprovado_em"] = agora
+        elif not aprovada and tinha:
+            ln["aprovado_em"] = None
+
+
 # ------------------------------------------------------------------------------------------- Supabase
 class Supa:
     def __init__(self, url: str, chave: str):
@@ -592,6 +607,10 @@ class Supa:
             return True
         except RuntimeError:
             return False
+
+    def aprovados_em(self) -> dict:
+        l = self.pedir("GET", TABELA + "?select=oc_id,aprovado_em&aprovado_em=not.is.null&limit=10000") or []
+        return {x["oc_id"]: x["aprovado_em"] for x in l}
 
     def solicitacoes(self) -> dict:
         l = self.pedir("GET", TABELA_SOL + "?select=sol_id,pendente&limit=10000") or []
@@ -2162,6 +2181,10 @@ def main() -> int:
                 x = sol_por_oc.get(ln["oc_id"]) or sol_por_oc.get(str(ln.get("numero") or ""))
                 if x:
                     ln["solicitacao_numero"], ln["solicitacao_em"] = x
+            # 03/12 (dono, PDF CORREÇÕES PORTAL — Mapa de Obras 1): data da aprovação no MC. Sem o SQL novo
+            # (coluna aprovado_em) segue sem ela.
+            if sb.tem(TABELA + "?select=aprovado_em&limit=1"):
+                marcar_aprovado_em(novas + atual, sb.aprovados_em())
             guardar_com_lancamento(com_lanc)
             if parc["vistas"]:
                 log("   antigas da Serralheria / Ideia Calhas conferidas no lançamento: %d (2ª parcela em aberto: %d · paga: %d · sem "

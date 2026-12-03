@@ -781,7 +781,15 @@ ROBOS = {
     # na aba HYPERFLOW da planilha de marketing pelo Apps Script (chave _chaves\mk-robo.txt). Não mexe no Mais
     # Controle. 07:00 e 13:00. Login da HyperFlow: python servidor\robo_hyperflow.py --login (uma vez, o dono).
     "hyperflow": ["servidor/robo_hyperflow.py"],
+    # 03/12: conferência das obras no MC em horário de noite (22:00–06:00), em lotes. Na rodada das 06:23 (contas)
+    # o robô de obras só faz o prioritário (criar obras novas e conferir as editadas no Notion). Ver obras_noite().
+    "obras": ["robo_mc_obras.py"],
 }
+#: 03/12: horário da noite do robô de obras e o tamanho de cada lote (entre um lote e outro a vez no MC fica livre)
+OBRAS_DESDE, OBRAS_ATE = "22:00", "06:00"
+OBRAS_LOTE = int(os.environ.get("ROBO_OBRAS_LOTE") or 8)
+OBRAS_PAUSA_S = int(os.environ.get("ROBO_OBRAS_PAUSA_S") or 120)
+OBRAS_FEITAS = CENTRAL / "obras-noite-feitas.json"
 REPO_GH = "DEVMoraisEng/PORTAL-MORAIS"
 ARQ_MEDICOES = "dist/mc_medicoes/contratos.json"
 ARQ_MEDIDORES = "dist/medidores_mc.json"
@@ -897,8 +905,9 @@ def robo_antigo(nome: str) -> int:
     for item in ROBOS[nome]:
         script = item if isinstance(item, str) else item[0]       # 06/11: item = texto ou [script, argumento...]
         argv = [sys.executable] + ([item] if isinstance(item, str) else list(item))
+        env_item = dict(env, **env_do_robo_de_obras(nome, script))
         try:
-            r = rodar_com_prazo(argv, PRAZO_ROBO_ANTIGO_S, cwd=RAIZ, env=env)
+            r = rodar_com_prazo(argv, PRAZO_ROBO_ANTIGO_S, cwd=RAIZ, env=env_item)
             codigo, fim = r.returncode, ((r.stdout or "").strip().splitlines() or [""])[-1]
             if codigo:
                 fim = ((r.stderr or "").strip().splitlines() or [fim])[-1]
@@ -949,6 +958,63 @@ def robo_antigo(nome: str) -> int:
     return pior
 
 
+def env_do_robo_de_obras(nome: str, script: str) -> dict:
+    """03/12: variáveis do robo_mc_obras.py conforme quem chama. Na rodada das 06:23 (contas): só o prioritário.
+    Na tarefa da noite (obras): tudo, em lotes, até 06:00, cedendo a vez a quem estiver esperando."""
+    if script != "robo_mc_obras.py":
+        return {}
+    if nome == "contas":
+        return {"OBRAS_MODO": "dia"}
+    if nome == "obras":
+        e = {"OBRAS_MODO": "noite", "OBRAS_LOTE": str(OBRAS_LOTE), "OBRAS_FEITAS": str(OBRAS_FEITAS),
+             "ROBO_RODANDO_DIR": str(RODANDO), "OBRAS_DESDE": OBRAS_DESDE}
+        if dentro_da_noite():
+            e["OBRAS_ATE"] = OBRAS_ATE
+        return e
+    return {}
+
+
+def dentro_da_noite(agora: dt.datetime | None = None) -> bool:
+    a = (agora or dt.datetime.now()).strftime("%H:%M")
+    return a >= OBRAS_DESDE or a < OBRAS_ATE
+
+
+def _saida_obras() -> str:
+    try:
+        return (LOGS / "saida-obras.txt").read_text(encoding="utf-8")
+    except Exception:
+        return ""
+
+
+def obras_noite(agora=dt.datetime.now, dormir=time.sleep, lote=None) -> int:
+    """03/12 (PDF CORREÇÕES PORTAL, Obras item 1): das 22:00 às 06:00 o robô de obras confere TODAS as obras do MC,
+    em lotes. Cada lote pega a vez no MC (na_vez) e devolve no fim; entre lotes há uma pausa de OBRAS_PAUSA_S para
+    a fila e os outros robôs (prioridade) entrarem. Para quando a fila esvazia ou acaba a noite. Fora da noite
+    (Rodar de novo no Escritório) roda um lote só."""
+    lote = lote or (lambda: na_vez("obras", lambda: robo_antigo("obras")))
+    if not dentro_da_noite(agora()):
+        return lote()
+    try:
+        if OBRAS_FEITAS.exists() and (time.time() - OBRAS_FEITAS.stat().st_mtime) > 10 * 3600:
+            OBRAS_FEITAS.unlink()          # nova noite: todas as obras voltam a valer
+    except Exception:
+        pass
+    pior, n = 0, 0
+    while dentro_da_noite(agora()):
+        codigo = lote()
+        n += 1
+        pior = pior or codigo
+        if "FILA VAZIA" in _saida_obras():
+            log("[obras] noite: fila vazia depois de %d lote(s)" % n)
+            break
+        if n >= 200:                       # trava de segurança (8 h / 2 min)
+            break
+        dormir(OBRAS_PAUSA_S)
+    else:
+        log("[obras] noite: acabou o horário (%s) depois de %d lote(s)" % (OBRAS_ATE, n))
+    return pior
+
+
 def verificar() -> int:
     ok = True
     print("clone do portal:", RAIZ)
@@ -980,6 +1046,8 @@ def main(argv=None) -> int:
         return verificar()
     if a.indices:
         return com_trava(lambda: na_vez("indices", indices), TRAVA_INDICES)
+    if a.robo == "obras":               # 03/12: lotes das 22:00 às 06:00 (cada lote pega e solta a vez)
+        return obras_noite()
     if a.robo:                          # sem a trava da fila (não usam a fila), mas um de cada vez no MC
         return na_vez(a.robo, lambda: robo_antigo(a.robo))
     # 18/11: a rodada da fila (a cada minuto) ficou parada das 11:37 às 12:57+ — sem pedido atendido, sem git pull e sem

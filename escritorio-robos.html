@@ -417,7 +417,9 @@ const CATALOGO = {
   coordenador: { nome: "Coordenador da fila", cargo: "Gerência", ico: "🧭", cor: "#c27c0e", recepcao: true,
     faz: "Quando vários robôs falham, põe quem falhou numa fila e roda UM DE CADA VEZ, na ordem certa (contas → bases → medições → índices → retratos → anexos → medidores → documentos → OCs), esperando o porteiro estar logado e nenhum outro robô rodando — ninguém passa por cima de ninguém." },
   contas:   { nome: "Contas, clientes e obras", cargo: "Cadastro", ico: "🏦", cor: "#3f7cac",
-    faz: "Espelha as contas bancárias do Mais Controle no Notion, confere os proprietários (nome e CPF/CNPJ) e cria no MC as obras marcadas “Criar”." },
+    faz: "Espelha as contas bancárias do Mais Controle no Notion, confere os proprietários (nome e CPF/CNPJ), cria no MC as obras marcadas “Criar” e confere as obras editadas no Notion (prioridade). A conferência de todas as obras roda à noite." },
+  obras:    { nome: "Conferência das obras (noite)", cargo: "Cadastro · turno da noite", ico: "🌙", cor: "#2f3f8f",
+    faz: "Das 22:00 às 06:00 confere no Mais Controle todas as obras ativas (tipo, área, RT, responsável, cliente, endereço, conta e orçamento “sem orça”), em lotes. Entre um lote e outro solta o MC; se outro robô estiver esperando, ele cede a vez. Obra com tempo esgotado é tentada de novo antes de virar alerta." },
   bases:    { nome: "Bases no Notion", cargo: "Arquivo", ico: "🗂️", cor: "#6c5ce7",
     faz: "Copia do Mais Controle para o Notion as obras ativas e os fornecedores (MC - OBRAS ATIVAS e MC - FORNECEDORES)." },
   medicoes: { nome: "Medições de contratos", cargo: "Engenharia", ico: "📐", cor: "#d9952b",
@@ -489,7 +491,7 @@ function montarRobos(D) {
   (D.tarefas || []).forEach(t => pega(t.chave).tarefas.push(t));
   Object.entries(D.rodadas || {}).forEach(([ch, lista]) => { pega(ch).rodadas = lista || []; });
   /* 04/11: todo robô conhecido tem mesa, mesmo sem tarefa agendada ainda (ex.: anexos da auditoria) */
-  ["porteiro", "fila", "coordenador", "contas", "bases", "medicoes", "indices", "retratos", "anexos", "medidores", "documentos", "ocs"].forEach(pega);
+  ["porteiro", "fila", "coordenador", "contas", "obras", "bases", "medicoes", "indices", "retratos", "anexos", "medidores", "documentos", "ocs"].forEach(pega);
   pega("financeiro");     // 09/11: não é tarefa do servidor; a mesa só abre a página Boletos e Financeiro
   const PL = D.coordenador, plAtivo = !!(PL && !["terminado", "cancelado"].includes(PL.status));
   mapa.forEach(r => { r.log = ((D.log || {})[r.chave]) || []; });
@@ -568,7 +570,7 @@ function montarRobos(D) {
     } else if (ped && (st === "trab" || Date.now() - ped >= PEDIDO_VALE_MS)) delete PEDIDOS[r.chave];
     return Object.assign(r, { cat, ult, st, stTexto, stHora, proxima: proximas[0] || null, ultP: r.chave === "porteiro" ? ultP : null });
   });
-  const ordem = ["porteiro", "fila", "coordenador", "contas", "bases", "medicoes", "indices", "retratos", "anexos", "medidores", "documentos", "ocs"];
+  const ordem = ["porteiro", "fila", "coordenador", "contas", "obras", "bases", "medicoes", "indices", "retratos", "anexos", "medidores", "documentos", "ocs"];
   robos.sort((a, b) => {
     const ia = ordem.indexOf(a.chave), ib = ordem.indexOf(b.chave);
     return (a.chave === "financeiro") - (b.chave === "financeiro")   // a mesa nova fica na última vaga do salão
