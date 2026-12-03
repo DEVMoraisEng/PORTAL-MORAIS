@@ -11,6 +11,19 @@ Peças:
 - `supabase/correcoes_projeto.sql` — tabela `correcoes_projeto` e bucket privado `correcoes-projeto`.
 - `servidor/robo_correcoes.py` — o robô da noite. `servidor/correcoes_motor.py` (fase 2) — IA + Revit.
 
+## c12 (03/12/2026) — rotinas de texto e data + memória do Analista
+
+- Rotinas novas: **`trocar_texto`** (texto errado apontado pela prefeitura: grafia, tipologia, título do carimbo, lei
+  antiga nas notas/memorial, nomenclatura — procura nas notas da folha de aprovação e das vistas dela e nos campos de
+  texto da folha e das Informações do Projeto; mais de 12 lugares = não troca) e **`data_prancha`** (data de hoje no
+  campo de data da folha, no formato que já estava). Item sem o texto errado dito no despacho = CONFERIR.
+- **Memória do Analista**: a fila do servidor (a cada 2 min) lê cada pedido novo da aba Correções de Projeto com a IA
+  (`servidor/analista_aprende.py`): item já coberto pelo checklist do `analista-projetos.html` ganha +1 na contagem;
+  item de projeto que nenhuma regra cobre vira regra nova (C-APR-n / G-APR-n, genérica, sem dado do lote). Fica em
+  `_central\analista-regras.json` e é publicado em `dist/analista_regras.json`, que o Analista junta ao checklist
+  (vai para a IA dele e aparece na tela com "aprendida em…" / "pedida N×"). Ver à mão:
+  `python servidor\analista_aprende.py --ver`.
+
 ## c11 (03/12/2026) — como roda HOJE (vale mais que as seções antigas abaixo)
 
 - **Quem chama o robô**: a fila do servidor (`robo_fila.py`, de minuto em minuto) cria sozinha a tarefa

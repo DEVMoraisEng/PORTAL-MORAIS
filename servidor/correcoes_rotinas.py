@@ -49,6 +49,20 @@ CATALOGO = {
                   "número (Quarto 02 vira QUARTO 01…), em todas as casas do projeto.",
         "params": {},
     },
+    "trocar_texto": {
+        "quando": "Texto ERRADO que a prefeitura aponta e que basta trocar por outro, sem desenhar nada: erro de grafia "
+                  "ou digitação (C-TXT-1/G-TXT-1, ex.: 'HABITAÇAO' -> 'HABITAÇÃO'), tipologia escrita errado (C-CAR-5/"
+                  "G-CAR-2), título do carimbo (C-CAR-3: 'ARQUITETURA - APROVAÇÃO'), lei antiga nas notas ou no memorial "
+                  "(G-CAR-1/G-REC-2/G-CAL-1: 'LC 171/2008' -> 'LC 349/2022', 'ART 128' -> 'ART. 300'), nomenclatura "
+                  "(G-PER-3: 'COBERTURA VEGETAL IMPERMEÁVEL' -> 'COBERTURA VEGETAL NÃO PERMEÁVEL'). Use SÓ quando o "
+                  "despacho (ou a equipe) diz qual é o texto errado; texto que FALTA (nota nova) não é esta rotina.",
+        "params": {"trocas": "lista de {\"de\": texto errado como está no projeto, \"para\": texto certo} — até 6"},
+    },
+    "data_prancha": {
+        "quando": "Data da prancha/carimbo desatualizada ou anterior ao último parecer (C-CAR-6, G-CAR-7): põe a data "
+                  "de hoje no campo de data da folha de aprovação, no mesmo formato que já está lá.",
+        "params": {},
+    },
     "area_privativa_fracao": {
         "quando": "Revisar a informação da área privativa / fração de cada unidade (planta baixa, implantação) ou a "
                   "divisa das frações.",
@@ -79,6 +93,16 @@ def limpar_params(rotina: str, params: dict | None) -> dict:
             lo, hi = _FAIXAS[k]
             if x is not None and lo <= x <= hi:
                 out[k] = x
+        elif k == "trocas":
+            trocas = []
+            for t in (v if isinstance(v, list) else [])[:6]:
+                if not isinstance(t, dict):
+                    continue
+                de, para = str(t.get("de") or "").strip(), str(t.get("para") or "").strip()
+                if len(de) >= 3 and para and de != para and len(de) <= 300 and len(para) <= 300:
+                    trocas.append({"de": de, "para": para})
+            if trocas:
+                out[k] = trocas
         elif k == "inclinacao":
             x = num(v)
             if x is not None and 0 < x <= 10:
@@ -707,7 +731,139 @@ except Falha as e:
 fim()
 '''
 
-CODIGO = {"caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "seta_inclinacao_calcada": SETA,
+# ---- 6. trocar um texto errado por outro (03/12) ---------------------------------------------------------------------
+# Procura nas notas de texto da folha de aprovação e das vistas dela, e nos parâmetros de texto da folha e das
+# Informações do Projeto (o carimbo lê daí). Maiúscula/minúscula e espaço/pontuação entre as palavras não importam.
+# Troca pelo FormattedText (o negrito fica). Mais de 12 lugares = texto genérico demais: não troca nada.
+TEXTO = r'''
+def padrao(de):
+    partes = [re.escape(x) for x in re.split(r"[\s.,;:\-]+", de.strip()) if x]
+    return re.compile(r"[\s.,;:\-]*".join(partes), re.I | re.U)
+def notas():
+    vistos, out = set(), []
+    for v in [FOLHA] + vistas_na_folha():
+        for t in FilteredElementCollector(doc, v.Id).OfClass(TextNote).ToElements():
+            if eid(t) not in vistos:
+                vistos.add(eid(t))
+                out.append((v, t))
+    return out
+def params_texto():
+    out = []
+    for e in (FOLHA, doc.ProjectInformation):
+        for p in e.Parameters:
+            try:
+                if p.StorageType == StorageType.String and not p.IsReadOnly and p.AsString():
+                    out.append((e, p))
+            except Exception:
+                pass
+    return out
+def fazer():
+    total = 0
+    mexidas = []
+    for tr in PARAMS.get("trocas") or []:
+        rx = padrao(tr["de"])
+        achou = 0
+        for v, t in notas():
+            ft = t.GetFormattedText()
+            txt = ft.GetPlainText()
+            ms = list(rx.finditer(txt))
+            if not ms:
+                continue
+            antes = set(colisoes(v, caixa(t, v), set([eid(t)]))) if v.Id != FOLHA.Id else set()
+            for m in reversed(ms):
+                ft.SetPlainText(TextRange(m.start(), m.end() - m.start()), tr["para"])
+            t.SetFormattedText(ft)
+            achou += len(ms)
+            mexidas.append((v, t, antes))
+            if eid(v) not in RES["vistas"] and v.Id != FOLHA.Id:
+                RES["vistas"].append(eid(v))
+        for e, p in params_texto():
+            val = p.AsString()
+            if rx.search(val):
+                p.Set(rx.sub(lambda m: tr["para"], val))
+                achou += 1
+                RES["feito"].append(u"campo '%s': '%s' -> '%s'" % (p.Definition.Name, val, p.AsString()))
+        if not achou:
+            RES["avisos"].append(u"não achei '%s' na prancha de aprovação" % tr["de"])
+        else:
+            RES["feito"].append(u"'%s' -> '%s' (%d lugar(es))" % (tr["de"], tr["para"], achou))
+        total += achou
+    if total > 12:
+        raise Falha(u"o texto aparece em %d lugares — genérico demais, não troquei nada (faça à mão)" % total)
+    if not total:
+        raise Falha(u"nenhum dos textos apontados foi achado na prancha de aprovação (pode estar dentro da família do carimbo)")
+    doc.Regenerate()
+    for v, t, antes in mexidas:
+        if v.Id == FOLHA.Id:
+            continue
+        novas = [x for x in colisoes(v, caixa(t, v), set([eid(t)])) if x not in antes]
+        if novas:
+            RES["avisos"].append(u"%s: o texto %d ficou maior e pode estar encostando em %s" % (v.Name, eid(t), novas[:5]))
+    return total
+try:
+    n = transacao(u"Correção prefeitura - trocar texto", fazer)
+    RES["mudou"] = True
+    RES["status"] = "CONFERIR" if RES["avisos"] else "FEITO"
+    if RES["avisos"]:
+        RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+    if RES["avisos"]:
+        RES["motivo"] += u" · " + u" · ".join(RES["avisos"])
+fim()
+'''
+
+# ---- 7. data da prancha de aprovação (03/12) -----------------------------------------------------------------------
+DATA = r'''
+H = PARAMS["hoje"]
+MESES = ["JANEIRO","FEVEREIRO","MARCO","ABRIL","MAIO","JUNHO","JULHO","AGOSTO","SETEMBRO","OUTUBRO","NOVEMBRO","DEZEMBRO"]
+def nova(val):
+    s = val or u""
+    if re.search(r"\b\d{1,2}/\d{1,2}/\d{4}\b", s):
+        return re.sub(r"\b\d{1,2}/\d{1,2}/\d{4}\b", H["dmy"], s, 1)
+    if re.search(r"\b\d{1,2}/\d{1,2}/\d{2}\b", s):
+        return re.sub(r"\b\d{1,2}/\d{1,2}/\d{2}\b", H["dmy2"], s, 1)
+    if re.search(r"\b\d{1,2}\.\d{1,2}\.\d{4}\b", s):
+        return re.sub(r"\b\d{1,2}\.\d{1,2}\.\d{4}\b", H["dmy"].replace("/", "."), s, 1)
+    if re.search(r"\b\d{1,2}/\d{4}\b", s):
+        return re.sub(r"\b\d{1,2}/\d{4}\b", H["my"], s, 1)
+    m = re.search(r"([^\s/\d]+)\s*(/|DE|de)\s*(\d{4})\b", s)
+    if m and N(m.group(1)) in MESES:
+        return s[:m.start()] + H["mes"] + s[m.end():]
+    return None
+def fazer():
+    alvos = []
+    for e, bip in ((FOLHA, BuiltInParameter.SHEET_ISSUE_DATE), (doc.ProjectInformation, BuiltInParameter.PROJECT_ISSUE_DATE)):
+        p = e.get_Parameter(bip)
+        if p is not None and not p.IsReadOnly and (p.AsString() or u"").strip():
+            alvos.append(p)
+    if not alvos:
+        raise Falha(u"a data não está no campo de data da folha nem das Informações do Projeto (pode estar escrita como texto)")
+    for p in alvos:
+        antes = p.AsString()
+        n = nova(antes)
+        if n is None:
+            RES["avisos"].append(u"não reconheci o formato da data '%s' (%s)" % (antes, p.Definition.Name))
+            continue
+        if n != antes:
+            p.Set(n)
+            RES["feito"].append(u"%s: '%s' -> '%s'" % (p.Definition.Name, antes, n))
+    if not RES["feito"] and RES["avisos"]:
+        raise Falha(u" · ".join(RES["avisos"]))
+try:
+    transacao(u"Correção prefeitura - data da prancha", fazer)
+    RES["mudou"] = bool(RES["feito"])
+    if not RES["feito"]:
+        RES["feito"].append(u"a data já era a de hoje")
+    RES["status"] = "CONFERIR" if RES["avisos"] else "FEITO"
+    if RES["avisos"]:
+        RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+'''
+
+CODIGO = {"caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "trocar_texto": TEXTO, "data_prancha": DATA, "seta_inclinacao_calcada": SETA,
           "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA}
 
 
@@ -744,6 +900,16 @@ def rodar(revit, rotina: str, params: dict, folha: int, pedido: str = "", saida:
                     "motivo": "com Ø%s e H=%s o volume dá %s m³, abaixo do mínimo" % (
                         calc["cotas"]["diametro"], calc["cotas"]["altura"], br(calc["volume"]))}
         p["calc"] = calc
+    if rotina == "trocar_texto" and not p.get("trocas"):
+        return {"pedido": pedido, "rotina": rotina, "status": "CONFERIR", "mudou": False, "imagens": [],
+                "motivo": "o despacho não diz qual é o texto errado — trocar à mão"}
+    if rotina == "data_prancha":
+        import datetime as _dt
+        h = _dt.date.today()
+        meses = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO",
+                 "NOVEMBRO", "DEZEMBRO"]
+        p["hoje"] = {"dmy": h.strftime("%d/%m/%Y"), "dmy2": h.strftime("%d/%m/%y"), "my": h.strftime("%m/%Y"),
+                     "mes": "%s/%d" % (meses[h.month - 1], h.year)}
     p["folha"] = int(folha)
     r = revit.chamar("exec", {"codigo": montar(rotina, p)})
     res = ler_res(r)
