@@ -133,7 +133,9 @@ test("salvarCamposContrato: grava SÓ as colunas enviadas na linha do vendedor d
 test("salvarCamposContrato: corretor sem cadastro — cria a linha em CORRETORES com o nome da venda no título", () => {
   const c = cenario({ venda: { CORRETOR: sel("Corretor Novo Teste") }, esquemas: { "db-corr": { NOME: "title", CRECI: "rich_text", "CPF/CNPJ": "rich_text", "E-MAIL": "email" } } });
   const r0 = c.acao("gerarPreContrato");
-  assert.deepEqual(r0.campos.grupos.map((g) => [g.grupo, g.criar]), [["corretor", true]]);
+  /* 03/12/2026: o pré-contrato sai mesmo sem o cadastro do corretor; quem cobra (e abre o formulário) é o final */
+  assert.equal(r0.ok, true, JSON.stringify(r0));
+  assert.deepEqual(c.acao("aprovarPreContrato").campos.grupos.map((g) => [g.grupo, g.criar]), [["corretor", true]]);
   /* 19/11/2026: o corretor também assina o contrato fora do condomínio — o e-mail entra na mesma trava do CRECI/CPF */
   const r = chamar(c, { action: "salvarCamposContrato", campos: { corretor: { CRECI: "CRECI 999", "CPF/CNPJ": "00000000272", "E-MAIL": "corretor.novo@teste.example" } } });
   assert.equal(r.ok, true, JSON.stringify(r));
@@ -269,7 +271,10 @@ test("trocar a conta depois do pré-contrato deixa o pré-contrato desatualizado
 test("conta escolhida que sumiu vira falta (nunca troca sozinha por outra conta)", () => {
   const c = cenario(comContas());
   c.p["CONTA_RECEB_" + PAGE] = JSON.stringify({ contaId: "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4" });
-  const r = c.acao("gerarPreContrato");
+  const pre = c.acao("gerarPreContrato");   /* 03/12/2026: o pré sai com ____ no lugar da conta — nunca com outra */
+  assert.equal(pre.ok, true, JSON.stringify(pre));
+  assert.ok(textoPre(c).includes("Banco: ____ – Agência: ____ – Conta ____"), textoPre(c));
+  const r = c.acao("aprovarPreContrato");
   assert.equal(r.erro, "FALTAM_DADOS");
   assert.ok(r.faltas.some((f) => /^Conta de recebimento:/.test(f)), JSON.stringify(r.faltas));
   assert.equal(r.campos.conta, true);

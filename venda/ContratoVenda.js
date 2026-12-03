@@ -1807,7 +1807,37 @@ var ContratoVenda = (function () {
     var m = /(?:^|\n)\s*Conta da obra:\s*([^\n]+)/.exec(txt(situacao));
     return m ? m[1].trim() : "";
   }
-  function validarContaDigitada(c) {
+  /* 03/12/2026 (Gustavo: "esse processo não pode atrapalhar a geração; deixa ela digitar e gerar o pré-contrato"):
+   * na CASA DE RUA o que falta do corretor e da conta de recebimento NÃO segura o PRÉ-contrato — sai "____" (vermelho) e
+   * vira lista do que falta. O contrato FINAL continua exigindo tudo (faltasContrato não mudou). */
+  var RE_SOLTA_NO_PRE = /^(Corretor: |Conta de recebimento: |Vendedor: (banco|agência|conta)$)/;
+  function separarFaltasDoPre(faltas, d) {
+    var r = { travam: [], pendentes: [] };
+    (faltas || []).forEach(function (f) { (!(d && d.condominio) && RE_SOLTA_NO_PRE.test(txt(f)) ? r.pendentes : r.travam).push(f); });
+    return r;
+  }
+  /* põe o traço nos marcadores do corretor e da conta que estão vazios. contaErro: a conta escolhida não vale — nenhuma sai */
+  function brancosDoPre(m, d, contaErro) {
+    var k = d.corretor || {}, v = d.vendedor || {};
+    if (vazio(m.CORRETOR_NOME)) m.CORRETOR_NOME = txt(d.corretorNaVenda).trim() || EM_BRANCO;
+    if (vazio(m.CORRETOR_CRECI)) m.CORRETOR_CRECI = EM_BRANCO;
+    if (vazio(k.cpfCnpj)) m.CORRETOR_DOC = EM_BRANCO + txt(m.CORRETOR_DOC);
+    if (contaErro) m.PIX = m.OPERACAO = "";
+    if (contaErro || !contaSoPix(v)) ["BANCO", "AGENCIA", "CONTA"].forEach(function (c) { if (contaErro || vazio(m[c])) m[c] = EM_BRANCO; });
+    return m;
+  }
+  /* 03/12/2026: o que falta no cadastro do corretor para o contrato final da casa de rua (só nomes de coluna) */
+  function faltaNoCorretor(k) {
+    k = k || {};
+    var l = [];
+    if (vazio(k.creci)) l.push("CRECI");
+    if (vazio(k.cpfCnpj)) l.push("CPF/CNPJ");
+    if (!emailValido(k.email)) l.push("E-MAIL");
+    return l;
+  }
+  /* opts.parcial (Gerar pré-contrato): aceita a conta pela metade — o que faltar sai "____" e o final cobra */
+  function validarContaDigitada(c, opts) {
+    var parcial = !!(opts && opts.parcial);
     if (!c || typeof c !== "object" || Array.isArray(c)) return { ok: false, erros: ["Conta: formato inválido"] };
     var o = {}, erros = [];
     var soPix = contaSoPix({ banco: c.banco, agencia: c.agencia, conta: c.conta, pix: c.pix }) && !txt(c.operacao).trim();
@@ -1815,10 +1845,11 @@ var ContratoVenda = (function () {
       var b = c[x[0]];
       if (b !== null && b !== undefined && typeof b !== "string" && typeof b !== "number") { erros.push("Conta — " + x[1] + ": formato inválido"); return; }
       var v = txt(b).replace(/\{\{|\}\}/g, "").replace(/\s+/g, " ").trim();
-      if (x[2] && !v && !soPix) erros.push("Conta — " + x[1] + ": obrigatório");
+      if (x[2] && !v && !soPix && !parcial) erros.push("Conta — " + x[1] + ": obrigatório");
       else if (v.length > 120) erros.push("Conta — " + x[1] + ": texto longo demais");
       if (x[0] !== "operacao" || v) o[x[0]] = v;
     });
+    if (parcial && !o.banco && !o.conta && !o.pix) erros.push("Conta: digite ao menos o banco, o número ou a chave Pix");
     return erros.length ? { ok: false, erros: erros } : { ok: true, conta: o };
   }
 
@@ -1874,13 +1905,28 @@ var ContratoVenda = (function () {
   }
 
   var UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
+  /* 03/12/2026 (Gustavo): vale qualquer documento do corretor, PF ou PJ — CRECI, cartão CNPJ, contrato social, CNH/RG.
+   * nomeDoDocumento: o documento é de quem está na venda? Basta uma palavra forte em comum ("IVAN" × "IVAN DE TAL"). */
+  var PALAVRAS_FRACAS = ("DE DA DO DAS DOS E ME EPP LTDA EIRELI MEI SA SS CIA CORRETOR CORRETORA CORRETORES CORRETAGEM IMOVEIS IMOVEL " +
+    "IMOBILIARIA IMOBILIARIO IMOBILIARIOS NEGOCIOS EMPREENDIMENTOS EMPREENDIMENTO SERVICOS CONSULTORIA SOCIEDADE UNIPESSOAL LIMITADA " +
+    "SILVA SANTOS SOUZA SOUSA OLIVEIRA PEREIRA COSTA FERREIRA RODRIGUES ALVES LIMA GOMES RIBEIRO JUNIOR FILHO NETO").split(" ");
+  function nomeDoDocumento(a, b) {
+    function pal(s) {
+      return R().chave(txt(s)).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().split(/[^A-Z0-9]+/)
+        .filter(function (p) { return p.length > 1 && PALAVRAS_FRACAS.indexOf(p) < 0; });
+    }
+    var x = pal(a), y = pal(b);
+    return x.some(function (p) { return y.indexOf(p) >= 0; });
+  }
   /* O que a IA leu do documento do CRECI, conferido de forma determinística ANTES de qualquer uso: campo que não passa na
    * regra é descartado e fica em `descartados` (só o nome da coluna, nunca o valor). { ok, tipo, nome, creci, cpfCnpj,
    * validade, uf, descartados } ou { ok:false, erro: NAO_E_CRECI | CRECI_ILEGIVEL }. */
   function creciDaLeitura(L) {
     L = L || {};
     if (String(L.tipo_documento || "").toUpperCase() === "OUTRO") return { ok: false, erro: "NAO_E_CRECI" };
-    var out = { ok: true, tipo: "", nome: "", creci: "", cpfCnpj: "", validade: "", uf: "", descartados: [] };
+    var out = { ok: true, tipo: "", nome: "", creci: "", cpfCnpj: "", validade: "", uf: "", descartados: [],
+                documento: String(L.tipo_documento || "CRECI").toUpperCase(), fantasia: txt(L.nome_fantasia).replace(/\s+/g, " ").trim().slice(0, 120),
+                email: emailValido(txt(L.email).trim()) ? txt(L.email).trim().toLowerCase() : "" };
     var tipo = txt(L.tipo).trim().toUpperCase();
     var nome = txt(L.nome).replace(/\{\{|\}\}/g, "").replace(/\s+/g, " ").trim();
     if (nome) { if (nome.length >= 3 && nome.length <= 120) out.nome = nome.toUpperCase(); else out.descartados.push("NOME"); }
@@ -1908,7 +1954,8 @@ var ContratoVenda = (function () {
   function planoCreci(lido, atual) {
     atual = atual || {};
     var plano = { preencher: {}, divergencias: [] };
-    var iguais = { CRECI: function (a, b) { return a.replace(/[^0-9A-Za-z]/g, "").toUpperCase() === b.replace(/[^0-9A-Za-z]/g, "").toUpperCase(); },
+    /* CRECI: só os dígitos — o cadastro guarda "18.223" e o documento traz "18.223-F" (a letra é o tipo, não outro número) */
+    var iguais = { CRECI: function (a, b) { return a.replace(/\D/g, "") === b.replace(/\D/g, ""); },
                    "CPF/CNPJ": function (a, b) { return a.replace(/\D/g, "") === b.replace(/\D/g, ""); } };
     [["CRECI", lido.creci], ["CPF/CNPJ", lido.cpfCnpj]].forEach(function (par) {
       var col = par[0], novo = txt(par[1]).trim(), velho = txt(atual[col]).trim();
@@ -1923,6 +1970,7 @@ var ContratoVenda = (function () {
     PARAGRAFOS_SE_VAZIO: PARAGRAFOS_SE_VAZIO, planoParagrafosVazios: planoParagrafosVazios,
     CAMPOS_CADASTRO: CAMPOS_CADASTRO, camposAbertos: camposAbertos, validarCampos: validarCampos,
     comporVendedor: comporVendedor, representantePadrao: representantePadrao,   /* 05/11/2026: vendedor automático */
+    separarFaltasDoPre: separarFaltasDoPre, brancosDoPre: brancosDoPre, faltaNoCorretor: faltaNoCorretor, nomeDoDocumento: nomeDoDocumento,   /* 03/12/2026 */
     apelidos: apelidos, creciDaLeitura: creciDaLeitura, planoCreci: planoCreci,   /* 27/11/2026 */
     CAMPOS_PAGAMENTO_CORRETOR: CAMPOS_PAGAMENTO_CORRETOR, formaComissaoCorretor: formaComissaoCorretor,   /* 05/11/2026 */
     estadoComissaoCorretor: estadoComissaoCorretor, formaPorExtenso: formaPorExtenso,

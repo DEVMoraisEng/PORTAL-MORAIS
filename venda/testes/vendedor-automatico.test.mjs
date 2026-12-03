@@ -121,7 +121,8 @@ const OBRA_PF = { "PROPRIETARIO DOCUMENTO": rt("Fulano Dono Teste"), "CPF/CNPJ "
 
 test("casa de rua sem cadastro do vendedor: a matrícula qualifica o PF, a linha é criada e só falta o banco", () => {
   const c = cenario({ colunas: Object.assign(colunasVenda(), COLS_VEND), venda: LIDO_DA_MATRICULA, obra: OBRA_PF, esquemas: { "db-vend": ESQ_VEND } });
-  const r = c.acao("gerarPreContrato");
+  assert.equal(c.acao("gerarPreContrato").ok, true);   /* 03/12/2026: sem o banco o pré sai; o final cobra */
+  const r = c.acao("aprovarPreContrato");
   assert.equal(r.erro, "FALTAM_DADOS");
   assert.deepEqual(r.faltas.filter((f) => /^Vendedor/.test(f)).sort(), ["Vendedor: agência", "Vendedor: banco", "Vendedor: conta"]);
   assert.equal(r.campos.conta, true, "o banco é o único dado manual (Conta de recebimento)");

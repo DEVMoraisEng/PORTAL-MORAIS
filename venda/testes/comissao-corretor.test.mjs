@@ -137,7 +137,7 @@ test("bloco Pagamento da comissão: paga por COMPRADOR fixo, caixas com o valor 
   const cc = D.comissaoDoEstado({ corretor: "CORRETOR TESTE", temCadastro: true, forma: "PIX, chave x", colunasFaltando: ["TITULAR DA CONTA"],
     campos: [{ coluna: "CHAVE PIX", rotulo: "Chave PIX", valor: "x", existe: true }, { coluna: "TITULAR DA CONTA", rotulo: "Titular da conta", valor: "", existe: false }] });
   const h = D.htmlComissaoCorretor(cc, { rascunho: {} }, "");
-  assert.match(h, /Pagamento da comissão — CORRETOR TESTE/);
+  assert.match(h, /<b>Corretor — CORRETOR TESTE/);
   /* 19/11/2026: "Comissão paga por" volta a ser um seletor (Comprador/Vendedor), não texto fixo */
   assert.match(h, /<select data-com-pagapor><option value="COMPRADOR" selected>COMPRADOR<\/option><option value="VENDEDOR">VENDEDOR<\/option><\/select>/);
   assert.match(h, /data-acao="c-com-rua-salvar"/);

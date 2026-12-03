@@ -365,7 +365,8 @@ function ctrUmFiador_(pageId) {
   if (!alvo) return false;
   return String(prop_("UM_FIADOR_VENDAS") || "").split(/[\s,;]+/).some(function (x) { return x.replace(/-/g, "").toLowerCase() === alvo; });
 }
-function ctrFontes_(col, pageId) {
+/* opts.pre (03/12/2026): pré-contrato da casa de rua — corretor com cadastro duplicado não segura (corretorDuplicado) */
+function ctrFontes_(col, pageId, opts) {
   var C = RegrasVenda.COL, CV = ContratoVenda.COL;
   var pg = ctrLerPaginaVenda_(pageId), v = ctrPorChave_(pg.properties);
   var faltando = [];
@@ -453,6 +454,8 @@ function ctrFontes_(col, pageId) {
   if (lv && lv.duplicado) duplicados.push("Vendedor: cadastro duplicado em VENDEDORES – CONTRATO");
   /* 05/11/2026 (dono): casa de rua não usa mais o cadastro de loteamento — só o condomínio ainda lê a linha */
   if (cond && ll && ll.duplicado) duplicados.push("Loteamento: cadastro duplicado em LOTEAMENTOS – CONTRATO");
+  var corretorDuplicado = false;
+  if (lc && lc.duplicado && opts && opts.pre && !cond) { corretorDuplicado = true; lc = null; }
   if (lc && lc.duplicado) duplicados.push("Corretor: cadastro duplicado em CORRETORES – CONTRATO");
   if (duplicados.length) return { duplicados: duplicados };
   function t(l, nome) { return ctrTxt_(ctrCampo_(l.c, nome)); }
@@ -544,7 +547,7 @@ function ctrFontes_(col, pageId) {
               /* condomínio, item 4.2.1 g): vazio = "boleto bancário ou PIX" */
               meioPagamento: prop_("MEIO_PAGAMENTO_CONDOMINIO") || "" },
     pg: pg, endereco: venda.ENDERECO, casa: ctrTxt_(cv("CASA")), colGerado: nomeReal(CV.CONTRATO_GERADO),
-    contaErro: contaErro, usouEscolha: usouEscolha,
+    contaErro: contaErro, usouEscolha: usouEscolha, corretorDuplicado: corretorDuplicado,
     /* 05/11/2026: o que o vendedor automático pode gravar no cadastro (só campo vazio; ctrGravarVendedorAuto_) */
     vendedorAuto: vendAuto ? { completar: vendAuto.completar, linha: lv || null, titulo: obra.proprietario } : null,
     /* entrega 12: onde o formulário grava (linhas achadas) e com que nome/chave cria a que falta */
@@ -910,7 +913,11 @@ function contratoEstado_(col, p) {
   try { var hist = logContratoLer_(pgE); if (hist) r.historico = hist.slice(0, 300); } catch (e) { ctrErro_("contratoEstado historico", e); }
   if (pre) {
     r.pre = { nome: ctrTxt_(pre.nome), url: ctrTxt_(pre.url), em: ctrTxt_(pre.em), conferido: !!pre.conferidoEm };
-    if (etapa === "PRE") r.pre.desatualizado = ctrPreDesatualizado_(col, p, pre);
+    if (etapa === "PRE") {
+      var sit = ctrPreSituacao_(col, p, pre);
+      r.pre.desatualizado = sit.velho;
+      if (sit.pendentes.length) r.pre.pendentes = sit.pendentes;   /* 03/12: o que falta só para o contrato final */
+    }
   }
   return r;
 }
@@ -924,21 +931,24 @@ function ctrDadosDoVendedor_(col, p) {
   } catch (e) { return null; }
 }
 /* true quando os dados de agora não dão o mesmo carimbo do pré-contrato (ou nem fecham mais). */
-function ctrPreDesatualizado_(col, p, pre) {
+function ctrPreDesatualizado_(col, p, pre) { return ctrPreSituacao_(col, p, pre).velho; }
+/* { velho, pendentes } — pendentes: faltas que o pré-contrato deixou em branco e o contrato final cobra (03/12/2026) */
+function ctrPreSituacao_(col, p, pre) {
   try {
-    var x = ctrDadosAtuais_(col, p, String(p.pageId).slice(0, 8), "contratoEstado");
-    return x.resp ? true : !ctrCarimboConfere_(pre.hash, x.d, p.pageId);
+    var x = ctrDadosAtuais_(col, p, String(p.pageId).slice(0, 8), "contratoEstado", { pre: true });
+    return x.resp ? { velho: true, pendentes: [] } : { velho: !ctrCarimboConfere_(pre.hash, x.d, p.pageId), pendentes: x.pendentes || [] };
   } catch (e) {
     ctrErro_("contratoEstado " + String(p.pageId).slice(0, 8) + " carimbo", e);
-    return true;
+    return { velho: true, pendentes: [] };
   }
 }
 
 /* Lê as fontes e monta os dados: { f, d } ou { resp } (a resposta de erro pronta). */
 /* opts.gravarVendedor (só o pré-contrato): grava no cadastro o que o vendedor automático completou (ctrGravarVendedorAuto_) */
+/* opts.pre (03/12/2026, Gustavo): casa de rua — corretor e conta incompletos não seguram o pré-contrato; voltam em `pendentes` */
 function ctrDadosAtuais_(col, p, pid, rot, opts) {
   if (!prop_("DB_VENDEDORES") || !prop_("DB_LOTEAMENTOS") || !prop_("DB_CORRETORES") || !prop_("DB_DOCUMENTOS")) return { resp: { ok: false, erro: "CADASTRO_NAO_CONFIGURADO" } };
-  var f = ctrFontes_(col, p.pageId);
+  var f = ctrFontes_(col, p.pageId, opts);
   if (f.obraAmbigua) {
     ctrLog_(rot + " " + pid + " obra ambigua");
     return { resp: { ok: false, erro: "FALTAM_DADOS", faltas: ["Vendedor: obra ambígua em DOCUMENTOS (endereço repetido)"] } };
@@ -960,12 +970,20 @@ function ctrDadosAtuais_(col, p, pid, rot, opts) {
   d.hoje = (typeof HOJE_VENDA_TESTE_ === "string" ? HOJE_VENDA_TESTE_ : Utilities.formatDate(new Date(), "America/Sao_Paulo", "yyyy-MM-dd"));   /* 07/11 (dono): contrato não sai com vencimento no passado */
   var faltas = ContratoVenda.faltasContrato(d);
   if (f.contaErro) faltas.push(f.contaErro);
+  if (f.corretorDuplicado) faltas = faltas.filter(function (x) { return !/^Corretor: /.test(x); }).concat(["Corretor: cadastro duplicado em CORRETORES – CONTRATO"]);
   /* 28/10: termos de confissão ligados = os fiadores (nome e CPF) entram nas faltas do contrato do condomínio */
   if (d.condominio && cfdLigado_()) faltas = faltas.concat(ConfissaoVenda.faltas(d));
   /* 01/11: nome com número e e-mail repetido (comprador, cônjuge, fiador) aparecem já aqui, não só no envio da assinatura */
   var cfgNomes = assConfig_(p.pageId);
   cfgNomes.comFiadores = ConfissaoVenda.fiadoresAssinam(d, cfdLigado_());   /* a mesma regra do envio */
   faltas = faltas.concat(ClicksignVenda.faltasDeNomeEEmail(d, cfgNomes));
+  if (opts && opts.pre && faltas.length) {
+    var sep = ContratoVenda.separarFaltasDoPre(faltas, d);
+    if (!sep.travam.length) {
+      ctrLog_(rot + " " + pid + " pendentes para o final " + sep.pendentes.length);
+      return { f: f, d: d, pendentes: sep.pendentes };
+    }
+  }
   if (faltas.length) {
     ctrLog_(rot + " " + pid + " faltas " + faltas.length);
     /* entrega 12: o formulário da tela (só nomes de campo) */
@@ -989,7 +1007,10 @@ function ctrPreparar_(col, p, pid, rot, opts) {
   var modelo, pasta, marcadores, blocos;
   try { modelo = DriveApp.getFileById(modeloId); pasta = DriveApp.getFolderById(pastaId); }
   catch (e) { ctrErro_(rot + " " + pid + " modelo inacessivel", e); return { resp: { ok: false, erro: "MODELO_NAO_CONFIGURADO" } }; }
-  try { marcadores = ContratoVenda.marcadores(d); blocos = ContratoVenda.blocos(d); }
+  try {
+    marcadores = ContratoVenda.marcadores(d); blocos = ContratoVenda.blocos(d);
+    if (x.pendentes && x.pendentes.length) ContratoVenda.brancosDoPre(marcadores, d, f.contaErro);   /* só no pré-contrato */
+  }
   catch (e) { ctrErro_(rot + " " + pid + " montagem falhou", e); return { resp: { ok: false, erro: "CONTRATO_FALHOU" } }; }
   /* 01/11 (plano 23 B): blocos de assinatura com uma linha por pessoa — só aparecem no modelo migrado (cópia feita por
      migrarModelosAssinaturasAplicar); o modelo antigo não tem os marcadores e sai como sempre. Erro aqui não derruba o
@@ -1010,7 +1031,7 @@ function ctrPreparar_(col, p, pid, rot, opts) {
   var resto = endereco + (f.casa ? " - CASA " + f.casa : "") + " - " + hoje_("dd-MM-yyyy") + " [#" + hash + "].pdf";
   /* 01/11 (plano 23 A): a cópia do Docs leva o nome final — o título do PDF vem dela */
   var titulo = ClicksignVenda.tituloDocumento("CONTRATO - ", f.endereco, f.casa, d.comprador1 && d.comprador1.nome);
-  return { f: f, d: d, modelo: modelo, pasta: pasta, marcadores: marcadores, blocos: blocos, hash: hash, resto: resto, titulo: titulo };
+  return { f: f, d: d, modelo: modelo, pasta: pasta, marcadores: marcadores, blocos: blocos, hash: hash, resto: resto, titulo: titulo, pendentes: x.pendentes || [] };
 }
 
 /* Copia o modelo, preenche (grifar = pré-contrato), confere e exporta o PDF: { pdf } ou { resp }.
@@ -1072,7 +1093,7 @@ function ctrGerarPdf_(prep, pid, rot, grifar) {
    (PASTA_PROVISORIA_ID), NÃO em CONTRATO GERADO. O pré-contrato anterior desta página é apagado. */
 function gerarPreContrato_(col, sess, p) {
   var t0 = Date.now(), pid = String(p.pageId).slice(0, 8), rot = "gerarPreContrato";
-  var prep = ctrPreparar_(col, p, pid, rot, { gravarVendedor: true });
+  var prep = ctrPreparar_(col, p, pid, rot, { gravarVendedor: true, pre: true });
   if (prep.resp) return prep.resp;
   prep.titulo = ClicksignVenda.tituloDocumento("PRÉ-CONTRATO - ", prep.f.endereco, prep.f.casa, prep.d.comprador1 && prep.d.comprador1.nome);
   var g = ctrGerarPdf_(prep, pid, rot, true);
@@ -1091,7 +1112,10 @@ function gerarPreContrato_(col, sess, p) {
   if (prep.d.condominio && prep.d.imovel && ctrTxt_(prep.d.imovel.condicoesEspeciais).trim())
     avisos.push("Condições especiais: este contrato tem texto próprio no item 16 do quadro-resumo — confira antes de aprovar");
   ctrLog_(rot + " " + pid + " ok " + (Date.now() - t0) + "ms" + (avisos.length ? "; em branco " + avisos.length : ""));
-  return avisos.length ? { ok: true, nome: nome, url: url, avisos: avisos } : { ok: true, nome: nome, url: url };
+  var rp = { ok: true, nome: nome, url: url };
+  if (avisos.length) rp.avisos = avisos;
+  if (prep.pendentes.length) rp.pendentes = prep.pendentes;
+  return rp;
 }
 
 /* "Conferi, está tudo certo — gerar contrato": só gera o contrato FINAL (sem grifos, em CONTRATO
@@ -1216,7 +1240,7 @@ function contaRecebEstado_(pageId) {
   return { opcoes: opcoes, escolhida: escolhida, padrao: padrao };
 }
 /* Confere a conta vinda da tela SEM gravar: { ok, valor (o JSON a gravar) | null (= voltar ao padrão) } ou { ok:false, erro, erros? }. */
-function ctrConferirContaReceb_(c) {
+function ctrConferirContaReceb_(c, opts) {
   if (c === null || c === undefined || (typeof c === "object" && !Array.isArray(c) && !Object.keys(c).length)) return { ok: true, valor: null };
   if (typeof c !== "object" || Array.isArray(c)) return { ok: false, erro: "CONTA_INVALIDA" };
   if ("id" in c) {
@@ -1234,7 +1258,7 @@ function ctrConferirContaReceb_(c) {
     if (falta.length) return { ok: false, erro: "CONTA_SEM_DADOS", falta: falta };
     return { ok: true, valor: { contaId: ctrIdLimpo_(id) } };
   }
-  var v = ContratoVenda.validarContaDigitada(c);
+  var v = ContratoVenda.validarContaDigitada(c, opts);
   if (!v.ok) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: v.erros };
   return { ok: true, valor: v.conta };
 }
@@ -1462,9 +1486,10 @@ function ctrComissaoCorretorEstado_(pg) {
   var lc = ctrAcharCorretor_(ctrLinhasBase_(prop_("DB_CORRETORES")), nome);
   if (lc && lc.duplicado) return { pagaPor: pagaPor === "VENDEDOR" ? "VENDEDOR" : "COMPRADOR", corretor: nome, duplicado: true,
                                    campos: [], colunasFaltando: [], forma: "" };
-  var linha = null, colunas;
+  var linha = null, colunas, falta = ContratoVenda.faltaNoCorretor(null);
   if (lc) {
     linha = {};
+    falta = ContratoVenda.faltaNoCorretor({ creci: ctrTxt_(ctrCampo_(lc.c, "CRECI")), cpfCnpj: ctrTxt_(ctrCampo_(lc.c, "CPF/CNPJ")), email: ctrTxt_(ctrCampo_(lc.c, "E-MAIL")) });
     ContratoVenda.CAMPOS_PAGAMENTO_CORRETOR.forEach(function (c) { linha[c.coluna] = ctrTxt_(ctrCampo_(lc.c, c.coluna)); });
     colunas = Object.keys(lc.props || {});
   } else {
@@ -1472,7 +1497,9 @@ function ctrComissaoCorretorEstado_(pg) {
     try { colunas = Object.keys(ctrTiposDaBase_(dbc).tipos); } catch (e) { colunas = null; }
     /* ctrTiposDaBase_ devolve as chaves já normalizadas — a comparação é pela mesma chave */
   }
-  return ContratoVenda.estadoComissaoCorretor(lc ? lc.titulo : nome, linha, colunas, formaAntiga, pagaPor);
+  var est = ContratoVenda.estadoComissaoCorretor(lc ? lc.titulo : nome, linha, colunas, formaAntiga, pagaPor);
+  est.faltaDados = falta;   /* 03/12/2026: as caixas CRECI, CPF/CNPJ e e-mail já abertas no bloco do corretor (só as vazias) */
+  return est;
 }
 /* "Salvar no cadastro do corretor" (p.soSalvar): grava só o grupo corretor, só as colunas de pagamento, na linha do corretor
  * da venda (cria a linha com o nome da venda se não existir). Não gera pré-contrato. Coluna que a base não tem:
@@ -1542,6 +1569,131 @@ function salvarComissaoRua_(col, sess, p) {
   return r;
 }
 
+/* ---- 27/11/2026: "Subir CRECI do corretor" (casa de rua) ----
+ * Ação "lerCreciCorretor": p = { pageId (da venda), arquivo (base64), mime, nomeArquivo } (ou p.arquivo = { nome, mime, base64 }).
+ * A IA (PROVEDOR_IA, esquema "creci") lê o documento; o que ela leu só entra depois de conferido por regra
+ * (ContratoVenda.creciDaLeitura: CPF/CNPJ com dígito verificador, CRECI só dígito/ponto/hífen/letra) — campo que não passa é
+ * descartado e reportado. A linha é a do corretor que vai no contrato (ctrIntermediador_: corretor ou imobiliária, achada
+ * pelo título ou pelo APELIDO); sem linha, cria com título = nome lido e APELIDO = o nome da venda. Só campo VAZIO é
+ * gravado (ContratoVenda.planoCreci); campo preenchido e diferente vira divergência e nunca é sobrescrito. O arquivo é
+ * ACRESCENTADO na coluna de arquivos "CRECI - DOCUMENTO" (anexos antigos ficam); sem a coluna lê, preenche e avisa.
+ * O log só tem colunas e tokens — nunca nome, CRECI ou CPF/CNPJ. */
+var CRECI_DOC_COL = "CRECI - DOCUMENTO", CRECI_APELIDO_COL = "APELIDO";
+function lerCreciCorretor_(col, sess, p) {
+  var pid = String(p.pageId).slice(0, 8), rot = "lerCreciCorretor";
+  var arq = p.arquivo && typeof p.arquivo === "object" ? { nome: p.arquivo.nome, mime: p.arquivo.mime, base64: p.arquivo.base64 }
+                                                          : { nome: p.nomeArquivo, mime: p.mime, base64: p.arquivo };
+  var chk = RegrasVenda.conferirArquivo(arq);
+  if (!chk.ok) return { ok: false, erro: chk.erro };
+  if (!prop_("DB_CORRETORES")) return { ok: false, erro: "CADASTRO_NAO_CONFIGURADO" };
+  var info = {}, pg = ctrLerPaginaVenda_(p.pageId, info);
+  if (info.base === "CONDOMINIO") return { ok: false, erro: "SO_CASA_DE_RUA" };
+  var interm = ctrIntermediador_(p.pageId, ctrPorChave_(pg.properties)), nome = interm.nome;   /* a linha que o contrato imprime */
+  if (!nome) return { ok: false, erro: "CORRETOR_NA_VENDA_FALTANDO" };
+  var linhas = ctrLinhasBase_(prop_("DB_CORRETORES"));
+  var lc = ctrAcharCorretor_(linhas, nome);
+  if (lc && lc.duplicado) return { ok: false, erro: "FALTAM_DADOS", faltas: ["Corretor: cadastro duplicado em CORRETORES – CONTRATO"] };
+  var ia = leitorIA_();
+  if (ia.erro) return { ok: false, erro: ia.erro };
+  var pedido = ia.leitor.montarPedido("creci", [arq], ia.chave, ia.modelo, "");
+  if (pedido.erro) return { ok: false, erro: pedido.erro };
+  var res;
+  try {
+    var r = UrlFetchApp.fetch(pedido.url, { method: "post", contentType: "application/json", muteHttpExceptions: true,
+                                           headers: pedido.headers, payload: JSON.stringify(pedido.corpo) });
+    res = ia.leitor.interpretarResposta(r.getResponseCode(), r.getContentText());
+  } catch (e) { res = { ok: false, erro: "LEITURA_FALHOU" }; }
+  if (!res.ok) { ctrLog_(rot + " " + pid + " " + ia.nome + " falhou: " + res.erro); return { ok: false, erro: res.erro }; }
+  var lido = ContratoVenda.creciDaLeitura(res.leitura);
+  if (!lido.ok) { ctrLog_(rot + " " + pid + " " + ia.nome + ": " + lido.erro); return { ok: false, erro: lido.erro }; }
+  /* 03/12/2026: o documento é de quem está na venda? Com "a imobiliária e o corretor", o documento da pessoa vai para a linha
+     dela. Nome que não bate com ninguém: nada é gravado até a pessoa confirmar na tela (p.confirmarNome). */
+  function doDocumento(alvo) { return ContratoVenda.nomeDoDocumento(alvo, lido.nome) || ContratoVenda.nomeDoDocumento(alvo, lido.fantasia); }
+  if (lido.nome) {
+    var bate = doDocumento(nome) || !!(lc && (doDocumento(lc.titulo) || doDocumento(ctrTxt_(ctrCampo_(lc.c, CRECI_APELIDO_COL)))));
+    if (!bate && interm.pessoa && doDocumento(interm.pessoa)) {
+      nome = interm.pessoa; lc = ctrAcharCorretor_(linhas, nome); bate = true;
+      if (lc && lc.duplicado) return { ok: false, erro: "FALTAM_DADOS", faltas: ["Corretor: cadastro duplicado em CORRETORES – CONTRATO"] };
+    }
+    if (!bate && p.confirmarNome !== true) {
+      ctrLog_(rot + " " + pid + " nome do documento diferente do corretor da venda");
+      return { ok: false, erro: "DOC_DE_OUTRO_NOME", lido: lido.nome, corretor: lc && lc.titulo ? lc.titulo : nome };
+    }
+  }
+
+  /* sem linha pelo apelido: se o NOME lido é o título de uma linha que já existe, é ela (e o apelido da venda entra nela)
+     — criar outra repetiria o título */
+  var novaLinha = false, apelidoNovo = "";
+  if (!lc && lido.nome) {
+    var pelaLeitura = ctrAcharLinha_(linhas, lido.nome);
+    if (pelaLeitura && pelaLeitura.duplicado) return { ok: false, erro: "FALTAM_DADOS", faltas: ["Corretor: cadastro duplicado em CORRETORES – CONTRATO"] };
+    if (pelaLeitura) { lc = pelaLeitura; apelidoNovo = nome; }
+  }
+  var dbc = String(prop_("DB_CORRETORES")).split(",")[0].trim(), tipos, titulo = "";
+  if (lc && lc.id) tipos = ctrTiposDaLinha_(lc.props);
+  else { var bc = ctrTiposDaBase_(dbc); tipos = bc.tipos; titulo = bc.titulo; novaLinha = true; apelidoNovo = nome; }
+  var atual = {};
+  if (lc && lc.c) { atual.CRECI = ctrTxt_(ctrCampo_(lc.c, "CRECI")); atual["CPF/CNPJ"] = ctrTxt_(ctrCampo_(lc.c, "CPF/CNPJ")); }
+  var plano = ContratoVenda.planoCreci(lido, atual);
+
+  /* monta o que gravar, só em colunas que a base tem e de tipo que o portal grava */
+  var props = {}, preenchidos = [], colunasFaltando = [], descartados = lido.descartados.slice();
+  Object.keys(plano.preencher).forEach(function (c) {
+    var t = tipos[RegrasVenda.chave(c)];
+    if (!t || !CTR_TIPOS_GRAVAVEIS[t.tipo]) { colunasFaltando.push(c); return; }
+    var pv = ctrValorCadastro_(t.tipo, plano.preencher[c]);
+    if (!pv) { descartados.push(c); return; }
+    props[t.real] = pv; preenchidos.push(c);
+  });
+  if (apelidoNovo) {
+    var ta = tipos[RegrasVenda.chave(CRECI_APELIDO_COL)];
+    if (!ta || ta.tipo !== "rich_text") colunasFaltando.push(CRECI_APELIDO_COL);
+    else {
+      var jaTem = lc && lc.c ? ctrTxt_(ctrCampo_(lc.c, CRECI_APELIDO_COL)).trim() : "";
+      if (ContratoVenda.apelidos(jaTem).indexOf(RegrasVenda.chave(apelidoNovo)) < 0) {
+        props[ta.real] = ctrValorCadastro_("rich_text", jaTem ? jaTem + "; " + apelidoNovo : apelidoNovo);
+        preenchidos.push(CRECI_APELIDO_COL);
+      }
+    }
+  }
+  var pageCorretor = lc && lc.id ? lc.id : "";
+  if (novaLinha) {
+    if (!titulo) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["Corretor: a base CORRETORES não tem coluna de título"] };
+    props[titulo] = ctrValorCadastro_("title", lido.nome || nome);
+    if (!lido.nome) descartados.push("NOME");
+  }
+  var salvos = Object.keys(props).length > 0;
+  try {
+    if (novaLinha) { var criada = notion_("POST", "/pages", { parent: { database_id: dbc }, properties: props }); pageCorretor = ctrTxt_(criada && criada.id); }
+    else if (salvos) notion_("PATCH", "/pages/" + lc.id, { properties: props });
+  } catch (e) {
+    ctrErro_(rot + " " + pid + " gravar", e);
+    return { ok: false, erro: "GRAVACAO_FALHOU", salvos: [] };
+  }
+
+  /* o arquivo: acrescenta em CRECI - DOCUMENTO (coluna files); sem a coluna, só avisa */
+  var guardado = false, aviso = "", td = tipos[RegrasVenda.chave(CRECI_DOC_COL)];
+  var ext = arq.mime === "application/pdf" ? "pdf" : arq.mime === "image/png" ? "png" : "jpg";
+  if (!td || td.tipo !== "files") aviso = "falta a coluna " + CRECI_DOC_COL;
+  else if (!pageCorretor) aviso = "UPLOAD_FALHOU";
+  else {
+    try { anexarArquivo_(pageCorretor, td.real, { nome: ({ CNPJ: "CARTAO CNPJ", CONTRATO_SOCIAL: "CONTRATO SOCIAL", IDENTIDADE: "IDENTIDADE" }[lido.documento] || "CRECI") + "." + ext, mime: arq.mime, base64: arq.base64 }, false); guardado = true; }
+    catch (e) { aviso = "UPLOAD_FALHOU"; ctrErro_(rot + " " + pid + " upload", e); }
+  }
+  ctrLog_(rot + " " + pid + " ok " + ia.nome + " tokens " + res.uso.entrada + "/" + res.uso.saida + "; preencheu " + (preenchidos.join(",") || "nada") +
+          (plano.divergencias.length ? "; divergiu " + plano.divergencias.map(function (d) { return d.coluna; }).join(",") : "") +
+          (descartados.length ? "; descartou " + descartados.join(",") : "") + (novaLinha ? "; linha nova" : "") + (guardado ? "; guardou o arquivo" : "; sem arquivo (" + aviso + ")"));
+  var resp = { ok: true, preenchidos: preenchidos, divergencias: plano.divergencias, descartados: descartados, guardado: guardado, linhaNova: novaLinha };
+  if (colunasFaltando.length) resp.colunasFaltando = colunasFaltando;
+  if (aviso) resp.aviso = aviso;
+  /* 03/12/2026: o e-mail do documento só é SUGERIDO na caixa — é para ele que vai a assinatura, e o do cartão CNPJ costuma
+     ser do contador. Quem está na tela confere e gera. */
+  if (lido.email && nome === interm.nome && !(lc && lc.c && ctrTxt_(ctrCampo_(lc.c, "E-MAIL")).trim())) resp.emailSugerido = lido.email;
+  try { resp.comissaoCorretor = ctrComissaoCorretorEstado_(ctrLerPaginaVenda_(p.pageId)); } catch (e) { ctrErro_(rot + " estado", e); }
+  return resp;
+}
+
+function ctrEhCondominio_(pageId) { var info = {}; ctrLerPaginaVenda_(pageId, info); return info.base === "CONDOMINIO"; }
 function salvarCamposContrato_(col, sess, p) {
   if (p && p.soSalvar === true) return salvarPagamentoCorretor_(col, sess, p);   /* 05/11/2026: bloco Pagamento da comissão */
   var pid = String(p.pageId).slice(0, 8), rot = "salvarCamposContrato";
@@ -1549,19 +1701,25 @@ function salvarCamposContrato_(col, sess, p) {
   var temCampos = Object.keys(campos).length > 0;
   var temConta = p.conta !== undefined && p.conta !== null;
   if (!temCampos && !temConta) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["Nenhum campo preenchido"] };
-  var val = { valores: {}, total: 0 };
+  var val = { valores: {}, total: 0 }, naoSalvos = [];
   if (temCampos) {
     val = ContratoVenda.validarCampos(campos);
     if (!val.ok && temConta && !val.total && val.erros.length === 1 && val.erros[0] === "Nenhum campo preenchido") val = { ok: true, valores: {}, total: 0 };
+    /* 03/12/2026 (Gustavo): um CPF ou e-mail do corretor digitado errado não segura o pré-contrato — grava o que está certo,
+       devolve o resto em naoSalvos e gera. Erro dos outros cadastros continua parando aqui. */
+    if (!val.ok && !ctrEhCondominio_(p.pageId) && val.erros.length && val.erros.every(function (e) { return /^Corretor — /.test(e); })) {
+      naoSalvos = val.erros; val = { ok: true, valores: val.valores, total: val.total };
+    }
     if (!val.ok) { ctrLog_(rot + " " + pid + " invalidos " + val.erros.length); return { ok: false, erro: "CAMPOS_INVALIDOS", erros: val.erros }; }
   }
-  var conta = temConta ? ctrConferirContaReceb_(p.conta) : null;
+  var conta = temConta ? ctrConferirContaReceb_(p.conta, { parcial: true }) : null;   /* 03/12: pela metade gera; o final cobra */
   if (conta && !conta.ok) return conta;
 
   var salvos = [], plano = [];
   if (val.total) {
     if (!prop_("DB_VENDEDORES") || !prop_("DB_LOTEAMENTOS") || !prop_("DB_CORRETORES") || !prop_("DB_DOCUMENTOS")) return { ok: false, erro: "CADASTRO_NAO_CONFIGURADO" };
-    var f = ctrFontes_(col, p.pageId);
+    var f = ctrFontes_(col, p.pageId, { pre: true });
+    if (f.corretorDuplicado && val.valores.corretor) { delete val.valores.corretor; naoSalvos.push("Corretor — cadastro duplicado em CORRETORES – CONTRATO: deixe uma linha só"); }
     if (f.obraAmbigua || f.duplicados || f.condominioErro || f.obraNaoEncontrada) {
       var x = ctrDadosAtuais_(col, p, pid, rot);   // a mesma resposta FALTAM_DADOS da geração; nada é gravado
       return x.resp || { ok: false, erro: "FALTAM_DADOS", faltas: [] };
@@ -1624,6 +1782,7 @@ function salvarCamposContrato_(col, sess, p) {
   ctrLog_(rot + " " + pid + " salvos " + salvos.join(",") + (plano.some(function (x) { return x.criarEm; }) ? " (com linha nova)" : ""));
   var r = gerarPreContrato_(col, sess, p);
   r.salvos = salvos;
+  if (naoSalvos.length) r.naoSalvos = naoSalvos;
   if (conta) { try { r.conta = contaRecebEstado_(p.pageId); } catch (e) { ctrErro_(rot + " conta", e); } }
   /* 27/11/2026 (Juliana): o bloco "Pagamento da comissão" seguia dizendo "ainda não tem cadastro" depois de salvar —
      parecia que não tinha salvo. Volta o estado novo do corretor junto. */
