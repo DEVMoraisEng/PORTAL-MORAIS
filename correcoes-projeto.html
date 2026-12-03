@@ -555,6 +555,6 @@ chamar({action:"corrVersao"}, 30000).then(j=>{
   $("rodape").textContent = j&&j.ok ? `Apps Script ${j.versao}${j.supabase?"":" · SEM SUPABASE"}` : "Apps Script sem o módulo CorrecoesProjeto";
 }).catch(()=>{ $("rodape").textContent="Apps Script não respondeu"; });
 </script>
-<script src="natal.js?v=1" defer></script>
+<script src="natal.js?v=2" defer></script>
 </body>
 </html>

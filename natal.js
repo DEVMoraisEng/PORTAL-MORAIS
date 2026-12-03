@@ -1,7 +1,8 @@
 /* natal.js — PORTAL-MORAIS · tema de Natal (pedido do Morais em 23/11/2026).
  * ---------------------------------------------------------------------------
  * Entra sozinho de 23/11 a 06/01 e some sozinho depois — não precisa tirar.
- *   · neve caindo por alguns segundos toda vez que a pessoa entra numa página;
+ *   · neve caindo por alguns segundos ao entrar — SÓ na página principal (index.html);
+ *     03/12: nas outras telas a neve atrapalhava a leitura (pedido do Morais);
  *   · pisca-pisca pendurado embaixo do cabeçalho e Papai Noel ao lado do título;
  *   · gorrinho no canto de cada cartão — SÓ na página principal (index.html);
  *     24/11: nas outras telas eram gorros demais (pedido do Morais).
@@ -141,7 +142,7 @@
 
   /* ── neve ao entrar ─────────────────────────────────────── */
   function neve(){
-    if(PARADO || document.getElementById("natal-neve")) return;
+    if(!PRINCIPAL || PARADO || document.getElementById("natal-neve")) return;   /* 03/12/26: neve só na página principal */
     var cv = document.createElement("canvas");
     cv.id = "natal-neve";
     cv.setAttribute("aria-hidden", "true");
