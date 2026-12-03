@@ -19,6 +19,9 @@ e clica "Salvar Obra". Depois confere na lista e marca "Criada" no Notion.
 Sem APLICAR=1: preenche, tira o print e FECHA sem salvar.
 """
 
+import json
+import os
+import pathlib
 import sys
 
 from playwright.sync_api import sync_playwright
@@ -328,7 +331,7 @@ def escolha_por_prefixo(textos, alvo, numero=""):
 
 
 def escolher_na_lista(page, campo_sel, texto_busca, alvo=None, exato=False, prefixo=False, sigilo=False, numero="",
-                      criterio=None):
+                      criterio=None, digitar=False):
     """Abre a lista do campo, digita (quando o campo aceita busca) e clica na
     opção. Devolve o texto da opção escolhida.
 
@@ -349,7 +352,16 @@ def escolher_na_lista(page, campo_sel, texto_busca, alvo=None, exato=False, pref
             continue
         page.wait_for_timeout(700)
         if texto_busca:
-            campo.evaluate(JS_SET, texto_busca)    # busca (autocompletes)
+            if digitar:
+                # 03/12/26: o combo Cliente novo (MUI Autocomplete) só filtra com tecla de verdade
+                try:
+                    campo.click(timeout=4000)
+                    campo.press("Control+a")
+                    campo.type(texto_busca, delay=35)
+                except Exception:
+                    campo.evaluate(JS_SET, texto_busca)
+            else:
+                campo.evaluate(JS_SET, texto_busca)    # busca (autocompletes)
             page.wait_for_timeout(1600)
         if opcoes.count():
             break
@@ -452,6 +464,27 @@ def escolha_nome_fantasia(nomes, nome):
 _cache_cliente = {}
 
 
+def sem_sufixo_empresa(nome):
+    """Função PURA: 'MORAIS FLORENÇA SPE LTDA' -> 'MORAIS FLORENÇA SPE' (tira LTDA/ME/EPP/EIRELI/S.A. do fim).
+    03/12/26: a busca de Contatos > Clientes e o combo Cliente da obra do MC procuram só pelo NOME
+    (fantasia) — com o LTDA do Notion davam "Nenhuma opção encontrada"."""
+    pal = str(nome or "").replace(",", " ").split()
+    while pal and N(pal[-1]).replace(".", "") in {N(x).replace(".", "") for x in _SUFIXOS_EMPRESA}:
+        pal.pop()
+    return " ".join(pal) or str(nome or "").strip()
+
+
+def buscas_cliente(nome):
+    """Função PURA: textos a digitar na busca do cliente, do mais exato ao mais largo, sem repetir."""
+    base = sem_sufixo_empresa(nome)
+    out = []
+    for t in (base[:25], nome[:25], base[:12]):
+        t = t.strip()
+        if t and t not in out:
+            out.append(t)
+    return out
+
+
 def nome_cliente_no_mc(page, nome):
     """Nome do cliente como aparece nos combos do MC (nome fantasia), buscando
     o nome do Notion (razão social) em Contatos > Clientes. Sem achar, devolve
@@ -468,12 +501,16 @@ def nome_cliente_no_mc(page, nome):
         page.locator("table tbody tr, [role=row][data-id]").first.wait_for(state="visible", timeout=20000)
         # 02/12/26: Contatos > Clientes virou tabela nova (MUI DataGrid): busca "Buscar" e linhas [role=row][data-id]
         busca = page.locator("input[placeholder*='Digite aqui sua busca'], input[placeholder='Buscar']").first
-        busca.fill(nome)
-        page.wait_for_timeout(3000)
-        nomes = page.locator("table tbody tr, [role=row][data-id]").evaluate_all(
-            """rs => rs.map(r => { const td = r.querySelectorAll('td, [role=cell], [role=gridcell]');
-                return td.length > 1 ? td[1].innerText.trim() : ''; })""")
-        escolha = escolha_nome_fantasia(nomes, nome)
+        escolha = None
+        for texto in buscas_cliente(nome)[:2]:      # 03/12/26: sem o LTDA primeiro (a busca nova não acha com ele)
+            busca.fill(texto)
+            page.wait_for_timeout(3000)
+            nomes = page.locator("table tbody tr, [role=row][data-id]").evaluate_all(
+                """rs => rs.map(r => { const td = r.querySelectorAll('td, [role=cell], [role=gridcell]');
+                    return td.length > 1 ? td[1].innerText.trim() : ''; })""")
+            escolha = escolha_nome_fantasia(nomes, nome)
+            if escolha:
+                break
         if escolha:
             achado = escolha
             if N(escolha) != N(nome):
@@ -496,9 +533,10 @@ def escolher_cliente(page, nome):
     def crit(textos):
         vistos[:] = list(textos)
         return escolha_cliente(textos, nome)
-    for busca in (nome[:25], nome[:12]):
+    ultimo = None
+    for busca in buscas_cliente(nome):
         try:
-            return escolher_na_lista(page, CAMPO["cliente"], busca, alvo=nome, criterio=crit)
+            return escolher_na_lista(page, CAMPO["cliente"], busca, alvo=nome, criterio=crit, digitar=True)
         except Exception as e:
             ultimo = e
     tipo, n = motivo_cliente(vistos, nome)
@@ -721,7 +759,17 @@ def abrir_secao(page, titulo):
     """Os blocos de "Dados opcionais" vêm FECHADOS. Enquanto não são abertos,
     os campos existem no HTML mas não recebem o que o robô escreve — foi o que
     fez o cliente, a área e os responsáveis ficarem vazios nas primeiras
-    tentativas."""
+    tentativas.
+    03/12/26: no formulário novo (gaveta "Editar dados da Obra") o bloco
+    FECHADO nem tem o campo na página, e clicar num bloco já ABERTO fecha. Por
+    isso: se o cabeçalho diz aria-expanded=true, não clica."""
+    try:
+        aberto = page.locator("[role=button][aria-expanded]").filter(
+            has_text=re.compile(r"^\s*" + re.escape(titulo) + r"\s*$")).first
+        if aberto.count() and aberto.get_attribute("aria-expanded") == "true":
+            return
+    except Exception:
+        pass
     try:
         cab = page.get_by_text(titulo, exact=True).last
         cab.scroll_into_view_if_needed()
@@ -1291,6 +1339,115 @@ def criar_no_mc(page, o):
 COL_MC_DATA = "MC ATUALIZADO EM"
 LIMITE_POR_RODADA = 35
 REVER_DIAS = 7
+
+# =====================================================================
+# 03/12/26 — HORÁRIO DA NOITE (pedido do dono, PDF CORREÇÕES PORTAL item 1).
+# A conferência das obras que já estão no MC é demorada e, às 06:23, batia
+# com o MC lento: dezenas de "tempo esgotado ao abrir a lista de obras".
+# Agora (OBRAS_MODO, vem do servidor/robo_fila.py):
+#   "dia"   — rodada das 06:23 (robo contas): só o PRIORITÁRIO — criar as
+#             obras novas ("Criar") e conferir as obras EDITADAS no Notion
+#             depois da última conferência. O rodízio semanal não entra.
+#   "noite" — tarefa das 22:00 (robo obras): faz TUDO, em lotes de OBRAS_LOTE
+#             obras, até OBRAS_ATE (06:00). Entre um lote e outro o servidor
+#             solta a vez no MC; e, no meio do lote, se outro robô estiver
+#             esperando a vez (pedido do portal, prioridade), o lote para e
+#             cede. Cada obra é aberta no máximo uma vez por noite
+#             (OBRAS_FEITAS = arquivo com os ids já vistos nesta noite).
+#   ""      — como antes (GitHub / rodada à mão).
+# Tempo esgotado: a obra é tentada de novo no fim do lote, com mais paciência;
+# só vira alerta se falhar de novo.
+# =====================================================================
+MODO = (os.environ.get("OBRAS_MODO") or "").strip().lower()
+
+
+def _int_env(nome, padrao):
+    try:
+        return int(os.environ.get(nome) or padrao)
+    except ValueError:
+        return padrao
+
+
+def dentro_do_horario(agora_hm, inicio="22:00", ate="06:00"):
+    """Função PURA: 'HH:MM' está na janela [inicio, ate)? A janela pode virar a meia-noite."""
+    a, i, f = str(agora_hm)[:5], str(inicio)[:5], str(ate)[:5]
+    if i <= f:
+        return i <= a < f
+    return a >= i or a < f
+
+
+def passou_do_horario(agora_hm=None):
+    """Na noite: passou de OBRAS_ATE? (sem OBRAS_ATE nunca passa)."""
+    ate = (os.environ.get("OBRAS_ATE") or "").strip()
+    if not ate:
+        return False
+    if agora_hm is None:
+        agora_hm = datetime.now(timezone(timedelta(hours=-3))).strftime("%H:%M")
+    return not dentro_do_horario(agora_hm, os.environ.get("OBRAS_DESDE") or "22:00", ate)
+
+
+def alguem_esperando(pasta=None):
+    """Outro robô está esperando a vez no MC? (marcas de servidor/robo_fila.py em _central/rodando)."""
+    pasta = pasta or os.environ.get("ROBO_RODANDO_DIR") or ""
+    if not pasta:
+        return ""
+    try:
+        for x in pathlib.Path(pasta).glob("*.json"):
+            if x.stem == "obras":
+                continue
+            try:
+                d = json.loads(x.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            if "esperando" in str(d.get("fase") or ""):
+                return x.stem
+    except Exception:
+        pass
+    return ""
+
+
+def _feitas_arquivo():
+    a = (os.environ.get("OBRAS_FEITAS") or "").strip()
+    return pathlib.Path(a) if a else None
+
+
+def ler_feitas():
+    a = _feitas_arquivo()
+    try:
+        return set(json.loads(a.read_text(encoding="utf-8"))) if a and a.exists() else set()
+    except Exception:
+        return set()
+
+
+def anotar_feita(pid):
+    a = _feitas_arquivo()
+    if not a:
+        return
+    try:
+        s = ler_feitas()
+        s.add(pid)
+        a.write_text(json.dumps(sorted(s)), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def escolher_do_turno(fila_completar, modo, lote, feitas=()):
+    """Função PURA: quais obras do "completar" entram nesta rodada.
+    dia   -> só as editadas no Notion (prioridade), até `lote`;
+    noite -> todas as que ainda não foram vistas nesta noite, até `lote`;
+    ''    -> como antes (as primeiras `lote`)."""
+    feitas = set(feitas or ())
+    if modo == "dia":
+        sel = [o for o in fila_completar if o.get("mudou_no_notion")]
+    elif modo == "noite":
+        sel = [o for o in fila_completar if o["id"] not in feitas]
+    else:
+        sel = list(fila_completar)
+    return sel[:lote]
+
+
+def eh_timeout(e):
+    return "TIMEOUT" in N(str(e)) or type(e).__name__ == "TimeoutError"
 FIM = ("FINALIZADO", "CANCELADO", "CONCLUIDO")
 
 
@@ -1596,7 +1753,15 @@ def ir_lista_obras(page):
     que aconteceu na simulação de 23/09 (1 obra conferida, 34 com erro)."""
     base = (MC_URL.split("#")[0] or "https://acessar.maiscontroleerp.com.br/").rstrip("/") + "/#/work"
     page.goto(base)
-    page.locator("input[placeholder*='Busque uma obra']").first.wait_for(state="visible", timeout=25000)
+    try:
+        page.locator("input[placeholder*='Busque uma obra']").first.wait_for(state="visible", timeout=25000)
+    except Exception:
+        # 03/12/26: a lista de obras do MC às vezes demora mais de 25 s (foram dezenas de alertas "tempo
+        # esgotado ao abrir a lista de obras" na rodada das 06:23). Recarrega e espera até 60 s antes de desistir.
+        page.wait_for_timeout(3000)
+        page.goto(base)
+        page.reload()
+        page.locator("input[placeholder*='Busque uma obra']").first.wait_for(state="visible", timeout=60000)
     page.wait_for_timeout(800)
 
 
@@ -1743,9 +1908,11 @@ def completar_no_mc(page, o):
             mudou.append(f"responsável da obra {resp_atual or '(vazio)'} -> {o['resp']}")
 
     # --- cliente (= Proprietário)
+    # 03/12/26: com "Dados do cliente" fechado o campo nem existe no formulário novo — o robô lia
+    # VAZIO e tentava escolher de novo (FL 27 QD 38 LT 22/23 já tinham MORAIS FLORENÇA SPE). Abre antes.
+    abrir_secao(page, "Dados do cliente")
     cliente_atual = valor_campo(page, CAMPO["cliente"])
     if o["cliente"] and not mesmo_nome(o["cliente"], cliente_atual):
-        abrir_secao(page, "Dados do cliente")
         try:
             c = escolher_cliente(page, o["cliente"])
             fechar_replicar(page)
@@ -1836,17 +2003,76 @@ def completar_no_mc(page, o):
     return "completada" if orc_ok else "orçamento pendente"
 
 
+def _tratar_ja(page, o):
+    r = completar_no_mc(page, o)
+    print(f"  {o['titulo']} (já existe, conferindo): {r}", flush=True)
+    if r != "conta não escolhida" and APLICAR:
+        marcar_criada(o["id"])
+        if r in ("completada", "nada a completar"):
+            marcar_conferida(o["id"])
+        elif r in ("orçamento pendente", "campos pendentes"):
+            marcar_para_rever(o["id"])
+    _alerta_do_resultado(o, r)
+
+
+def _tratar_completar(page, o):
+    r = completar_no_mc(page, o)
+    print(f"  {o['titulo']}: {r}", flush=True)
+    if r in ("completada", "nada a completar") and APLICAR:
+        marcar_conferida(o["id"])
+    elif r in ("orçamento pendente", "campos pendentes") and APLICAR:
+        marcar_para_rever(o["id"])
+    _alerta_do_resultado(o, r)
+
+
+def _tratar_criar(page, o):
+    r = criar_no_mc(page, o)
+    # 08/10/26 — a planilha do ERP atrasa: obra criada numa
+    # rodada anterior SEM a conta volta como "para criar", a
+    # conferência ao vivo diz "ja_existe" e ela era marcada
+    # Criada sem ninguém escolher a conta. Agora, se pede
+    # conta, abre a edição e só marca se a conta entrar.
+    if r == "ja_existe":
+        r2 = completar_no_mc(page, o)
+        print(f"  {o['titulo']} (já existia, conferindo conta): {r2}", flush=True)
+        if r2 == "conta não escolhida":
+            r = "criada_sem_conta"
+        elif r2 == "orçamento pendente":
+            r = "ja_existe_sem_orcamento"
+        elif r2 == "campos pendentes":
+            r = "ja_existe_com_pendencia"
+    print(f"  {o['titulo']}: {r}", flush=True)
+    if r in ("criada", "ja_existe", "ja_existe_sem_orcamento", "criada_sem_orcamento", "ja_existe_com_pendencia", "criada_com_pendencia") and APLICAR:
+        marcar_criada(o["id"])
+        try:
+            if r in ("ja_existe_sem_orcamento", "criada_sem_orcamento", "ja_existe_com_pendencia", "criada_com_pendencia"):
+                marcar_para_rever(o["id"])
+            else:
+                marcar_conferida(o["id"])
+        except Exception:
+            pass
+    _alerta_do_resultado(o, r)
+
+
+def _limpar_tela(page):
+    try:
+        page.keyboard.press("Escape")
+    except Exception:
+        pass
+
+
 def main():
     mapa_contas = mapa_contas_por_id()
     fila = fila_de_obras(mapa_contas)
     no_mc = obras_no_mc() or set()
     ja = [o for o in fila if o["titulo"] in no_mc]
     fazer = [o for o in fila if o["titulo"] not in no_mc]
-    print(f"Fila: {len(fila)} obras marcadas 'Criar' — {len(ja)} já existem no MC, {len(fazer)} para criar", flush=True)
-    # obra que já existe no MC mas ainda pede conta: marcar "Criada" direto
-    # (como antes) deixaria a conta sem ninguém olhar de novo — passa pelo
-    # completar_no_mc (abre a edição e tenta escolher) e só é marcada depois,
-    # e só se a conta ficou preenchida.
+    feitas = ler_feitas() if MODO == "noite" else set()
+    if feitas:
+        ja = [o for o in ja if o["id"] not in feitas]
+        fazer = [o for o in fazer if o["id"] not in feitas]
+    print(f"Modo: {MODO or 'normal'} — fila: {len(fila)} obras marcadas 'Criar' — {len(ja)} já existem no MC, "
+          f"{len(fazer)} para criar", flush=True)
     # 08/10/26: TODA obra "Criar" que já existe no MC passa pelo
     # completar_no_mc (conta, orçamento, demais campos) antes de virar Criada
     # — antes, a sem conta pedida era marcada direto e ficava sem orçamento.
@@ -1859,16 +2085,23 @@ def main():
     for o in faltando:
         print(f"  ! {o['titulo']}: sem Proprietário — pulei", flush=True)
         marcar_erro(o, "sem_proprietario")
+        anotar_feita(o["id"])
     fazer = [o for o in fazer if o["cliente"]]
 
-    completar = fila_atualizar(no_mc, mapa_contas)[:LIMITE_POR_RODADA]
+    lote = _int_env("OBRAS_LOTE", LIMITE_POR_RODADA)
+    completar = escolher_do_turno(fila_atualizar(no_mc, mapa_contas), MODO, lote, feitas)
     # obras do ja_com_conta já vão ser abertas no completar_no_mc abaixo —
     # tirar da lista de "completar" para não abrir a mesma obra duas vezes.
     ids_ja_com_conta = {o["id"] for o in ja_com_conta}
     completar = [o for o in completar if o["id"] not in ids_ja_com_conta]
     print(f"Completar: {len(completar)} obras do MC para conferir nesta rodada", flush=True)
     if not fazer and not completar and not ja_com_conta:
+        print("FILA VAZIA — nenhuma obra para criar ou conferir", flush=True)
         return 0
+    trabalho = [(_tratar_ja, o, " (já existe, conferindo)") for o in ja_com_conta] + \
+               [(_tratar_completar, o, " (completar)") for o in completar] + \
+               [(_tratar_criar, o, "") for o in fazer]
+    repetir, parou = [], ""
     with sync_playwright() as p:
         b, page = abrir(p)
         try:
@@ -1877,69 +2110,43 @@ def main():
             for o in ja_com_conta + completar + fazer:
                 if o.get("cliente"):
                     o["cliente"] = nome_cliente_no_mc(page, o["cliente"])
-            for o in ja_com_conta:
+            for funcao, o, rotulo in trabalho:
+                if MODO == "noite":
+                    if passou_do_horario():
+                        parou = "passou do horário da noite"
+                        break
+                    quem = alguem_esperando()
+                    if quem:
+                        parou = f"cedi a vez ao robô '{quem}' (prioridade)"
+                        break
                 try:
-                    r = completar_no_mc(page, o)
-                    print(f"  {o['titulo']} (já existe, conferindo): {r}", flush=True)
-                    if r != "conta não escolhida" and APLICAR:
-                        marcar_criada(o["id"])
-                        if r in ("completada", "nada a completar"):
-                            marcar_conferida(o["id"])
-                        elif r in ("orçamento pendente", "campos pendentes"):
-                            marcar_para_rever(o["id"])
-                    _alerta_do_resultado(o, r)
+                    funcao(page, o)
                 except Exception as e:
-                    print(f"  ! {o['titulo']} (já existe, conferindo): {str(e)[:160]}", flush=True)
-                    marcar_erro(o, str(e))
-                    page.keyboard.press("Escape")
-            for o in completar:
-                try:
-                    r = completar_no_mc(page, o)
-                    print(f"  {o['titulo']}: {r}", flush=True)
-                    if r in ("completada", "nada a completar") and APLICAR:
-                        marcar_conferida(o["id"])
-                    elif r in ("orçamento pendente", "campos pendentes") and APLICAR:
-                        marcar_para_rever(o["id"])
-                    _alerta_do_resultado(o, r)
-                except Exception as e:
-                    print(f"  ! {o['titulo']} (completar): {str(e)[:160]}", flush=True)
-                    marcar_erro(o, str(e))
-                    page.keyboard.press("Escape")
-            for o in fazer:
-                try:
-                    r = criar_no_mc(page, o)
-                    # 08/10/26 — a planilha do ERP atrasa: obra criada numa
-                    # rodada anterior SEM a conta volta como "para criar", a
-                    # conferência ao vivo diz "ja_existe" e ela era marcada
-                    # Criada sem ninguém escolher a conta. Agora, se pede
-                    # conta, abre a edição e só marca se a conta entrar.
-                    if r == "ja_existe":
-                        r2 = completar_no_mc(page, o)
-                        print(f"  {o['titulo']} (já existia, conferindo conta): {r2}", flush=True)
-                        if r2 == "conta não escolhida":
-                            r = "criada_sem_conta"
-                        elif r2 == "orçamento pendente":
-                            r = "ja_existe_sem_orcamento"
-                        elif r2 == "campos pendentes":
-                            r = "ja_existe_com_pendencia"
-                    print(f"  {o['titulo']}: {r}", flush=True)
-                    if r in ("criada", "ja_existe", "ja_existe_sem_orcamento", "criada_sem_orcamento", "ja_existe_com_pendencia", "criada_com_pendencia") and APLICAR:
-                        marcar_criada(o["id"])
-                        try:
-                            if r in ("ja_existe_sem_orcamento", "criada_sem_orcamento", "ja_existe_com_pendencia", "criada_com_pendencia"):
-                                marcar_para_rever(o["id"])
-                            else:
-                                marcar_conferida(o["id"])
-                        except Exception:
-                            pass
-                    _alerta_do_resultado(o, r)
-                except Exception as e:
-                    print(f"  ! {o['titulo']}: {str(e)[:160]}", flush=True)
-                    marcar_erro(o, str(e))
-                    foto(page, "erro_" + o["titulo"].replace(" ", "_"), sensivel=True)
-                    page.keyboard.press("Escape")
+                    print(f"  ! {o['titulo']}{rotulo}: {str(e)[:160]}", flush=True)
+                    if eh_timeout(e):
+                        repetir.append((funcao, o, rotulo))   # 03/12/26: tenta de novo no fim do lote
+                    else:
+                        marcar_erro(o, str(e))
+                        if funcao is _tratar_criar:
+                            foto(page, "erro_" + o["titulo"].replace(" ", "_"), sensivel=True)
+                    _limpar_tela(page)
+                anotar_feita(o["id"])
+            if repetir:
+                print(f"Tempo esgotado em {len(repetir)} obra(s) — tento de novo depois de uma pausa", flush=True)
+                page.wait_for_timeout(30000)
+                for funcao, o, rotulo in repetir:
+                    try:
+                        page.goto((MC_URL.split("#")[0] or "https://acessar.maiscontroleerp.com.br/").rstrip("/") + "/#/work")
+                        page.wait_for_timeout(5000)
+                        funcao(page, o)
+                    except Exception as e:
+                        print(f"  ! {o['titulo']}{rotulo} (2ª tentativa): {str(e)[:160]}", flush=True)
+                        marcar_erro(o, str(e))
+                        _limpar_tela(page)
         finally:
             b.close()
+    if parou:
+        print(f"LOTE INTERROMPIDO — {parou}", flush=True)
     print("APLICADO" if APLICAR else "SIMULAÇÃO — nada foi salvo no MC nem no Notion", flush=True)
     return 0
 

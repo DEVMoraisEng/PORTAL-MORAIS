@@ -190,6 +190,14 @@ html[data-tema="escuro"] .aviso-prob{background:#2a1a0e;border-color:#7c4a1e;col
 html[data-tema="escuro"] .aviso-prob.mc{background:#0f1d33;border-color:#2c4f80;color:#bfdbfe}
 /* 04/11/26 — ligada há 1 mês ou mais e sem UC: linha vermelha forte */
 tbody tr.lin-semuc td{background:#FCA5A5 !important}
+/* 03/12/26: casa vendida com DATA DA PRÉ-VISTORIA = linha amarela */
+tbody tr.lin-previst td{background:#FFF3B0}
+tbody tr.lin-previst td.stick{background:#FFE77A}
+.legenda .pt.lin-previst{background:#FFF3B0;border-color:#E0B400}
+html[data-tema="escuro"] tbody tr.lin-previst td{background:#4a4214}
+html[data-tema="escuro"] tbody tr.lin-previst td.stick{background:#5a5018}
+.pvoltar{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer;margin-right:8px;min-height:36px}
+@media(max-width:680px){.pvoltar{min-height:44px}}
 tbody tr.lin-semuc td.stick{background:#F87171 !important}
 tbody tr.lin-semuc:hover td{filter:brightness(.96)}
 .legenda .pt.lin-semuc{background:#FCA5A5;border-color:#DC2626}
@@ -214,6 +222,15 @@ html[data-tema="escuro"] .txt-hist .h-it.robo.alerta .h-t{color:#f0c95f}
 .st-ico.resolvido{background:#2563EB;color:#fff}.st-ico.andamento{background:#7C3AED;color:#fff}
 .txt-hist .h-t{white-space:pre-wrap;font-size:13px;word-break:break-word}
 .txt-hist .h-vazio{font-size:12px;color:var(--text3);padding:4px 0}
+/* 03/12/26 (dono: "melhorar a visualização das observações quando clicar para abrir"): janela mais larga, histórico
+   mais alto e cada registro num cartão, com a data em destaque */
+.modal-cx.obs-larga{width:min(820px,100%)}
+.modal-cx.obs-larga .txt-hist,.txt-hist.obs-larga{max-height:52vh;padding:8px;background:var(--bg,#f4f8fa)}
+.txt-hist.obs-larga .h-it,.modal-cx.obs-larga .txt-hist .h-it{background:var(--sup);border:1px solid var(--border);border-left:4px solid var(--azul-esc,#1e4b6b);border-radius:8px;padding:8px 10px;margin:0 0 8px}
+.txt-hist.obs-larga .h-it.robo,.modal-cx.obs-larga .txt-hist .h-it.robo{border-left-color:#7c8ea0}
+.txt-hist.obs-larga .h-q,.modal-cx.obs-larga .txt-hist .h-q{font-size:12px;margin-bottom:3px}
+.txt-hist.obs-larga .h-t,.modal-cx.obs-larga .txt-hist .h-t{font-size:14px;line-height:1.5}
+.conf-quando{font-size:11px;color:var(--text3);margin-top:3px;white-space:nowrap}
 td.sens{color:var(--text4)}
 /* coluna de alerta: sem limite de largura e sem reticências — o texto inteiro
    é o recado ("ATRASADO! VERIFICAR SE A LIGAÇÃO FOI FEITA") */
@@ -664,7 +681,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 
   <div class="overlay" id="overlay" onclick="fecharLinha()"></div>
   <aside class="painel" id="painel">
-    <div class="ph"><div class="end" id="pn-obra">Obra</div><div class="loc" id="pn-sub"></div><button class="pfechar" onclick="fecharLinha()">×</button></div>
+    <div class="ph"><button class="pvoltar" id="pn-voltar" style="display:none" onclick="voltarParaVenda()" title="Voltar para a casa vendida">← Voltar</button><div class="end" id="pn-obra">Obra</div><div class="loc" id="pn-sub"></div><button class="pfechar" onclick="fecharLinha()">×</button></div>
     <div class="pbody" id="pn-body"></div>
   </aside>
 
@@ -966,7 +983,7 @@ function noFluxo(l){
    em cada lugar. */
 const CALC = { PROC_SANESC: "\u0000TEMPO_SANESC", LIG_CORRIDO: "\u0000TEMPO_LIGACAO",
                PRAZO_LIBER: "\u0000PRAZO_LIBERACAO", PRAZO_UC: "\u0000PRAZO_SEM_UC", PROBLEMA: "\u0000PROBLEMA_LIG",
-               ST_CONTA: "\u0000STATUS_CONTA" };
+               ST_CONTA: "\u0000STATUS_CONTA", CPF_VEN: "\u0000CPF_VENDA", NASC_VEN: "\u0000NASC_VENDA" };
 const CALC_DEF = {};
 /* 09/11/26 (dono): STATUS DA CONTA na aba de contas vencidas — ✓ em dia (lançada no Mais Controle), ⚠ alerta (o robô
    não lançou, ou a casa está em PROBLEMAS COM AS LIGAÇÕES), ⏳ aguardando a fatura do mês. Ver statusConta. */
@@ -986,6 +1003,21 @@ CALC_DEF[CALC.PRAZO_LIBER] = { titulo: "PRAZO SEM SOLICITAÇÃO", valor: prazoDe
   dica: "da DATA DE LIBERAÇÃO até a DATA DE SOLICITAÇÃO (ou até hoje, se ainda não solicitou)" };
 CALC_DEF[CALC.PRAZO_UC] = { titulo: "PRAZO SEM UC", valor: prazoSemUc,
   dica: "da Data de Ligação até hoje — ou até a DATA DE PREENCHIMENTO UC, quando UC PREENCHIDA = SIM" };
+/* 03/12/26 (dono, PDF CORREÇÕES PORTAL — Ligações 4): CPF/CNPJ e DATA DE NASCIMENTO na aba Casas vendidas e não
+   transferidas. Vêm da(s) ligação(ões) daquela casa (base de LIGAÇÕES — é o titular da transferência), pelos dados
+   protegidos (ligSensiveis, com login): nunca do arquivo público. */
+function sensLigDaVenda(v, nome){
+  const linhas = indiceLigacoes()[chaveObraVenda(v)] || [];
+  if (!linhas.length) return "";
+  if (!SENS_LIG){ carregarSensiveis("ligacoes"); return linhas.some(l => temSens(l, nome)) ? "•••" : ""; }
+  for (const l of linhas){ const x = sensDe(l, nome, "ligacoes"); if (x != null && String(x).trim()) return String(x).trim(); }
+  return "";
+}
+function dataSens(x){ const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(x || "")); return m ? m[3] + "/" + m[2] + "/" + m[1] : x; }
+CALC_DEF[CALC.CPF_VEN] = { titulo: "CPF/CNPJ", valor: v => sensLigDaVenda(v, C.CPF) || null,
+  dica: "do titular, na ligação da casa (dado protegido — não fica no arquivo público)" };
+CALC_DEF[CALC.NASC_VEN] = { titulo: "DATA DE NASCIMENTO", valor: v => dataSens(sensLigDaVenda(v, C.NASC)) || null,
+  dica: "do titular, na ligação da casa (dado protegido — não fica no arquivo público)" };
 function ehCalculada(nome){ return !!CALC_DEF[nome]; }
 /* Rótulos que mudam só NA TELA, sem tocar no nome da coluna no Notion — a
    API continua lendo/escrevendo em C.LIBERADO ("LIBERADO PARA SOLICITAÇÃO")
@@ -1293,12 +1325,17 @@ const ABAS = {
     titulo: "Casas vendidas e não transferidas",
     // Esta aba NÃO vem da base de ligações: vem de VENDAS (dist/vendas.json).
     fonte: "vendas",
-    /* 21/10: conferência semanal logo depois do Nº Whatsapp */
-    colunas: [V.OBRA_CASA, V.DT_ENTREGA, V.DT_ASSIN, V.CLIENTES, V.WHATS,
-              confCol("vendidas","SEM"), confCol("vendidas","DATA"), confCol("vendidas","OBS"),
-              V.TEM_PROT_AGUA, V.PROT_AGUA, V.TEM_PROT_ENER, V.PROT_ENER,
-              V.ST_ENERGIA, V.UC_ENERGIA, V.ST_AGUA, V.UC_AGUA,
-              V.DT_VERIF],
+    /* 03/12/26 (dono, PDF CORREÇÕES PORTAL — Ligações 3 e 4): ordem nova; cliente e WhatsApp só no clique (painel);
+       sai de vez o SIM/NÃO do protocolo e a data de verificação; sai a UC da planilha; a data da conferência fica
+       escondida (aparece ao clicar no SIM); entram a data da pré-vistoria (com data = linha amarela), o CPF/CNPJ e a
+       data de nascimento (protegidos). */
+    colunas: [V.OBRA_CASA, V.DT_ENTREGA, V.DT_ASSIN, V.DT_PREVIST,
+              confCol("vendidas","SEM"),
+              V.PROT_AGUA, V.ST_AGUA, V.PROT_ENER, V.ST_ENERGIA,
+              confCol("vendidas","OBS"), CALC.CPF_VEN, CALC.NASC_VEN],
+    /* só no painel (clique na casa) */
+    colunasPainel: [V.CLIENTES, V.WHATS, confCol("vendidas","DATA")],
+    corLinha: v => dataReal(v, V.DT_PREVIST) ? "lin-previst" : "",
     // esta aba tem filtros próprios (período do contrato + cidade), montados
     // por filtrosVendidas() — não são filtros de coluna como nas outras
     filtros: [],
@@ -1311,7 +1348,9 @@ const ABAS = {
     // "não transferida", e deixar na tela só faz a fila parecer maior do que é.
     /* Transferida = o STATUS da ligação daquela concessionária é TRANSFERIDO
        (sem linha de ligação, vale o SIM antigo da base de vendas). */
-    base: l => normN(getL(l, V.ASSINOU)) === "SIM" &&
+    /* 03/12/26 (dono): entra na conferência da transferência só com a DATA DE ASSINATURA DO CONTRATO DA CAIXA
+       preenchida (antes era o ASSINOU E ARMAZENOU CONTRATO DO BANCO? = SIM). */
+    base: l => !!dataReal(l, V.DT_ASSIN) &&
                !(transferidaVenda(l, "energia") && transferidaVenda(l, "agua"))
   }
 };
@@ -2982,9 +3021,12 @@ function celula(l, nome, fonte){
   }
   /* 21/10: conferência semanal (ver CONF_INFO) */
   const cf = confDe(nome);
-  if (cf && cf.papel === "SEM")
-    return confSemanaOk(l, cf.aba) ? '<span class="tag sim">SIM</span>'
-      : '<span class="tag nao" title="Ainda não conferida nesta semana (volta para NÃO todo domingo)">NÃO</span>';
+  if (cf && cf.papel === "SEM"){
+    /* 03/12/26: na aba Casas vendidas a data da conferência saiu da tabela — fica na dica e aparece ao clicar */
+    const dC = confData(l, cf.aba), quando = dC ? " — última conferência em " + fmtData(dC) : " — nunca conferida";
+    return confSemanaOk(l, cf.aba) ? `<span class="tag sim" title="Conferida nesta semana${esc(quando)}">SIM</span>`
+      : `<span class="tag nao" title="Ainda não conferida nesta semana (volta para NÃO todo domingo)${esc(quando)}">NÃO</span>`;
+  }
   if (cf && cf.papel === "DATA"){
     const d = confData(l, cf.aba), n = confDias(l, cf.aba);
     if (!d) return '<span title="Nunca conferida">nunca</span>';
@@ -3368,6 +3410,7 @@ function abrirCaixaTexto(linha, col, fonte, campo){
      com data, hora e quem escreveu. */
   const cfH = confDe(col), hist = document.getElementById("txt-hist");
   CX_TEXTO.historico = !!(cfH && cfH.papel === "OBS");
+  const cxEl = document.querySelector("#txt-overlay .modal-cx"); if (cxEl) cxEl.classList.toggle("obs-larga", CX_TEXTO.historico);
   if (CX_TEXTO.historico){
     hist.innerHTML = obsHistoricoHtml(obsHistorico(linha, cfH)); hist.style.display = "";   // 09/11/26: com o robô
     const sitBox = document.getElementById("txt-sit");
@@ -3539,7 +3582,10 @@ function editarConferiu(td, linha, cf, fonte){
   el.innerHTML = ["SIM", "NÃO"].map(o => `<option${o === atual ? " selected" : ""}>${o}</option>`).join("");
   const emCelular = window.matchMedia && window.matchMedia("(max-width:680px)").matches;
   el.style.cssText = "width:100%;min-width:90px;padding:4px 7px;font-size:" + (emCelular ? "16px" : "12.5px");
-  td.innerHTML = ""; td.appendChild(el); el.focus();
+  td.innerHTML = ""; td.appendChild(el);
+  const dC = confData(linha, cf.aba);   // 03/12/26: a data da conferência aparece ao clicar
+  td.insertAdjacentHTML("beforeend", `<div class="conf-quando">${dC ? "última: " + fmtData(dC) : "nunca conferida"}</div>`);
+  el.focus();
   if (el.showPicker){ try { el.showPicker(); } catch(e){} }
   let feito = false;
   const fim = async (salvar) => {
@@ -4467,7 +4513,9 @@ function renderAba(){
       ? `<div class="aviso-inline">Não consegui buscar os dados protegidos (${esc(erroTexto(SENS_ERRO))}) — as colunas de CPF, nascimento, cliente e WhatsApp aparecem como •••.</div>`
       : `<div class="aviso-inline"><span class="load"></span> buscando CPF, nascimento e contato… (não ficam no arquivo público do site)</div>`;
   }
-  const corLinha = def.vencimento ? corVenc : (def.alertaCor ? corPorAlertas(def.alertaCor) : null);
+  const corLinha = def.vencimento ? corVenc : (def.alertaCor ? corPorAlertas(def.alertaCor) : (def.corLinha || null));
+  if (ABA_ATUAL === "vendidas" && linhas.some(v => dataReal(v, V.DT_PREVIST)))
+    html += `<div class="legenda"><span class="pt lin-previst"></span> Linha amarela = já tem DATA DA PRÉ-VISTORIA</div>`;
   /* 21/10: legenda e avisos vão para #set-topo, fora da tabela que rola de lado */
   const topo = document.getElementById("set-topo");
   if (topo && topo.innerHTML !== html) topo.innerHTML = html;
@@ -5020,9 +5068,17 @@ function prepararResponsaveis(){
   });
 }
 
+/* 03/12/26 (dono, PDF CORREÇÕES PORTAL — Ligações): da casa vendida, clicar numa ligação abre a ligação; o
+   "← Voltar" do topo volta para a casa. */
+let VOLTAR_VENDA = null;
+function voltarParaVenda(){ const id = VOLTAR_VENDA; VOLTAR_VENDA = null; if (id) abrirObraVenda(id); }
+function botaoVoltar(){ const b = document.getElementById("pn-voltar"); if (b) b.style.display = VOLTAR_VENDA ? "" : "none"; }
 function abrirLinha(id){
   const l = linhaPorId(id);
   if (!l) return;
+  VOLTAR_VENDA = (LINHA_ABERTA && LINHA_ABERTA._base === "vendas" && document.getElementById("painel").classList.contains("on"))
+    ? LINHA_ABERTA.id : null;
+  botaoVoltar();
   carregarResponsaveis();   // chega antes de a pessoa rolar até o campo
   LINHA_ABERTA = l;
   document.getElementById("pn-obra").textContent = l.obra || "(sem nome)";
@@ -5049,7 +5105,7 @@ function encerrarEdicaoPainel(){
 }
 function fecharLinha(){
   encerrarEdicaoPainel();
-  LINHA_ABERTA = null;
+  LINHA_ABERTA = null; VOLTAR_VENDA = null; botaoVoltar();
   document.getElementById("overlay").classList.remove("on");
   document.getElementById("painel").classList.remove("on");
 }
@@ -5430,7 +5486,7 @@ function fecharArquivo(){
 function abrirObraVenda(id){
   const v = VEN.find(x => x.id === id);
   if (!v) return;
-  LINHA_ABERTA = v;
+  LINHA_ABERTA = v; VOLTAR_VENDA = null; botaoVoltar();
   document.getElementById("pn-obra").textContent = v.obra || "(sem endereço)";
   document.getElementById("pn-sub").textContent = "Venda · contrato de " + fmtData(dataReal(v, V.DT_ASSIN));
   document.getElementById("pn-body").innerHTML = corpoPainelVenda(v);
@@ -5441,6 +5497,8 @@ function abrirObraVenda(id){
 
 function corpoPainelVenda(v){
   const cols = colunasDaAba("vendidas").filter(c => normN(c) !== normN(V.OBRA_CASA));
+  /* 03/12/26: cliente, WhatsApp e a data da conferência só aqui, no clique — logo no começo */
+  (ABAS.vendidas.colunasPainel || []).slice().reverse().forEach(c => { if (!cols.some(x => normN(x) === normN(c))) cols.unshift(c); });
   /* 24/11/2026 (Gustavo): a data da pré-vistoria aparece aqui só para consulta (quem preenche é Vendas, na planilha
      das casas de rua); entra logo depois da data da entrega e não vira coluna da tabela */
   if (campoDe(V.DT_PREVIST, "vendas") && !cols.some(c => normN(c) === normN(V.DT_PREVIST))){
@@ -5450,6 +5508,9 @@ function corpoPainelVenda(v){
   let html = "";
   cols.forEach(nome => {
     if (ehColunaUc(nome)) return;                    // as UCs vêm no bloco de ligações
+    if (ehCalculada(nome)){ html += `<div class="campo"><label>${esc(tituloColuna(nome))}</label><div class="ro">${celula(v, nome, "vendas")}</div></div>`; return; }
+    const cfP = confDe(nome);
+    if (cfP){ html += `<div class="campo"><label>${esc(tituloColuna(nome))}</label>${cfP.papel === "OBS" ? `<div class="txt-hist obs-larga">${obsHistoricoHtml(obsHistorico(v, cfP))}</div>` : `<div class="ro">${celula(v, nome, "vendas")}</div>`}</div>`; return; }
     const campo = campoDe(nome, "vendas");
     if (!campo) return;
     const editavel = normN(nome) !== normN(V.DT_PREVIST) && ehEditavelVendas(nome) &&

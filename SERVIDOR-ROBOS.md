@@ -648,3 +648,36 @@ O Escritório de Robôs mostra a mesa "HyperFlow leads".
 ## 6. Devolver ao dono
 Resultado do teste, do `--simular` e da tarefa (`Last Result`), com a última linha do log
 (`_central\logs\saida-hyperflow.txt`).
+
+---
+
+# ROBÔ DE OBRAS À NOITE (03/12/2026) — 22:00 às 06:00
+
+Pedido do dono (PDF CORREÇÕES PORTAL, Obras item 1): a conferência das obras no MC é demorada e, às 06:23, batia
+com o MC lento (dezenas de "tempo esgotado ao abrir a lista de obras"). Agora:
+
+- **06:23 (Robo contas)**: o `robo_mc_obras.py` roda com `OBRAS_MODO=dia` — só o prioritário: cria as obras
+  novas ("Criar") e confere as obras **editadas no Notion** depois da última conferência.
+- **22:00 (Robo obras (noite))**: `robo_fila.py --robo obras` confere **todas** as obras em lotes de 8, até 06:00.
+  Cada lote pega a vez no MC e solta no fim; entre lotes há 2 min de pausa. No meio do lote, se outro robô estiver
+  "esperando a vez", o lote para e cede (prioridade). Cada obra é aberta no máximo uma vez por noite
+  (`_central\obras-noite-feitas.json`). Tempo esgotado: tenta de novo no fim do lote; só vira alerta na 2ª falha.
+- "Rodar de novo" no Escritório fora da noite = um lote só.
+
+## Criar a tarefa (servidor, PowerShell como o usuário das outras tarefas)
+Copia a tarefa "MoraisEng - Robo contas" (mesmo Python, mesmo rodar_e_relatar, mesma conta), troca o robô, o
+horário e o tempo máximo:
+
+```powershell
+cd "C:\AUTOMAÇÕES MAIS CONTROLE\_portal"; git pull
+$x = schtasks /Query /TN "MoraisEng - Robo contas" /XML | Out-String
+$x = $x -replace '--robo(\s+)("?)contas', '--robo$1$2obras'
+$x = $x -replace '(<StartBoundary>[0-9-]+T)\d\d:\d\d:\d\d', '${1}22:00:00'
+$x = $x -replace '<ExecutionTimeLimit>[^<]*</ExecutionTimeLimit>', '<ExecutionTimeLimit>PT8H30M</ExecutionTimeLimit>'
+$x | Out-File "$env:TEMP\robo-obras-noite.xml" -Encoding unicode
+schtasks /Create /TN "MoraisEng - Robo obras (noite)" /XML "$env:TEMP\robo-obras-noite.xml" /F
+schtasks /Query /TN "MoraisEng - Robo obras (noite)" /V /FO LIST | findstr /i "Próxima Next Tarefa Task To Run"
+```
+Esperado: próxima execução hoje às 22:00 e o comando terminando em `--robo obras`.
+Teste rápido (um lote, fora da noite): `schtasks /Run /TN "MoraisEng - Robo obras (noite)"` e ver
+`_central\logs\saida-obras.txt`.

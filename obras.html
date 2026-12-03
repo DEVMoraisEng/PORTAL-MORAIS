@@ -167,6 +167,12 @@ tbody tr:hover td{background:#e9f6ef;cursor:pointer} tbody tr:hover td.stick{bac
 .chip{font-size:11.5px;font-weight:600;padding:5px 10px;border-radius:20px;background:#e7f0f3;color:var(--azul)}
 .chip.alerta{background:#FFF3E0;color:#B45309;border:1px solid #FCD9A8}
 .chip.ok{background:rgba(42,157,92,.14);color:var(--verde-esc);border:1px solid rgba(42,157,92,.3)}
+/* 03/12/26: erro do robô do MC — clique abre o texto inteiro (antes ficava cortado em 90 letras) */
+.chip-erro{cursor:pointer;max-width:100%;white-space:normal;line-height:1.35}
+.chip-erro .todo{display:none}
+.chip-erro.aberto{display:block;border-radius:10px;padding:8px 12px}
+.chip-erro.aberto .curto{display:none}
+.chip-erro.aberto .todo{display:inline}
 .grp{font-family:'Barlow Condensed';font-size:15px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--azul);margin:20px 22px 12px;padding-bottom:7px;border-bottom:2px solid var(--verde);display:flex;align-items:center;gap:8px}
 .grp .sp{flex:1}
 .resumo{padding:0 22px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px 16px}
@@ -307,6 +313,14 @@ html[data-tema="escuro"] .tile>b{color:var(--text)}
 .rs-col{display:flex;flex-direction:column;gap:14px;min-width:0}
 .blk{background:var(--sup);border:1px solid var(--border2);border-radius:14px;padding:12px 14px}
 .blk-h{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+/* 03/12/26: proprietário e documentos (Resumo e Dados) */
+.prop-dados{margin:12px 0 4px}
+.prop-dono{border-top:1px dashed var(--border2);padding-top:8px;margin-top:8px}.prop-dono:first-child{border-top:0;padding-top:0;margin-top:0}
+.prop-nome{display:flex;flex-direction:column;margin-bottom:6px}.prop-nome span{font-size:9.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--text4)}
+.prop-nome b{font-size:13.5px;color:var(--azul)}
+.prop-sub{font-size:10.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--text3);margin:10px 0 4px}
+.prop-blk .lk{min-width:32px}
+@media (max-width:600px){ .prop-blk .infos.col2{grid-template-columns:minmax(0,1fr)} .prop-blk .lk{min-height:44px;min-width:44px} }
 .blk-h>b{font-family:'Barlow Condensed';font-size:15px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--azul)}
 .blk .hero{border-width:1px 1px 1px 5px;padding:10px 12px}
 .blk .h-st{width:40px;height:40px;font-size:17px}
@@ -2300,13 +2314,54 @@ function abaResumo(o){
   h+=`<div class="blk"><div class="blk-h"><b>Obra</b><span class="sp"></span><button class="lk" onclick="irAbaObra('dados')">editar →</button></div><div class="infos col2">${[
     ["Responsável",o.resp],["Engenheiro RT",o.rt],["Proprietário",o.proprietario],["Nº de casas",o.n_casas],["Implantação",o.implantacao],["Projeto aprovado",o.projeto_aprovado],
     ["Previsão de término",dataBr(o.data_prevista)],["Liberada p/ processo",o.liberar]].map(([k,v])=>`<div><span>${esc(k)}</span><b class="${v==null||v===""?"vz":""}">${v==null||v===""?"—":esc(v)}</b></div>`).join("")}</div></div>`;
+  h+=propBlocoHtml(o); setTimeout(()=>carregarProprietario(o.id),0);   // 03/12/26: Obras item 7
   h+=`</div></div>`;
   if(EXT.erro) h+=`<div class="ajuda" style="margin:8px 22px 0">⚠ ${esc(EXT.erro)} — mostrando a última cópia salva.</div>`;
   h+=`<div class="grp">Comentários e imagens</div><div class="pl" id="com-obra">${comentariosHtml(o.id)}</div>`;
   return h;
 }
+/* 03/12/26 (PDF CORREÇÕES PORTAL, Obras 5 e 7): proprietário e proprietário real com os documentos do CADASTRO DE
+   PROPRIETÁRIOS (CPF/CNPJ, RG, nascimento, endereço, representante) e a conta bancária. Dado sensível: não está no
+   obras.json público — vem do Apps Script (ação obraProprietario, PORTAL-LEITURA) só para quem está logado. */
+const PROP_OBRA={};
+function propBlocoHtml(o){
+  return `<div class="blk prop-blk" data-obra="${esc(o.id)}"><div class="blk-h"><b>Proprietário e documentos</b><span class="sp"></span>
+    <button class="lk" onclick="carregarProprietario('${o.id}',true)" title="Ler de novo do Notion">↻</button></div>
+    <div class="prop-corpo">${propCorpoHtml(o)}</div></div>`;
+}
+function propCorpoHtml(o){
+  const r=PROP_OBRA[o.id];
+  const item=(k,v)=>`<div><span>${esc(k)}</span><b class="${v?"":"vz"}">${v?esc(v):"—"}</b></div>`;
+  if(!r||r.carregando) return `<div class="infos col2">${item("Proprietário",o.proprietario)}${item("Proprietário real",o.proprietario_real)}</div>
+    <div class="ajuda">${r&&r.carregando?"Carregando os documentos do cadastro…":""}</div>`;
+  if(!r.ok) return `<div class="infos col2">${item("Proprietário",o.proprietario)}${item("Proprietário real",o.proprietario_real)}</div>
+    <div class="ajuda">⚠ Não consegui ler o cadastro do proprietário (${esc(errMsg(r))}).</div>`;
+  let h="";
+  (r.donos||[]).forEach(d=>{
+    if(d.mesmo){ h+=`<div class="prop-dono"><div class="prop-nome"><span>${esc(d.papel)}</span><b>${esc(d.nome)}</b></div><div class="ajuda">Mesmo cadastro do proprietário.</div></div>`; return; }
+    const c=d.cadastro;
+    h+=`<div class="prop-dono"><div class="prop-nome"><span>${esc(d.papel)}</span><b>${esc(d.nome||"—")}</b></div>`+
+      (!c?`<div class="ajuda">⚠ Não achei "${esc(d.nome||"")}" no CADASTRO DE PROPRIETÁRIOS do Notion — confira o nome.</div>`
+        :`<div class="infos col2">${(c.documentos||[]).map(x=>item(x.rotulo,x.valor)).join("")||item("Documentos","")}</div>`+
+         ((c.conta||[]).length?`<div class="prop-sub">Conta bancária do cadastro</div><div class="infos col2">${c.conta.map(x=>item(x.rotulo,x.valor)).join("")}</div>`:""))+`</div>`;
+  });
+  h+=`<div class="prop-sub">Conta bancária da obra</div><div class="infos col2">${item("Conta",r.contaObra||o.conta)}</div>`;
+  return h;
+}
+async function carregarProprietario(id,forcar){
+  if(!forcar&&PROP_OBRA[id]&&(PROP_OBRA[id].ok||PROP_OBRA[id].carregando)) return;
+  PROP_OBRA[id]={carregando:true}; pintarProp(id);
+  let r; try{ r=await chamar({action:"obraProprietario",obraId:id},45000); }catch(e){ r={ok:false,erro:"sem conexão"}; }
+  PROP_OBRA[id]=r||{ok:false,erro:"sem resposta"}; pintarProp(id);
+}
+function pintarProp(id){
+  const o=obraDe(id); if(!o) return;
+  document.querySelectorAll(`.prop-blk[data-obra="${id}"] .prop-corpo`).forEach(el=>{ el.innerHTML=propCorpoHtml(o); });
+}
 function abaDados(o){
-  return `<div class="grp">Dados da obra ${ehAdmTela()?`<span class="sp"></span><button class="tg" title="Trocar o endereço desta obra (vai junto para DOCUMENTOS, VENDAS, PÓS OBRA, LIGAÇÕES e Mais Controle)" onclick="alterarEndereco('${o.id}')">✏️ Alterar endereço</button>`:""}</div><div class="resumo">${CAMPOS.map((c,i)=>CAMPOS_FORA.indexOf(c[1])>=0?"":campoHtml(o,c,i)).join("")}</div>`;
+  setTimeout(()=>carregarProprietario(o.id),0);
+  return `<div class="grp">Dados da obra ${ehAdmTela()?`<span class="sp"></span><button class="tg" title="Trocar o endereço desta obra (vai junto para DOCUMENTOS, VENDAS, PÓS OBRA, LIGAÇÕES e Mais Controle)" onclick="alterarEndereco('${o.id}')">✏️ Alterar endereço</button>`:""}</div><div class="resumo">${CAMPOS.map((c,i)=>CAMPOS_FORA.indexOf(c[1])>=0?"":campoHtml(o,c,i)).join("")}</div>
+    <div class="prop-dados">${propBlocoHtml(o)}</div>`;
 }
 function abaAtividades(o){
   const normais=atvsDaObra(o.id).filter(a=>!ehLig(a)).sort(ordenaAtv);
@@ -2390,7 +2445,7 @@ function chipsObraHtml(o){
     ${o.controle_prazo?`<span class="chip ${N(o.controle_prazo).indexOf("ATRASO")>=0?"alerta":""}">${esc(o.controle_prazo)}</span>`:""}
     ${normais.length?`<span class="chip ok">${feitas} de ${normais.length} atividades concluídas</span>`:""}
     ${o.em_mc===true?`<span class="chip ok">No Mais Controle</span>`:o.em_mc===false?`<span class="chip alerta">Fora do Mais Controle${o.mais_controle?" · "+esc(o.mais_controle):""}</span>`:""}
-    ${o.mc_erro?`<span class="chip alerta" title="${esc(o.mc_erro)}">Robô MC: ${esc(o.mc_erro.length>90?o.mc_erro.slice(0,90)+"…":o.mc_erro)}</span>`:""}
+    ${o.mc_erro?`<span class="chip alerta chip-erro" role="button" tabindex="0" title="Clique para ver o erro completo" onclick="this.classList.toggle('aberto')" onkeydown="if(event.key==='Enter')this.classList.toggle('aberto')"><span class="curto">Robô MC: ${esc(o.mc_erro.length>90?o.mc_erro.slice(0,90)+"… (ver tudo)":o.mc_erro)}</span><span class="todo">Robô MC: ${esc(o.mc_erro)}</span></span>`:""}
     ${falt.length?`<span class="chip alerta">Falta: ${esc(falt.join(", "))}</span>`:""}
     ${chipsCasasObra(o)}`;
 }

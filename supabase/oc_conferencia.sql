@@ -45,3 +45,7 @@ alter table public.oc_conferencia enable row level security;
 alter table public.oc_conferencia add column if not exists anexos integer;
 alter table public.oc_conferencia add column if not exists anexos_nomes text;
 alter table public.oc_conferencia add column if not exists anexos_em timestamptz;
+
+-- 03/12/2026 (dono, PDF CORREÇÕES PORTAL — Mapa de Obras): data em que a OC apareceu Aprovada no MC (o filtro
+-- "Aprovadas" da Conferência de compras mostra) e data do SIM do engenheiro já existe (respondido_em).
+alter table public.oc_conferencia add column if not exists aprovado_em timestamptz;

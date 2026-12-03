@@ -540,6 +540,7 @@ html[data-tema="escuro"] .pn-proto-st.nao{color:#ff8a7a}
 html[data-tema="escuro"] .pn-proto-st.alerta{color:#f0a868}
 .pn-ligs{padding:10px 22px 12px;min-width:0}
 .pn-ligs-t{font-size:13px;font-weight:700;color:var(--text);margin-bottom:6px}
+.pn-ligs-conf{font-size:12px;color:var(--text3);margin-top:6px}.pn-ligs-conf b{color:var(--text)}
 .pn-ligs-t span{font-weight:500;color:var(--text3)}
 .lig{flex-wrap:wrap}
 .proc-it.vazio .proc-val{color:var(--text3);font-weight:600}
@@ -1435,7 +1436,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 
 <script src="app.js?v=47"></script>
 <script src="atv-contadores.js?v=1"></script>
-<script src="venda/painel-casa.js?v=12"></script>
+<script src="venda/painel-casa.js?v=13"></script>
 <script src="venda/FluxoLivre.js?v=29"></script><!-- 29/10: Alterar fluxo -->
 <script src="venda/quadro-fluxo.js?v=1"></script><!-- 31/10: quadro do pro soluto segue o fluxo alterado -->
 <script src="venda/Antecipacao.js?v=1"></script><!-- 31/10: Antecipação — a conta roda no navegador -->
@@ -5081,14 +5082,18 @@ function pnCasaModeloHtml(V,pageId){
 function pnLigacoesHtml(V,pageId){
   const PC=window.PainelCasa, ligs=ligacoesDaObra(pageId, getV(V,"ENDEREÇO"), getV(V,"CASA"));
   const t=`<div class="pn-ligs"><div class="pn-ligs-t">Água e energia <span>(vem da tela Ligações)</span></div>`;
-  if(!ligs.length) return t+`<div class="arq-vazio">`+(LIG_OK?"nenhuma ligação cadastrada para esta casa":"Base de ligações ainda não publicada — rode o workflow 'Publicar site'.")+`</div></div>`;
+  /* 03/12/2026 (dono, PDF CORREÇÕES PORTAL — Ligações 1): data da última conferência da Ana (aba Casas vendidas e não
+     transferidas da tela Ligações — coluna DATA DA CONFERÊNCIA (TRANSFERÊNCIA) da base de VENDAS) */
+  const dConf=PC&&PC.formatarData?PC.formatarData(getV(V,"DATA DA CONFERÊNCIA (TRANSFERÊNCIA)")):"";
+  const conf=`<div class="pn-ligs-conf">Última conferência da Ana: <b>${dConf?esc(dConf):"nunca conferida"}</b></div>`;
+  if(!ligs.length) return t+`<div class="arq-vazio">`+(LIG_OK?"nenhuma ligação cadastrada para esta casa":"Base de ligações ainda não publicada — rode o workflow 'Publicar site'.")+`</div>`+conf+`</div>`;
   return t+`<div class="ligs">`+ligs.map(l=>{
     const st=PC&&PC.statusLigacao?PC.statusLigacao(l.status):null;
     const txt=st?st.texto:(l.status||"");
     return `<div class="lig"><span class="lig-c">${esc(l.concessionaria||"—")}</span>`+
       `<span class="lig-uc">${(l.uc&&String(l.uc).trim()&&l.uc!=="-")?("UC "+esc(l.uc)):"<i>sem UC</i>"}</span>`+
       (txt?`<span class="lig-s ${st&&st.nivel==="ok"?"":"off"}">${esc(txt)}</span>`:"")+`</div>`;
-  }).join("")+`</div></div>`;
+  }).join("")+`</div>`+conf+`</div>`;
 }
 /* 24/11/2026 (dono): "TEM PROTOCOLO DE TRANS. ÁGUA/ENERGIA" deixa de ser botão SIM/NÃO: é um indicador automático conforme o
    anexo da coluna de arquivo (com anexo = SIM · anexado + ver arquivo; sem anexo = NÃO · sem anexo + anexar protocolo; select
