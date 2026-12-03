@@ -613,6 +613,7 @@ def fechar_muros(v, tirados, salas):
     piso = min(p for (a, b, p) in salas)
     gs = estilo()
     existentes = []
+    linhas_vista = []
     for e in FilteredElementCollector(doc, v.Id).OwnedByView(v.Id).ToElements():
         if isinstance(e, CurveElement) and not e.IsHidden(v):
             c = e.GeometryCurve
@@ -620,6 +621,7 @@ def fechar_muros(v, tirados, salas):
             if abs(p0.Z - p1.Z) < 0.01:
                 s0, s1 = faixa([p0, p1], R)
                 existentes.append((p0.Z, s0, s1))
+                linhas_vista.append(e)
     feitas = []
     muros = []
     for w in FilteredElementCollector(doc).OfClass(Wall).ToElements():
@@ -646,6 +648,18 @@ def fechar_muros(v, tirados, salas):
     for (w, oculto, wa, wb, prof, topo) in muros:
         # 03/12 12:53: o muro do fundo da garagem do RR 03 (7028928) tem 3,35 m e está oculto; a parede 7028887
         # (a 2 cm do corte, 36 cm) não é muro. Muro = oculto, mais de 20 cm atrás do corte, 50 cm ou mais de comprimento.
+        if oculto and (prof < 0.20 * M or wb - wa < 0.50 * M) and topo >= piso + 1.8 * M:
+            # a c16 (rodada de 03/12 12:53) desenhou linha numa parede dessas; tira SÓ a linha idêntica à que ela fez
+            e0, e1 = max(wa, sa_), min(wb, sb_)
+            for ln in list(linhas_vista):
+                c = ln.GeometryCurve
+                p0, p1 = c.GetEndPoint(0), c.GetEndPoint(1)
+                l0, l1 = faixa([p0, p1], R)
+                if abs(p0.Z - topo) < 0.01 * M and abs(p1.Z - topo) < 0.01 * M and abs(l0 - e0) < 0.01 * M and abs(l1 - e1) < 0.01 * M:
+                    doc.Delete(ln.Id)
+                    linhas_vista.remove(ln)
+                    feitas.append(-1)
+                    RES["feito"].append(u"linha errada da rodada anterior tirada (parede %d não é muro)" % eid(w))
         if not oculto or prof < 0.20 * M or wb - wa < 0.50 * M or topo < piso + 1.8 * M:
             continue
         viz = [t for (a, b, t) in visiveis if abs(a - wb) < 0.10 * M or abs(b - wa) < 0.10 * M
