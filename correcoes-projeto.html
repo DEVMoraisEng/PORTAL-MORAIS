@@ -249,7 +249,7 @@ const MSG = {
   ARQUIVOS_GRANDES: "Os arquivos passam de 25 MB juntos. Mande o despacho em PDF ou prints menores.",
   REPETIDO: "Esse pedido acabou de ser enviado. Espere um minuto antes de mandar de novo.",
   JA_RODOU: "O robô já pegou esse pedido; não dá mais para cancelar.", AINDA_NA_FILA: "Esse pedido ainda está na fila.",
-  SO_QUEM_PEDIU: "Só quem pediu (ou o ADM) pode mexer nesse pedido.", PEDIDO_NAO_ACHADO: "Pedido não encontrado.",
+  SO_QUEM_PEDIU: "Só quem pediu (ou o ADM) pode mexer nesse pedido.", SEM_PROBLEMA: "Esse pedido não está com problema.", PEDIDO_NAO_ACHADO: "Pedido não encontrado.",
   ACAO_DESCONHECIDA: "O Apps Script do portal ainda não tem o módulo CorrecoesProjeto (falta instalar e implantar nova versão)."
 };
 const SIT = {
@@ -509,20 +509,22 @@ function pintarLista(){
             return `<tr><td>${esc(i.pedido||"")}</td><td><span class="pill ${c}">${esc(rt)}</span></td><td>${esc(i.feito||i.motivo||"")}</td></tr>`;}).join("")}</table></div>`:""}
         <div class="links">${(p.anexos||[]).map(a=>linkArq(a)).join("")}</div>
         ${p.obs?`<p class="dica">Obs.: ${esc(p.obs)}</p>`:""}
-        ${p.pode_cancelar||p.pode_refazer?`<div class="acoes">${p.pode_cancelar?`<button class="btn sec" type="button" data-cancelar="${esc(p.id)}">Cancelar pedido</button>`:""}${p.pode_refazer?`<button class="btn sec" type="button" data-refazer="${esc(p.id)}">Rodar de novo agora</button>`:""}</div>`:""}
+        ${okDado(p)?`<div class="msg ok">✓ OK dado por ${esc(okDado(p).por||"")} em ${esc(dataBR(okDado(p).em))} — estava ${esc((SIT[okDado(p).antes]||["",okDado(p).antes||""])[1])}.</div>`:""}
+        ${p.pode_cancelar||p.pode_refazer||p.pode_ok?`<div class="acoes">${p.pode_ok?`<button class="btn" type="button" data-ok="${esc(p.id)}">✓ Dar OK (resolvido)</button>`:""}${p.pode_cancelar?`<button class="btn sec" type="button" data-cancelar="${esc(p.id)}">Cancelar pedido</button>`:""}${p.pode_refazer?`<button class="btn sec" type="button" data-refazer="${esc(p.id)}">Rodar de novo agora</button>`:""}</div>`:""}
       </div></article>`;
   }).join("");
 }
 $("lista").onclick=async e=>{
-  const b=e.target.closest("[data-cancelar],[data-refazer]"); if(!b) return;
-  const canc=!!b.dataset.cancelar, id=b.dataset.cancelar||b.dataset.refazer;
-  if (b.dataset.certo!=="1"){ b.dataset.certo="1"; b.textContent=canc?"Toque de novo para cancelar":"Toque de novo para rodar agora no servidor"; return; }
+  const b=e.target.closest("[data-cancelar],[data-refazer],[data-ok]"); if(!b) return;
+  const tipo=b.dataset.cancelar?"canc":b.dataset.ok?"ok":"refazer", id=b.dataset.cancelar||b.dataset.ok||b.dataset.refazer;
+  if (b.dataset.certo!=="1"){ b.dataset.certo="1"; b.textContent={canc:"Toque de novo para cancelar",ok:"Toque de novo: o que faltou já foi resolvido",refazer:"Toque de novo para rodar agora no servidor"}[tipo]; return; }
   b.disabled=true;
   try{
-    const j=await chamar({action:canc?"corrCancelar":"corrRefazer", id}, 60000);
+    const j=await chamar({action:{canc:"corrCancelar",ok:"corrOk",refazer:"corrRefazer"}[tipo], id}, 60000);
     if (!j||!j.ok){ alertaLista(texto(j&&j.erro)); carregar(); return; }
     await carregar();
-    if (!canc) $("lista").insertAdjacentHTML("afterbegin", `<div class="msg ok">Pedido de volta na fila. O servidor começa em até 1 minuto (abre o Revit sozinho); clique em Atualizar para acompanhar.</div>`);
+    if (tipo==="refazer") $("lista").insertAdjacentHTML("afterbegin", `<div class="msg ok">Pedido de volta na fila. O servidor começa em até 1 minuto (abre o Revit sozinho); clique em Atualizar para acompanhar.</div>`);
+    if (tipo==="ok") $("lista").insertAdjacentHTML("afterbegin", `<div class="msg ok">OK dado: o pedido foi para Prontos.</div>`);
   }catch(err){ alertaLista("Sem resposta do Apps Script."); b.disabled=false; }
 };
 /* 03/12: RODANDO sem sinal (o robô grava o passo de no máximo 20 em 20 s): mais de 30 min parado = caiu. */
@@ -534,6 +536,8 @@ function semSinal(p){
   if (min<30) return "";
   return min<120 ? min+" min" : min<2880 ? Math.round(min/60)+" h" : Math.round(min/1440)+" dias";
 }
+/* 03/12: "Dar OK" — a equipe resolveu à mão o que o robô deixou; o pedido vira FEITO e guarda quem deu o OK. */
+function okDado(p){ const h=(p.historico||[]); const u=h[h.length-1]; return p.situacao==="FEITO"&&u&&u.acao==="deu ok" ? u : null; }
 function alertaLista(t){ $("lista").insertAdjacentHTML("afterbegin", `<div class="msg erro">${esc(t)}</div>`); }
 async function carregar(){
   try{

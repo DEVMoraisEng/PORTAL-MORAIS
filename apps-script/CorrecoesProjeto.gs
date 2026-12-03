@@ -19,6 +19,8 @@
  *   corrEnviar    pedido novo: obra, prefeitura, observações e anexos
  *   corrCancelar  tira da fila um pedido que ainda não rodou
  *   corrRefazer   devolve para a fila um pedido que deu ERRO ou PARCIAL
+ *   corrOk        (c3, 03/12) a equipe resolveu o que faltou: ERRO/PARCIAL/CONFERIDO vira FEITO, com
+ *                 "deu ok" no histórico (quem e quando); o relatório do robô fica como estava
  * Acesso: "CORREÇÕES DE PROJETO" na coluna ACESSOS do LOGINS (ADM, MASTER e
  * TESTES veem sempre; TESTES não envia nada). Cancelar e Refazer: quem pediu,
  * ADM ou MASTER.
@@ -35,7 +37,7 @@
  *      ACESSOS e marcar em quem vai pedir correção.
  *************************************************************************/
 
-var CORR_VERSAO = "c2";   // c2 (30/11): até 12 anexos (vários prints do parecer)
+var CORR_VERSAO = "c3";   // c3 (03/12): botão "Dar OK" nos pedidos com problema · c2 (30/11): até 12 anexos
 var CORR_ACESSO = "CORREÇÕES DE PROJETO";
 var CORR_BUCKET = "correcoes-projeto";
 var CORR_MAX_ARQ = 12;                 // anexos por pedido (c2: era 8)
@@ -49,7 +51,7 @@ function corrRotear_(action, sess, p) {
   if (action === "corrVersao") {
     return { ok: true, versao: CORR_VERSAO, supabase: !!(corrProp_("SUPABASE_URL") && corrProp_("SUPABASE_SERVICE_KEY")) };
   }
-  if (["corrLista", "corrEnviar", "corrCancelar", "corrRefazer"].indexOf(action) < 0) return null;
+  if (["corrLista", "corrEnviar", "corrCancelar", "corrRefazer", "corrOk"].indexOf(action) < 0) return null;
   if (!sess || !sess.u) return { ok: false, erro: "NAO_AUTORIZADO" };
   if (!temAcesso_(sess, CORR_ACESSO)) {
     console.log("BLOQUEADO por falta de acesso " + CORR_ACESSO + ": " + sess.u + " -> " + action);
@@ -60,6 +62,7 @@ function corrRotear_(action, sess, p) {
     if (ehTestes_(sess)) return { ok: false, erro: "MODO_TESTE" };
     if (action === "corrEnviar") return corrEnviar_(sess, p || {});
     if (action === "corrCancelar") return corrMudar_(sess, p || {}, "cancelar");
+    if (action === "corrOk") return corrMudar_(sess, p || {}, "ok");
     return corrMudar_(sess, p || {}, "refazer");
   } catch (e) {
     var msg = String(e && e.message || e);
@@ -86,6 +89,7 @@ function corrLista_(sess, p) {
     var meu = String(r.pedido_por || "").toLowerCase() === eu;
     r.pode_cancelar = (meu || adm) && r.situacao === "NA FILA";
     r.pode_refazer = (meu || adm) && ["ERRO", "PARCIAL", "CANCELADO", "CONFERIDO", "FEITO"].indexOf(r.situacao) >= 0;
+    r.pode_ok = (meu || adm) && ["ERRO", "PARCIAL", "CONFERIDO"].indexOf(r.situacao) >= 0;
   });
   return { ok: true, pedidos: rows, agora: new Date().toISOString() };
 }
@@ -155,17 +159,21 @@ function corrMudar_(sess, p, acao) {
     if (acao === "cancelar") {
       if (r.situacao !== "NA FILA") return { ok: false, erro: "JA_RODOU", situacao: r.situacao };
       nova = "CANCELADO";
+    } else if (acao === "ok") {
+      if (["ERRO", "PARCIAL", "CONFERIDO"].indexOf(r.situacao) < 0) return { ok: false, erro: "SEM_PROBLEMA", situacao: r.situacao };
+      nova = "FEITO";
     } else {
       if (r.situacao === "NA FILA" || r.situacao === "RODANDO") return { ok: false, erro: "AINDA_NA_FILA", situacao: r.situacao };
       nova = "NA FILA";
     }
     var hist = (r.historico || []).slice(-30), agora = new Date().toISOString();
-    hist.push({ acao: acao === "cancelar" ? "cancelou" : "pediu de novo", por: eu, em: agora });
+    var rotulo = acao === "cancelar" ? "cancelou" : acao === "ok" ? "deu ok" : "pediu de novo";
+    hist.push({ acao: rotulo, por: eu, em: agora, antes: r.situacao });
     var corpo = { situacao: nova, historico: hist };
     if (nova === "NA FILA") { corpo.iniciado_em = null; corpo.concluido_em = null; }
     /* só muda se ninguém mexeu no meio (o robô pode ter pegado o pedido agora) */
     corrRest_("patch", "correcoes_projeto?id=eq." + id + "&situacao=eq." + encodeURIComponent(r.situacao), corpo, "return=minimal");
-    console.log("CORREÇÕES: " + eu + " " + (acao === "cancelar" ? "cancelou" : "pediu de novo") + " " + id);
+    console.log("CORREÇÕES: " + eu + " " + rotulo + " " + id);
     return { ok: true, situacao: nova };
   } finally { lock.releaseLock(); }
 }
