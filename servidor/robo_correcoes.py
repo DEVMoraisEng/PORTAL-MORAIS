@@ -52,7 +52,7 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-VERSAO = "c9"
+VERSAO = "c10"
 AQUI = pathlib.Path(__file__).resolve().parent
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
 CONFIG = CENTRAL / "robos-portal.json"
@@ -257,7 +257,9 @@ def achar_rvt(pasta: pathlib.Path) -> tuple[pathlib.Path | None, list[str]]:
 
 
 def achar_pdf_aprovacao(rvt: pathlib.Path) -> pathlib.Path | None:
-    cands = [f for f in rvt.parent.glob("*.pdf") if nz(f.name).startswith("ARQ APROVACAO")]
+    fora = ("ERRADO", "ANTIGO", "VELHO", "OLD", "COPIA", "ROBO PDF")   # 01/12: havia "… - ERRADO.pdf" na pasta
+    cands = [f for f in rvt.parent.glob("*.pdf") if nz(f.name).startswith("ARQ APROVACAO")
+             and not any(x in nz(f.name) for x in fora)]
     cands.sort(key=lambda f: f.stat().st_mtime, reverse=True)
     return cands[0] if cands else None
 
@@ -473,6 +475,7 @@ def _entregar(supa, cfg, ped, res, situacao, saida, pdf_novo) -> None:
     diag = saida / "diagnostico.txt"          # conversa completa da IA com o Revit (para achar a causa de um erro)
     if diag.exists():
         subir.append((diag, "text/plain"))
+    subir += [(png, "image/png") for png in sorted(saida.glob("*.png"))[:12]]   # c10: imagem de cada vista mexida
     for arq, tipo in subir:
         caminho = "%s/saida/%s" % (pid, re.sub(r"[^A-Za-z0-9 ._-]+", "", unicodedata.normalize("NFD", arq.name)
                                               .encode("ascii", "ignore").decode()).replace(" ", "_"))

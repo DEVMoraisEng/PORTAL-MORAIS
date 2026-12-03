@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Motor do robô de correções (servidor/correcoes_motor.py): conversa com a IA (falsa), ferramentas no Revit
-(falso), salvar e trocar o PDF de aprovação."""
+(falso), salvar e trocar o PDF de aprovação. Os testes de conversa livre usam "modo": "livre" (o padrão, desde
+01/12, é o modo "rotinas" — ver tests/test_correcoes_rotinas.py)."""
 import base64
 import io
 import json
@@ -83,7 +84,7 @@ def test_conversa_inteira_salva_e_troca_o_pdf(tmp_path):
     rv = RevitFalso(arq)
     ped = {"obra": "TB 19 QD 50 LT 09", "prefeitura": "SC", "obs": "",
            "anexos": [{"caminho": "x/entrada/1-despacho.png", "papel": "despacho"}]}
-    r = M.rodar(ped, {"ia_chave_arquivo": str(chave)}, rvt, entrada, saida, log=lambda *_: None, revit=rv, urlopen=urlopen)
+    r = M.rodar(ped, {"ia_chave_arquivo": str(chave), "modo": "livre"}, rvt, entrada, saida, log=lambda *_: None, revit=rv, urlopen=urlopen)
     assert [i["status"] for i in r["itens"]] == ["FEITO", "NAO_E_PROJETO"]
     rotas = [c[0] for c in rv.chamadas]
     assert rotas[0] == "abrir" and "salvar" in rotas and rotas[-1] == "pdf" and rv.fechou
@@ -110,7 +111,7 @@ def test_sem_item_feito_nao_salva_nem_mexe_no_pdf(tmp_path):
         {"content": [uso("a", "registrar_item", {"pedido": "CPF", "status": "FALHOU", "motivo": "falta a escritura"}),
                      uso("b", "concluir", {"pranchas_pdf": [1]})], "usage": {}}])
     rv = RevitFalso(arq)
-    r = M.rodar({"obra": "X", "prefeitura": "GYN", "anexos": []}, {"ia_chave_arquivo": str(chave)}, rvt, entrada, saida,
+    r = M.rodar({"obra": "X", "prefeitura": "GYN", "anexos": []}, {"ia_chave_arquivo": str(chave), "modo": "livre"}, rvt, entrada, saida,
                 log=lambda *_: None, revit=rv, urlopen=urlopen)
     assert r["pdf"] is None and "salvar" not in [c[0] for c in rv.chamadas] and rv.fechou
 
