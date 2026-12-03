@@ -609,11 +609,68 @@ _JS_TABELA = """
 """
 
 
-def ler_tabela(page):
+# 03/12/26: Contatos > Clientes do MC virou grade nova (MUI DataGrid): não tem mais <table>, as linhas são
+# [role=row][data-id] e as células [role=gridcell]. A grade só desenha as linhas que cabem na tela (virtualização):
+# por isso a leitura rola a área da grade e junta as linhas pelo data-id.
+_JS_GRADE = """
+() => {
+  const grade = document.querySelector('.MuiDataGrid-root, [role=grid]');
+  if (!grade) return null;
+  const cabs = [...grade.querySelectorAll('[role=columnheader]')];
+  const campos = cabs.map(h => h.getAttribute('data-field') || '');
+  const cab = cabs.map(h => h.textContent.trim());
+  const linhas = [...grade.querySelectorAll('[role=row][data-id]')].map(r => {
+    const cel = {};
+    r.querySelectorAll('[role=gridcell], [role=cell]').forEach(c => { cel[c.getAttribute('data-field') || ''] = c.textContent.trim(); });
+    return { id: r.getAttribute('data-id'), cel: campos.map(f => cel[f] == null ? '' : cel[f]) };
+  });
+  const sc = grade.querySelector('.MuiDataGrid-virtualScroller');
+  return { cab, linhas, topo: sc ? sc.scrollTop : 0, max: sc ? sc.scrollHeight - sc.clientHeight : 0 };
+}
+"""
+_JS_GRADE_ROLAR = """
+(passo) => { const sc = document.querySelector('.MuiDataGrid-virtualScroller'); if (!sc) return false;
+  const antes = sc.scrollTop; sc.scrollTop = antes + passo; sc.dispatchEvent(new Event('scroll')); return sc.scrollTop > antes; }
+"""
+
+
+def ler_grade(page, voltas=200):
+    """Lê a grade MUI inteira da página atual (rolando a área virtualizada). None se não houver grade."""
     try:
-        return page.evaluate(_JS_TABELA)
+        g = page.evaluate(_JS_GRADE)
     except Exception:
         return None
+    if not g:
+        return None
+    vistos, linhas = set(), []
+    for _ in range(voltas):
+        for l in g["linhas"]:
+            if l["id"] not in vistos:
+                vistos.add(l["id"])
+                linhas.append(l["cel"])
+        try:
+            if not page.evaluate(_JS_GRADE_ROLAR, 400):
+                break
+        except Exception:
+            break
+        page.wait_for_timeout(250)
+        try:
+            g = page.evaluate(_JS_GRADE) or g
+        except Exception:
+            break
+    try:
+        page.evaluate("() => { const sc = document.querySelector('.MuiDataGrid-virtualScroller'); if (sc) sc.scrollTop = 0; }")
+    except Exception:
+        pass
+    return {"cab": g["cab"], "linhas": linhas}
+
+
+def ler_tabela(page):
+    try:
+        t = page.evaluate(_JS_TABELA)
+    except Exception:
+        t = None
+    return t if t else ler_grade(page)
 
 
 # Troca o "Exibir N por página" para o maior número disponível.
@@ -636,6 +693,8 @@ _JS_MAIOR_PAGINA = """
 def maior_pagina(page):
     try:
         r = page.evaluate(_JS_MAIOR_PAGINA)
+        if r is None:
+            r = _maior_pagina_mui(page)     # 03/12/26: paginação nova (MUI) não é <select>
         esperar(page)
         page.wait_for_timeout(1500)
         return r
@@ -643,9 +702,33 @@ def maior_pagina(page):
         return None
 
 
+def _maior_pagina_mui(page):
+    """'Linhas por página' da grade MUI: abre a lista e escolhe o maior número."""
+    combo = page.locator(".MuiTablePagination-root [role=combobox], .MuiTablePagination-select, "
+                         ".MuiTablePagination-root [aria-haspopup=listbox]").first
+    if not combo.count():
+        return None
+    combo.click(timeout=5000)
+    page.wait_for_timeout(500)
+    ops = page.locator("[role=listbox] [role=option]")
+    nums = []
+    for i in range(ops.count()):
+        t = (ops.nth(i).inner_text() or "").strip()
+        if t.isdigit():
+            nums.append((int(t), i))
+    if not nums:
+        page.keyboard.press("Escape")
+        return None
+    maior, i = max(nums)
+    ops.nth(i).click(timeout=5000)
+    return maior
+
+
 def proxima_pagina(page):
     """Clica em 'próxima' da paginação. False se não houver/desabilitado."""
-    for sel in ["a[aria-label*=Next i]", "a[aria-label*=Próx i]", "li.next:not(.disabled) a",
+    for sel in ["button[aria-label='Go to next page']", "button[aria-label*='próxima página' i]",
+                "button[aria-label*='next page' i]",      # 03/12/26: paginação MUI da grade nova
+                "a[aria-label*=Next i]", "a[aria-label*=Próx i]", "li.next:not(.disabled) a",
                 "button[aria-label*=next i]", "text=»", "text=›"]:
         loc = page.locator(sel)
         if loc.count():

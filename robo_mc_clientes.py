@@ -71,18 +71,18 @@ def voltar_lista(page):
         page.goto(URL_LISTA[0])
     else:
         ir_menu(page, "Contatos", "Clientes")
-    page.locator("table tbody tr").first.wait_for(state="visible", timeout=20000)
+    page.locator("table tbody tr, [role=row][data-id]").first.wait_for(state="visible", timeout=30000)   # 03/12/26: grade nova do MC
     page.wait_for_timeout(500)
 
 
 def ler_clientes_mc(page):
     ir_menu(page, "Contatos", "Clientes")
-    page.locator("table tbody tr").first.wait_for(state="visible", timeout=20000)
+    page.locator("table tbody tr, [role=row][data-id]").first.wait_for(state="visible", timeout=30000)   # 03/12/26: grade nova do MC
     URL_LISTA[0] = page.url
     foto(page, "clientes_lista")
     maior_pagina(page)
     vistos, lista, voltas = set(), [], 0
-    while voltas < 50:
+    while voltas < 200:
         voltas += 1
         t = ler_tabela(page)
         if not t:
@@ -117,11 +117,11 @@ def ler_cadastro(page, nome):
     RÁPIDO: espera o elemento certo aparecer, e não a rede "parar" — o MC fica
     fazendo chamadas o tempo todo, e esperar a rede parar custava ~15 s por
     passo (era isso que fazia a rodada levar mais de 20 min)."""
-    busca = page.locator("input[placeholder*=busca i], input[placeholder*=Digite i]").first
+    busca = page.locator("input[placeholder*=busca i], input[placeholder*=Digite i], input[placeholder='Buscar']").first
     busca.fill(nome)
-    alvo = page.locator("table tbody tr").filter(has_text=nome).first
+    alvo = page.locator("table tbody tr, [role=row][data-id]").filter(has_text=nome).first
     alvo.wait_for(state="visible", timeout=15000)
-    alvo.locator("td").nth(1).click()
+    alvo.locator("td, [role=gridcell], [role=cell]").nth(1).click()
     page.get_by_text("Cadastro de Cliente", exact=False).first.wait_for(state="visible", timeout=15000)
     page.wait_for_timeout(700)      # os campos são preenchidos logo depois do título
     foto(page, "cadastro_" + N(nome)[:30].replace(" ", "_"), sensivel=True)
