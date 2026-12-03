@@ -672,6 +672,8 @@ def _trabalhar_rotinas(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos
             mudou = mudou or bool(item.get("mudou"))
             sessao.diario("rotina %s %s -> %s · %s · %s" % (i["rotina"], json.dumps(i["params"], ensure_ascii=False),
                                                            item.get("status"), item.get("feito"), item.get("motivo")))
+            for linha in item.pop("diag", None) or []:
+                sessao.diario("    " + str(linha)[:1500])
         sessao.itens.append(item)
         sessao.passos.append("Item %s: %s" % (item["status"], item["pedido"][:120]))
     progresso("salvando e exportando o PDF", sessao.passos)

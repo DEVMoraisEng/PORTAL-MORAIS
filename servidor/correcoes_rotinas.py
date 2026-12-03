@@ -147,7 +147,7 @@ import json, re, math, unicodedata
 from System.Collections.Generic import List
 FT = 0.3048
 M = 1.0 / FT
-RES = {"status": "FALHOU", "feito": [], "motivo": "", "avisos": [], "vistas": [], "mudou": False}
+RES = {"status": "FALHOU", "feito": [], "motivo": "", "avisos": [], "vistas": [], "mudou": False, "diag": []}
 
 def iv(i):
     try:
@@ -542,6 +542,8 @@ def fechar_paredes(v, tirados):
             continue                 # só parede cortada pelo corte
         wa, wb = faixa(cantos(bb), R)
         paredes.append((w, wa, wb, bb.Min.Z, bb.Max.Z))
+    RES["diag"].append(u"corte: plano d=%.3f m; paredes cortadas: %s" % (d * FT, [u"%d s=%.2f..%.2f z=%.2f..%.2f" % (
+        eid(pw_), pa_ * FT, pb_ * FT, pz0_ * FT, pz1_ * FT) for (pw_, pa_, pb_, pz0_, pz1_) in paredes]))
     existentes = []
     for e in FilteredElementCollector(doc, v.Id).OwnedByView(v.Id).ToElements():
         if isinstance(e, CurveElement) and not e.IsHidden(v):
@@ -559,6 +561,8 @@ def fechar_paredes(v, tirados):
             continue
         ea, eb = faixa(cantos(bb), R)
         z0, z1 = bb.Min.Z, bb.Max.Z
+        RES["diag"].append(u"tirado %d (%s) s=%.2f..%.2f z=%.2f..%.2f" % (eid(e), e.Category.Name if e.Category else u"?",
+                                                                         ea * FT, eb * FT, z0 * FT, z1 * FT))
         for (w, wa, wb, wz0, wz1) in paredes:
             if not (eb >= wa - tol and ea <= wb + tol):
                 continue
@@ -996,7 +1000,8 @@ def rodar(revit, rotina: str, params: dict, folha: int, pedido: str = "", saida:
     res = ler_res(r)
     item = {"pedido": pedido, "rotina": rotina, "status": res.get("status") or "FALHOU",
             "feito": "; ".join(res.get("feito") or [])[:1500], "motivo": str(res.get("motivo") or "")[:600],
-            "avisos": res.get("avisos") or [], "mudou": bool(res.get("mudou")), "imagens": []}
+            "avisos": res.get("avisos") or [], "mudou": bool(res.get("mudou")), "imagens": [],
+            "diag": res.get("diag") or []}
     if item["avisos"]:
         item["motivo"] = (item["motivo"] + " · " if item["motivo"] else "") + " · ".join(item["avisos"])[:600]
     for vid in res.get("vistas") or []:
