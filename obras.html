@@ -314,13 +314,26 @@ html[data-tema="escuro"] .tile>b{color:var(--text)}
 .blk{background:var(--sup);border:1px solid var(--border2);border-radius:14px;padding:12px 14px}
 .blk-h{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 /* 03/12/26: proprietário e documentos (Resumo e Dados) */
-.prop-dados{margin:12px 0 4px}
-.prop-dono{border-top:1px dashed var(--border2);padding-top:8px;margin-top:8px}.prop-dono:first-child{border-top:0;padding-top:0;margin-top:0}
-.prop-nome{display:flex;flex-direction:column;margin-bottom:6px}.prop-nome span{font-size:9.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--text4)}
-.prop-nome b{font-size:13.5px;color:var(--azul)}
-.prop-sub{font-size:10.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--text3);margin:10px 0 4px}
+.prop-dados{margin:12px 22px 4px}
+/* 03/12/26: proprietário em cards (pedido do Morais: "muito no limite") */
+.prop-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px;align-items:start}
+.prop-card{min-width:0;background:var(--sup2);border:1px solid var(--border2);border-left:4px solid var(--azul);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.prop-card.real{border-left-color:var(--verde)}
+.prop-card.conta-obra{border-left-color:var(--teal)}
+.pc-h{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pc-papel{align-self:flex-start;font-size:9.5px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--azul);background:var(--bg3);border-radius:20px;padding:3px 9px}
+.prop-card.real .pc-papel{color:var(--verde)}
+.pc-nome{font-size:15px;font-weight:800;color:var(--text);line-height:1.25;overflow-wrap:anywhere}
+.pc-doc{font-size:12px;color:var(--text3);font-weight:600}
+.pc-sec{background:var(--sup);border:1px solid var(--border2);border-radius:10px;padding:10px 12px;min-width:0}
+.pc-sec>h5{margin:0 0 8px;font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--text3)}
+.pc-campos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px 16px}
+.pc-i{display:flex;flex-direction:column;gap:2px;min-width:0}.pc-i.pc-lg{grid-column:1/-1}
+.pc-i span{font-size:9.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--text4)}
+.pc-i b{font-size:13px;font-weight:600;color:var(--text);line-height:1.35;overflow-wrap:anywhere}
+.pc-i b.vz{color:var(--text4)}
 .prop-blk .lk{min-width:32px}
-@media (max-width:600px){ .prop-blk .infos.col2{grid-template-columns:minmax(0,1fr)} .prop-blk .lk{min-height:44px;min-width:44px} }
+@media (max-width:600px){ .prop-dados{margin:12px 12px 4px} .prop-card{padding:12px} .pc-sec{padding:9px 10px} .prop-blk .lk{min-height:44px;min-width:44px} }
 .blk-h>b{font-family:'Barlow Condensed';font-size:15px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--azul)}
 .blk .hero{border-width:1px 1px 1px 5px;padding:10px 12px}
 .blk .h-st{width:40px;height:40px;font-size:17px}
@@ -2331,22 +2344,37 @@ function propBlocoHtml(o){
 }
 function propCorpoHtml(o){
   const r=PROP_OBRA[o.id];
-  const item=(k,v)=>`<div><span>${esc(k)}</span><b class="${v?"":"vz"}">${v?esc(v):"—"}</b></div>`;
-  if(!r||r.carregando) return `<div class="infos col2">${item("Proprietário",o.proprietario)}${item("Proprietário real",o.proprietario_real)}</div>
-    <div class="ajuda">${r&&r.carregando?"Carregando os documentos do cadastro…":""}</div>`;
-  if(!r.ok) return `<div class="infos col2">${item("Proprietário",o.proprietario)}${item("Proprietário real",o.proprietario_real)}</div>
-    <div class="ajuda">⚠ Não consegui ler o cadastro do proprietário (${esc(errMsg(r))}).</div>`;
-  let h="";
+  const item=(k,v,lg)=>`<div class="pc-i${lg?" pc-lg":""}"><span>${esc(k)}</span><b class="${v?"":"vz"}">${v?esc(v):"—"}</b></div>`;
+  const sec=(t,itens)=>itens?`<div class="pc-sec"><h5>${esc(t)}</h5><div class="pc-campos">${itens}</div></div>`:"";
+  const cardSimples=(papel,nome,cls,extra)=>`<div class="prop-card ${cls}"><div class="pc-h"><span class="pc-papel">${esc(papel)}</span><div class="pc-nome">${esc(nome||"—")}</div></div>${extra||""}</div>`;
+  const clsDe=p=>/REAL/i.test(p||"")?"real":"";
+  if(!r||r.carregando||!r.ok){
+    const aviso=!r||r.carregando?(r?"Carregando os documentos do cadastro…":""):`⚠ Não consegui ler o cadastro do proprietário (${esc(errMsg(r))}).`;
+    return `<div class="prop-cards">${cardSimples("Proprietário",o.proprietario,"")}${cardSimples("Proprietário real",o.proprietario_real,"real")}</div>${aviso?`<div class="ajuda">${aviso}</div>`:""}`;
+  }
+  let h=`<div class="prop-cards">`;
   (r.donos||[]).forEach(d=>{
-    if(d.mesmo){ h+=`<div class="prop-dono"><div class="prop-nome"><span>${esc(d.papel)}</span><b>${esc(d.nome)}</b></div><div class="ajuda">Mesmo cadastro do proprietário.</div></div>`; return; }
+    const cls=clsDe(d.papel);
+    if(d.mesmo){ h+=cardSimples(d.papel,d.nome,cls,`<div class="ajuda" style="margin:0">Mesmo cadastro do proprietário.</div>`); return; }
     const c=d.cadastro;
-    h+=`<div class="prop-dono"><div class="prop-nome"><span>${esc(d.papel)}</span><b>${esc(d.nome||"—")}</b></div>`+
-      (!c?`<div class="ajuda">⚠ Não achei "${esc(d.nome||"")}" no CADASTRO DE PROPRIETÁRIOS do Notion — confira o nome.</div>`
-        :`<div class="infos col2">${(c.documentos||[]).map(x=>item(x.rotulo,x.valor)).join("")||item("Documentos","")}</div>`+
-         ((c.conta||[]).length?`<div class="prop-sub">Conta bancária do cadastro</div><div class="infos col2">${c.conta.map(x=>item(x.rotulo,x.valor)).join("")}</div>`:""))+`</div>`;
+    if(!c){ h+=cardSimples(d.papel,d.nome,cls,`<div class="ajuda" style="margin:0">⚠ Não achei "${esc(d.nome||"")}" no CADASTRO DE PROPRIETÁRIOS do Notion — confira o nome.</div>`); return; }
+    const docs=c.documentos||[], v=rot=>{ const x=docs.find(y=>y.rotulo===rot); return x?x.valor:""; };
+    const pj=/^PJ$/i.test(v("Nascimento"))||/\d{2}\.?\d{3}\.?\d{3}\/?\d{4}/.test(v("CPF/CNPJ"));
+    const usados=new Set();
+    const pega=(rots,lgs)=>rots.map(k=>{ usados.add(k); let val=v(k); if(k==="Nascimento"&&/^PJ$/i.test(val)) return ""; return val?item(k.replace(/ do representante$/,""),val,(lgs||[]).indexOf(k)>=0):""; }).join("");
+    usados.add("CPF/CNPJ");
+    const ident=pega(["RG","Nascimento","Estado civil","Nacionalidade","Profissão","E-mail"]);
+    const ender=pega(["Endereço / sede"],["Endereço / sede"]);
+    const rep=pega(["Representante","CPF do representante","RG do representante","Estado civil do representante","Nacionalidade do representante","E-mail do representante"]);
+    const resto=docs.filter(x=>!usados.has(x.rotulo)).map(x=>item(x.rotulo,x.valor)).join("");
+    const conta=(c.conta||[]).map(x=>item(x.rotulo,x.valor)).join("");
+    h+=`<div class="prop-card ${cls}"><div class="pc-h"><span class="pc-papel">${esc(d.papel)}</span><div class="pc-nome">${esc(d.nome||"—")}</div>
+        ${v("CPF/CNPJ")?`<div class="pc-doc">${pj?"CNPJ":"CPF"} ${esc(v("CPF/CNPJ"))}${pj?" · pessoa jurídica":""}</div>`:""}</div>
+      ${sec(pj?"Empresa":"Identificação",ident+resto)}${sec(pj?"Sede":"Endereço",ender)}${sec("Representante legal",rep)}${sec("Conta bancária do cadastro",conta)}
+      ${!ident&&!ender&&!rep&&!conta&&!resto?`<div class="ajuda" style="margin:0">Cadastro sem documentos preenchidos.</div>`:""}</div>`;
   });
-  h+=`<div class="prop-sub">Conta bancária da obra</div><div class="infos col2">${item("Conta",r.contaObra||o.conta)}</div>`;
-  return h;
+  h+=`<div class="prop-card conta-obra"><div class="pc-h"><span class="pc-papel">Conta bancária da obra</span><div class="pc-nome">${esc(r.contaObra||o.conta||"—")}</div></div></div>`;
+  return h+`</div>`;
 }
 async function carregarProprietario(id,forcar){
   if(!forcar&&PROP_OBRA[id]&&(PROP_OBRA[id].ok||PROP_OBRA[id].carregando)) return;
