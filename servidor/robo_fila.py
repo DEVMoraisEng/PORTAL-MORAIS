@@ -1079,8 +1079,44 @@ def garantir_tarefa_correcoes(rodar=subprocess.run, agora=time.time) -> str | No
         return "falhou"
 
 
+#: 03/12: a memória do Analista de Projetos aprende com cada pedido de correção assim que ele chega
+#: (servidor/analista_aprende.py). Confere no máximo a cada ANALISTA_A_CADA_S; um pedido por vez.
+MARCA_ANALISTA = CENTRAL / "analista-ultima.txt"
+MARCA_ANALISTA_PUBLICADO = CENTRAL / "analista-publicado.txt"
+ANALISTA_A_CADA_S = 120
+
+
+def alimentar_analista(agora=time.time) -> str | None:
+    try:
+        if MARCA_ANALISTA.exists() and agora() - MARCA_ANALISTA.stat().st_mtime < ANALISTA_A_CADA_S:
+            return None
+        CENTRAL.mkdir(parents=True, exist_ok=True)
+        MARCA_ANALISTA.write_text(dt.datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+        import analista_aprende as A
+        import robo_correcoes as C
+        import correcoes_motor as M
+        cfg = C.ler_config()
+        r = A.rodada(C.Supa(cfg["_supa_url"], cfg["_supa_key"]), cfg, log=lambda m: log(m, tela=False),
+                     chamar_ia=lambda k, corpo: M.chamar_ia(k, corpo, tentativas=2))
+        if r["mudou"] or not MARCA_ANALISTA_PUBLICADO.exists():
+            A.escrever_dist()
+            robos = json.loads(CONFIG.read_text(encoding="utf-8-sig")).get("robos") or {}
+            pub = publicar_arquivo(robos, A.ARQ_DIST, "Memória do Analista de Projetos %s (servidor) [skip ci]"
+                                   % dt.datetime.now().strftime("%Y-%m-%d %H:%M"))
+            if pub in ("publicado", "sem mudança"):
+                MARCA_ANALISTA_PUBLICADO.write_text(dt.datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
+            log("[analista] memória: %s (%d pedido(s) lido(s), regras novas: %s)" % (pub, r["lidos"], r["novas"] or "-"), tela=False)
+            return pub
+        return "em dia"
+    except Exception as e:
+        log("[analista] FALHOU %s: %s" % (type(e).__name__, str(e)[:150]), tela=False)
+        return "falhou"
+
+
 def cuidar_correcoes(rodar=subprocess.run, soltar=None) -> str | None:
     """Garante a tarefa e atende o "rodar agora" do dono. Nunca atrapalha a fila."""
+    alimentar_analista()
     try:
         estado = garantir_tarefa_correcoes(rodar)
         if CORRECOES_AGORA.exists() and estado != "falhou":

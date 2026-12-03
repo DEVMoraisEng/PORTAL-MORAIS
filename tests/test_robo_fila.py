@@ -692,6 +692,7 @@ def test_tarefa_das_correcoes_do_jeito_da_pasta():
 def test_rodar_agora_das_correcoes_solta_a_tarefa(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "CORRECOES_AGORA", tmp_path / "CORRECOES_AGORA.txt")
     monkeypatch.setattr(R, "garantir_tarefa_correcoes", lambda rodar=None: "existe")
+    monkeypatch.setattr(R, "alimentar_analista", lambda: None)
     monkeypatch.setattr(R, "log", lambda *a, **k: None)
     soltas = []
     soltar = lambda nome: (soltas.append(nome) or True, "")

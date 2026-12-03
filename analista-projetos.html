@@ -124,6 +124,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 .docs label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
 .regra{padding:8px 14px;border-top:1px solid var(--border2);font-size:13px;display:grid;grid-template-columns:74px 1fr;gap:10px}
 .regra code{font-family:ui-monospace,Consolas,monospace;font-size:10.5px;color:var(--text4)}
+.regra small.apr{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:5px;background:var(--bg3);color:var(--text3)}
 .resumo{padding:12px 14px;margin:0;border-top:1px solid var(--border2)}
 .rodape{font-size:11px;color:var(--text4);text-align:right}
 .seg.modo{margin-bottom:6px;grid-template-columns:repeat(2,1fr)}
@@ -437,9 +438,9 @@ function telaRegras(){
   let h = `<div class="selo ${p}"><div><b>${escH(R.nome)}</b><span>${escH(R.lei)}</span></div><em>${todasRegras(p).length} itens conferidos</em></div>`;
   for (const [g, rs] of R.grupos){
     h += `<div class="bloco"><h3>${escH(g)} <em>${rs.length}</em></h3>` +
-      rs.map(r => `<div class="regra"><code>${r[0]}${r[1]===3?" ●":""}</code><span>${escH(r[2])}</span></div>`).join("") + `</div>`;
+      rs.map(r => `<div class="regra"><code>${r[0]}${r[1]===3?" ●":""}</code><span>${escH(r[2])}${r[3]?`<small class="apr">${escH(r[3])}</small>`:""}</span></div>`).join("") + `</div>`;
   }
-  h += `<p class="dica">● exigência que voltou repetidas vezes nas correções.</p>` + blocoDocs(p);
+  h += `<p class="dica">● exigência que voltou repetidas vezes nas correções. As regras "C-APR"/"G-APR" e as contagens vêm dos despachos mandados na aba Correções de Projeto (o servidor lê cada pedido assim que ele chega).</p>` + blocoDocs(p);
   $("out").innerHTML = h;
 }
 function blocoDocs(p){
@@ -905,6 +906,31 @@ duvPainel();
 $("run").onclick=analisar;
 $("stop").onclick=()=>{ if (S.ctl) S.ctl.abort(); log("Parando depois das leituras em andamento…"); };
 telaRegras();
+/* 03/12/26: MEMÓRIA DO ANALISTA — cada pedido da aba Correções de Projeto é lido pelo servidor
+   (servidor/analista_aprende.py): item que nenhuma regra cobria vira regra nova (C-APR-n / G-APR-n) e cada regra
+   ganha a contagem de quantas vezes a prefeitura pediu. dist/analista_regras.json junta tudo aqui, no checklist
+   que vai para a IA e na tela. */
+const APR = { visto:{} };
+function aplicarAprendidas(j){
+  if (!j || !j.regras) return;
+  for (const p of ["SC","GYN"]){
+    const R = REGRAS[p], cont = (j.contagem||{})[p] || {};
+    for (const [, rs] of R.grupos) for (const r of rs){
+      const n = cont[r[0]]; if (n && !/^[CG]-APR-/.test(r[0])) r[3] = `pedida ${n}× nos despachos`;
+    }
+    for (const a of (j.regras[p]||[])){
+      if (!a || !a.id || !a.txt) continue;
+      const nota = `aprendida em ${String(a.desde||"").split("-").reverse().join("/")}${(cont[a.id]||a.vezes)>1?` · pedida ${cont[a.id]||a.vezes}×`:""}`;
+      if (APR.visto[a.id]){ APR.visto[a.id][2]=a.txt; APR.visto[a.id][3]=nota; continue; }
+      let g = R.grupos.find(x=>x[0]===a.grupo);
+      if (!g){ g = R.grupos.find(x=>x[0]==="Aprendidas com as correções"); if(!g){ g=["Aprendidas com as correções",[]]; R.grupos.push(g); } }
+      const linha = [a.id, a.peso===3?3:a.peso===1?1:2, a.txt, nota];
+      g[1].push(linha); APR.visto[a.id]=linha;
+    }
+  }
+  if (!S.laudo && !S.ctl) telaRegras();
+}
+lerEstaticoJa("analista_regras.json", "analista_regras", aplicarAprendidas);
 /* 19/11/26: liberado para todos os logins do portal (pedido do Morais) — sem conferir a coluna ACESSOS. */
 {
   chamar({action:"analistaVersao"}, 30000).then(j=>{

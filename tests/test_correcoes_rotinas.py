@@ -318,3 +318,35 @@ def test_rotina_quarto_empregada_no_catalogo_e_no_plano():
     assert "quarto_empregada" in R.CATALOGO and "quarto_empregada" in R.CODIGO
     assert "QUARTO DE EMPREGADA" in R.montar("quarto_empregada", {"folha": 1})
     assert "quarto_empregada" in R.instrucoes_plano("X", "Senador Canedo")
+
+
+def _trecho(codigo, ate):
+    return codigo.split(ate)[0]
+
+
+def test_data_da_prancha_mantem_o_formato():
+    """03/12: rotina data_prancha — troca só a data, no formato que já estava."""
+    import unicodedata
+    esc = {"re": re, "PARAMS": {"hoje": {"dmy": "03/12/2026", "dmy2": "03/12/26", "my": "12/2026", "mes": "DEZEMBRO/2026"}},
+           "N": lambda s: unicodedata.normalize("NFD", s).encode("ascii", "ignore").decode().upper()}
+    exec(_trecho(R.DATA, "def fazer"), esc)
+    nova = esc["nova"]
+    assert nova("15/08/2026") == "03/12/2026" and nova("DATA: 1/2/25") == "DATA: 03/12/26"
+    assert nova("08/2026") == "12/2026" and nova("AGOSTO/2026") == "DEZEMBRO/2026"
+    assert nova("março de 2026") == "DEZEMBRO/2026" and nova("sem data") is None
+
+
+def test_trocar_texto_acha_com_espaco_e_pontuacao_diferentes():
+    esc = {"re": re}
+    exec(_trecho(R.TEXTO, "def notas"), esc)
+    rx = esc["padrao"]("ART 128 LC 171/2008")
+    assert rx.search("MEMORIAL - ART. 128 - LC 171/2008") and rx.search("art.128 lc 171/2008")
+    assert not esc["padrao"]("LC 171/2008").search("LC 349/2022")
+
+
+def test_trocar_texto_sem_trocas_nem_vai_ao_revit(tmp_path):
+    rv = RevitFalso(tmp_path)
+    item = R.rodar(rv, "trocar_texto", {"trocas": [{"de": "ab", "para": "x"}]}, 1, pedido="Grafia")
+    assert item["status"] == "CONFERIR" and not rv.chamadas
+    p = R.limpar_params("trocar_texto", {"trocas": [{"de": "HABITAÇAO", "para": "HABITAÇÃO"}, "lixo", {"de": "x"}]})
+    assert p == {"trocas": [{"de": "HABITAÇAO", "para": "HABITAÇÃO"}]}
