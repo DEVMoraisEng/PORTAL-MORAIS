@@ -109,8 +109,8 @@ html[data-tema="escuro"] .lnk{color:var(--teal)}
 .v-pau{background:var(--div-bg);color:var(--div)}.v-poc{background:transparent;color:var(--text3);border:1px dashed var(--border)}
 .tag-cor{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;color:var(--c-cor)}
 .funil{display:flex;flex-direction:column;gap:8px}
-.funil .f{display:grid;grid-template-columns:200px 1fr 200px;gap:10px;align-items:center;font-size:13px}
-.funil .f>span:last-child{white-space:nowrap}
+.funil .f{display:grid;grid-template-columns:200px minmax(0,1fr) 340px;gap:10px;align-items:center;font-size:13px}
+.funil .f>span:last-child{min-width:0}
 .funil .bar{height:22px;background:var(--bg3);border-radius:6px;overflow:hidden}
 .funil .bar i{display:block;height:100%;background:var(--c-cli);border-radius:6px 4px 4px 6px}
 .funil .f b{font-family:'Barlow Condensed';font-size:20px}
@@ -197,6 +197,26 @@ td.nome{font-weight:600;min-width:150px}
 .cls-sel{font-size:16px;min-height:44px}
 details.lista>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;font-weight:700}
 details.lista>summary::-webkit-details-marker{display:none}
+/* v6 (03/12): capa e custo da Meta, colunas editáveis do Site */
+.thumb{width:44px;height:44px;object-fit:cover;border-radius:7px;border:1px solid var(--border2);flex:0 0 44px;background:var(--bg3)}
+.cnome{display:flex;align-items:center;gap:8px;justify-content:flex-start;text-align:left}
+.cnome .lnk{text-align:left}
+.fg-t{margin:14px 0 8px;padding-bottom:3px;border-bottom:1px solid var(--border2);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text3)}
+.fg-t small{font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;margin-left:6px}
+.dest.custo{border-left:4px solid var(--azul)}
+.capa{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:16px;margin-top:12px;align-items:start}
+.capa img{width:100%;max-height:380px;object-fit:contain;border-radius:10px;border:1px solid var(--border2);background:var(--bg3);display:block}
+.semcapa{border:1px dashed var(--border);border-radius:10px;padding:40px 10px;text-align:center;color:var(--text3);font-size:12.5px}
+.capa-txt{min-width:0}
+.txt-anuncio{margin-top:8px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;background:var(--bg2);border:1px solid var(--border2);border-radius:8px;padding:9px 11px}
+.r-tipo{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text3)}
+.h3c{margin:16px 0 6px;font-size:17px;text-transform:uppercase}
+@media(max-width:600px){.capa{grid-template-columns:1fr}}
+.ed{font:inherit;font-size:16px;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:8px 9px;min-height:44px;width:100%;min-width:170px}
+textarea.ed{min-width:220px;resize:vertical;line-height:1.35}
+.ed:focus{border-color:var(--verde)}
+.ed.salvando{opacity:.6}
+.ed.ok{border-color:var(--verde)}
 footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);font-size:11.5px}
 @media(max-width:600px){
   .hbar{padding:8px 12px}.htitle{font-size:19px}
@@ -246,10 +266,15 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
  *  - REDIRECIONAMENTO: leads clientes que a HyperFlow grava na planilha
  *    ATENDIMENTOS → botão de envio para a planilha da imobiliária, com alerta
  *    de quanto tempo está sem retorno; leads novos do site → só Hudson.
+ * v6 (03/12/26, PDF MELHORIA1): custo da Meta direto da API (investido, custo por lead, por cliente e por
+ *   cliente que finalizou o fluxo), "Desempenho dos anúncios/conjuntos" com capa ao clicar, funil sem as
+ *   imobiliárias e com % sobre os leads válidos, sem qualificado/desqualificado da Meta, "sem conversa" +
+ *   "sem classificação" = "sem número válido / sem conversa"; Site: colunas J e K editáveis, J preenchida
+ *   tira o lead de "não enviado", e o site não vai mais todo para o Hudson.
  * Servidor: apps-script/MarketingLeads.gs (PORTAL-LEITURA). Acesso:
  * "ANÁLISE DE MARKETING" na coluna ACESSOS do LOGINS (ADM/MASTER sempre).
  * ============================================================================ */
-const PAGINA_VERSAO = "v5";
+const PAGINA_VERSAO = "v6";
 const SESS = exigirSessao();
 const $ = s => document.querySelector(s);
 const escA = s => String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -280,18 +305,18 @@ async function api(payload){
   return r;
 }
 
-/* ===================== CLASSES ===================== */
+/* ===================== CLASSES (v6 — 03/12/26) =====================
+   "Sem conversa na HyperFlow" e "sem classificação" viram uma classe só: Sem número válido / sem conversa
+   (pedido do Morais, PDF MELHORIA1). Qualificado/desqualificado da Meta sai da tela. */
 const CLS = [
-  {id:"CLIENTE",           rot:"Clientes",            sw:"sw-cli", cor:"var(--c-cli)"},
-  {id:"CORRETOR",          rot:"Corretores",          sw:"sw-cor", cor:"var(--c-cor)"},
-  {id:"RESPONDEU E PAROU", rot:"Respondeu e parou",   sw:"sw-par", cor:"var(--c-par)"},
-  {id:"SEM RESPOSTA",      rot:"Sem resposta",        sw:"sw-sr",  cor:"var(--c-sr)"},
-  {id:"SEM CONVERSA",      rot:"Sem conversa na HyperFlow", sw:"sw-sc", cor:"var(--c-sc)"},
-  {id:"",                  rot:"Sem classificação",   sw:"sw-nc",  cor:"var(--c-nc)"}
+  {id:"CLIENTE",           rot:"Clientes",            sw:"sw-cli"},
+  {id:"CORRETOR",          rot:"Corretores",          sw:"sw-cor"},
+  {id:"RESPONDEU E PAROU", rot:"Respondeu e parou",   sw:"sw-par"},
+  {id:"SEM RESPOSTA",      rot:"Sem resposta",        sw:"sw-sr"},
+  {id:"INV",               rot:"Sem número válido / sem conversa", sw:"sw-nc"}
 ];
-const CLS_DE = Object.fromEntries(CLS.map(c=>[c.id,c]));
-function clsDe(l){ return CLS_DE[l.cls] ? l.cls : ""; }
-function statusMeta(st){ const s=String(st||"").toLowerCase(); if(s==="qualifiedlead") return "Q"; if(s==="disqualifiedlead") return "D"; return "N"; }
+const CLS_OK = ["CLIENTE","CORRETOR","RESPONDEU E PAROU","SEM RESPOSTA"];
+function clsDe(l){ return CLS_OK.includes(l.cls) ? l.cls : "INV"; }
 
 /* ===================== ESTADO ===================== */
 const ST = { sec:"camp", C:null, aba:"__dec", periodo:"tudo", L:null, fEnv:"nao", fOri:"todos", busca:"", conf:null, enviando:false, copiouHudson:false, ordem:{} };
@@ -306,11 +331,11 @@ function irPara(s){
 }
 
 /* ===================== CAMPANHAS ===================== */
-async function carregarCampanhas(){
-  $("#sec-camp").innerHTML='<div class="carregando">Lendo as planilhas de campanha…</div>';
-  const r = await api({ action:"mkCampanhas" });
+async function carregarCampanhas(forcar){
+  $("#sec-camp").innerHTML='<div class="carregando">Lendo as planilhas de campanha e a Meta…</div>';
+  const r = await api({ action:"mkCampanhas", forcar: !!forcar });
   if(!r.ok){ $("#sec-camp").innerHTML='<div class="aviso erro">'+escA(msgErro(r.erro))+'</div>'; return; }
-  ST.C=r; rotularCampanhas(r);
+  ST.C=r; rotularCampanhas(r); prepMeta(r.meta);
   if(!/^__/.test(ST.aba) && !r.abas.some(a=>a.nome===ST.aba)) ST.aba="__dec";
   rodape(r);
   desenharCampanhas();
@@ -327,51 +352,166 @@ function rotCamp(nome){ return (ST.rot&&ST.rot[nome])||nome; }
 function rodape(r){ $("#rodape").textContent = "Página "+PAGINA_VERSAO+" · Apps Script "+(r&&r.versao||"?")+" · lido em "+fmtDH(r&&r.geradoEm); }
 function fmtDH(iso){ if(!iso) return "—"; const m=String(iso).match(/(\d{4})-(\d\d)-(\d\d)T?(\d\d)?:?(\d\d)?/); if(!m) return iso; return m[3]+"/"+m[2]+(m[4]?" "+m[4]+":"+m[5]:""); }
 function fmtD(iso){ const m=String(iso||"").match(/(\d{4})-(\d\d)-(\d\d)/); return m? m[3]+"/"+m[2]+"/"+m[1] : "—"; }
-function hojeIso(){ const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); }
 function noPeriodo(l){
   if(ST.periodo==="tudo") return true;
   const dias={ "7":7, "15":15, "30":30 }[ST.periodo]||0;
   const lim=new Date(Date.now()-dias*86400000); const iso=new Date(lim.getTime()-lim.getTimezoneOffset()*60000).toISOString().slice(0,10);
   return (l.t||"").slice(0,10) >= iso;
 }
+function txtPeriodo(){ return ST.periodo==="tudo"?"todo o período":"últimos "+ST.periodo+" dias"; }
 function contar(leads){
-  const c={ n:leads.length, Q:0, D:0, N:0 }; CLS.forEach(x=>c[x.id]=0);
-  leads.forEach(l=>{ c[clsDe(l)]++; c[statusMeta(l.st)]++; });
+  const c={ n:leads.length }; CLS.forEach(x=>c[x.id]=0);
+  leads.forEach(l=>{ c[clsDe(l)]++; });
   return c;
 }
 function pct(a,b){ return b? Math.round(a*1000/b)/10 : 0; }
+function pctT(x){ return (Math.round((x||0)*1000)/10).toLocaleString("pt-BR")+"%"; }
+function fmtR(v){ return v==null||!isFinite(v) ? "—" : v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"}); }
+function fmtN(v){ return (v||0).toLocaleString("pt-BR"); }
 function pilha(c, alta){
   if(!c.n) return '<div class="pilha'+(alta?' alta':'')+'"><i class="sw-nc" style="flex:1"></i></div>';
   return '<div class="pilha'+(alta?' alta':'')+'" data-tip="'+escA(JSON.stringify(c))+'">'+CLS.filter(x=>c[x.id]).map(x=>'<i class="'+x.sw+'" style="flex:'+c[x.id]+'"></i>').join("")+'</div>';
 }
 function legenda(){ return '<div class="leg">'+CLS.map(x=>'<span><i class="'+x.sw+'"></i>'+escA(x.rot)+'</span>').join("")+'</div>'; }
-function kpis(c){
-  const k=(n,r,p,sw,ex)=>'<div class="kpi"'+(ex?' title="'+escA(ex)+'"':'')+'>'+(sw?'<i class="sw '+sw+'"></i>':'')+'<div class="n">'+n+'</div><div class="r">'+r+'</div>'+(p!=null?'<div class="p">'+p+'% dos leads</div>':'')+(ex?'<div class="p" style="font-size:11px">'+escA(ex)+'</div>':'')+'</div>';
+
+/* contagens + taxas. Válidos = leads menos os sem número válido / sem conversa */
+function metricas(ls){
+  const c=contar(ls);
+  const resp=c.CLIENTE+c.CORRETOR+c["RESPONDEU E PAROU"];
+  const comp=ls.filter(l=>clsDe(l)==="CLIENTE"&&l.completo).length;
+  const n=c.n, validos=n-c.INV;
+  return Object.assign(c,{ resp, comp, validos, tCli: n? c.CLIENTE/n : 0, tResp: n? resp/n : 0, tCor: n? c.CORRETOR/n : 0, tCliV: validos? c.CLIENTE/validos : 0 });
+}
+function dl(v,m){ return pctT(m.n? v/m.n : 0)+' dos leads'; }
+function dlv(v,m){ return dl(v,m)+' · '+pctT(m.validos? v/m.validos : 0)+' dos válidos'; }
+function kpis(m){
+  const k=(n,r,sub,sw)=>'<div class="kpi">'+(sw?'<i class="sw '+sw+'"></i>':'')+'<div class="n">'+n+'</div><div class="r">'+r+'</div>'+(sub?'<div class="p">'+sub+'</div>':'')+'</div>';
   return '<div class="kpis">'+
-    k(c.n,"Leads captados")+
-    k(c.Q,"Qualificados (Meta)",pct(c.Q,c.n),null,"Marcado como QualifiedLead na Central de leads da Meta")+
-    k(c.D,"Desqualificados (Meta)",pct(c.D,c.n),null,"Marcado como DisqualifiedLead na Central de leads da Meta")+
-    k(c.N,"Sem status na Meta",pct(c.N,c.n),null,"Ninguém marcou o lead na Central de leads da Meta (CREATED)")+
-    CLS.filter(x=>x.id!=="" || c[""]).map(x=>k(c[x.id],x.rot,pct(c[x.id],c.n),x.sw)).join("")+
+    k(m.n,"Leads captados")+
+    k(m.validos,"Leads válidos",dl(m.validos,m))+
+    k(m.CLIENTE,"Clientes",dlv(m.CLIENTE,m),"sw-cli")+
+    k(m.comp,"Finalizaram o fluxo",dlv(m.comp,m))+
+    k(m.CORRETOR,"Corretores",dlv(m.CORRETOR,m),"sw-cor")+
+    (m["RESPONDEU E PAROU"]? k(m["RESPONDEU E PAROU"],"Respondeu e parou",dl(m["RESPONDEU E PAROU"],m),"sw-par") : "")+
+    k(m["SEM RESPOSTA"],"Sem resposta",dl(m["SEM RESPOSTA"],m),"sw-sr")+
+    k(m.INV,"Sem número válido / sem conversa",dl(m.INV,m),"sw-nc")+
   '</div>';
 }
-function agrupar(leads, campo){
-  const g={}; leads.forEach(l=>{ const k=l[campo]||"(vazio)"; (g[k]=g[k]||[]).push(l); });
-  return Object.entries(g).map(([k,ls])=>{ const c=contar(ls), base=c.n-c["SEM CONVERSA"]-c[""], resp=c.CLIENTE+c.CORRETOR+c["RESPONDEU E PAROU"];
-    return Object.assign({ nome:k }, c, { base, resp, tResp: c.n? resp/c.n : -1 }); });
+
+/* ===================== META (v6) ===================== */
+function prepMeta(M){
+  if(!M||!M.ok) return;
+  M.dias.forEach(x=>{ const a=M.ads[x.a]||{}; x.an=a.n||""; x.sn=(M.sets||{})[x.s]||""; x.cn=(M.camps||{})[x.c]||""; });
+}
+function metaOk(){ const M=ST.C&&ST.C.meta; return !!(M&&M.ok); }
+/* campanhas (id e nome) dos leads — o gasto só conta o que é dessas campanhas */
+function filtroLeads(ls){
+  const camps=new Set(); ls.forEach(l=>{ if(l.campId) camps.add(l.campId); if(l.camp && !/^\(/.test(l.camp)) camps.add(l.camp); });
+  return { camps: camps.size? camps : null };
+}
+function gasto(f){
+  if(!metaOk()) return null;
+  const o={g:0,i:0,k:0,l:0,ads:new Set()};
+  ST.C.meta.dias.forEach(x=>{
+    if(!noPeriodo({t:x.d})) return;
+    if(f.de && x.d<f.de) return; if(f.ate && x.d>f.ate) return;
+    if(f.camps && !(f.camps.has(x.c)||f.camps.has(x.cn))) return;
+    if(f.ad!=null && !(x.an===f.ad || (f.adIds&&f.adIds.has(x.a)))) return;
+    if(f.set!=null && !(x.sn===f.set || (f.setIds&&f.setIds.has(x.s)))) return;
+    o.g+=x.g; o.i+=x.i; o.k+=x.k; o.l+=x.l; o.ads.add(x.a);
+  });
+  o.g=Math.round(o.g*100)/100;
+  return o;
+}
+function comGasto(g, f){
+  const G=gasto(f); g.G=G;
+  g.gasto = G? G.g : -1;
+  g.cpl = G&&g.n&&G.g? G.g/g.n : null;
+  g.cpc = G&&g.CLIENTE&&G.g? G.g/g.CLIENTE : null;
+  g.cpf = G&&g.comp&&G.g? G.g/g.comp : null;
+  return g;
+}
+function avisoMeta(){
+  const M=ST.C&&ST.C.meta;
+  if(M&&M.ok) return "";
+  const e=String(M&&M.erro||"");
+  if(!M||/SEM_TOKEN/.test(e)) return '<div class="aviso at" style="margin-top:12px">Custo por lead, por cliente e por cliente que finalizou o fluxo: falta conectar a Meta (token do usuário do sistema da BM no Apps Script — propriedade META_TOKEN).</div>';
+  return '<div class="aviso erro" style="margin-top:12px">Não consegui ler a Meta: '+escA(e)+'</div>';
+}
+/* o esquema de custo da 1ª página: investido · por lead · por cliente · por cliente que finalizou o fluxo */
+function custos(m, G){
+  if(!G) return avisoMeta();
+  const c=(d)=> d&&G.g? fmtR(G.g/d) : "—";
+  const dest=(r,n,p)=>'<div class="dest custo"><div class="r">'+r+'</div><div class="n">'+n+'</div><div class="p">'+p+'</div></div>';
+  return '<div class="fg-t">Custo na Meta <small>'+txtPeriodo()+'</small></div><div class="destaques">'+
+    dest("Investido",fmtR(G.g),fmtN(G.i)+" impressões · "+fmtN(G.k)+" cliques no link")+
+    dest("Custo por lead",c(m.n),m.n+" leads"+(m.validos!==m.n? ' · '+c(m.validos)+' por lead válido':''))+
+    dest("Custo por cliente",c(m.CLIENTE),m.CLIENTE+" clientes")+
+    dest("Custo por cliente que finalizou o fluxo",c(m.comp),m.comp+" finalizaram o fluxo")+
+  '</div>'+(G.g===0? '<p class="dica" style="margin-top:6px">Nenhum gasto da Meta casou com estes leads no período (campanha com outro nome na conta de anúncios?).</p>':'');
+}
+function metaAd(nome, adIds){
+  if(!metaOk()) return null; const A=ST.C.meta.ads;
+  if(adIds) for(const id of adIds){ if(A[id]) return Object.assign({id},A[id]); }
+  let ach=null; Object.keys(A).forEach(id=>{ if(A[id].n===nome && (!ach || (A[id].img&&!ach.img))) ach=Object.assign({id},A[id]); });
+  return ach;
+}
+function thumb(nome, adIds){
+  const a=metaAd(nome, adIds); if(!a||!a.img) return "";
+  return '<img class="thumb" src="'+escA(a.img)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">';
+}
+
+/* ===================== TABELAS ===================== */
+function grupos(ls, campo, F){
+  const g={}; ls.forEach(l=>{ const k=l[campo]||"(vazio)"; (g[k]=g[k]||[]).push(l); });
+  return Object.entries(g).map(([k,ls2])=>{
+    const adIds=new Set(ls2.map(l=>l.adId).filter(Boolean)), setIds=new Set(ls2.map(l=>l.setId).filter(Boolean));
+    const o=Object.assign({ nome:k, adIds, setIds }, metricas(ls2));
+    const f=Object.assign({}, F||filtroLeads(ls2));
+    if(campo==="ad"){ f.ad=k; f.adIds=adIds; } else if(campo==="adset"){ f.set=k; f.setIds=setIds; }
+    return comGasto(o, f);
+  });
+}
+/* anúncio/conjunto que gastou no período e não trouxe nenhum lead na planilha */
+function soMeta(lista, F, campo){
+  if(!metaOk() || !F || !F.camps) return lista;
+  const nomes=new Set(lista.map(g=>g.nome)), soma={};
+  ST.C.meta.dias.forEach(x=>{ if(!noPeriodo({t:x.d})) return; if(!(F.camps.has(x.c)||F.camps.has(x.cn))) return;
+    if(F.set!=null && !(x.sn===F.set || (F.setIds&&F.setIds.has(x.s)))) return;
+    const n=campo==="ad"? x.an : x.sn; if(!n||nomes.has(n)) return; soma[n]=(soma[n]||0)+x.g; });
+  Object.keys(soma).filter(n=>soma[n]>0).forEach(n=>{
+    const o=Object.assign({ nome:n, adIds:new Set(), setIds:new Set() }, metricas([]));
+    lista.push(comGasto(o, Object.assign({}, F, campo==="ad"? {ad:n} : {set:n})));
+  });
+  return lista;
+}
+const ORD_ASC = { cpl:1, cpc:1, cpf:1 };
+function ordenarLinhas(linhas, ord){
+  linhas.sort((a,b)=>{
+    if(ORD_ASC[ord]){ const x=a[ord]==null?Infinity:a[ord], y=b[ord]==null?Infinity:b[ord]; return (x-y) || (b.n-a.n); }
+    return (b[ord]-a[ord]) || (b.n-a.n) || a.nome.localeCompare(b.nome);
+  });
+}
+function celNome(id, g){
+  const aba = (id==="adall" || /^__/.test(ST.aba)) ? (ST.aba==="__dec"&&ST.C.abas[0]? ST.C.abas[0].nome : "") : ST.aba;
+  if(id==="ad"||id==="adall"||id==="cardad") return '<div class="cnome">'+thumb(g.nome,g.adIds)+linkGrupo("ad", g.nome, aba, g)+'</div>';
+  if(id==="set") return linkGrupo("adset", g.nome, aba, g);
+  return escA(g.nome);
 }
 function tabelaGrupo(id, linhas, titulo){
   const ord = (id in ST.ordem) ? ST.ordem[id] : "n";
-  linhas.sort((a,b)=> (b[ord]-a[ord]) || (b.n-a.n) || a.nome.localeCompare(b.nome));
-  const th=(k,r)=>'<th class="num ord" onclick="ordenar(\''+id+'\',\''+k+'\')" title="Ordenar">'+r+(ord===k?' ▾':'')+'</th>';
+  ordenarLinhas(linhas, ord);
+  const th=(k,r,t)=>'<th class="num ord" onclick="ordenar(\''+id+'\',\''+k+'\')" title="'+(t||"Ordenar")+'">'+r+(ord===k?(ORD_ASC[k]?' ▴':' ▾'):'')+'</th>';
+  const meta=metaOk();
   return '<div class="tbl-wrap"><table><thead><tr><th>'+titulo+'</th>'+th("tResp","Respostas")+th("n","Leads")+
-    '<th style="min-width:140px">Composição</th>'+th("CLIENTE","Clientes")+th("CORRETOR","Corretores")+th("RESPONDEU E PAROU","Parou")+th("SEM RESPOSTA","Sem resp.")+
-    th("SEM CONVERSA","Sem conversa")+th("","Sem class.")+th("Q","Qualif.")+th("D","Desqualif.")+'</tr></thead><tbody>'+
-    linhas.map(g=>'<tr><td class="nome">'+(id==="ad"||id==="adall"? linkAnuncio(g.nome, id==="ad"? ST.aba : "") : escA(g.nome))+'</td>'+
+    '<th style="min-width:140px">Composição</th>'+th("CLIENTE","Clientes")+th("comp","Finalizaram")+th("CORRETOR","Corretores")+th("RESPONDEU E PAROU","Parou")+th("SEM RESPOSTA","Sem resp.")+
+    th("INV","Sem nº válido")+(meta? th("gasto","Investido")+th("cpl","Custo/lead","Ordenar (menor primeiro)")+th("cpc","Custo/cliente","Ordenar (menor primeiro)") : '')+'</tr></thead><tbody>'+
+    linhas.map(g=>'<tr><td class="nome">'+celNome(id,g)+'</td>'+
       '<td class="num" title="Responderam na HyperFlow (cliente + corretor + respondeu e parou) ÷ leads">'+(g.n? '<b>'+pctT(g.resp/g.n)+'</b><br><span class="muted" style="font-size:11px">'+g.resp+' de '+g.n+'</span>' : '<span class="muted">—</span>')+'</td>'+
       '<td class="num"><b>'+g.n+'</b></td><td>'+pilha(g)+'</td>'+
-      ["CLIENTE","CORRETOR","RESPONDEU E PAROU","SEM RESPOSTA","SEM CONVERSA",""].map(k=>'<td class="num">'+(g[k]||'<span class="muted">0</span>')+(g[k]?' <span class="muted">'+pct(g[k],g.n)+'%</span>':'')+'</td>').join("")+
-      '<td class="num">'+g.Q+'</td><td class="num">'+g.D+'</td></tr>').join("")+
+      ["CLIENTE","comp","CORRETOR","RESPONDEU E PAROU","SEM RESPOSTA","INV"].map(k=>'<td class="num">'+(g[k]||'<span class="muted">0</span>')+(g[k]&&g.n?' <span class="muted">'+pct(g[k],g.n)+'%</span>':'')+'</td>').join("")+
+      (meta? '<td class="num">'+(g.G? fmtR(g.G.g) : '—')+'</td><td class="num">'+fmtR(g.cpl)+'</td><td class="num"><b>'+fmtR(g.cpc)+'</b></td>' : '')+
+    '</tr>').join("")+
   '</tbody></table></div>';
 }
 function ordenar(id,k){ ST.ordem[id]=k; desenharCampanhas(); }
@@ -395,14 +535,14 @@ function graficoDias(leads){
   });
   return h+'</div></div></div><p class="dica">Pico: '+max+' leads/dia · passe o mouse (ou toque) na barra para ver o dia.</p>';
 }
-function listaLeads(leads, aba){
-  const opc = c=> CLS.filter(x=>x.id).map(x=>'<option value="'+escA(x.id)+'"'+(c===x.id?' selected':'')+'>'+escA(x.rot)+'</option>').join("");
+function listaLeads(leads){
+  const opc = c=> CLS.map(x=>{ const v=x.id==="INV"?"SEM CONVERSA":x.id; return '<option value="'+escA(v)+'"'+(c===x.id?' selected':'')+'>'+escA(x.rot)+'</option>'; }).join("");
   const linhas = leads.slice().sort((a,b)=>(b.t||"").localeCompare(a.t||""));
   return '<details class="lista"><summary>▸ Ver os '+leads.length+' leads (corrigir classificação)</summary>'+
-    '<div class="tbl-wrap alta" style="margin-top:8px"><table><thead><tr><th>Data</th><th>Nome</th><th>Telefone</th><th>Anúncio</th><th>Conjunto</th><th>Meta</th><th>Classificação</th><th>Etapa / fonte</th></tr></thead><tbody>'+
-    linhas.map(l=>'<tr><td>'+fmtDH(l.t)+'</td><td class="nome">'+escA(l.nome||"—")+'</td><td style="white-space:nowrap">'+escA(l.tel)+'</td><td>'+escA(l.ad)+'</td><td>'+escA(l.adset)+'</td><td>'+escA(l.st||"—")+'</td>'+
-      '<td><select class="cls-sel" aria-label="Classificação de '+escA(l.nome)+'" onchange="classificar(\''+escA(l.k)+'\',this.value,\''+escA((l.nome||"").replace(/'/g,""))+'\',this)"'+(l.k?'':' disabled')+'><option value=""'+(clsDe(l)?'':' selected')+'>Sem classificação</option>'+opc(clsDe(l))+'</select></td>'+
-      '<td class="muted">'+escA([l.etapa,l.fonte].filter(Boolean).join(" · ")||"—")+'</td></tr>').join("")+
+    '<div class="tbl-wrap alta" style="margin-top:8px"><table><thead><tr><th>Data</th><th>Nome</th><th>Telefone</th><th>Anúncio</th><th>Conjunto</th><th>Classificação</th><th>Etapa / fonte</th></tr></thead><tbody>'+
+    linhas.map(l=>'<tr><td>'+fmtDH(l.t)+'</td><td class="nome">'+escA(l.nome||"—")+'</td><td style="white-space:nowrap">'+escA(l.tel||"—")+'</td><td>'+escA(l.ad)+'</td><td>'+escA(l.adset)+'</td>'+
+      '<td><select class="cls-sel" aria-label="Classificação de '+escA(l.nome)+'" onchange="classificar(\''+escA(l.k)+'\',this.value,\''+escA((l.nome||"").replace(/'/g,""))+'\',this)"'+(l.k?'':' disabled title="Sem telefone válido no formulário da Meta"')+'>'+opc(clsDe(l))+'</select></td>'+
+      '<td class="muted">'+escA([l.etapa,l.fonte].filter(Boolean).join(" · ")||(l.k?"ainda sem leitura da HyperFlow":"sem telefone válido"))+'</td></tr>').join("")+
     '</tbody></table></div></details>';
 }
 async function classificar(k, tipo, nome, el){
@@ -419,7 +559,7 @@ async function classificar(k, tipo, nome, el){
 function filtroPeriodo(){
   const op=[["tudo","Tudo"],["30","30 dias"],["15","15 dias"],["7","7 dias"]];
   return '<div class="filtros"><div class="sub" role="group" aria-label="Período">'+op.map(([v,r])=>'<button class="chipb" aria-pressed="'+(ST.periodo===v)+'" onclick="ST.periodo=\''+v+'\';desenharCampanhas()">'+r+'</button>').join("")+'</div>'+
-    '<span class="hspace"></span><a class="btn peq" href="'+escA(ST.C.planilha)+'" target="_blank" rel="noopener">Abrir planilha ↗</a><button class="btn peq" onclick="carregarCampanhas()">↻ Atualizar</button></div>';
+    '<span class="hspace"></span><a class="btn peq" href="'+escA(ST.C.planilha)+'" target="_blank" rel="noopener">Abrir planilha ↗</a><button class="btn peq" onclick="carregarCampanhas(true)">↻ Atualizar</button></div>';
 }
 function desenharCampanhas(listaAberta){
   const C=ST.C; if(!C) return; ST._cards=[];
@@ -430,152 +570,148 @@ function desenharCampanhas(listaAberta){
   if(ST.aba==="__dec") h+=decisoes();
   else if(ST.aba==="__comp") h+=comparativo();
   else{
-    const A=C.abas.find(a=>a.nome===ST.aba); const leads=A.leads.filter(noPeriodo); const c=contar(leads);
+    const A=C.abas.find(a=>a.nome===ST.aba); const leads=A.leads.filter(noPeriodo); const m=metricas(leads), F=filtroLeads(A.leads);
     const ini=leads.map(l=>l.t).filter(Boolean).sort();
-    h+='<div class="painel"><div class="tit"><span class="cond">'+escA(rotCamp(A.nome))+'</span><em>aba da planilha: '+escA(A.nome)+(ini.length?' · ':'')+(ini.length? fmtD(ini[0])+' a '+fmtD(ini[ini.length-1]):"")+'</em></div>'+kpis(c)+
-      '<div style="margin-top:14px">'+legenda()+pilha(c,true)+'</div>'+
-      semClassInfo(leads)+'</div>';
-    h+='<div class="painel"><div class="tit"><span class="cond">Captação por anúncio (ad_name)</span><em>clique no anúncio para ver a captação dia a dia · no título da coluna para ordenar</em></div>'+legenda()+tabelaGrupo("ad",agrupar(leads,"ad"),"Anúncio")+'</div>';
-    h+='<div class="painel"><div class="tit"><span class="cond">Captação por conjunto (adset_name)</span></div>'+tabelaGrupo("set",agrupar(leads,"adset"),"Conjunto")+'</div>';
+    h+='<div class="painel"><div class="tit"><span class="cond">'+escA(rotCamp(A.nome))+'</span><em>aba da planilha: '+escA(A.nome)+(ini.length?' · '+fmtD(ini[0])+' a '+fmtD(ini[ini.length-1]):"")+'</em></div>'+kpis(m)+
+      '<div style="margin-top:14px">'+legenda()+pilha(m,true)+'</div>'+custos(m, gasto(F))+'</div>';
+    h+='<div class="painel"><div class="tit"><span class="cond">Desempenho dos anúncios</span><em>clique no anúncio para ver a capa, o custo e a captação dia a dia</em></div>'+legenda()+tabelaGrupo("ad",soMeta(grupos(leads,"ad",F),F,"ad"),"Anúncio")+'</div>';
+    h+='<div class="painel"><div class="tit"><span class="cond">Desempenho dos conjuntos</span><em>clique no conjunto para ver os anúncios dele</em></div>'+tabelaGrupo("set",soMeta(grupos(leads,"adset",F),F,"adset"),"Conjunto")+'</div>';
     h+='<div class="painel"><div class="tit"><span class="cond">Leads por dia</span></div>'+legenda()+graficoDias(leads)+'</div>';
-    h+='<div class="painel">'+listaLeads(leads,A.nome)+'</div>';
+    h+='<div class="painel">'+listaLeads(leads)+'</div>';
   }
   $("#sec-camp").innerHTML=h;
   if(listaAberta){ const d=$("#sec-camp details.lista"); if(d) d.open=true; }
 }
-/* 25/11: por que o lead está "sem classificação" — sem telefone válido × telefone que a leitura da HyperFlow ainda não pegou */
-function semClassInfo(leads){
-  const sc=leads.filter(l=>clsDe(l)==="");
-  if(!sc.length) return "";
-  const semTel=sc.filter(l=>!l.k), comTel=sc.filter(l=>l.k);
-  const lido=ST.C&&ST.C.hyperAtualizado? new Date(String(ST.C.hyperAtualizado).replace(" ","T")) : null;
-  const depois=lido? comTel.filter(l=>l.t && new Date(l.t)>lido).length : 0;
-  const nomes=a=>a.slice(0,6).map(l=>escA(l.nome||"(sem nome)")+(l.tel?' <span class="muted">'+escA(l.tel)+'</span>':'')).join(", ")+(a.length>6?" e mais "+(a.length-6):"");
-  return '<div class="semclass"><b>'+sc.length+' '+(sc.length===1?'lead está':'leads estão')+' "sem classificação"</b> — a leitura da HyperFlow não tem como dizer o que '+(sc.length===1?'ele é':'eles são')+':<ul>'+
-    (semTel.length? '<li><b>'+semTel.length+' sem telefone válido</b> no formulário da Meta (veio vazio, "p:0", "p:-" ou sem DDD). Não dá para achar na HyperFlow; só a equipe consegue, pelo nome ou e-mail. '+nomes(semTel)+'.</li>':'')+
-    (comTel.length? '<li><b>'+comTel.length+' com telefone, ainda não lidos</b>: '+(depois? depois+' '+(depois===1?'chegou':'chegaram')+' depois da última leitura ('+fmtDH(ST.C.hyperAtualizado)+') e '+(depois===1?'entra':'entram')+' na próxima rodada' : 'a leitura da HyperFlow não pegou a conversa')+
-      (comTel.length-depois>0 && depois? '; '+(comTel.length-depois)+' a leitura não pegou e '+((comTel.length-depois)===1?'é relido':'são relidos')+' na próxima rodada' : '')+'. '+nomes(comTel)+'.</li>':'')+
-  '</ul>Dá para classificar à mão na lista de leads da campanha.</div>';
-}
 function infoHyper(){
-  const C=ST.C, r=C.robo;
+  const C=ST.C, r=C.robo, M=C.meta;
   let t='Classificação da HyperFlow atualizada em <b>'+fmtDH(C.hyperAtualizado)+'</b>';
   if(r) t+=' · robô do servidor: '+(r.ok?'última rodada ':'<b style="color:var(--div)">falhou</b> ')+fmtDH(r.em)+(r.ok?'':' — '+escA(r.msg));
+  const h=horas(C.hyperAtualizado);
+  if(h!=null && h>36) t+='<br><b style="color:var(--div)">⚠ A leitura da HyperFlow está parada há '+tempo(h)+'</b> — lead que chegou depois disso fica em "sem número válido / sem conversa" até a próxima leitura.';
+  t+='<br>Meta: '+(M&&M.ok? 'conta <b>'+escA(M.conta||M.contaId)+'</b> · gastos lidos em '+fmtDH(M.lidoEm) : (M&&M.erro&&!/SEM_TOKEN/.test(M.erro)? '<b style="color:var(--div)">erro na leitura</b>' : 'não conectada'));
   return '<p class="dica" style="margin-top:10px">'+t+'</p>';
 }
-/* ===================== DECISÕES (25/11) =====================
-   Só a campanha atual. Taxas sobre o TOTAL de leads (pedido do Morais em 25/11). */
+/* ===================== DECISÕES =====================
+   Só a campanha atual. Taxas sobre o TOTAL de leads e sobre os VÁLIDOS. */
 const DEC = { min:10, escalar:1.3, rever:0.7, pausar:15 };
-function metricas(ls){
-  const c=contar(ls); const base=c.n-c["SEM CONVERSA"]-c[""];
-  const resp=c.CLIENTE+c.CORRETOR+c["RESPONDEU E PAROU"];
-  const comp=ls.filter(l=>clsDe(l)==="CLIENTE"&&l.completo).length;
-  const env=ls.filter(l=>l.env).length, ret=ls.filter(l=>l.env&&l.ret).length, atend=ls.filter(l=>l.atend).length;
-  const n=c.n;
-  return Object.assign(c,{ base, resp, comp, env, ret, atend, tCli: n? c.CLIENTE/n : 0, tResp: n? resp/n : 0, tCor: n? c.CORRETOR/n : 0 });
-}
 function veredito(m, media){
+  if(m.n===0 && m.G && m.G.g>0) return {id:"pau", rot:"Pausar", ord:3, por:fmtR(m.G.g)+" investidos e nenhum lead"};
   if(m.n < DEC.min) return {id:"poc", rot:"Pouca amostra", ord:4, por:"menos de "+DEC.min+" leads"};
   if(m.CLIENTE===0 && m.n>=DEC.pausar) return {id:"pau", rot:"Pausar", ord:3, por:"nenhum cliente em "+m.n+" leads"};
   if(media>0 && m.tCli>=media*DEC.escalar && m.CLIENTE>=2) return {id:"esc", rot:"Escalar", ord:0, por:"taxa de cliente "+pctT(m.tCli)+" (média "+pctT(media)+")"};
   if(media>0 && m.tCli<media*DEC.rever) return {id:"rev", rot:"Rever", ord:2, por:"taxa de cliente "+pctT(m.tCli)+" abaixo da média "+pctT(media)};
   return {id:"man", rot:"Manter", ord:1, por:"taxa de cliente perto da média ("+pctT(media)+")"};
 }
-function pctT(x){ return (Math.round(x*1000)/10).toLocaleString("pt-BR")+"%"; }
-function tabelaDecisao(grupos, media, titulo, anuncio){
-  grupos.forEach(g=>g.v=veredito(g,media));
-  grupos.sort((a,b)=>a.v.ord-b.v.ord || b.tCli-a.tCli || b.n-a.n);
-  return '<div class="tbl-wrap"><table><thead><tr><th>Decisão</th><th>'+titulo+'</th><th>Leads</th><th>Responderam</th><th>Clientes</th><th>Taxa de cliente</th><th>Corretores</th><th>Qualif. completa</th><th>Enviados à imobiliária</th><th>Com retorno</th><th>Por quê</th></tr></thead><tbody>'+
-    grupos.map(g=>'<tr><td><span class="vered v-'+g.v.id+'">'+g.v.rot+'</span>'+(g.CORRETOR>g.CLIENTE&&g.CORRETOR>=3?'<br><span class="tag-cor">atrai mais corretor</span>':'')+'</td>'+
-      '<td class="nome">'+(anuncio? linkAnuncio(g.nome,"") : escA(g.nome))+'</td><td class="num">'+g.n+'</td>'+
+function tabelaDecisao(lista, media, titulo, campo, aba){
+  lista.forEach(g=>g.v=veredito(g,media));
+  lista.sort((a,b)=>a.v.ord-b.v.ord || b.tCli-a.tCli || b.n-a.n);
+  const meta=metaOk();
+  return '<div class="tbl-wrap"><table><thead><tr><th>Decisão</th><th>'+titulo+'</th><th>Leads</th><th>Responderam</th><th>Clientes</th><th>Taxa de cliente</th><th>Finalizaram o fluxo</th><th>Corretores</th>'+
+    (meta?'<th>Investido</th><th>Custo por lead</th><th>Custo por cliente</th>':'')+'<th>Por quê</th></tr></thead><tbody>'+
+    lista.map(g=>'<tr><td><span class="vered v-'+g.v.id+'">'+g.v.rot+'</span>'+(g.CORRETOR>g.CLIENTE&&g.CORRETOR>=3?'<br><span class="tag-cor">atrai mais corretor</span>':'')+'</td>'+
+      '<td class="nome">'+(campo==="ad"? '<div class="cnome">'+thumb(g.nome,g.adIds)+linkGrupo("ad",g.nome,aba,g)+'</div>' : linkGrupo("adset",g.nome,aba,g))+'</td><td class="num">'+g.n+'</td>'+
       '<td class="num">'+g.resp+' <span class="muted">'+pctT(g.tResp)+'</span></td>'+
       '<td class="num"><b>'+g.CLIENTE+'</b></td><td class="num"><b>'+pctT(g.tCli)+'</b></td>'+
-      '<td class="num">'+g.CORRETOR+'</td><td class="num">'+g.comp+'</td><td class="num">'+g.env+'</td><td class="num">'+g.ret+'</td>'+
+      '<td class="num">'+g.comp+'</td><td class="num">'+g.CORRETOR+'</td>'+
+      (meta? '<td class="num">'+(g.G?fmtR(g.G.g):'—')+'</td><td class="num">'+fmtR(g.cpl)+'</td><td class="num"><b>'+fmtR(g.cpc)+'</b></td>' : '')+
       '<td class="muted" style="min-width:180px">'+escA(g.v.por)+'</td></tr>').join("")+'</tbody></table></div>';
 }
 function decisoes(){
   const C=ST.C; const atual=C.abas[0]; const todos=[]; (atual? [atual]:[]).forEach(a=>a.leads.filter(noPeriodo).forEach(l=>todos.push(Object.assign({aba:a.nome},l))));
-  const M=metricas(todos), media=M.tCli;
-  const porAd=Object.entries(todos.reduce((g,l)=>{(g[l.ad]=g[l.ad]||[]).push(l);return g},{})).map(([k,ls])=>Object.assign({nome:k},metricas(ls)));
-  const porSet=Object.entries(todos.reduce((g,l)=>{(g[l.adset]=g[l.adset]||[]).push(l);return g},{})).map(([k,ls])=>Object.assign({nome:k},metricas(ls)));
+  const M=metricas(todos), media=M.tCli, F=filtroLeads(atual? atual.leads : []), G=gasto(F);
+  const porAd=soMeta(grupos(todos,"ad",F),F,"ad"), porSet=soMeta(grupos(todos,"adset",F),F,"adset");
   const comAmostra=porAd.filter(g=>g.n>=DEC.min);
   const melhor=comAmostra.slice().sort((a,b)=>b.tCli-a.tCli||b.CLIENTE-a.CLIENTE)[0];
   const pior=comAmostra.slice().sort((a,b)=>a.tCli-b.tCli||b.n-a.n)[0];
-  const ultSem=semanas(todos);
+  const cx=g=> g&&g.cpc? ' · '+fmtR(g.cpc)+' por cliente' : '';
   const dest=(cls,r,n,p)=>'<div class="dest '+cls+'"><div class="r">'+r+'</div><div class="n">'+n+'</div><div class="p">'+p+'</div></div>';
-  let h='<div class="painel"><div class="tit"><span class="cond">O que está dando retorno</span><em>só a campanha atual'+(atual?' (aba '+escA(atual.nome)+')':'')+' · '+(ST.periodo==="tudo"?"todo o período":"últimos "+ST.periodo+" dias")+'</em></div><div class="destaques">'+
-    dest("", "Taxa de cliente", pctT(M.tCli), M.CLIENTE+" clientes em "+M.n+" leads")+
-    dest("", "Taxa de resposta", pctT(M.tResp), M.resp+" responderam a HyperFlow")+
-    (melhor? dest("bom","Melhor anúncio",escA(melhor.nome),pctT(melhor.tCli)+" viram cliente ("+melhor.CLIENTE+" de "+melhor.n+")") : dest("","Melhor anúncio","—","nenhum anúncio com "+DEC.min+"+ leads"))+
-    (pior&&pior!==melhor? dest("ruim","Pior anúncio",escA(pior.nome),pctT(pior.tCli)+" viram cliente ("+pior.CLIENTE+" de "+pior.n+")") : "")+
-    dest("", "Enviados às imobiliárias", M.env, M.ret+" com retorno da imobiliária ("+pctT(M.env? M.ret/M.env : 0)+" dos enviados)")+
+  let h='<div class="painel"><div class="tit"><span class="cond">O que está dando retorno</span><em>só a campanha atual'+(atual?' (aba '+escA(atual.nome)+')':'')+' · '+txtPeriodo()+'</em></div><div class="destaques">'+
+    dest("", "Taxa de cliente", pctT(M.tCli), M.CLIENTE+" clientes em "+M.n+" leads · "+pctT(M.tCliV)+" dos válidos")+
+    (G&&G.g? dest("", "Custo por cliente", fmtR(M.CLIENTE? G.g/M.CLIENTE : null), fmtR(G.g)+" investidos") : dest("", "Taxa de resposta", pctT(M.tResp), M.resp+" responderam a HyperFlow"))+
+    (melhor? dest("bom","Melhor anúncio",escA(melhor.nome),pctT(melhor.tCli)+" viram cliente ("+melhor.CLIENTE+" de "+melhor.n+")"+cx(melhor)) : dest("","Melhor anúncio","—","nenhum anúncio com "+DEC.min+"+ leads"))+
+    (pior&&pior!==melhor? dest("ruim","Pior anúncio",escA(pior.nome),pctT(pior.tCli)+" viram cliente ("+pior.CLIENTE+" de "+pior.n+")"+cx(pior)) : "")+
   '</div></div>';
-  h+='<div class="painel"><div class="tit"><span class="cond">Funil — do anúncio à imobiliária</span></div>'+funil(M)+semClassInfo(todos)+'</div>';
-  h+='<div class="painel"><div class="tit"><span class="cond">Decisão por anúncio</span><em>média de cliente: '+pctT(media)+'</em></div>'+tabelaDecisao(porAd,media,"Anúncio",true)+'</div>';
-  h+='<div class="painel"><div class="tit"><span class="cond">Decisão por conjunto (público)</span></div>'+tabelaDecisao(porSet,media,"Conjunto")+'</div>';
-  h+='<div class="painel"><div class="tit"><span class="cond">Semana a semana</span><em>a campanha está melhorando ou piorando?</em></div>'+ultSem+'</div>';
-  h+='<div class="painel"><div class="tit"><span class="cond">Como a decisão é calculada</span></div><ul class="dica" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px">'+
-    '<li>As decisões olham só a <b>campanha atual</b> (a aba da planilha com o lead mais novo). A campanha antiga fica na sub-aba dela e no Comparativo.</li>'+
-    '<li><b>Taxa de cliente</b> = clientes ÷ total de leads da campanha. A média é a da campanha atual no período escolhido.</li>'+
-    '<li><span class="vered v-esc">Escalar</span> taxa de cliente ≥ '+Math.round(DEC.escalar*100)+'% da média e pelo menos 2 clientes · <span class="vered v-man">Manter</span> perto da média · <span class="vered v-rev">Rever</span> abaixo de '+Math.round(DEC.rever*100)+'% da média · <span class="vered v-pau">Pausar</span> nenhum cliente em '+DEC.pausar+'+ leads · <span class="vered v-poc">Pouca amostra</span> menos de '+DEC.min+' leads.</li>'+
-    '<li><b>Atrai mais corretor</b>: o anúncio trouxe mais corretores que clientes (3 ou mais).</li>'+
-    '<li><b>Enviados à imobiliária / com retorno</b>: o telefone do lead está na planilha de uma das imobiliárias / com retorno de verdade na coluna RETORNO ou ATUALIZAÇÃO ("sem retorno" e "aguardando retorno" não contam). Responderam, clientes e qualificação completa são sobre o total de leads; com retorno é sobre os enviados.</li>'+
-    '<li>Sem o valor investido por anúncio não dá para calcular custo por cliente. Se a planilha da Meta ganhar a coluna de gasto, entra aqui.</li></ul></div>';
+  h+='<div class="painel"><div class="tit"><span class="cond">Funil — do anúncio ao cliente</span></div>'+funil(M)+custos(M,G)+'</div>';
+  h+='<div class="painel"><div class="tit"><span class="cond">Desempenho dos anúncios</span><em>média de cliente: '+pctT(media)+' · clique no anúncio para ver a capa e o custo</em></div>'+tabelaDecisao(porAd,media,"Anúncio","ad",atual&&atual.nome)+'</div>';
+  h+='<div class="painel"><div class="tit"><span class="cond">Desempenho dos conjuntos (público)</span><em>clique no conjunto para ver os anúncios dele</em></div>'+tabelaDecisao(porSet,media,"Conjunto","adset",atual&&atual.nome)+'</div>';
+  h+='<div class="painel"><div class="tit"><span class="cond">Semana a semana</span><em>a campanha está melhorando ou piorando?</em></div>'+semanas(todos,F)+'</div>';
   return h;
 }
-/* 25/11: cada etapa sobre a sua base — HyperFlow sobre quem tem leitura, retorno sobre os enviados */
+/* funil: cada linha com % sobre o total de leads e sobre os válidos (número que deu para contatar) */
 function funil(M){
-  const grupos=[
-    ["Captação",null,[["Leads captados",M.n,M.n,""]],true],
-    ["Na HyperFlow","sobre os "+M.n+" leads",[["Responderam",M.resp,M.n,"dos leads"],["Clientes",M.CLIENTE,M.n,"dos leads"],["Qualificação completa",M.comp,M.n,"dos leads"]]],
-    ["Imobiliárias",null,[["Enviados à imobiliária",M.env,M.n,"dos leads"],["Com retorno da imobiliária",M.ret,M.env,"dos enviados"]]]
-  ];
-  return '<div class="funil">'+grupos.map(([g,sub,et,cinza])=>'<div class="fg"><span>'+g+'</span>'+(sub?'<small>'+sub+'</small>':'')+'</div>'+
-    et.map(([r,v,b,txt])=>{ const p=b? v/b : 0;
-      return '<div class="f"><span>'+r+'</span><div class="bar"><i style="width:'+Math.min(100,p*100)+'%;'+(cinza?'background:var(--c-sr)':'')+'"></i></div><span><b>'+v+'</b> <span class="muted">'+(txt? pctT(p)+' '+txt:'')+'</span></span></div>'; }).join("")).join("")+'</div>'+notaEnvio();
+  const linha=(r,v,base,txt,cinza)=>{ const p=base? v/base : 0;
+    return '<div class="f"><span>'+r+'</span><div class="bar"><i style="width:'+Math.min(100,p*100)+'%;'+(cinza?'background:var(--c-sr)':'')+'"></i></div><span><b>'+v+'</b> <span class="muted">'+txt+'</span></span></div>'; };
+  return '<div class="funil">'+
+    '<div class="fg"><span>Captação</span></div>'+
+    linha("Leads captados",M.n,M.n,"",true)+
+    linha("Leads válidos",M.validos,M.n,pctT(M.n?M.validos/M.n:0)+" dos leads",true)+
+    '<div class="fg"><span>Na HyperFlow</span><small>% sobre o total de leads · sobre os '+M.validos+' válidos</small></div>'+
+    linha("Responderam",M.resp,M.n,dlv(M.resp,M))+
+    linha("Clientes",M.CLIENTE,M.n,dlv(M.CLIENTE,M))+
+    linha("Finalizaram o fluxo",M.comp,M.n,dlv(M.comp,M))+
+    linha("Corretores",M.CORRETOR,M.n,dlv(M.CORRETOR,M))+
+    linha("Sem resposta",M["SEM RESPOSTA"],M.n,dlv(M["SEM RESPOSTA"],M))+
+    linha("Sem número válido / sem conversa",M.INV,M.n,dl(M.INV,M),true)+
+  '</div>';
 }
-/* quantos clientes estão nas planilhas das imobiliárias × quantos vieram destes anúncios (todo o período) */
-function notaEnvio(){
-  const e=ST.C&&ST.C.envio; if(!e) return "";
-  const ks=new Set(); ST.C.abas.forEach(a=>a.leads.forEach(l=>{ if(l.env&&l.k) ks.add(l.k); }));
-  const fora=Math.max(0,e.clientes-ks.size);
-  return '<p class="dica" style="margin:10px 0 0">Nas planilhas das 4 imobiliárias há <b>'+e.clientes+' clientes</b> ('+e.comRetorno+' com retorno). '+
-    '<b>'+ks.size+'</b> vieram das campanhas da Meta (atual e antiga); os outros <b>'+fora+'</b> vieram do site, do WhatsApp direto ou de campanhas antigas'+
-    (e.semTelefone? ', e '+e.semTelefone+' '+(e.semTelefone===1?'linha está':'linhas estão')+' sem telefone na planilha da imobiliária (não dá para ligar ao anúncio)':'')+'. Todo o período.</p>';
-}
-function semanas(ls){
+function semanas(ls, F){
   const sem=d=>{ const x=new Date(d.slice(0,10)+"T12:00:00"); const dia=(x.getDay()+6)%7; x.setDate(x.getDate()-dia); return x.toISOString().slice(0,10); };
+  const fimSem=k=>{ const x=new Date(k+"T12:00:00"); x.setDate(x.getDate()+6); return x.toISOString().slice(0,10); };
   const g={}; ls.forEach(l=>{ if(!l.t) return; const k=sem(l.t); (g[k]=g[k]||[]).push(l); });
   const ks=Object.keys(g).sort(); if(!ks.length) return '<p class="dica">Sem datas.</p>';
+  const meta=metaOk();
   let ant=null;
-  return '<div class="tbl-wrap"><table><thead><tr><th>Semana (seg)</th><th>Leads</th><th>Clientes</th><th>Taxa de cliente</th><th>Corretores</th><th>Taxa de resposta</th><th>vs. semana anterior</th></tr></thead><tbody>'+
+  return '<div class="tbl-wrap"><table><thead><tr><th>Semana (seg)</th><th>Leads</th><th>Clientes</th><th>Taxa de cliente</th><th>Corretores</th><th>Taxa de resposta</th>'+(meta?'<th>Investido</th><th>Custo por cliente</th>':'')+'<th>vs. semana anterior</th></tr></thead><tbody>'+
     ks.map(k=>{ const m=metricas(g[k]); let vs='<span class="muted">—</span>';
       if(ant && ant.n>=5 && m.n>=5){ const d=(m.tCli-ant.tCli)*100; vs=Math.abs(d)<1?'<span class="muted">igual</span>':(d>0?'<span style="color:var(--ok);font-weight:700">▲ '+d.toFixed(1).replace(".",",")+' p.p.</span>':'<span style="color:var(--div);font-weight:700">▼ '+(-d).toFixed(1).replace(".",",")+' p.p.</span>'); }
-      ant=m; return '<tr><td>'+fmtD(k)+'</td><td class="num">'+m.n+'</td><td class="num"><b>'+m.CLIENTE+'</b></td><td class="num"><b>'+pctT(m.tCli)+'</b></td><td class="num">'+m.CORRETOR+'</td><td class="num">'+pctT(m.tResp)+'</td><td>'+vs+'</td></tr>'; }).join("")+'</tbody></table></div>';
+      const G=meta? gasto(Object.assign({},F,{de:k,ate:fimSem(k)})) : null;
+      ant=m; return '<tr><td>'+fmtD(k)+'</td><td class="num">'+m.n+'</td><td class="num"><b>'+m.CLIENTE+'</b></td><td class="num"><b>'+pctT(m.tCli)+'</b></td><td class="num">'+m.CORRETOR+'</td><td class="num">'+pctT(m.tResp)+'</td>'+
+        (meta? '<td class="num">'+fmtR(G.g)+'</td><td class="num"><b>'+fmtR(m.CLIENTE&&G.g? G.g/m.CLIENTE : null)+'</b></td>' : '')+'<td>'+vs+'</td></tr>'; }).join("")+'</tbody></table></div>';
 }
-/* ===================== CARD DO ANÚNCIO (25/11) ===================== */
-function linkAnuncio(nome, aba){
-  ST._cards = ST._cards || []; const i = ST._cards.push({nome, aba}) - 1;
-  return '<button class="lnk" onclick="cardAnuncio('+i+')" title="Ver a captação diária deste anúncio">'+escA(nome)+'</button>';
+/* ===================== CARD DO ANÚNCIO / CONJUNTO (v6: capa e custo da Meta) ===================== */
+function linkGrupo(campo, nome, aba, g){
+  ST._cards = ST._cards || [];
+  const i = ST._cards.push({campo, nome, aba, adIds: g&&g.adIds, setIds: g&&g.setIds}) - 1;
+  return '<button class="lnk" onclick="cardGrupo('+i+')" title="'+(campo==="ad"?"Ver a capa, o custo e a captação deste anúncio":"Ver os anúncios e o custo deste conjunto")+'">'+escA(nome)+'</button>';
 }
-function cardAnuncio(i){
+const ST_ANUNCIO = { ACTIVE:["Ativo","ok"], PAUSED:["Pausado","na"], CAMPAIGN_PAUSED:["Campanha pausada","na"], ADSET_PAUSED:["Conjunto pausado","na"], DISAPPROVED:["Reprovado","div"], PENDING_REVIEW:["Em análise","at"], WITH_ISSUES:["Com problema","div"], ARCHIVED:["Arquivado","na"], DELETED:["Excluído","na"] };
+function cardGrupo(i){
   const c=(ST._cards||[])[i]; if(!c) return;
-  const leads=[]; ST.C.abas.forEach(a=>{ if(c.aba && a.nome!==c.aba) return; a.leads.forEach(l=>{ if(l.ad===c.nome && noPeriodo(l)) leads.push(Object.assign({aba:a.nome},l)); }); });
-  const m=metricas(leads); const ts=leads.map(l=>l.t).filter(Boolean).sort();
-  const sets=agrupar(leads,"adset"); const abas=[...new Set(leads.map(l=>l.aba))];
-  let h='<div class="modal-fundo" onclick="if(event.target===this)fecharCard()"><div class="modal" role="dialog" aria-modal="true" aria-label="Anúncio '+escA(c.nome)+'">'+
-    '<div class="modal-cab"><div style="min-width:0"><div class="cond" style="font-size:22px;font-weight:800;line-height:1.1">'+escA(c.nome)+'</div>'+
-    '<div class="dica">'+escA(c.aba? rotCamp(c.aba) : abas.map(rotCamp).join(" · "))+(ts.length?' · '+fmtD(ts[0])+' a '+fmtD(ts[ts.length-1]):'')+' · '+(ST.periodo==="tudo"?"todo o período":"últimos "+ST.periodo+" dias")+'</div></div>'+
-    '<button class="btn" onclick="fecharCard()" aria-label="Fechar">✕</button></div>'+
+  const campo=c.campo, leads=[];
+  ST.C.abas.forEach(a=>{ if(c.aba && a.nome!==c.aba) return; a.leads.forEach(l=>{ if(l[campo]===c.nome && noPeriodo(l)) leads.push(Object.assign({aba:a.nome},l)); }); });
+  const base=[]; ST.C.abas.forEach(a=>{ if(!c.aba || a.nome===c.aba) a.leads.forEach(l=>base.push(l)); });
+  const F=filtroLeads(c.aba? base : (leads.length? leads : base));
+  const fG=Object.assign({},F, campo==="ad"? {ad:c.nome, adIds:c.adIds} : {set:c.nome, setIds:c.setIds});
+  const m=comGasto(metricas(leads), fG), G=m.G; const ts=leads.map(l=>l.t).filter(Boolean).sort();
+  const abas=[...new Set(leads.map(l=>l.aba))];
+  const dest=(r,n,p)=>'<div class="dest"><div class="r">'+r+'</div><div class="n">'+n+'</div><div class="p">'+(p||"")+'</div></div>';
+  let topo="";
+  if(campo==="ad"){
+    const a=metaAd(c.nome, c.adIds);
+    if(a){
+      const s=ST_ANUNCIO[a.st]||[a.st||"—","na"];
+      topo='<div class="capa">'+(a.img? '<a href="'+escA(a.lnk||a.img)+'" target="_blank" rel="noopener" title="Abrir o anúncio"><img src="'+escA(a.img)+'" alt="Capa do anúncio '+escA(c.nome)+'" referrerpolicy="no-referrer" onerror="this.parentNode.outerHTML=\'<div class=&quot;semcapa&quot;>Capa indisponível</div>\'"></a>' : '<div class="semcapa">Sem capa na Meta</div>')+
+        '<div class="capa-txt"><span class="st '+s[1]+'" style="min-width:0">'+escA(s[0])+'</span>'+(a.tipo?' <span class="muted">'+escA(({VIDEO:"vídeo",PHOTO:"imagem",SHARE:"link/imagem",STATUS:"texto"})[a.tipo]||a.tipo.toLowerCase())+'</span>':'')+
+        (a.tit?'<div class="cond" style="font-size:18px;font-weight:800;margin-top:8px">'+escA(a.tit)+'</div>':'')+
+        (a.txt?'<div class="txt-anuncio">'+escA(a.txt)+'</div>':'')+
+        (a.lnk?'<a class="btn peq" style="margin-top:10px" href="'+escA(a.lnk)+'" target="_blank" rel="noopener">Ver o anúncio na Meta ↗</a>':'')+'</div></div>';
+    } else if(metaOk()) topo='<p class="dica" style="margin:10px 0">Anúncio não encontrado na conta de anúncios da Meta com esse nome.</p>';
+  }
+  const meta=G? dest("Investido",fmtR(G.g),fmtN(G.i)+" impressões")+dest("Custo por lead",fmtR(m.cpl),G.l? G.l+" leads contados pela Meta":"")+dest("Custo por cliente",fmtR(m.cpc),"")+dest("Custo por cliente que finalizou o fluxo",fmtR(m.cpf),"")+
+      dest("Cliques no link",fmtN(G.k),"CTR "+pctT(G.i? G.k/G.i : 0))+dest("CPM",fmtR(G.i? G.g*1000/G.i : null),"custo por mil impressões")+dest("Custo por clique",fmtR(G.k? G.g/G.k : null),"") : "";
+  let h='<div class="modal-fundo" onclick="if(event.target===this)fecharCard()"><div class="modal" role="dialog" aria-modal="true" aria-label="'+(campo==="ad"?"Anúncio ":"Conjunto ")+escA(c.nome)+'">'+
+    '<div class="modal-cab"><div style="min-width:0"><div class="r-tipo">'+(campo==="ad"?"Anúncio":"Conjunto (público)")+'</div><div class="cond" style="font-size:22px;font-weight:800;line-height:1.1;overflow-wrap:anywhere">'+escA(c.nome)+'</div>'+
+    '<div class="dica">'+escA(c.aba? rotCamp(c.aba) : abas.map(rotCamp).join(" · "))+(ts.length?' · '+fmtD(ts[0])+' a '+fmtD(ts[ts.length-1]):'')+' · '+txtPeriodo()+'</div></div>'+
+    '<button class="btn" onclick="fecharCard()" aria-label="Fechar">✕</button></div>'+topo+
     '<div class="destaques" style="margin:12px 0">'+
-      '<div class="dest"><div class="r">Leads</div><div class="n">'+m.n+'</div><div class="p">'+(ts.length? (m.n/Math.max(1,diasEntre(ts[0],ts[ts.length-1]))).toFixed(1).replace(".",",")+' por dia em média':'')+'</div></div>'+
-      '<div class="dest"><div class="r">Clientes</div><div class="n">'+m.CLIENTE+'</div><div class="p">'+pctT(m.tCli)+' dos leads</div></div>'+
-      '<div class="dest"><div class="r">Corretores</div><div class="n">'+m.CORRETOR+'</div><div class="p">'+pctT(m.tCor)+' dos leads</div></div>'+
-      '<div class="dest"><div class="r">Enviados à imobiliária</div><div class="n">'+m.env+'</div><div class="p">'+m.ret+' com retorno</div></div>'+
-    '</div>'+legenda()+pilha(m,true)+
-    '<h3 class="cond" style="margin:16px 0 6px;font-size:17px;text-transform:uppercase">Captação diária</h3>'+graficoDias(leads)+
-    tabelaDias(leads)+
-    (sets.length>1? '<h3 class="cond" style="margin:16px 0 6px;font-size:17px;text-transform:uppercase">Por conjunto</h3>'+tabelaGrupo("card",sets,"Conjunto") : '')+
+      dest("Leads",m.n,(ts.length? (m.n/Math.max(1,diasEntre(ts[0],ts[ts.length-1]))).toFixed(1).replace(".",",")+' por dia em média':''))+
+      dest("Clientes",m.CLIENTE,dlv(m.CLIENTE,m))+dest("Finalizaram o fluxo",m.comp,dl(m.comp,m))+dest("Corretores",m.CORRETOR,dl(m.CORRETOR,m))+
+      dest("Sem número válido",m.INV,dl(m.INV,m))+meta+
+    '</div>'+(G?'':avisoMeta())+legenda()+pilha(m,true)+
+    (campo==="adset"? '<h3 class="cond h3c">Anúncios deste conjunto</h3>'+tabelaGrupo("cardad",soMeta(grupos(leads,"ad",fG),fG,"ad"),"Anúncio") : '')+
+    '<h3 class="cond h3c">Captação diária</h3>'+graficoDias(leads)+
+    tabelaDias(leads, fG)+
+    (campo==="ad"? (()=>{ const sets=grupos(leads,"adset",F); return sets.length>1? '<h3 class="cond h3c">Por conjunto</h3>'+tabelaGrupo("card",sets,"Conjunto") : ''; })() : '')+
   '</div></div>';
   let el=document.getElementById("card-anuncio"); if(!el){ el=document.createElement("div"); el.id="card-anuncio"; document.body.appendChild(el); }
   el.innerHTML=h; document.body.style.overflow="hidden";
@@ -584,35 +720,33 @@ function cardAnuncio(i){
 function fecharCard(){ const el=document.getElementById("card-anuncio"); if(el) el.innerHTML=""; document.body.style.overflow=""; }
 document.addEventListener("keydown", e=>{ if(e.key==="Escape") fecharCard(); });
 function diasEntre(a,b){ return Math.round((new Date(b.slice(0,10)+"T12:00:00")-new Date(a.slice(0,10)+"T12:00:00"))/86400000)+1; }
-function tabelaDias(leads){
+function tabelaDias(leads, fG){
   const g={}; leads.forEach(l=>{ const d=(l.t||"").slice(0,10); if(d) (g[d]=g[d]||[]).push(l); });
+  const meta=metaOk()&&fG;
+  if(meta) ST.C.meta.dias.forEach(x=>{ if(x.g>0 && noPeriodo({t:x.d}) && !g[x.d]){ const G=gasto(Object.assign({},fG,{de:x.d,ate:x.d})); if(G.g>0) g[x.d]=[]; } });
   const ds=Object.keys(g).sort().reverse(); if(!ds.length) return "";
-  return '<details class="lista" style="margin-top:8px"><summary>▸ Ver dia a dia em tabela ('+ds.length+' dias com lead)</summary><div class="tbl-wrap" style="margin-top:8px;max-height:320px;overflow:auto"><table><thead><tr><th>Dia</th><th>Leads</th><th>Clientes</th><th>Corretores</th><th>Respondeu e parou</th><th>Sem resposta</th><th>Qualif. (Meta)</th></tr></thead><tbody>'+
-    ds.map(d=>{ const c=contar(g[d]); return '<tr><td>'+fmtD(d)+'</td><td class="num"><b>'+c.n+'</b></td><td class="num">'+c.CLIENTE+'</td><td class="num">'+c.CORRETOR+'</td><td class="num">'+c["RESPONDEU E PAROU"]+'</td><td class="num">'+c["SEM RESPOSTA"]+'</td><td class="num">'+c.Q+'</td></tr>'; }).join("")+'</tbody></table></div></details>';
+  return '<details class="lista" style="margin-top:8px"><summary>▸ Ver dia a dia em tabela ('+ds.length+' dias)</summary><div class="tbl-wrap" style="margin-top:8px;max-height:320px;overflow:auto"><table><thead><tr><th>Dia</th><th>Leads</th><th>Clientes</th><th>Corretores</th><th>Respondeu e parou</th><th>Sem resposta</th><th>Sem nº válido</th>'+(meta?'<th>Investido</th><th>Custo/lead</th>':'')+'</tr></thead><tbody>'+
+    ds.map(d=>{ const c=contar(g[d]); const G=meta? gasto(Object.assign({},fG,{de:d,ate:d})) : null;
+      return '<tr><td>'+fmtD(d)+'</td><td class="num"><b>'+c.n+'</b></td><td class="num">'+c.CLIENTE+'</td><td class="num">'+c.CORRETOR+'</td><td class="num">'+c["RESPONDEU E PAROU"]+'</td><td class="num">'+c["SEM RESPOSTA"]+'</td><td class="num">'+c.INV+'</td>'+
+        (meta? '<td class="num">'+fmtR(G.g)+'</td><td class="num">'+fmtR(c.n&&G.g? G.g/c.n : null)+'</td>' : '')+'</tr>'; }).join("")+'</tbody></table></div></details>';
 }
 function comparativo(){
   const C=ST.C;
-  const porAba=C.abas.map(a=>Object.assign({nome:rotCamp(a.nome)}, metricas(a.leads.filter(noPeriodo))));
+  const porAba=C.abas.map(a=>comGasto(Object.assign({nome:rotCamp(a.nome)}, metricas(a.leads.filter(noPeriodo))), filtroLeads(a.leads)));
   const todos=[]; C.abas.forEach(a=>a.leads.filter(noPeriodo).forEach(l=>todos.push(Object.assign({aba:a.nome},l))));
-  const tot=contar(todos);
+  const tot=metricas(todos), Ftot=filtroLeads(C.abas.reduce((x,a)=>x.concat(a.leads),[]));
   const rank=(cls)=>{
-    const g=agrupar(todos,"ad").filter(x=>x[cls]).sort((a,b)=>b[cls]-a[cls]||pct(b[cls],b.n)-pct(a[cls],a.n)).slice(0,8);
+    const g=grupos(todos,"ad",Ftot).filter(x=>x[cls]).sort((a,b)=>b[cls]-a[cls]||pct(b[cls],b.n)-pct(a[cls],a.n)).slice(0,8);
     if(!g.length) return '<p class="dica">Nenhum ainda.</p>';
     const max=g[0][cls];
     return '<div class="tbl-wrap"><table><thead><tr><th>Anúncio</th><th class="num">'+(cls==="CLIENTE"?"Clientes":"Corretores")+'</th><th style="min-width:120px"></th><th class="num">% dos leads do anúncio</th></tr></thead><tbody>'+
       g.map(x=>'<tr><td class="nome">'+escA(x.nome)+'</td><td class="num"><b>'+x[cls]+'</b></td><td><div class="pilha"><i class="'+(cls==="CLIENTE"?"sw-cli":"sw-cor")+'" style="flex:'+x[cls]+'"></i><i style="flex:'+(max-x[cls])+';background:transparent"></i></div></td><td class="num">'+pct(x[cls],x.n)+'% <span class="muted">de '+x.n+'</span></td></tr>').join("")+'</tbody></table></div>';
   };
-  return '<div class="painel"><div class="tit"><span class="cond">Todas as campanhas</span><em>'+C.abas.length+' abas de campanha</em></div>'+kpis(tot)+'</div>'+
-    '<div class="painel"><div class="tit"><span class="cond">Campanha × resultado</span></div>'+legenda()+tabelaGrupo("aba",porAba,"Campanha")+
-      '<p class="dica" style="margin-top:8px">Cada aba da planilha de marketing com ad_name e adset_name é uma campanha: '+C.abas.map(a=>'<b>'+escA(rotCamp(a.nome))+'</b> = aba '+escA(a.nome)).join(" · ")+'. A aba com o lead mais novo é a campanha atual; aba nova aparece aqui sozinha.</p></div>'+
+  return '<div class="painel"><div class="tit"><span class="cond">Todas as campanhas</span><em>'+C.abas.length+' abas de campanha</em></div>'+kpis(tot)+custos(tot,gasto(Ftot))+'</div>'+
+    '<div class="painel"><div class="tit"><span class="cond">Campanha × resultado</span></div>'+legenda()+tabelaGrupo("aba",porAba,"Campanha")+'</div>'+
     '<div class="dois"><div class="painel"><div class="tit"><span class="cond">Anúncios que mais geram clientes</span></div>'+rank("CLIENTE")+'</div>'+
     '<div class="painel"><div class="tit"><span class="cond">Anúncios que mais geram corretores</span></div>'+rank("CORRETOR")+'</div></div>'+
-    '<div class="painel"><div class="tit"><span class="cond">Anúncio × resultado (todas as campanhas)</span></div>'+tabelaGrupo("adall",agrupar(todos,"ad"),"Anúncio")+'</div>'+
-    '<div class="painel"><div class="tit"><span class="cond">Como cada lead é classificado</span></div><ul class="dica" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px">'+
-      '<li><b>Qualificado / desqualificado</b>: coluna lead_status da Meta (QualifiedLead / DisqualifiedLead; CREATED = sem status).</li>'+
-      '<li><b>Cliente / corretor / respondeu e parou / sem resposta</b>: leitura das conversas da HyperFlow (campanha do lançamento) e da tela Oportunidades (Prospecção = sem resposta; Ativo/Pendente cliente = cliente; Ativo/Pendente corretor = corretor). Lead que a HyperFlow gravou na planilha de atendimentos conta como cliente.</li>'+
-      '<li><b>Sem conversa na HyperFlow</b>: o telefone não tem conversa na HyperFlow (atendido antes, por outro canal).</li>'+
-      '<li>Correção feita na lista de leads vale acima da leitura automática (fica na aba HYPERFLOW da planilha de marketing).</li></ul></div>';
+    '<div class="painel"><div class="tit"><span class="cond">Desempenho dos anúncios (todas as campanhas)</span></div>'+tabelaGrupo("adall",grupos(todos,"ad",Ftot),"Anúncio")+'</div>';
 }
 
 /* tooltip das barras */
@@ -636,9 +770,10 @@ async function carregarLeads(forcar){
 function horas(iso){ if(!iso) return null; const d=new Date(String(iso).replace(" ","T")); return isNaN(d)? null : Math.max(0,(Date.now()-d.getTime())/3600000); }
 function tempo(h){ if(h==null) return ""; if(h<1) return "menos de 1 h"; if(h<24) return Math.round(h)+" h"; const d=Math.floor(h/24); return d+(d===1?" dia":" dias"); }
 function statusLead(l){
-  if(l.tipo==="hudson"){
-    if(l.enviado) return '<span class="st hud">Enviado ao <b>HUDSON</b><small>'+fmtDH(l.enviadoEm)+(l.enviadoPor?' · '+escA(l.enviadoPor):'')+'</small></span>';
-    const h=horas(l.t); return '<span class="st hud">'+(h>24?'⚠ ':'')+'Falta enviar ao <b>HUDSON</b><small>chegou há '+tempo(h)+'</small></span>';
+  if(l.tipo==="hudson"){   /* lead da aba Site (v6: não vai mais todo para o Hudson) */
+    if(l.enviado && l.destino==="HUDSON") return '<span class="st hud">Enviado ao <b>HUDSON</b><small>'+fmtDH(l.enviadoEm)+(l.enviadoPor?' · '+escA(l.enviadoPor):'')+'</small></span>';
+    if(l.enviado) return '<span class="st ok">Tratado<small>'+escA(l.mandou||"")+'</small></span>';
+    const h=horas(l.t); return '<span class="st '+(h>24?'div':'at')+'">'+(h>24?'⚠ ':'')+'Não enviado<small>chegou há '+tempo(h)+'</small></span>';
   }
   if(!l.enviado){ const h=horas(l.t); return '<span class="st '+(h>24?'div':'at')+'">Aguardando envio<small>chegou há '+tempo(h)+'</small></span>'; }
   if(temRet(l)) return '<span class="st ok">Com retorno da imobiliária<small>'+escA(l.destino||"")+(l.atualizacao?' · '+escA(l.atualizacao):'')+'</small></span>';
@@ -656,8 +791,8 @@ function textoLead(l){
 function celulaEnvio(l, i){
   if(l.tipo==="hudson"){
     const zap='<a class="btn zap peq" href="https://wa.me/?text='+encodeURIComponent(textoLead(l))+'" target="_blank" rel="noopener" title="Abre o WhatsApp com os dados do lead para mandar ao Hudson">WhatsApp</a>';
-    if(l.enviado) return '<div class="envio">'+zap+(ehAdmTela()?'<button class="btn peq" onclick="desfazer('+i+')" title="Apagar o registro do envio (ADM)">Desfazer</button>':'')+'</div>';
-    return '<div class="envio">'+zap+'<button class="btn pri peq" onclick="confirmarHudson(['+i+'])">Confirmar envio</button></div>';
+    if(l.enviado && l.destino==="HUDSON") return '<div class="envio">'+zap+(ehAdmTela()?'<button class="btn peq" onclick="desfazer('+i+')" title="Apagar o registro do envio (ADM)">Desfazer</button>':'')+'</div>';
+    return '<div class="envio">'+zap+'<button class="btn '+(l.enviado?'':'pri ')+'peq" onclick="confirmarHudson(['+i+'])" title="Registra que o lead foi mandado ao Hudson">Enviado ao Hudson</button></div>';
   }
   if(l.enviado){
     const c=(ST.L.corretores||[]).find(x=>x.nome===l.destino);
@@ -687,20 +822,20 @@ function desenharLeads(){
   const it=L.itens;
   const n=(f)=>it.filter(f).length;
   const semRet=n(l=>l.tipo==="corretor"&&l.enviado&&!temRet(l));
-  const hudsonPend=it.filter(l=>l.tipo==="hudson"&&!l.enviado);
+  const hudsonPend=it.filter(l=>l.tipo==="hudson"&&!l.enviado);   /* = site não enviados */
   const chip=(grp,v,r,c)=>'<button class="chipb" aria-pressed="'+(ST[grp]===v)+'" onclick="ST.'+grp+'=\''+v+'\';desenharLeads()">'+r+' <small>'+c+'</small></button>';
   const lista=filtrados();
   let h='<div class="painel"><div class="kpis">'+
     '<div class="kpi"><div class="n">'+n(l=>!l.enviado&&l.tipo==="corretor")+'</div><div class="r">Clientes aguardando envio</div></div>'+
     '<div class="kpi"><div class="n">'+semRet+'</div><div class="r">Enviados sem retorno da imobiliária</div></div>'+
-    '<div class="kpi"><div class="n">'+hudsonPend.length+'</div><div class="r">Site · falta enviar ao Hudson</div></div>'+
+    '<div class="kpi"><div class="n">'+hudsonPend.length+'</div><div class="r">Site · não enviados</div></div>'+
     '<div class="kpi"><div class="n">'+n(l=>l.enviado)+'</div><div class="r">Enviados</div></div></div></div>';
   h+='<div class="painel"><div class="filtros" style="margin-bottom:10px">'+
       '<div class="sub" role="group" aria-label="Envio">'+chip("fEnv","nao","Não enviados",n(l=>!l.enviado))+chip("fEnv","sim","Enviados",n(l=>l.enviado))+chip("fEnv","geral","Geral",it.length)+'</div>'+
-      '<div class="sub" role="group" aria-label="Origem">'+chip("fOri","todos","Todas as origens",it.length)+chip("fOri","atend","Atendimento (corretores)",n(l=>l.tipo==="corretor"))+chip("fOri","hudson","Site → Hudson",n(l=>l.tipo==="hudson"))+'</div></div>'+
+      '<div class="sub" role="group" aria-label="Origem">'+chip("fOri","todos","Todas as origens",it.length)+chip("fOri","atend","Atendimento (corretores)",n(l=>l.tipo==="corretor"))+chip("fOri","hudson","Site",n(l=>l.tipo==="hudson"))+'</div></div>'+
     '<div class="filtros" style="margin-bottom:12px"><input type="search" placeholder="Buscar nome, telefone ou imobiliária" value="'+escA(ST.busca)+'" oninput="ST.busca=this.value;desenharTabela()" aria-label="Buscar">'+
       '<span class="hspace"></span>'+
-      '<button class="btn peq" onclick="copiarHudson()"'+(hudsonPend.length?'':' disabled')+'>Copiar todos do Hudson não enviados ('+hudsonPend.length+')</button>'+
+      '<button class="btn peq" onclick="copiarHudson()"'+(hudsonPend.length?'':' disabled')+'>Copiar todos do SITE não enviados ('+hudsonPend.length+')</button>'+
       (ST.copiouHudson&&hudsonPend.length?'<button class="btn pri peq" onclick="confirmarHudson(ST.L.itens.map((l,i)=>i).filter(i=>ST.L.itens[i].tipo===\'hudson\'&&!ST.L.itens[i].enviado))">Marcar os '+hudsonPend.length+' como enviados ao Hudson</button>':'')+
       '<a class="btn peq" href="'+escA(L.planilhaAtendimentos)+'" target="_blank" rel="noopener">Planilha de atendimentos ↗</a>'+
       '<button class="btn peq" onclick="carregarLeads(true)">↻ Atualizar</button></div>'+
@@ -708,7 +843,8 @@ function desenharLeads(){
     '<div class="planilhas"><span class="rot">Planilhas das imobiliárias</span>'+(L.corretores||[]).map(c=>'<a class="btn peq" href="'+escA(c.url)+'" target="_blank" rel="noopener">'+escA(c.nome)+' ↗</a>').join("")+
       (L.planilhaMarketing?'<a class="btn peq" href="'+escA(L.planilhaMarketing)+(L.gidClientes!=null?'#gid='+L.gidClientes:'')+'" target="_blank" rel="noopener">LEADS CLIENTES ↗</a>':'')+'</div>'+
     '<div id="tabela-leads"></div>'+
-    '<p class="dica" style="margin-top:10px">Clientes que a HyperFlow grava na planilha de atendimentos vão para a imobiliária escolhida (a linha entra na planilha dela com data, cliente, telefone, e-mail e observações; aqui marca "MANDOU PRA TABELA DE CORRETORES?" = SIM). O alerta da 1ª coluna conta o tempo desde o envio enquanto a coluna RETORNO DA IMOBILIÁRIA estiver vazia: amarelo depois de 1 dia, vermelho depois de 3. Leads novos da aba Site (desde '+fmtD("2026-11-24")+') vão só para o Hudson.</p></div>';
+    '<datalist id="mandou-opc">'+["sim","Hudson","em contato","agendado","Repassado","PAROU","repetido","Número não tem whatsapp","renda menor que 4mil","ja estava em atendimento pelos leads"].map(x=>'<option value="'+escA(x)+'">').join("")+'</datalist>'+
+    '<p class="dica" style="margin-top:10px">Clientes que a HyperFlow grava na planilha de atendimentos vão para a imobiliária escolhida (a linha entra na planilha dela com data, cliente, telefone, e-mail e observações; aqui marca "MANDOU PRA TABELA DE CORRETORES?" = SIM). O alerta da 1ª coluna conta o tempo desde o envio enquanto a coluna RETORNO DA IMOBILIÁRIA estiver vazia: amarelo depois de 1 dia, vermelho depois de 3. Leads da aba Site (desde '+fmtD("2026-11-24")+'): saem de "não enviado" quando a coluna MANDOU PRA TABELA DE LEADS (SE CLIENTE)? MANDOU LINK E TRANSFERIU ATENDIMENTO (SE CORRETOR)? tem algo — dá para preencher aqui mesmo, junto com as OBSERVAÇÕES (grava na planilha).</p></div>';
   $("#sec-red").innerHTML=h;
   desenharTabela();
 }
@@ -716,19 +852,22 @@ function desenharTabela(){
   const lista=filtrados();
   const el=$("#tabela-leads"); if(!el) return;
   if(!lista.length){ el.innerHTML='<p class="vazio dica" style="padding:12px 2px">Nenhum lead neste filtro.</p>'; return; }
-  el.innerHTML='<div class="tbl-wrap alta"><table class="tred"><thead><tr><th>Situação</th><th>Data/hora</th><th>Origem</th><th>Nome</th><th>Consent.</th><th>WhatsApp</th><th>E-mail</th><th>Faixa de renda / entrada</th><th>Profissão / objetivo</th><th>Preferência / parcela</th><th>Mandou p/ tabela?</th><th>Envio</th><th>Retorno da imobiliária</th></tr></thead><tbody>'+
+  el.innerHTML='<div class="tbl-wrap alta"><table class="tred"><thead><tr><th>Situação</th><th>Data/hora</th><th>Origem</th><th>Nome</th><th>Consent.</th><th>WhatsApp</th><th title="MANDOU PRA TABELA DE LEADS (SE CLIENTE)? MANDOU LINK E TRANSFERIU ATENDIMENTO (SE CORRETOR)?">Mandou p/ tabela? / transferiu?</th><th>Observações</th><th>E-mail</th><th>Faixa de renda / entrada</th><th>Profissão / objetivo</th><th>Preferência / parcela</th><th>Envio</th><th>Retorno da imobiliária</th></tr></thead><tbody>'+
     lista.map(l=>'<tr'+(l.tipo==="hudson"?' class="hud"':'')+'>'+
       '<td>'+statusLead(l)+'</td>'+
       '<td style="white-space:nowrap">'+fmtDH(l.t)+'</td>'+
-      '<td><span class="origem'+(l.tipo==="hudson"?' site':'')+'" title="'+escA(l.origem)+'">'+escA(String(l.origem||"").replace(/\s*-\s*Reserva dos Ip[êe]s/i,""))+'</span>'+(l.tipo==="hudson"?'<br><span class="hudtag" style="margin-top:4px">→ HUDSON</span>':'')+'</td>'+
+      '<td><span class="origem'+(l.tipo==="hudson"?' site':'')+'" title="'+escA(l.origem)+'">'+escA(String(l.origem||"").replace(/\s*-\s*Reserva dos Ip[êe]s/i,""))+'</span></td>'+
       '<td class="nome">'+escA(l.nome||"—")+'</td>'+
       '<td>'+escA(l.cons||"—")+'</td>'+
       '<td style="white-space:nowrap">'+(l.telCru?'<a href="https://wa.me/'+escA((l.telCru.length<=11?"55":"")+l.telCru)+'" target="_blank" rel="noopener">'+escA(l.tel)+'</a>':escA(l.tel||"—"))+'</td>'+
+      (l.tipo==="hudson"
+        ? '<td><input class="ed" list="mandou-opc" value="'+escA(l.mandou||"")+'" placeholder="ex.: em contato" aria-label="Mandou p/ tabela de '+escA(l.nome)+'" onchange="salvarSite('+l.i+',\'mandou\',this)"></td>'+
+          '<td><textarea class="ed" rows="2" aria-label="Observações de '+escA(l.nome)+'" onchange="salvarSite('+l.i+',\'obs\',this)">'+escA(l.obs||"")+'</textarea></td>'
+        : '<td>'+escA(l.mandou||(l.enviado?"SIM":"—"))+'</td><td class="muted">—</td>')+
       '<td>'+escA(l.email||"—")+'</td>'+
       '<td>'+escA(l.tipo==="hudson"? (l.entrada?"Entrada "+l.entrada:"—") : (l.renda||"—"))+'</td>'+
       '<td>'+escA(l.tipo==="hudson"? (l.objetivo||"—") : (l.prof||"—"))+'</td>'+
       '<td>'+escA(l.tipo==="hudson"? (l.parcela?"Parcela "+l.parcela:"—") : (l.pref||"—"))+'</td>'+
-      '<td>'+(l.tipo==="hudson"? '<span class="hudtag">só HUDSON</span>' : escA(l.mandou||(l.enviado?"SIM":"—")))+'</td>'+
       '<td>'+celulaEnvio(l,l.i)+'</td>'+
       '<td><div class="ret">'+(l.tipo==="hudson"?'<span class="muted">—</span>':escA(l.retorno||"")||'<span class="muted">vazio</span>')+'</div></td>'+
     '</tr>').join("")+'</tbody></table></div>';
@@ -760,6 +899,21 @@ async function copiarHudson(){
   try{ await navigator.clipboard.writeText(txt); }
   catch(e){ const ta=document.createElement("textarea"); ta.value=txt; document.body.appendChild(ta); ta.select(); try{document.execCommand("copy");}catch(x){} ta.remove(); }
   ST.copiouHudson=true; toast("Copiado: "+pend.length+" leads. Cole no WhatsApp do Hudson e depois marque como enviados."); desenharLeads();
+}
+/* v6: edita J (mandou) ou K (observações) de um lead do site — grava na aba Site da planilha de marketing */
+async function salvarSite(i, campo, el){
+  const l=ST.L.itens[i]; const valor=el.value.trim();
+  el.classList.remove("ok"); el.classList.add("salvando");
+  const r=await api({ action:"mkSiteEditar", chave:l.chave, campo, valor });
+  el.classList.remove("salvando");
+  if(!r.ok){ toast(msgErro(r.erro), true); el.value=(campo==="obs"? l.obs : l.mandou)||""; return; }
+  l[campo]=valor; el.classList.add("ok");
+  if(campo==="mandou"){
+    const antes=l.enviado;
+    l.enviado = !!(l.destino==="HUDSON" || valor);
+    if(antes!==l.enviado){ toast(valor? l.nome+" saiu de não enviado." : l.nome+" voltou para não enviado."); desenharLeads(); return; }
+  }
+  toast("Gravado na planilha.");
 }
 async function desfazer(i){
   const l=ST.L.itens[i];

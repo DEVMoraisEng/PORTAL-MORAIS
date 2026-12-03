@@ -64,6 +64,19 @@
  *   - mkCampanhas devolve também quem já foi enviado à imobiliária e se tem retorno (funil da
  *     análise de decisão) e a última rodada do robô.
  *
+ * mk6 (03/12/2026, PDF MELHORIA1 do Morais):
+ *   - META DIRETO DA API (Marketing API, conta de anúncios da BM): investimento, impressões, cliques e leads por
+ *     anúncio e por dia + capa/texto de cada anúncio. Vai junto no mkCampanhas (campo "meta"), em cache de 1 h.
+ *     Propriedades do script (Configurações do projeto › Propriedades do script):
+ *       META_TOKEN       token do USUÁRIO DO SISTEMA da BM (ads_read) — quem cola é o Morais; nunca vai para o código
+ *       META_CONTA       (opcional) id da conta de anúncios, com ou sem "act_"; vazio = a 1ª conta que o token enxerga
+ *       META_API_VERSAO  (opcional) padrão v26.0
+ *       MK_META_DESDE    (opcional) 1º dia lido; padrão 2026-09-01
+ *     Teste: rodar mkMetaTestar pelo menu Executar (mostra as contas que o token enxerga e o gasto lido).
+ *   - aba Site: a coluna "MANDOU PRA TABELA DE LEADS (SE CLIENTE)? MANDOU LINK E TRANSFERIU ATENDIMENTO (SE
+ *     CORRETOR)?" (J) preenchida tira o lead de "não enviado"; J e OBSERVAÇÕES (K) editáveis pelo portal
+ *     (ação mkSiteEditar). O lead do site não vai mais todo para o Hudson.
+ *
  * COMO INSTALAR (projeto PORTAL-LEITURA — o da URL padrão do portal):
  *   1) Arquivo novo "MarketingLeads" (script) com este conteúdo.
  *   2) Melhorias.gs — DENTRO de melhoriasRotear_, junto dos outros ganchos:
@@ -77,7 +90,7 @@
  *      ACESSOS e marcar em quem usa (Hudson, marketing).
  *************************************************************************/
 
-var MK_VERSAO = "mk5";
+var MK_VERSAO = "mk6";
 var MK_ACESSO = "ANÁLISE DE MARKETING";
 var MK_FUSO = "America/Sao_Paulo";
 
@@ -86,7 +99,8 @@ var MK_FUSO = "America/Sao_Paulo";
 var MK_PADRAO = {
   MK_PLANILHA_MARKETING: "1JmfYYgClX3ci2l3ImdJ4Z60ElW_qfEM6XhbGI0AYM4Y",
   MK_PLANILHA_ATENDIMENTOS: "1z0k_zDXjZdVDxoNhz5dQ_HE11dXpokPaFQ1y-uizcBc",
-  MK_SITE_INICIO: "2026-11-24"      // leads da aba Site a partir deste dia entram na fila do Hudson
+  MK_SITE_INICIO: "2026-11-24",     // leads da aba Site a partir deste dia entram na fila do Hudson
+  MK_META_DESDE: "2026-09-01"       // mk6: 1º dia lido da Meta
 };
 var MK_CORRETORES = [
   { nome: "JESSICA",          id: "1obZVybjRgSduGXFRYBdiCzYfFzXIwmJkcHCXr_foZBA" },
@@ -121,17 +135,18 @@ function mkRotear_(action, sess, p) {
   if (action === "mkVersao") return mkVersao_();
   if (!sess || !sess.u) return { ok: false, erro: "NAO_AUTORIZADO" };
   if (!mkPode_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
-  var grava = { mkClassificar: 1, mkClassImport: 1, mkEnviar: 1, mkHudson: 1, mkDesfazer: 1 };
+  var grava = { mkClassificar: 1, mkClassImport: 1, mkEnviar: 1, mkHudson: 1, mkDesfazer: 1, mkSiteEditar: 1 };
   if (grava[action] && mkTipo_(sess) === "TESTES") return { ok: false, erro: "MODO_TESTE" };
   try {
     switch (action) {
-      case "mkCampanhas":   return mkCampanhas_();
+      case "mkCampanhas":   return mkCampanhas_({ meta: true, forcar: !!p.forcar });
       case "mkClassificar": return mkClassificar_(sess, p);
       case "mkClassImport": return mkAdm_(sess) ? mkClassImport_(sess, p) : { ok: false, erro: "APENAS_ADM" };
       case "mkLeads":       return mkLeads_(!!p.forcar);
       case "mkEnviar":      return mkEnviar_(sess, p);
       case "mkHudson":      return mkHudson_(sess, p);
       case "mkDesfazer":    return mkAdm_(sess) ? mkDesfazer_(sess, p) : { ok: false, erro: "APENAS_ADM" };
+      case "mkSiteEditar":  return mkSiteEditar_(sess, p);
     }
     return { ok: false, erro: "ACAO_DESCONHECIDA: " + action };
   } catch (e) {
@@ -294,7 +309,8 @@ function mkClassImport_(sess, p) {
 }
 
 /* ===================== CAMPANHAS ===================== */
-function mkCampanhas_() {
+function mkCampanhas_(op) {
+  op = op || {};
   var ss = SpreadsheetApp.openById(mkProp_("MK_PLANILHA_MARKETING"));
   var hyper = mkHyperMapa_(ss);
   var atend = {};
@@ -321,7 +337,9 @@ function mkCampanhas_() {
     if (iAd < 0 || iSet < 0) return;
     var iId = mkCol_(cab, ["id"]), iT = mkCol_(cab, ["created_time"]), iCamp = mkCol_(cab, ["campaign_name"]),
         iForm = mkCol_(cab, ["form_name"]), iSt = mkCol_(cab, ["lead_status"]), iNome = mkCol_(cab, ["nome", "full_name"]),
-        iTel = mkCol_(cab, ["telefone", "phone_number"]), iMail = mkCol_(cab, ["email"]), iPlat = mkCol_(cab, ["platform"]);
+        iTel = mkCol_(cab, ["telefone", "phone_number"]), iMail = mkCol_(cab, ["email"]), iPlat = mkCol_(cab, ["platform"]),
+        iAdId = mkCol_(cab, ["ad_id"]), iSetId = mkCol_(cab, ["adset_id"]), iCampId = mkCol_(cab, ["campaign_id"]);
+    var soNum = function (i, row) { return i >= 0 ? String(row[i] == null ? "" : row[i]).replace(/\D/g, "") : ""; };
     var leads = [];
     for (var r = 1; r < v.length; r++) {
       var row = v[r];
@@ -337,6 +355,7 @@ function mkCampanhas_() {
         camp: iCamp >= 0 ? sem(row[iCamp]) : "", form: iForm >= 0 ? mkTxt_(row[iForm]) : "",
         st: iSt >= 0 ? mkTxt_(row[iSt]) : "", nome: iNome >= 0 ? mkTxt_(row[iNome]) : "",
         tel: mkTelBonito_(row[iTel]), k: k, email: iMail >= 0 ? mkTxt_(row[iMail]) : "", plat: iPlat >= 0 ? mkTxt_(row[iPlat]) : "",
+        adId: soNum(iAdId, row), setId: soNum(iSetId, row), campId: soNum(iCampId, row),
         cls: cls, etapa: etapa, fonte: fonte, completo: completo,
         atend: !!(k && atend[k]), env: k && envio[k] ? envio[k].d : "", ret: k && envio[k] ? envio[k].r : 0
       });
@@ -346,8 +365,10 @@ function mkCampanhas_() {
   var ult = ""; Object.keys(hyper).forEach(function (k) { if ((hyper[k].at || "") > ult && hyper[k].fonte !== "MANUAL") ult = hyper[k].at; });
   var robo = null; try { robo = JSON.parse(PropertiesService.getScriptProperties().getProperty("MK_ROBO_ULTIMA") || "null"); } catch (e) {}
   var envTot = Object.keys(envio).length, envRet = 0; Object.keys(envio).forEach(function (k) { if (envio[k].r) envRet++; });
+  var meta = null;
+  if (op.meta) { try { meta = mkMeta_(!!op.forcar); } catch (e) { meta = { ok: false, erro: String(e && e.message || e).slice(0, 300) }; } }
   return { ok: true, versao: MK_VERSAO, geradoEm: mkAgora_(), planilha: ss.getUrl(), abas: abas, hyperAtualizado: ult, robo: robo,
-    envio: { clientes: envTot, comRetorno: envRet, linhas: envLinhas, semTelefone: envSemTel } };
+    envio: { clientes: envTot, comRetorno: envRet, linhas: envLinhas, semTelefone: envSemTel }, meta: meta };
 }
 function mkColTelefone_(v) {
   var cab = v[0].map(String);
@@ -424,15 +445,20 @@ function mkAtendimentos_(ssA) {
   }
   return { sh: sh, ix: ix, itens: itens };
 }
-/* aba Site da planilha de marketing: Data/hora · Origem · Nome · WhatsApp · E-mail · Objetivo · Entrada · Parcela · Página */
-function mkSite_(ssM) {
-  var sh = ssM.getSheetByName(MK_ABA_SITE); if (!sh) return [];
-  var v = mkValores_(sh); if (v.length < 2) return [];
+/* aba Site da planilha de marketing: Data/hora · Origem · Nome · WhatsApp · E-mail · Objetivo · Entrada · Parcela · Página ·
+   J MANDOU PRA TABELA DE LEADS (SE CLIENTE)? MANDOU LINK E TRANSFERIU ATENDIMENTO (SE CORRETOR)? · K OBSERVAÇÕES (mk6) */
+function mkSite_(ssM) { return mkSiteLer_(ssM).itens; }
+function mkSiteLer_(ssM) {
+  var sh = ssM.getSheetByName(MK_ABA_SITE); if (!sh) return { sh: null, ix: {}, itens: [] };
+  var v = mkValores_(sh); if (v.length < 2) return { sh: sh, ix: {}, itens: [] };
   var cab = v[0].map(String), ini = mkProp_("MK_SITE_INICIO");
   var ix = {
     data: mkCol_(cab, ["Data/hora", "Data"]), origem: mkCol_(cab, ["Origem"]), nome: mkCol_(cab, ["Nome"]), tel: mkColTelefone_(v),
-    mail: mkCol_(cab, ["E-mail", "Email"]), obj: mkCol_(cab, ["Objetivo"]), ent: mkCol_(cab, ["Entrada"]), parc: mkCol_(cab, ["Parcela"])
+    mail: mkCol_(cab, ["E-mail", "Email"]), obj: mkCol_(cab, ["Objetivo"]), ent: mkCol_(cab, ["Entrada"]), parc: mkCol_(cab, ["Parcela"]),
+    mandou: mkCol_(cab, ["MANDOU PRA TABELA DE LEADS", "MANDOU"]), obs: mkCol_(cab, ["OBSERVAÇÕES", "OBSERVACOES", "OBSERVAÇÃO", "OBSERVACAO"])
   };
+  if (ix.mandou < 0) ix.mandou = 9;                            // coluna J
+  if (ix.obs < 0) ix.obs = ix.mandou + 1;                      // coluna K
   var itens = [];
   for (var r = 1; r < v.length; r++) {
     var row = v[r], k = mkChaveTel_(row[ix.tel]), t = mkIso_(row[ix.data]);
@@ -441,10 +467,26 @@ function mkSite_(ssM) {
       chave: "S:" + k + ":" + t, tipo: "hudson", linha: r + 1, t: t, origem: "Site · " + (mkTxt_(row[ix.origem]) || "formulário"),
       nome: mkTxt_(row[ix.nome]), tel: mkTelBonito_(row[ix.tel]), telCru: String(row[ix.tel] || "").replace(/\D/g, ""), k: k,
       email: ix.mail >= 0 ? mkTxt_(row[ix.mail]) : "", objetivo: ix.obj >= 0 ? mkTxt_(row[ix.obj]) : "",
-      entrada: ix.ent >= 0 ? mkTxt_(row[ix.ent]) : "", parcela: ix.parc >= 0 ? mkTxt_(row[ix.parc]) : ""
+      entrada: ix.ent >= 0 ? mkTxt_(row[ix.ent]) : "", parcela: ix.parc >= 0 ? mkTxt_(row[ix.parc]) : "",
+      mandou: mkTxt_(row[ix.mandou]), obs: mkTxt_(row[ix.obs])
     });
   }
-  return itens;
+  return { sh: sh, ix: ix, itens: itens };
+}
+/* mk6: edita a coluna J (mandou) ou K (obs) de um lead da aba Site */
+function mkSiteEditar_(sess, p) {
+  var campo = p.campo === "obs" ? "obs" : p.campo === "mandou" ? "mandou" : "";
+  if (!campo || String(p.chave || "").indexOf("S:") !== 0) return { ok: false, erro: "CAMPO_INVALIDO" };
+  var valor = String(p.valor == null ? "" : p.valor).slice(0, 1000);
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var s = mkSiteLer_(SpreadsheetApp.openById(mkProp_("MK_PLANILHA_MARKETING")));
+    var it = s.itens.filter(function (x) { return x.chave === p.chave; })[0];
+    if (!it) return { ok: false, erro: "LEAD_NAO_ENCONTRADO" };
+    s.sh.getRange(it.linha, s.ix[campo] + 1).setValue(valor);
+    mkLimparCache_();
+    return { ok: true, valor: valor };
+  } finally { lock.releaseLock(); }
 }
 function mkLeads_(forcar) {
   var cache = CacheService.getScriptCache();
@@ -463,7 +505,7 @@ function mkLeads_(forcar) {
   var agora = new Date().getTime();
   var itens = at.itens.concat(site).map(function (it) {
     var e = envios[it.chave], na = it.k ? achado[it.k] : null;
-    it.enviado = !!(e || (it.tipo === "corretor" && (na || /^SIM/i.test(it.mandou || ""))));
+    it.enviado = !!(e || (it.tipo === "corretor" && (na || /^SIM/i.test(it.mandou || ""))) || (it.tipo === "hudson" && mkTxt_(it.mandou)));
     it.destino = e ? e.destino : (na ? na.destino : "");
     it.enviadoEm = e ? e.em : "";
     it.enviadoPor = e ? e.por : "";
@@ -739,4 +781,104 @@ function mkRobo_(p) {
     console.error("mkRobo " + p.op + ": " + (e && e.stack || e));
     return { ok: false, erro: "ERRO_MK: " + (e && e.message || e) };
   }
+}
+
+/* ===================== META — Marketing API (mk6, 03/12/2026) ===================== */
+var MK_META_API = "v26.0";
+var MK_CACHE_META = "mk_meta_v1";
+function mkMetaToken_() { return String(PropertiesService.getScriptProperties().getProperty("META_TOKEN") || "").trim(); }
+/* GET na Graph API seguindo a paginação; o token vai no cabeçalho (não aparece em log nem em URL) */
+function mkMetaGet_(caminho, params) {
+  var tok = mkMetaToken_(); if (!tok) throw new Error("SEM_TOKEN");
+  var ver = String(PropertiesService.getScriptProperties().getProperty("META_API_VERSAO") || MK_META_API).trim();
+  var q = Object.keys(params || {}).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); }).join("&");
+  var url = "https://graph.facebook.com/" + ver + "/" + caminho + (q ? "?" + q : ""), dados = [], pag = 0;
+  while (url && pag < 40) {
+    var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Authorization: "Bearer " + tok } });
+    var j; try { j = JSON.parse(r.getContentText() || "{}"); } catch (e) { throw new Error("META: resposta inválida (HTTP " + r.getResponseCode() + ")"); }
+    if (j.error) throw new Error("META: " + String(j.error.message || JSON.stringify(j.error)).slice(0, 250) + (j.error.code ? " [" + j.error.code + "]" : ""));
+    if (!j.data) return j;
+    dados = dados.concat(j.data);
+    url = (j.paging && j.paging.next) || ""; pag++;
+  }
+  return dados;
+}
+function mkMetaConta_() {
+  var c = String(PropertiesService.getScriptProperties().getProperty("META_CONTA") || "").trim().replace(/^act_/, "");
+  var contas = mkMetaGet_("me/adaccounts", { fields: "account_id,name,currency,account_status", limit: 50 });
+  if (c) { var a = contas.filter(function (x) { return String(x.account_id) === c; })[0]; return a ? { id: "act_" + c, nome: a.name, moeda: a.currency } : { id: "act_" + c, nome: "", moeda: "BRL" }; }
+  if (!contas.length) throw new Error("META: o token não enxerga nenhuma conta de anúncios (dê acesso à conta para o usuário do sistema)");
+  return { id: "act_" + contas[0].account_id, nome: contas[0].name, moeda: contas[0].currency };
+}
+function mkMetaLeads_(acts) {
+  var n = 0; (acts || []).forEach(function (a) { if (a.action_type === "lead" || a.action_type === "onsite_conversion.lead_grouped") n = Math.max(n, +a.value || 0); });
+  return n;
+}
+/* gasto por anúncio por dia + capa e texto de cada anúncio */
+function mkMeta_(forcar) {
+  if (!mkMetaToken_()) return { ok: false, erro: "SEM_TOKEN" };
+  var cache = CacheService.getScriptCache();
+  if (!forcar) { var c = mkCacheLer_(cache, MK_CACHE_META); if (c) { c.cache = true; return c; } }
+  var conta = mkMetaConta_();
+  var hoje = Utilities.formatDate(new Date(), MK_FUSO, "yyyy-MM-dd");
+  var ins = mkMetaGet_(conta.id + "/insights", {
+    level: "ad", time_increment: 1, limit: 500,
+    time_range: JSON.stringify({ since: mkProp_("MK_META_DESDE"), until: hoje }),
+    fields: "ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,spend,impressions,inline_link_clicks,actions"
+  });
+  var ads = {}, sets = {}, camps = {}, dias = [];
+  ins.forEach(function (x) {
+    if (!ads[x.ad_id]) ads[x.ad_id] = { n: x.ad_name, s: x.adset_id, c: x.campaign_id };
+    sets[x.adset_id] = x.adset_name; camps[x.campaign_id] = x.campaign_name;
+    dias.push({ d: x.date_start, a: x.ad_id, s: x.adset_id, c: x.campaign_id,
+      g: Math.round((+x.spend || 0) * 100) / 100, i: +x.impressions || 0, k: +x.inline_link_clicks || 0, l: mkMetaLeads_(x.actions) });
+  });
+  /* capa e texto: só dos anúncios que tiveram entrega no período */
+  var campos = "id,name,effective_status,adset_id,campaign_id,preview_shareable_link,creative.thumbnail_width(600).thumbnail_height(600){thumbnail_url,image_url,title,body,object_type,instagram_permalink_url}";
+  var lista = [];
+  try { lista = mkMetaGet_(conta.id + "/ads", { fields: campos, limit: 200 }); }
+  catch (e) { try { lista = mkMetaGet_(conta.id + "/ads", { fields: campos.replace(".thumbnail_width(600).thumbnail_height(600)", ""), limit: 200 }); } catch (e2) { console.warn("mkMeta ads: " + e2); } }
+  lista.forEach(function (a) {
+    if (!ads[a.id]) return;
+    var cr = a.creative || {};
+    ads[a.id].st = a.effective_status || "";
+    ads[a.id].img = cr.image_url || cr.thumbnail_url || "";
+    ads[a.id].tit = cr.title || ""; ads[a.id].txt = String(cr.body || "").slice(0, 1200);
+    ads[a.id].tipo = cr.object_type || "";
+    ads[a.id].lnk = a.preview_shareable_link || cr.instagram_permalink_url || "";
+  });
+  var out = { ok: true, conta: conta.nome, contaId: conta.id, moeda: conta.moeda || "BRL", lidoEm: mkAgora_(), desde: mkProp_("MK_META_DESDE"),
+    ads: ads, sets: sets, camps: camps, dias: dias };
+  mkCacheGrava_(cache, MK_CACHE_META, out, 3600);
+  return out;
+}
+/* cache compactado em pedaços (o CacheService aceita 100 KB por chave) */
+function mkCacheGrava_(cache, chave, obj, seg) {
+  try {
+    var b = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(obj), "application/json")).getBytes());
+    var tam = 90000, n = Math.ceil(b.length / tam), m = {};
+    if (n > 20) return;
+    for (var i = 0; i < n; i++) m[chave + "_" + i] = b.slice(i * tam, (i + 1) * tam);
+    m[chave] = String(n);
+    cache.putAll(m, seg);
+  } catch (e) { console.warn("mkCacheGrava_: " + e); }
+}
+function mkCacheLer_(cache, chave) {
+  try {
+    var n = +cache.get(chave); if (!n) return null;
+    var ks = []; for (var i = 0; i < n; i++) ks.push(chave + "_" + i);
+    var m = cache.getAll(ks), b = "";
+    for (var j = 0; j < n; j++) { if (!m[ks[j]]) return null; b += m[ks[j]]; }
+    return JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(b), "application/x-gzip")).getDataAsString());
+  } catch (e) { return null; }
+}
+/* Rodar pelo menu Executar depois de colar o META_TOKEN: mostra as contas e o gasto lido (o token não aparece). */
+function mkMetaTestar() {
+  var contas = mkMetaGet_("me/adaccounts", { fields: "account_id,name,currency,account_status", limit: 50 });
+  console.log("Contas que o token enxerga: " + JSON.stringify(contas.map(function (c) { return c.account_id + " · " + c.name + " · " + c.currency; })));
+  var m = mkMeta_(true);
+  var g = 0; m.dias.forEach(function (d) { g += d.g; });
+  console.log("Conta usada: " + m.contaId + " (" + m.conta + ") · desde " + m.desde + " · " + m.dias.length + " linhas dia×anúncio · " +
+    Object.keys(m.ads).length + " anúncios · investido R$ " + g.toFixed(2) + " · com capa: " +
+    Object.keys(m.ads).filter(function (k) { return m.ads[k].img; }).length);
 }
