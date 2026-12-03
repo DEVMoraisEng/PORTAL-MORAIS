@@ -992,6 +992,7 @@ def main(argv=None) -> int:
         codigo = com_trava(rodada)
         atualizar_codigo()
         publicar_escritorio()
+        cuidar_correcoes()
         return codigo
     finally:
         vigia.cancel()
@@ -1008,6 +1009,88 @@ def publicar_escritorio() -> None:
             publicar_contas_agua()
     except Exception as e:
         log("[escritorio] FALHOU %s: %s" % (type(e).__name__, str(e)[:150]))
+
+
+#: 03/12/2026: o robô de CORREÇÕES DE PROJETO (servidor/robo_correcoes.py) ficou sem rodar desde 30/11 — a tarefa das
+#: 22h nunca foi criada (era um passo manual do SERVIDOR-CORRECOES.md). Agora a fila garante a tarefa (das 22h às
+#: 06h, de 15 em 15 min, para o pedido que chega de noite também ser atendido) e, se o dono criar
+#: _central\\CORRECOES_AGORA.txt, solta a tarefa na hora (o robô apaga o arquivo ao começar).
+TAREFA_CORRECOES = "MoraisEng - Correcoes de projeto"
+CORRECOES_AGORA = CENTRAL / "CORRECOES_AGORA.txt"
+MARCA_TAREFA_CORRECOES = CENTRAL / "correcoes-tarefa-ok.txt"
+MARCA_TAREFA_CORRECOES_FALHOU = CENTRAL / "correcoes-tarefa-falhou.txt"   # tenta de novo depois de 1 h (sem encher o log)
+CONFERIR_TAREFA_H = 6
+
+
+def _ps_texto(t: str) -> str:
+    return "'" + str(t).replace("'", "''") + "'"
+
+
+def script_tarefa_correcoes(python_exe: str, raiz: pathlib.Path) -> str:
+    """PowerShell que registra a tarefa do jeito da pasta (registrar_tarefa.ps1): pythonw com caminho completo, conta
+    de quem está logado, "só com o usuário conectado" (o Revit precisa da sessão), não abre duas ao mesmo tempo."""
+    pyw = pathlib.Path(python_exe)
+    if pyw.name.lower() == "python.exe" and (pyw.parent / "pythonw.exe").exists():
+        pyw = pyw.parent / "pythonw.exe"
+    robo = raiz / "servidor" / "robo_correcoes.py"
+    return "\n".join([
+        "$ErrorActionPreference = 'Stop'",
+        "$g = New-ScheduledTaskTrigger -Daily -At 22:00",
+        "$g.Repetition = (New-ScheduledTaskTrigger -Once -At 22:00 -RepetitionInterval (New-TimeSpan -Minutes 15) "
+        "-RepetitionDuration (New-TimeSpan -Hours 8)).Repetition",
+        "$a = New-ScheduledTaskAction -Execute %s -Argument %s -WorkingDirectory %s" % (
+            _ps_texto(pyw), _ps_texto('"%s"' % robo), _ps_texto(raiz)),
+        "$p = New-ScheduledTaskPrincipal -UserId \"$env:USERDOMAIN\\$env:USERNAME\" -LogonType Interactive",
+        "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable "
+        "-MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 9)",
+        "Register-ScheduledTask -TaskName %s -Action $a -Trigger $g -Principal $p -Settings $s -Force | Out-Null"
+        % _ps_texto(TAREFA_CORRECOES),
+    ])
+
+
+def garantir_tarefa_correcoes(rodar=subprocess.run, agora=time.time) -> str | None:
+    """Cria a tarefa das correções se ela não existe (confere no máximo a cada CONFERIR_TAREFA_H horas)."""
+    if os.name != "nt":
+        return None
+    try:
+        if MARCA_TAREFA_CORRECOES.exists() and agora() - MARCA_TAREFA_CORRECOES.stat().st_mtime < CONFERIR_TAREFA_H * 3600:
+            return None
+        if MARCA_TAREFA_CORRECOES_FALHOU.exists() and agora() - MARCA_TAREFA_CORRECOES_FALHOU.stat().st_mtime < 3600:
+            return "falhou"
+        q = rodar(["schtasks", "/Query", "/TN", TAREFA_CORRECOES], capture_output=True, text=True, errors="replace",
+                  timeout=60, creationflags=SEM_JANELA)
+        if q.returncode == 0:
+            MARCA_TAREFA_CORRECOES.write_text(dt.datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
+            return "existe"
+        import base64
+        cod = base64.b64encode(script_tarefa_correcoes(sys.executable, RAIZ).encode("utf-16-le")).decode("ascii")
+        r = rodar(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", cod], capture_output=True,
+                  text=True, errors="replace", timeout=120, creationflags=SEM_JANELA)
+        if r.returncode:
+            msg = " ".join((r.stderr or r.stdout or "").split())[:300]
+            log("[correcoes] FALHOU ao criar a tarefa %s: %s" % (TAREFA_CORRECOES, msg))
+            MARCA_TAREFA_CORRECOES_FALHOU.write_text(msg, encoding="utf-8")
+            return "falhou"
+        MARCA_TAREFA_CORRECOES.write_text(dt.datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
+        log("[correcoes] tarefa %s criada (22h às 6h, de 15 em 15 min)" % TAREFA_CORRECOES)
+        return "criada"
+    except Exception as e:
+        log("[correcoes] FALHOU %s: %s" % (type(e).__name__, str(e)[:150]))
+        return "falhou"
+
+
+def cuidar_correcoes(rodar=subprocess.run, soltar=None) -> str | None:
+    """Garante a tarefa e atende o "rodar agora" do dono. Nunca atrapalha a fila."""
+    try:
+        estado = garantir_tarefa_correcoes(rodar)
+        if CORRECOES_AGORA.exists() and estado != "falhou":
+            ok, msg = (soltar or rodar_tarefa)(TAREFA_CORRECOES)
+            log("[correcoes] rodar agora (pedido do dono): %s%s" % ("tarefa solta" if ok else "FALHOU", "" if ok else " — " + msg))
+            return "solta" if ok else "falhou"
+        return estado
+    except Exception as e:
+        log("[correcoes] FALHOU %s: %s" % (type(e).__name__, str(e)[:150]))
+        return None
 
 
 #: 05/11: o servidor só recebia código novo quando alguém clicava num .bat — o PR #103 ficou 13 h sem chegar. Agora a

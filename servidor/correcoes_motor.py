@@ -2,6 +2,11 @@
 """MOTOR do robô de correções (fase 2, 30/11/2026) — chamado pelo servidor/robo_correcoes.py quando
 "motor_ligado": true.
 
+01/12/2026 — MODO "rotinas" (padrão): depois de 4 rodadas em que a IA escrevendo código livre no Revit não concluiu
+nenhum item, a IA só LÊ o despacho e escolhe, para cada item, uma rotina pronta de servidor/correcoes_rotinas.py
+(ou "não é projeto" / "sem rotina"). Quem mexe no modelo é a rotina, testada. Item sem rotina vira CONFERIR.
+O modo antigo (IA com código livre) continua com "modo": "livre" no bloco "correcoes".
+
 Como funciona, para um pedido:
   1. garante o Revit aberto no servidor com a extensão MoraisRobo (rotas do pyRevit, sem o MCP e sem a janela
      de aprovação) e abre o .rvt da obra (o robo_correcoes.py já fez a cópia de segurança);
@@ -20,7 +25,9 @@ Configuração (robos-portal.json › "correcoes", tudo opcional):
     "ia_modelo": "claude-fable-5-2",
     "ia_max_passos": 80,            # chamadas de ferramenta por pedido
     "ia_max_tokens": 3000000,       # teto de tokens (entrada + saída) por pedido
-    "ia_max_min": 90                # tempo máximo da IA por pedido (minutos)
+    "ia_max_min": 90,               # tempo máximo da IA por pedido (minutos)
+    "modo": "rotinas",              # "rotinas" (padrão, 01/12) ou "livre" (IA escreve código — o de 30/11)
+    "caixa_recarga": {"diametro": 0.80, "volume_min": 1.00}   # padrão da rotina caixa_recarga_volume
 """
 from __future__ import annotations
 
@@ -37,6 +44,8 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
+
+import correcoes_rotinas
 
 ARQ_TOKEN_REVIT = pathlib.Path(r"C:\AUTOMAÇÕES MAIS CONTROLE\_chaves\revit-robo.txt")
 URL_IA = "https://api.anthropic.com/v1/messages"
@@ -493,6 +502,18 @@ def rodar(ped: dict, cfg: dict, rvt: pathlib.Path, entrada: pathlib.Path, saida:
         raise RuntimeError("não consegui ler o despacho anexado")
     primeira.append({"type": "text", "text": "Observações da equipe: %s" % (ped.get("obs") or "(nenhuma)")})
 
+    plano = None
+    if str(cfg.get("modo") or "rotinas").lower() != "livre":
+        # 03/12 (c11): o plano vem ANTES do Revit — se a IA cair, nada foi aberto; se nenhum item tem rotina, o Revit
+        # nem abre (o modelo não é tocado e o relatório sai na hora, com o que a equipe tem de fazer à mão).
+        progresso("lendo o despacho", [])
+        modelo = cfg.get("ia_modelo") or "claude-fable-5-2"
+        plano = correcoes_rotinas.planejar(lambda k, corpo: chamar_ia(k, corpo, urlopen=urlopen), chave, modelo, primeira,
+                                           ped.get("obra") or "", "Senador Canedo" if ped.get("prefeitura") == "SC" else "Goiânia")
+        log("motor: plano com %d item(ns), %d com rotina" % (len(plano), sum(1 for i in plano if i["acao"] == "ROTINA")))
+        if not any(i["acao"] == "ROTINA" for i in plano):
+            return _so_plano(ped, plano, saida, avisos)
+
     revit = revit or Revit(cfg, log=log)
     progresso("abrindo o Revit", [])
     revit.garantir()
@@ -506,12 +527,39 @@ def rodar(ped: dict, cfg: dict, rvt: pathlib.Path, entrada: pathlib.Path, saida:
     log("motor: modelo aberto; IA trabalhando")
 
     try:
+        if plano is not None:
+            return _trabalhar_rotinas(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso, plano=plano)
         return _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso)
     finally:
         revit.fechar()
 
 
+def item_sem_revit(i: dict) -> dict:
+    if i["acao"] == "NAO_E_PROJETO":
+        return {"pedido": i["pedido"], "status": "NAO_E_PROJETO", "motivo": "item de documento — fica com a equipe"}
+    return {"pedido": i["pedido"], "status": "CONFERIR",
+            "motivo": "ainda não há rotina pronta para este tipo de item — fazer à mão (o robô não mexeu)"}
+
+
+def _so_plano(ped, plano, saida, avisos) -> dict:
+    """Nenhum item com rotina: relatório com o plano, sem abrir o Revit e sem mexer no modelo."""
+    try:
+        with open(saida / "diagnostico.txt", "a", encoding="utf-8", errors="replace") as f:
+            f.write("%s === pedido %s · %s · modo ROTINAS\n%s plano: %s\n" % (
+                time.strftime("%H:%M:%S"), ped.get("id"), ped.get("obra"), time.strftime("%H:%M:%S"),
+                json.dumps(plano, ensure_ascii=False)))
+    except OSError:
+        pass
+    itens = [item_sem_revit(i) for i in plano]
+    if not itens:
+        avisos.append("A IA não achou nenhum item de correção no despacho anexado — confira se o arquivo certo foi anexado.")
+    return {"itens": itens, "avisos": avisos, "pdf": None,
+            "passos": ["IA: %d item(ns) no despacho; nenhum tem rotina pronta, o Revit não foi aberto." % len(itens)]}
+
+
 def _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso) -> dict:
+    if str(cfg.get("modo") or "rotinas").lower() != "livre":
+        return _trabalhar_rotinas(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso)
     sessao = Sessao(revit, log=log, progresso=progresso)
     sessao.diario_arquivo = saida / "diagnostico.txt"
     sessao.diario("=== pedido %s · %s · modelo de IA %s" % (ped.get("id"), ped.get("obra"), cfg.get("ia_modelo") or "claude-fable-5-2"))
@@ -536,9 +584,11 @@ def _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlope
         s = revit.chamar("salvar", tempo=1800)
         if not s.get("ok"):
             avisos.append("O modelo NÃO foi salvo (%s); as mudanças se perderam." % (s.get("erro") or "sem detalhe"))
-        elif sessao.pranchas:
-            pdf_final = exportar_pdf(revit, rvt, sessao.pranchas, saida, avisos)
         else:
+            guardar_backups_do_revit(rvt, avisos)
+        if s.get("ok") and sessao.pranchas:
+            pdf_final = exportar_pdf(revit, rvt, sessao.pranchas, saida, avisos)
+        elif s.get("ok"):
             avisos.append("A IA não indicou as pranchas do PDF; o PDF não foi refeito.")
     return {"itens": sessao.itens, "avisos": avisos, "pdf": str(pdf_final) if pdf_final else None,
             "passos": sessao.passos[-60:] + ["IA: %d passos, %d tokens de entrada, %d de saída." % (
@@ -559,6 +609,97 @@ def prancha_aprovacao(revit: Revit) -> list[int]:
     return por_nome or por_tipo
 
 
+def _sem_acento(t: str) -> str:
+    return unicodedata.normalize("NFD", str(t or "")).encode("ascii", "ignore").decode().upper()
+
+
+def alvo_pdf_aprovacao(rvt: pathlib.Path) -> pathlib.Path | None:
+    """O PDF de aprovação que o PDF novo substitui. 01/12: na pasta do RR 03 QD 03 LT 05 havia também
+    "ARQ APROVAÇÃO … - ERRADO.pdf"; pegar "o mais novo com APROVA no nome" podia trocar o arquivo errado.
+    Fica de fora qualquer um com ERRADO/ANTIGO/VELHO/OLD/COPIA no nome e o temporário do robô."""
+    fora = ("ERRADO", "ANTIGO", "VELHO", "OLD", "COPIA", "_ROBO_PDF")
+    cands = [f for f in rvt.parent.glob("*.pdf")
+             if "APROVACAO" in _sem_acento(f.name) and not any(x in _sem_acento(f.name) for x in fora)]
+    cands.sort(key=lambda f: f.stat().st_mtime, reverse=True)
+    return cands[0] if cands else None
+
+
+def guardar_backups_do_revit(rvt: pathlib.Path, avisos: list[str]) -> list[pathlib.Path]:
+    """01/12: cada /salvar faz o Revit deixar "<modelo>.0001.rvt", ".0002.rvt"… (380 MB cada) ao lado do modelo, na
+    pasta do OneDrive. Vão para o _backup do dia (não apaga nada)."""
+    movidos = []
+    bk = rvt.parent / "_backup" / time.strftime("%Y-%m-%d_%H%M")
+    for f in rvt.parent.glob(rvt.stem + ".*.rvt"):
+        if re.fullmatch(re.escape(rvt.stem) + r"\.\d{4}\.rvt", f.name):
+            try:
+                bk.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(f), str(bk / f.name))
+                movidos.append(bk / f.name)
+            except OSError as e:
+                avisos.append("Não consegui mover %s para o _backup (%s)." % (f.name, type(e).__name__))
+    return movidos
+
+
+def _trabalhar_rotinas(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso, plano=None) -> dict:
+    """Modo "rotinas" (01/12): a IA só escolhe; as rotinas prontas corrigem e conferem."""
+    sessao = Sessao(revit, log=log, progresso=progresso)
+    sessao.diario_arquivo = saida / "diagnostico.txt"
+    modelo = cfg.get("ia_modelo") or "claude-fable-5-2"
+    prefeitura = "Senador Canedo" if ped.get("prefeitura") == "SC" else "Goiânia"
+    sessao.diario("=== pedido %s · %s · modo ROTINAS · modelo de IA %s" % (ped.get("id"), ped.get("obra"), modelo))
+    folhas = prancha_aprovacao(revit)
+    if not folhas:
+        raise RuntimeError("não achei a folha ARQUITETÔNICO RESIDENCIAL (tipo .FOLHAS - APROVAÇÃO GERAL) no modelo")
+    folha = folhas[0]
+    sessao.diario("folha de aprovação: %d" % folha)
+    if plano is None:
+        progresso("lendo o despacho", sessao.passos)
+        plano = correcoes_rotinas.planejar(lambda k, corpo: chamar_ia(k, corpo, urlopen=urlopen), chave, modelo, primeira,
+                                           ped.get("obra") or "", prefeitura)
+    sessao.diario("plano: " + json.dumps(plano, ensure_ascii=False))
+    sessao.passos.append("IA: %d item(ns) no despacho." % len(plano))
+    mudou = False
+    for i in plano:
+        if i["acao"] != "ROTINA":
+            item = item_sem_revit(i)
+        else:
+            progresso("rotina %s" % i["rotina"], sessao.passos)
+            try:
+                item = correcoes_rotinas.rodar(revit, i["rotina"], i["params"], folha, pedido=i["pedido"], saida=saida, cfg=cfg)
+            except Exception as e:
+                item = {"pedido": i["pedido"], "rotina": i["rotina"], "status": "FALHOU",
+                        "motivo": "a rotina %s parou: %s" % (i["rotina"], str(e)[:200])}
+            mudou = mudou or bool(item.get("mudou"))
+            sessao.diario("rotina %s %s -> %s · %s · %s" % (i["rotina"], json.dumps(i["params"], ensure_ascii=False),
+                                                           item.get("status"), item.get("feito"), item.get("motivo")))
+        sessao.itens.append(item)
+        sessao.passos.append("Item %s: %s" % (item["status"], item["pedido"][:120]))
+    progresso("salvando e exportando o PDF", sessao.passos)
+    pdf_final = None
+    if mudou:
+        try:
+            s = revit.chamar("salvar", tempo=1800)
+        except Exception as e:
+            s = {"ok": False, "erro": "%s: %s" % (type(e).__name__, str(e)[:150])}
+        if not s.get("ok"):
+            # 03/12: antes o item ficava FEITO no relatório mesmo com o modelo sem salvar
+            avisos.append("O modelo NÃO foi salvo (%s); as mudanças se perderam." % (s.get("erro") or "sem detalhe"))
+            for it in sessao.itens:
+                if it.get("mudou") and it.get("status") in ("FEITO", "CONFERIR"):
+                    it["status"] = "FALHOU"
+                    it["motivo"] = "a correção foi feita mas o Revit não salvou o modelo — refazer"
+        else:
+            guardar_backups_do_revit(rvt, avisos)
+            pdf_final = exportar_pdf(revit, rvt, [folha], saida, avisos)
+            if not pdf_final:
+                sessao.itens.append({"pedido": "PDF de aprovação (ARQUITETÔNICO RESIDENCIAL)", "status": "FALHOU",
+                                     "motivo": "o modelo foi corrigido e salvo, mas o PDF não foi exportado — exportar à mão"})
+    else:
+        sessao.passos.append("Nenhuma rotina mudou o modelo: não salvei nem troquei o PDF.")
+    return {"itens": sessao.itens, "avisos": avisos, "pdf": str(pdf_final) if pdf_final else None,
+            "passos": sessao.passos[-60:]}
+
+
 def exportar_pdf(revit: Revit, rvt: pathlib.Path, pranchas: list[int], saida: pathlib.Path, avisos: list[str]):
     pasta = rvt.parent
     r = revit.chamar("pdf", {"ids": pranchas, "pasta": str(pasta), "nome": "_robo_pdf"}, tempo=1800)
@@ -566,9 +707,7 @@ def exportar_pdf(revit: Revit, rvt: pathlib.Path, pranchas: list[int], saida: pa
     if not r.get("ok") or not tmp.exists():
         avisos.append("O PDF não foi exportado (%s)." % (r.get("erro") or "sem detalhe"))
         return None
-    atuais = sorted((f for f in pasta.glob("*.pdf") if "APROVA" in f.name.upper() and f.name != tmp.name),
-                    key=lambda f: f.stat().st_mtime, reverse=True)
-    alvo = atuais[0] if atuais else pasta / ("ARQ APROVAÇÃO - %s.pdf" % rvt.stem.replace("ARQ - ", "").replace("ARQ APROVAÇÃO - ", ""))
+    alvo = alvo_pdf_aprovacao(rvt) or pasta / ("ARQ APROVAÇÃO - %s.pdf" % rvt.stem.replace("ARQ - ", "").replace("ARQ APROVAÇÃO - ", ""))
     if alvo.exists():
         bk = pasta / "_backup" / time.strftime("%Y-%m-%d_%H%M")
         bk.mkdir(parents=True, exist_ok=True)

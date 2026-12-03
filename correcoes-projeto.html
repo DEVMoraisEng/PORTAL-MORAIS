@@ -132,6 +132,10 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
 .maisArq{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .arq .ord{display:flex;gap:6px}
 .pedeEsc.ok{border-color:var(--ok);background:var(--ok-bg);color:var(--ok)}
+/* 03/12: imagens das vistas que o robô mexeu */
+.vistas{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.vistas a{display:block;border:1px solid var(--border2);border-radius:9px;overflow:hidden;background:#fff;min-height:44px}
+.vistas img{display:block;width:100%;height:110px;object-fit:contain}
 .passos{margin:0;padding-left:18px;font-size:12.5px;color:var(--text3)}
 .passos li{margin:2px 0}
 </style>
@@ -202,7 +206,7 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
     <button class="btn" id="enviar" type="button" disabled>Enviar para a fila</button>
     <div id="msg" aria-live="polite"></div>
     <ol class="passos">
-      <li>O pedido fica <b>na fila</b> até as 22h.</li>
+      <li>O pedido fica <b>na fila</b> até as 22h (o robô passa de 15 em 15 min até as 6h).</li>
       <li>O servidor faz uma cópia do .rvt, corrige só os itens de projeto e confere cada um.</li>
       <li>O PDF de aprovação e o relatório voltam aqui e por e-mail, mesmo que algum item não tenha dado certo.</li>
     </ol>
@@ -461,7 +465,7 @@ $("enviar").onclick=async ()=>{
     const j=await chamar({action:"corrEnviar", obra_id:S.obra.id, obra:S.obra.titulo, cidade:S.obra.cidade, prefeitura:S.pref,
                           obs:$("obs").value.trim(), pasta:$("pasta").value.trim(), arquivos}, 180000);
     if (!j||!j.ok){ if(j&&(j.erro==="SESSAO_INVALIDA"||j.erro==="NAO_AUTORIZADO")) sair(); aviso(texto(j&&j.erro)); return; }
-    aviso(`Pedido de ${S.obra.titulo} na fila. O robô roda depois das 22h; o PDF e o relatório chegam aqui e por e-mail.`,"ok");
+    aviso(`Pedido de ${S.obra.titulo} na fila. O robô roda das 22h às 6h; o PDF e o relatório chegam aqui e por e-mail.`,"ok");
     S.arqs=[]; pintarArqs(); leituraVez++; S.leitura=null; $("leit").classList.add("hide"); pintarPedeEsc(); $("obs").value=""; $("pasta").value=""; $("obraLimpar").click();
     carregar();
   }catch(e){ aviso("Sem resposta do Apps Script ("+(e&&e.message||"rede")+"). Confira na lista se o pedido entrou antes de mandar de novo."); }
@@ -482,16 +486,20 @@ function pintarLista(){
   $("lista").innerHTML=ls.map(p=>{
     const [cls,rot]=SIT[p.situacao]||["fila",p.situacao];
     const r=p.resultado||{}, itens=r.itens||[], arqs=r.arquivos||[];
-    const pdfs=arqs.filter(a=>a.tipo==="application/pdf"), outros=arqs.filter(a=>a.tipo!=="application/pdf");
+    const pdfs=arqs.filter(a=>a.tipo==="application/pdf"), imgs=arqs.filter(a=>a.tipo==="image/png"&&a.url),
+          outros=arqs.filter(a=>a.tipo!=="application/pdf"&&!(a.tipo==="image/png"&&a.url));
+    const parado=semSinal(p);
     const quando = p.situacao==="NA FILA" ? "pedido em "+dataBR(p.pedido_em) : p.concluido_em ? "concluído em "+dataBR(p.concluido_em) : p.iniciado_em ? "começou em "+dataBR(p.iniciado_em) : "pedido em "+dataBR(p.pedido_em);
     return `<article class="ped">
       <div class="cab"><div class="o"><b>${esc(p.obra)}</b><span>${esc(p.pedido_nome||p.pedido_por)} · ${esc(quando)}</span></div>
         <span class="pill ${esc(p.prefeitura)}">${p.prefeitura==="SC"?"Senador Canedo":"Goiânia"}</span>
         <span class="pill ${cls}">${esc(rot)}</span></div>
       <div class="corpo">
-        ${r.resumo?`<p>${esc(r.resumo)}</p>`:p.situacao==="NA FILA"?`<p class="dica">Esperando o robô (depois das 22h).</p>`:""}
+        ${r.resumo?`<p>${esc(r.resumo)}</p>`:p.situacao==="NA FILA"?`<p class="dica">Esperando o robô (das 22h às 6h, de 15 em 15 min).</p>`:""}
+        ${parado?`<div class="msg erro">Sem sinal do robô há ${esc(parado)}. Se ele caiu no meio, este pedido volta sozinho para a fila na próxima rodada (das 22h às 6h).</div>`:""}
         ${(r.avisos||[]).length?`<div class="msg at">${r.avisos.map(esc).join("<br>")}</div>`:""}
         ${pdfs.length||outros.length?`<div class="links">${pdfs.map(a=>linkArq(a,"pdf")).join("")}${outros.map(a=>linkArq(a)).join("")}</div>`:""}
+        ${imgs.length?`<div class="vistas">${imgs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.nome)}"><img src="${esc(a.url)}" alt="${esc(a.nome)}" loading="lazy"></a>`).join("")}</div>`:""}
         ${itens.length?`<div class="rolar"><table><tr><th>Pedido da prefeitura</th><th>Situação</th><th>O que o robô fez</th></tr>${itens.map(i=>{
             const st=String(i.status||"").toUpperCase(), c=st==="FEITO"?"ok":st==="NAO_E_PROJETO"||st==="IGNORADO"?"fila":st==="CONFERIR"?"par":"erro";
             const rt={FEITO:"Feito",FALHOU:"Não deu",CONFERIR:"Conferir",NAO_E_PROJETO:"Não é projeto",IGNORADO:"Ignorado",PENDENTE:"Pendente"}[st]||st;
@@ -513,6 +521,15 @@ $("lista").onclick=async e=>{
     carregar();
   }catch(err){ alertaLista("Sem resposta do Apps Script."); b.disabled=false; }
 };
+/* 03/12: RODANDO sem sinal (o robô grava o passo de no máximo 20 em 20 s): mais de 30 min parado = caiu. */
+function semSinal(p){
+  if (p.situacao!=="RODANDO") return "";
+  const r=p.resultado||{}, t=Date.parse(r.atualizado_em||p.iniciado_em||"");
+  if (!t) return "";
+  const min=Math.round((Date.now()-t)/60000);
+  if (min<30) return "";
+  return min<120 ? min+" min" : min<2880 ? Math.round(min/60)+" h" : Math.round(min/1440)+" dias";
+}
 function alertaLista(t){ $("lista").insertAdjacentHTML("afterbegin", `<div class="msg erro">${esc(t)}</div>`); }
 async function carregar(){
   try{

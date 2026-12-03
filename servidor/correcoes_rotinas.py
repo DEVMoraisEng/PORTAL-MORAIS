@@ -1,0 +1,830 @@
+# -*- coding: utf-8 -*-
+"""ROTINAS PRONTAS do robô de correções (01/12/2026).
+
+Nascidas da correção feita à mão no servidor em 01/12/2026 (RR 03 QD 03 LT 05, parecer de Senador Canedo), pelo
+mesmo caminho do robô: Revit aberto com /nosplash, modelo aberto pela rota /abrir, folha "ARQUITETÔNICO
+RESIDENCIAL", correção pela rota /exec, conferência pela rota /imagem, /salvar e /pdf.
+
+Regra nova: a IA do robô NÃO escreve código para o Revit. Ela só lê o despacho e escolhe, para cada item, uma
+rotina deste catálogo (com os parâmetros) — ou diz que o item não é de projeto, ou que não há rotina. Quem mexe no
+modelo é o código abaixo, sempre igual, testado.
+
+Cada rotina:
+  - recebe parâmetros simples (números/textos) e o id da folha de aprovação;
+  - roda UM código IronPython pela rota /exec, numa Transaction (se algo não fecha, desfaz tudo daquele item);
+  - CONFERE relendo o modelo (texto/cota/posição) e testando colisão de anotação; devolve o resultado numa linha
+    "##RES## {json}";
+  - o motor exporta a imagem das vistas mexidas para a pasta de saída (evidência no relatório).
+"""
+from __future__ import annotations
+
+import base64
+import json
+import math
+import pathlib
+import re
+
+MARCA = "##RES##"
+
+# --------------------------------------------------------------------------------------------- catálogo
+CATALOGO = {
+    "caixa_recarga_volume": {
+        "quando": "Senador Canedo: caixa de recarga — compatibilizar a altura entre detalhamento e memorial de "
+                  "cálculo, ou o memorial não atinge o volume mínimo (1,00 m³ por caixa).",
+        "params": {"diametro": "diâmetro da manilha em metros (padrão 0,80)",
+                   "altura": "altura em metros — SÓ se a equipe informou; senão o robô calcula e o item sai CONFERIR",
+                   "volume_min": "volume mínimo por caixa em m³ (padrão 1,00)"},
+    },
+    "seta_inclinacao_calcada": {
+        "quando": "Apresentar o sentido da inclinação transversal da calçada pública.",
+        "params": {"inclinacao": "ex.: \"3%\" (padrão: o I: X% da nota da calçada, senão 3%)"},
+    },
+    "corte_area_descoberta": {
+        "quando": "Corte mostra cobertura/laje sobre ambiente que é descoberto na planta (ex.: garagem no corte AA).",
+        "params": {"corte": "letra do corte (ex.: \"A\" para CORTE A-A)", "ambiente": "nome do ambiente (ex.: \"GARAGEM\")"},
+    },
+    "quarto_empregada": {
+        "quando": "Senador Canedo: \"rever a dimensão do ambiente Quarto 01\" (o círculo de 2,50 m não cabe). Regra do "
+                  "Morais: NÃO mexe em parede — o Quarto 01 vira QUARTO DE EMPREGADA e os outros quartos sobem um "
+                  "número (Quarto 02 vira QUARTO 01…), em todas as casas do projeto.",
+        "params": {},
+    },
+    "area_privativa_fracao": {
+        "quando": "Revisar a informação da área privativa / fração de cada unidade (planta baixa, implantação) ou a "
+                  "divisa das frações.",
+        "params": {},
+    },
+}
+
+# limites aceitos para parâmetros que vierem da IA (o resto é descartado)
+_FAIXAS = {"diametro": (0.4, 1.5), "altura": (0.5, 3.0), "volume_min": (0.5, 3.0)}
+
+
+def num(v) -> float | None:
+    """'0,80' / '0.80 m' / 0.8 -> 0.8"""
+    if isinstance(v, (int, float)):
+        return float(v)
+    m = re.search(r"-?\d+(?:[.,]\d+)?", str(v or ""))
+    return float(m.group(0).replace(",", ".")) if m else None
+
+
+def limpar_params(rotina: str, params: dict | None) -> dict:
+    """Só passa parâmetro conhecido e dentro da faixa — o que a IA inventar fora disso cai fora."""
+    out = {}
+    for k, v in (params or {}).items():
+        if k not in CATALOGO.get(rotina, {}).get("params", {}):
+            continue
+        if k in _FAIXAS:
+            x = num(v)
+            lo, hi = _FAIXAS[k]
+            if x is not None and lo <= x <= hi:
+                out[k] = x
+        elif k == "inclinacao":
+            x = num(v)
+            if x is not None and 0 < x <= 10:
+                out[k] = ("%g" % x).replace(".", ",") + "%"
+        else:
+            s = str(v or "").strip()
+            if s:
+                out[k] = s[:40]
+    return out
+
+
+def br(x: float, casas: int = 2) -> str:
+    return ("%.*f" % (casas, x)).replace(".", ",")
+
+
+# --------------------------------------------------------------------------------------------- cálculos (Python)
+def caixa_recarga(diametro: float = 0.80, altura: float | None = None, volume_min: float = 1.00) -> dict:
+    """Mesma conta do memorial (pi = 3,14). Sem altura: menor múltiplo de 5 cm que atinge o volume."""
+    r = diametro / 2.0
+    escolhida = altura is None
+    if altura is None:
+        altura = math.ceil(round(volume_min / (3.14 * r * r) / 0.05, 6)) * 0.05
+    vol = 3.14 * r * r * altura
+    return {
+        "diametro": diametro, "raio": r, "altura": round(altura, 2), "volume": vol, "escolhida": escolhida,
+        "atende": vol >= volume_min - 0.005,
+        "cotas": {"diametro": br(diametro), "altura": br(altura)},
+        "textos": {
+            "necessario": "VOLUME NECESSÁRIO = %sm³ POR CAIXA" % br(volume_min),
+            "formula": "%s = 3,14 x %s² x H" % (br(volume_min), br(r)),
+            "altura": "H = %sm" % br(altura),
+            "total": "VOLUME POR CAIXA = 3,14 x %s² x %s = %sm³" % (br(r), br(altura), br(vol)),
+        },
+    }
+
+
+# --------------------------------------------------------------------------------------------- IronPython
+# Código que roda DENTRO do Revit (IronPython do pyRevit). Escrito para IronPython 2.7 e 3: sem f-string, print com
+# um argumento só. Variáveis prontas da rota /exec: doc, uidoc, DB, SemAvisos e tudo de Autodesk.Revit.DB.
+COMUM = r'''
+import json, re, math, unicodedata
+from System.Collections.Generic import List
+FT = 0.3048
+M = 1.0 / FT
+RES = {"status": "FALHOU", "feito": [], "motivo": "", "avisos": [], "vistas": [], "mudou": False}
+
+def iv(i):
+    try:
+        return int(i.Value)          # Revit 2025: Int64 do .NET -> int do Python (o json não aceita Int64)
+    except Exception:
+        return int(i.IntegerValue)
+
+def eid(e):
+    return iv(e.Id)
+
+def N(s):
+    try:
+        s = unicode(s or u"")
+    except NameError:
+        s = s or u""
+    return unicodedata.normalize("NFD", s).encode("ascii", "ignore").decode("ascii").upper()
+
+def js(o):
+    """JSON só com ASCII. 01/12: o json do IronPython 2.7 quebra com "²"/acento (UnicodeDecodeError) e com Int64."""
+    if o is None:
+        return "null"
+    if o is True:
+        return "true"
+    if o is False:
+        return "false"
+    if isinstance(o, dict):
+        return "{" + ", ".join(js(u"%s" % k) + ": " + js(v) for k, v in o.items()) + "}"
+    if isinstance(o, (list, tuple, set)):
+        return "[" + ", ".join(js(x) for x in o) + "]"
+    if isinstance(o, float):
+        return repr(o)
+    try:
+        if not isinstance(o, basestring):
+            return str(int(o))
+    except NameError:
+        if not isinstance(o, str):
+            return str(int(o))
+    out = []
+    for ch in o:
+        c = ord(ch)
+        if ch == '"' or ch == "\\":
+            out.append("\\" + ch)
+        elif c < 32 or c > 126:
+            out.append("\\u%04x" % c)
+        else:
+            out.append(ch)
+    return '"' + "".join(out) + '"'
+
+def fim():
+    print("##RES##" + js(RES))
+
+def limpo(t):
+    return (t or u"").replace(u"\r", u" | ").replace(u"\x0b", u" | ").strip(u" |")
+
+class Falha(Exception):
+    pass
+
+def transacao(nome, fn):
+    t = Transaction(doc, nome)
+    op = t.GetFailureHandlingOptions()
+    op.SetFailuresPreprocessor(SemAvisos())
+    t.SetFailureHandlingOptions(op)
+    t.Start()
+    try:
+        r = fn()
+        t.Commit()
+        return r
+    except Exception:
+        t.RollBack()
+        raise
+
+FOLHA = doc.GetElement(ElementId(int(PARAMS["folha"])))
+
+def vistas_na_folha():
+    out = []
+    for vpid in FOLHA.GetAllViewports():
+        out.append(doc.GetElement(doc.GetElement(vpid).ViewId))
+    return out
+
+def achar_vista(tipos, contem):
+    for v in vistas_na_folha():
+        if (not tipos or v.ViewType in tipos) and N(contem) in N(v.Name):
+            return v
+    return None
+
+def textos(v):
+    return list(FilteredElementCollector(doc, v.Id).OfClass(TextNote).ToElements())
+
+def caixa(e, v, folga=0.0):
+    b = e.get_BoundingBox(v)
+    if b is None:
+        return None
+    return (b.Min.X - folga, b.Min.Y - folga, b.Max.X + folga, b.Max.Y + folga)
+
+def cruza(a, b):
+    return a and b and a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+def colisoes(v, cx, ignorar):
+    """anotações e linhas de detalhe da vista cuja caixa encosta em cx (pés, coordenadas do modelo)"""
+    out = []
+    for e in FilteredElementCollector(doc, v.Id).OwnedByView(v.Id).ToElements():
+        if eid(e) in ignorar or e.Category is None:
+            continue
+        if not (isinstance(e, (TextNote, Dimension, IndependentTag, CurveElement, FilledRegion)) or
+                iv(e.Category.Id) == int(BuiltInCategory.OST_GenericAnnotation)):
+            continue
+        try:
+            if e.IsHidden(v):
+                continue
+        except Exception:
+            pass
+        if cruza(caixa(e, v), cx):
+            out.append(eid(e))
+    return out
+
+def estilo_linha(nome):
+    for gs in FilteredElementCollector(doc).OfClass(GraphicsStyle).ToElements():
+        try:
+            cat = gs.GraphicsStyleCategory
+            if cat.Parent is not None and iv(cat.Parent.Id) == int(BuiltInCategory.OST_Lines) and \
+               gs.Name == nome and gs.GraphicsStyleType == GraphicsStyleType.Projection:
+                return gs
+        except Exception:
+            pass
+    return None
+
+def tipo_texto(nome):
+    for tt in FilteredElementCollector(doc).OfClass(TextNoteType).ToElements():
+        if Element.Name.GetValue(tt) == nome:
+            return tt
+    return None
+
+def tipo_opaco(tipo):
+    nome = Element.Name.GetValue(tipo)
+    if nome.endswith(u" (opaco)"):
+        return tipo
+    t2 = tipo_texto(nome + u" (opaco)")
+    if t2 is None:
+        t2 = tipo.Duplicate(nome + u" (opaco)")
+        t2.get_Parameter(BuiltInParameter.TEXT_BACKGROUND).Set(0)
+    return t2
+'''
+
+# ---- 1. caixa de recarga ---------------------------------------------------------------------------------------
+CAIXA = r'''
+C = PARAMS["calc"]
+v = achar_vista([], u"CAIXA DE RECARGA")
+REGRAS_TXT = [("necessario", r"^VOLUME NECESSARIO\s*="),
+              ("formula", r"^[\d\s,.]+=\s*3[,.]14\s*X"),
+              ("altura", r"^H\s*="),
+              ("total", r"^VOLUME (TOTAL|POR CAIXA)\s*=")]
+def fazer():
+    if v is None:
+        raise Falha(u"não achei a legenda CAIXA DE RECARGA na prancha")
+    RES["vistas"].append(eid(v))
+    achados = {}
+    for t in textos(v):
+        s = N(t.Text).strip()
+        for chave, rx in REGRAS_TXT:
+            if chave not in achados and re.search(rx, s):
+                achados[chave] = t
+    falta = [k for k, rx in REGRAS_TXT if k not in achados]
+    if falta:
+        raise Falha(u"no memorial não achei a linha: %s" % u", ".join(falta))
+    for chave, rx in REGRAS_TXT:
+        t = achados[chave]
+        antes = limpo(t.Text)
+        if antes == C["textos"][chave]:
+            continue                      # 03/12: já está certo — não mexe (o robô não salva à toa)
+        t.Text = C["textos"][chave]
+        RES["feito"].append(u"memorial: '%s' -> '%s'" % (antes, C["textos"][chave]))
+    cotas = {}
+    for d in FilteredElementCollector(doc, v.Id).OfClass(Dimension).ToElements():
+        if d.Segments.Size > 0:
+            continue
+        try:
+            dr = d.Curve.Direction
+        except Exception:
+            continue
+        chave = "altura" if abs(dr.Y) > abs(dr.X) else "diametro"
+        cotas.setdefault(chave, d)
+    falta = [k for k in ("altura", "diametro") if k not in cotas]
+    if falta:
+        raise Falha(u"no detalhe não achei a cota de: %s" % u", ".join(falta))
+    for chave in ("diametro", "altura"):
+        d = cotas[chave]
+        antigo = d.ValueOverride or u""
+        sufixo = u"⁭" if u"⁭" in antigo else u""
+        if antigo.replace(u"⁭", u"") == C["cotas"][chave]:
+            continue
+        d.ValueOverride = C["cotas"][chave] + sufixo
+        RES["feito"].append(u"cota %s: '%s' -> '%s'" % (chave, (antigo or d.ValueString).replace(u"⁭", u""), C["cotas"][chave]))
+    doc.Regenerate()
+    # conferência: relê tudo
+    for chave, rx in REGRAS_TXT:
+        if limpo(achados[chave].Text) != C["textos"][chave]:
+            raise Falha(u"conferência: o texto '%s' não ficou como devia" % chave)
+    for chave in ("diametro", "altura"):
+        if (cotas[chave].ValueOverride or u"").replace(u"⁭", u"") != C["cotas"][chave]:
+            raise Falha(u"conferência: a cota %s não ficou como devia" % chave)
+try:
+    transacao(u"Correção prefeitura - caixa de recarga", fazer)
+    RES["mudou"] = bool(RES["feito"])
+    if not RES["feito"]:
+        RES["feito"].append(u"memorial e cotas já estavam com %s m / %s m" % (C["cotas"]["diametro"], C["cotas"]["altura"]))
+    RES["status"] = "CONFERIR" if C["escolhida"] else "FEITO"
+    if C["escolhida"]:
+        RES["motivo"] = u"altura %s m escolhida pelo robô para dar o volume mínimo — confirme a decisão de engenharia" % C["cotas"]["altura"]
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+'''
+
+# ---- 2. seta de inclinação da calçada -----------------------------------------------------------------------------
+SETA = r'''
+v = achar_vista([ViewType.FloorPlan], u"PLANTA BAIXA")
+ESC = (v.Scale if v is not None else 100) / 1000.0 * M      # 1 mm de papel em pés de modelo
+def inclinacao():
+    if PARAMS.get("inclinacao"):
+        return PARAMS["inclinacao"]
+    for t in textos(v):
+        m = re.search(r"\bI\s*[:=]\s*(\d+(?:[,.]\d+)?)\s*%", N(t.Text))
+        if m and "CALCADA" in N(t.Text):
+            return m.group(1).replace(".", ",") + "%"
+    return "3%"
+def fazer():
+    if v is None:
+        raise Falha(u"não achei a PLANTA BAIXA na prancha")
+    RES["vistas"].append(eid(v))
+    rebaixos = [t for t in textos(v) if "REBAIXO" in N(t.Text) and "MEIO" in N(t.Text)]
+    if not rebaixos:
+        raise Falha(u"não achei o texto REBAIXO MEIO FIO na planta para localizar a calçada")
+    inc = inclinacao()
+    ls = estilo_linha(u"<Linhas m\xe9dias>") or estilo_linha(u"<Linhas finas>")
+    cal = [t for t in textos(v) if "CALCADA" in N(t.Text)]
+    tt = doc.GetElement(cal[0].GetTypeId()) if cal else doc.GetElement(rebaixos[0].GetTypeId())
+    cb = v.CropBox
+    centro = cb.Transform.OfPoint((cb.Min + cb.Max) * 0.5)
+    existentes = [t for t in textos(v) if N(t.Text).replace(" ", "").startswith("I=")]
+    feitas = 0
+    for rb in rebaixos:
+        b = caixa(rb, v)
+        horizontal = abs(rb.BaseDirection.X) >= abs(rb.BaseDirection.Y)
+        # eixo da seta: perpendicular ao texto, apontando para longe do lote (para o meio-fio)
+        if horizontal:
+            sinal = -1 if (b[1] + b[3]) / 2 < centro.Y else 1
+        else:
+            sinal = -1 if (b[0] + b[2]) / 2 < centro.X else 1
+        perto = False
+        for t in existentes:
+            if abs(t.Coord.X - (b[0] + b[2]) / 2) < 1.5 * M and abs(t.Coord.Y - (b[1] + b[3]) / 2) < 1.5 * M:
+                perto = True
+        if perto:
+            RES["avisos"].append(u"já havia seta de inclinação perto do rebaixo %d" % eid(rb))
+            feitas += 1
+            continue
+        ok = False
+        for passo in range(5):
+            if horizontal:
+                x = b[0] + passo * 3.0 * ESC
+                ponta = (b[3] + 1.3 * ESC) if sinal < 0 else (b[1] - 1.3 * ESC)
+                cauda = ponta - sinal * 6.6 * ESC
+                pts = [(x, cauda), (x, ponta), (x - 0.7 * ESC, ponta - sinal * 1.6 * ESC), (x + 0.7 * ESC, ponta - sinal * 1.6 * ESC)]
+                txt_pt = XYZ(x + 1.2 * ESC, (ponta + cauda) / 2 + 0.9 * ESC, 0)
+            else:
+                y = b[1] + passo * 3.0 * ESC
+                ponta = (b[2] + 1.3 * ESC) if sinal < 0 else (b[0] - 1.3 * ESC)
+                cauda = ponta - sinal * 6.6 * ESC
+                pts = [(cauda, y), (ponta, y), (ponta - sinal * 1.6 * ESC, y - 0.7 * ESC), (ponta - sinal * 1.6 * ESC, y + 0.7 * ESC)]
+                txt_pt = XYZ((ponta + cauda) / 2, y + 1.2 * ESC, 0)
+            criados = []
+            segs = [(pts[0], pts[1]), (pts[1], pts[2]), (pts[1], pts[3])]
+            for a, c in segs:
+                dc = doc.Create.NewDetailCurve(v, Line.CreateBound(XYZ(a[0], a[1], 0), XYZ(c[0], c[1], 0)))
+                if ls is not None:
+                    dc.LineStyle = ls
+                criados.append(dc)
+            op = TextNoteOptions(tt.Id)
+            op.HorizontalAlignment = HorizontalTextAlignment.Left
+            if not horizontal:
+                op.Rotation = math.pi / 2
+            tn = TextNote.Create(doc, v.Id, txt_pt, u"i = " + inc, op)
+            criados.append(tn)
+            doc.Regenerate()
+            ids = set(eid(e) for e in criados)
+            bate = []
+            for e in criados:
+                bate += colisoes(v, caixa(e, v, 0.3 * ESC), ids)
+            if not bate:
+                ok = True
+                feitas += 1
+                RES["feito"].append(u"seta 'i = %s' junto do rebaixo %d (linhas %s, texto %d)" % (
+                    inc, eid(rb), [eid(c) for c in criados[:3]], eid(tn)))
+                break
+            doc.Delete(List[ElementId]([e.Id for e in criados]))
+        if not ok:
+            RES["avisos"].append(u"não coube seta sem encostar em nada junto do rebaixo %d" % eid(rb))
+    if feitas == 0:
+        raise Falha(u"não coube nenhuma seta sem sobrepor outra anotação")
+    return feitas, len(rebaixos)
+try:
+    feitas, total = transacao(u"Correção prefeitura - inclinação da calçada", fazer)
+    RES["mudou"] = bool(RES["feito"])
+    RES["status"] = "FEITO" if feitas == total else "CONFERIR"
+    if feitas != total:
+        RES["motivo"] = u"%d de %d calçadas ficaram com seta" % (feitas, total)
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+'''
+
+# ---- 3. corte com ambiente descoberto -----------------------------------------------------------------------------
+CORTE = r'''
+letra = N(PARAMS.get("corte") or "A").replace("-", "").strip()[:1]
+amb = N(PARAMS.get("ambiente") or "GARAGEM")
+v = None
+for x in vistas_na_folha():
+    if x.ViewType == ViewType.Section and re.search(r"CORTE\s*%s\s*-?\s*%s\b" % (letra, letra), N(x.Name)):
+        v = x
+def faixa(pts, eixo):
+    vals = [p.X * eixo.X + p.Y * eixo.Y + p.Z * eixo.Z for p in pts]
+    return min(vals), max(vals)
+def candidatos(v, salas, so_visiveis):
+    eixo = v.RightDirection
+    out = []
+    for e in FilteredElementCollector(doc, v.Id).OwnedByView(v.Id).ToElements():
+        if not isinstance(e, CurveElement):
+            continue
+        if so_visiveis and e.IsHidden(v):
+            continue
+        c = e.GeometryCurve
+        p0, p1 = c.GetEndPoint(0), c.GetEndPoint(1)
+        if abs(p0.Z - p1.Z) > 0.01:
+            continue
+        a, b = faixa([p0, p1], eixo)
+        for (sa, sb, piso) in salas:
+            sob = min(b, sb) - max(a, sa)
+            if piso + 1.8 * M <= p0.Z <= piso + 4.0 * M and sob > 0.5 * min(b - a, sb - sa):
+                out.append(e)
+                break
+    return out
+def fazer():
+    if v is None:
+        raise Falha(u"não achei o CORTE %s-%s na prancha" % (letra, letra))
+    RES["vistas"].append(eid(v))
+    eixo = v.RightDirection
+    salas, objs = [], []
+    for r in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().ToElements():
+        nm = r.get_Parameter(BuiltInParameter.ROOM_NAME).AsString()
+        if amb in N(nm):
+            bb = r.get_BoundingBox(None)
+            pts = [XYZ(bb.Min.X, bb.Min.Y, 0), XYZ(bb.Max.X, bb.Min.Y, 0), XYZ(bb.Min.X, bb.Max.Y, 0), XYZ(bb.Max.X, bb.Max.Y, 0)]
+            a, b = faixa(pts, eixo)
+            salas.append((a, b, bb.Min.Z))
+            objs.append(r)
+    if not salas:
+        raise Falha(u"não achei o ambiente %s no corte" % (PARAMS.get("ambiente") or "GARAGEM"))
+    ocultar = [e.Id for e in candidatos(v, salas, True)]
+    linhas = set(iv(i) for i in ocultar)
+    # cotas presas nessas linhas
+    for d in FilteredElementCollector(doc, v.Id).OwnedByView(v.Id).OfClass(Dimension).ToElements():
+        try:
+            if any(iv(r.ElementId) in linhas for r in d.References):
+                ocultar.append(d.Id)
+        except Exception:
+            pass
+    # telhado/laje/forro do modelo em cima do ambiente
+    for bic in (BuiltInCategory.OST_Roofs, BuiltInCategory.OST_Floors, BuiltInCategory.OST_Ceilings):
+        for e in FilteredElementCollector(doc, v.Id).OfCategory(bic).WhereElementIsNotElementType().ToElements():
+            bb = e.get_BoundingBox(None)
+            if bb is None:
+                continue
+            for r, (sa, sb, piso) in zip(objs, salas):
+                if bb.Min.Z < piso + 1.8 * M:
+                    continue
+                cx, cy = (bb.Min.X + bb.Max.X) / 2, (bb.Min.Y + bb.Max.Y) / 2
+                if r.IsPointInRoom(XYZ(cx, cy, piso + 1.0 * M)):
+                    ocultar.append(e.Id)
+                    RES["avisos"].append(u"ocultei no corte o elemento do modelo %s %d em cima do ambiente" % (e.Category.Name, eid(e)))
+                    break
+    if not ocultar:
+        return 0
+    v.HideElements(List[ElementId](ocultar))
+    doc.Regenerate()
+    if candidatos(v, salas, True):
+        raise Falha(u"conferência: ainda sobrou linha cobrindo o ambiente no corte")
+    RES["feito"].append(u"ocultos no %s (não apagados): %s" % (v.Name, [iv(i) for i in ocultar]))
+    return len(ocultar)
+try:
+    n = transacao(u"Correção prefeitura - ambiente descoberto no corte", fazer)
+    if n:
+        RES["mudou"] = True
+        RES["status"] = "FEITO"
+    else:
+        RES["status"] = "CONFERIR"
+        RES["motivo"] = u"não achei nada desenhado cobrindo o ambiente no corte; nada foi mudado"
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+'''
+
+# ---- 4. área privativa das frações + divisa das frações -----------------------------------------------------------
+AREA = r'''
+def m2(s):
+    return re.sub(r"\s+m", u"m", (s or u"").strip())
+def ler_tabela():
+    for si in FilteredElementCollector(doc, FOLHA.Id).OfClass(ScheduleSheetInstance).ToElements():
+        sch = doc.GetElement(si.ScheduleId)
+        nn = N(sch.Name)
+        if "TABELA DE AREAS" not in nn or "TOTAIS" in nn:
+            continue
+        sec = sch.GetTableData().GetSectionData(SectionType.Body)
+        linhas = []
+        for r in range(sec.NumberOfRows):
+            linhas.append([sch.GetCellText(SectionType.Body, r, c) for c in range(sec.NumberOfColumns)])
+        cab = None
+        for i, l in enumerate(linhas):
+            if any("FRACAO" in N(x) for x in l):
+                cab = i
+                break
+        if cab is None:
+            continue
+        col = {}
+        for j, x in enumerate(linhas[cab]):
+            n = N(x)
+            if "DESCRI" in n: col["desc"] = j
+            elif "FRACAO" in n: col["fracao"] = j
+            elif "TOTAL CONSTRU" in n: col["constr"] = j
+            elif "CONSTRU" in n: col.setdefault("constr", j)
+            elif "PERMEAVEL" in n and "INDICE" not in n: col["perm"] = j
+        casas = {}
+        for l in linhas[cab + 1:]:
+            m = re.match(r"CASA\s*0*(\d+)", N(l[col.get("desc", 0)]))
+            if m and all(k in col for k in ("fracao", "constr", "perm")):
+                casas[int(m.group(1))] = {"fracao": m2(l[col["fracao"]]), "constr": m2(l[col["constr"]]), "perm": m2(l[col["perm"]])}
+        return sch, casas
+    return None, {}
+def valor(s):
+    m = re.search(r"(\d+(?:[.,]\d+)?)", (s or u"").replace(".", "").replace(",", "."))
+    return float(m.group(1)) if m else None
+def fazer():
+    sch, casas = ler_tabela()
+    if not casas:
+        raise Falha(u"não consegui ler a TABELA DE ÁREAS da prancha (colunas FRAÇÃO / CONSTRUÍDA / PERMEÁVEL)")
+    RES["tabela"] = casas
+    trocados = 0
+    for v in vistas_na_folha():
+        if v.ViewType not in (ViewType.FloorPlan, ViewType.AreaPlan, ViewType.DraftingView):
+            continue
+        mexeu = False
+        for t in textos(v):
+            nt = N(t.Text)
+            m = re.match(r"\s*CASA\s*0*(\d+)", nt)
+            if not m or not any(k in nt for k in ("FRACAO", "PRIVATIVA", "CONSTRUIDA", "PERMEAVEL")):
+                continue
+            n = int(m.group(1))
+            if n not in casas:
+                RES["avisos"].append(u"%s: CASA %02d não está na TABELA DE ÁREAS" % (v.Name, n))
+                continue
+            c = casas[n]
+            novo = u"CASA %02d\r\xc1. PRIVATIVA: %s\r\xc1. CONSTRU\xcdDA: %s\r\xc1. PERME\xc1VEL: %s" % (n, c["fracao"], c["constr"], c["perm"])
+            if limpo(t.Text) != limpo(novo):
+                antes = limpo(t.Text)
+                t.Text = novo
+                RES["feito"].append(u"%s: '%s' -> '%s'" % (v.Name, antes, novo.replace(u"\r", u" | ")))
+                mexeu = True
+            if "PLANTA BAIXA" in N(v.Name):
+                tp = doc.GetElement(t.GetTypeId())
+                op = tipo_opaco(tp)
+                if op.Id != tp.Id:
+                    t.ChangeTypeId(op.Id)
+            trocados += 1
+        # divisa das frações: as cotas presas na linha DIVISA têm de bater com a tabela
+        larguras = [valor(c["fracao"]) for c in casas.values()]
+        iguais = len(set(round(x or 0, 2) for x in larguras)) == 1
+        for ln in FilteredElementCollector(doc, v.Id).OwnedByView(v.Id).ToElements():
+            if not isinstance(ln, CurveElement) or "DIVISA" not in N(ln.LineStyle.Name):
+                continue
+            prof = ln.GeometryCurve.Length * FT
+            for d in FilteredElementCollector(doc, v.Id).OwnedByView(v.Id).OfClass(Dimension).ToElements():
+                try:
+                    refs = [iv(r.ElementId) for r in d.References]
+                except Exception:
+                    continue
+                if eid(ln) not in refs or d.Segments.Size != 2:
+                    continue
+                segs = [s.Value * FT for s in d.Segments]
+                total = sum(segs)
+                if not iguais:
+                    RES["avisos"].append(u"%s: frações de tamanhos diferentes — a divisa não foi conferida" % v.Name)
+                    continue
+                alvo = total / 2.0
+                if abs(alvo * prof - (larguras[0] or 0)) > 0.5:
+                    RES["avisos"].append(u"%s: a cota da divisa (%.2f x %.2f) não bate com a fração da tabela" % (v.Name, alvo, prof))
+                    continue
+                if abs(segs[0] - alvo) <= 0.005:
+                    continue
+                dr = d.Curve.Direction
+                desl = (alvo - segs[0]) * M
+                ElementTransformUtils.MoveElement(doc, ln.Id, XYZ(dr.X * desl, dr.Y * desl, 0))
+                doc.Regenerate()
+                d2 = doc.GetElement(d.Id)
+                novos = [s.Value * FT for s in d2.Segments]
+                if any(abs(x - alvo) > 0.005 for x in novos):
+                    raise Falha(u"conferência: a divisa em %s não ficou em %s / %s" % (v.Name, alvo, alvo))
+                RES["feito"].append(u"%s: linha de divisa das frações movida — cota %s -> %s" % (
+                    v.Name, u" / ".join(u"%.2f" % x for x in segs), u" / ".join(u"%.2f" % x for x in novos)))
+                mexeu = True
+        if mexeu:
+            RES["vistas"].append(eid(v))
+    if not trocados:
+        raise Falha(u"não achei o texto 'CASA 0X / Á. FRAÇÃO...' em nenhuma planta da prancha")
+    return trocados
+try:
+    transacao(u"Correção prefeitura - área privativa das frações", fazer)
+    RES["mudou"] = bool(RES["feito"])
+    RES["status"] = "FEITO" if RES["feito"] else "CONFERIR"
+    if not RES["feito"]:
+        RES["motivo"] = u"os textos e a divisa já estavam de acordo com a TABELA DE ÁREAS; nada foi mudado"
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+'''
+
+# ---- 5. Quarto 01 que não comporta o círculo -> QUARTO DE EMPREGADA (regra do Morais, 03/12) ----------------------
+QUARTO = r'''
+def nome(r):
+    p = r.get_Parameter(BuiltInParameter.ROOM_NAME)
+    return p, (p.AsString() or u"") if p is not None else u""
+def numero(nm):
+    m = re.match(r"^QUARTO\s*0*(\d+)$", N(nm).strip())
+    return int(m.group(1)) if m else None
+def fazer():
+    salas = [r for r in FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().ToElements()
+             if r.Location is not None and r.Area > 0]
+    quartos = [(r, numero(nome(r)[1])) for r in salas]
+    quartos = [(r, n) for r, n in quartos if n]
+    if not [r for r, n in quartos if n == 1]:
+        if [r for r in salas if "EMPREGADA" in N(nome(r)[1])]:
+            return "ja"
+        raise Falha(u"não achei o ambiente QUARTO 01 no modelo")
+    novo = {}
+    for r, n in quartos:
+        novo[eid(r)] = u"QUARTO DE EMPREGADA" if n == 1 else u"QUARTO %02d" % (n - 1)
+    for r, n in quartos:
+        antes = nome(r)[1]
+        nome(r)[0].Set(novo[eid(r)])
+        RES["feito"].append(u"ambiente '%s' -> '%s'" % (antes, novo[eid(r)]))
+    doc.Regenerate()
+    for r, n in quartos:
+        if nome(doc.GetElement(r.Id))[1] != novo[eid(r)]:
+            raise Falha(u"conferência: o ambiente %d não ficou com o nome novo" % eid(r))
+    # a etiqueta ficou mais comprida: não pode encostar em outra anotação na planta da prancha
+    ids = set(eid(r) for r, n in quartos)
+    for v in vistas_na_folha():
+        if v.ViewType != ViewType.FloorPlan:
+            continue
+        for t in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_RoomTags).WhereElementIsNotElementType().ToElements():
+            try:
+                sala = t.Room
+            except Exception:
+                sala = None
+            if sala is None or eid(sala) not in ids:
+                continue
+            if eid(v) not in RES["vistas"]:
+                RES["vistas"].append(eid(v))
+            bate = colisoes(v, caixa(t, v), set([eid(t)]))
+            if bate:
+                RES["avisos"].append(u"%s: a etiqueta de '%s' pode estar encostando em %s" % (v.Name, nome(sala)[1], bate[:5]))
+    return "feito"
+try:
+    r = transacao(u"Correção prefeitura - quarto de empregada", fazer)
+    if r == "ja":
+        RES["status"] = "CONFERIR"
+        RES["motivo"] = u"já existe QUARTO DE EMPREGADA e não há QUARTO 01; nada foi mudado"
+    else:
+        RES["mudou"] = True
+        RES["status"] = "CONFERIR" if RES["avisos"] else "FEITO"
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+'''
+
+CODIGO = {"caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "seta_inclinacao_calcada": SETA,
+          "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA}
+
+
+def montar(rotina: str, params: dict) -> str:
+    """Código IronPython completo para a rota /exec (parâmetros em JSON ASCII, sem problema de acento)."""
+    return "import json\nPARAMS = json.loads(%r)\n" % json.dumps(params, ensure_ascii=True) + COMUM + CODIGO[rotina]
+
+
+def ler_res(resposta: dict) -> dict:
+    """A última linha '##RES## {...}' do que o código imprimiu."""
+    saida = str(resposta.get("saida") or "")
+    for linha in reversed(saida.splitlines()):
+        if linha.startswith(MARCA):
+            try:
+                return json.loads(linha[len(MARCA):])
+            except ValueError:
+                break
+    erro = str(resposta.get("erro") or "").strip().splitlines()
+    return {"status": "FALHOU", "feito": [], "avisos": [], "vistas": [], "mudou": False,
+            "motivo": "a rotina parou sem resultado (%s)" % (erro[0][:200] if erro else "sem detalhe")}
+
+
+def rodar(revit, rotina: str, params: dict, folha: int, pedido: str = "", saida: pathlib.Path | None = None,
+          cfg: dict | None = None) -> dict:
+    """Roda UMA rotina e devolve o item do relatório (pedido, status, feito, motivo, rotina, imagens, mudou)."""
+    cfg = cfg or {}
+    p = limpar_params(rotina, params)
+    if rotina == "caixa_recarga_volume":
+        padrao = cfg.get("caixa_recarga") or {}
+        calc = caixa_recarga(float(p.get("diametro") or padrao.get("diametro") or 0.80), p.get("altura"),
+                             float(p.get("volume_min") or padrao.get("volume_min") or 1.00))
+        if not calc["atende"]:
+            return {"pedido": pedido, "rotina": rotina, "status": "FALHOU", "mudou": False, "imagens": [],
+                    "motivo": "com Ø%s e H=%s o volume dá %s m³, abaixo do mínimo" % (
+                        calc["cotas"]["diametro"], calc["cotas"]["altura"], br(calc["volume"]))}
+        p["calc"] = calc
+    p["folha"] = int(folha)
+    r = revit.chamar("exec", {"codigo": montar(rotina, p)})
+    res = ler_res(r)
+    item = {"pedido": pedido, "rotina": rotina, "status": res.get("status") or "FALHOU",
+            "feito": "; ".join(res.get("feito") or [])[:1500], "motivo": str(res.get("motivo") or "")[:600],
+            "avisos": res.get("avisos") or [], "mudou": bool(res.get("mudou")), "imagens": []}
+    if item["avisos"]:
+        item["motivo"] = (item["motivo"] + " · " if item["motivo"] else "") + " · ".join(item["avisos"])[:600]
+    for vid in res.get("vistas") or []:
+        if not saida:
+            break
+        img = revit.chamar("imagem", {"id": int(vid), "largura": 2400})
+        if img.get("ok") and img.get("png"):
+            arq = saida / ("%s-%d.png" % (rotina, int(vid)))
+            arq.write_bytes(base64.b64decode(img["png"]))
+            item["imagens"].append(str(arq))
+    return item
+
+
+# --------------------------------------------------------------------------------------------- plano da IA
+FERRAMENTA_PLANO = {
+    "name": "plano",
+    "description": "Devolve, na ordem do despacho, cada item e o que fazer com ele.",
+    "input_schema": {"type": "object", "properties": {"itens": {"type": "array", "items": {
+        "type": "object",
+        "properties": {
+            "pedido": {"type": "string", "description": "o item como a prefeitura escreveu (resumido)"},
+            "acao": {"type": "string", "enum": ["ROTINA", "NAO_E_PROJETO", "SEM_ROTINA"]},
+            "rotina": {"type": "string", "enum": sorted(CATALOGO)},
+            "params": {"type": "object"},
+        },
+        "required": ["pedido", "acao"]}}}, "required": ["itens"]},
+}
+
+
+def instrucoes_plano(obra: str, prefeitura: str) -> str:
+    cat = "\n".join("- %s: %s Parâmetros: %s" % (k, v["quando"], ", ".join("%s (%s)" % kv for kv in v["params"].items()) or "nenhum")
+                    for k, v in CATALOGO.items())
+    return ("Você é o robô de correções de projeto da Morais Engenharia. Obra %s, prefeitura de %s.\n"
+            "Leia o despacho/parecer (imagens) e as observações da equipe e devolva, com a ferramenta plano, cada item "
+            "do despacho na ordem:\n"
+            "- acao ROTINA + rotina + params, quando o item é exatamente um destes casos:\n%s\n"
+            "- acao NAO_E_PROJETO para item de documento (ART/RRT, taxa, assinatura, procuração, certidão, "
+            "requerimento, observação sobre assinatura no carimbo);\n"
+            "- acao SEM_ROTINA para item de projeto que não se encaixa em nenhuma rotina (a equipe faz à mão).\n"
+            "Um item do despacho que pede duas coisas resolvidas pela MESMA rotina (ex.: altura da caixa no detalhe e "
+            "no memorial) vira uma linha por item, as duas com a mesma rotina. Não invente parâmetro: use só o que o "
+            "despacho ou a equipe disserem (dimensão da caixa de recarga, só se a equipe informou)." % (obra, prefeitura, cat))
+
+
+def _usos_plano(r: dict) -> list:
+    return [b for b in (r or {}).get("content") or [] if b.get("type") == "tool_use" and b.get("name") == "plano"]
+
+
+def planejar(chamar_ia, chave: str, modelo: str, primeira: list, obra: str, prefeitura: str) -> list[dict]:
+    """UMA chamada à IA, com a ferramenta 'plano' obrigatória. Devolve itens já limpos.
+    03/12 (c11): se a API recusar a ferramenta obrigatória (modelo com raciocínio ligado não aceita tool_choice
+    forçado) ou a resposta vier sem o plano (cortada pelo tamanho), repete com tool_choice "auto" e mais espaço."""
+    corpo = {"model": modelo, "max_tokens": 16000, "system": instrucoes_plano(obra, prefeitura),
+             "tools": [FERRAMENTA_PLANO], "tool_choice": {"type": "tool", "name": "plano"},
+             "messages": [{"role": "user", "content": primeira}]}
+    usos, motivo = [], ""
+    try:
+        usos = _usos_plano(chamar_ia(chave, corpo))
+    except RuntimeError as e:
+        if "HTTP 400" not in str(e):
+            raise
+        motivo = str(e)[:200]
+    if not usos:
+        corpo2 = dict(corpo, max_tokens=32000, tool_choice={"type": "auto"},
+                      messages=[{"role": "user", "content": list(primeira) + [
+                          {"type": "text", "text": "Responda chamando a ferramenta plano (uma vez, com todos os itens)."}]}])
+        usos = _usos_plano(chamar_ia(chave, corpo2))
+    if not usos:
+        raise RuntimeError("a IA não devolveu o plano dos itens%s" % ((" (" + motivo + ")") if motivo else ""))
+    itens = []
+    for i in (usos[0].get("input") or {}).get("itens") or []:
+        acao = str(i.get("acao") or "").upper()
+        rot = str(i.get("rotina") or "")
+        if acao == "ROTINA" and rot not in CATALOGO:
+            acao = "SEM_ROTINA"
+        itens.append({"pedido": str(i.get("pedido") or "")[:400], "acao": acao if acao in ("ROTINA", "NAO_E_PROJETO", "SEM_ROTINA") else "SEM_ROTINA",
+                      "rotina": rot if acao == "ROTINA" else "", "params": limpar_params(rot, i.get("params")) if acao == "ROTINA" else {}})
+    return itens

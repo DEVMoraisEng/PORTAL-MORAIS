@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Robô de correções de projeto (servidor/robo_correcoes.py): pasta da obra, .rvt, janela da noite, situação."""
 import datetime as dt
+import json
 import os
 import pathlib
 import sys
@@ -84,6 +85,9 @@ def test_situacao_final():
     assert C.situacao_final(f("FALHOU", "CONFERIR"), True) == "ERRO"
     assert C.situacao_final(f(), True) == "ERRO"
     assert C.situacao_final(f("PENDENTE"), False) == "CONFERIDO"
+    # 03/12: nada falhou, só ficou item para a equipe (sem rotina / documento) = PARCIAL, não ERRO
+    assert C.situacao_final(f("CONFERIR", "NAO_E_PROJETO"), True) == "PARCIAL"
+    assert C.situacao_final(f("NAO_E_PROJETO"), True) == "PARCIAL"   # só documento: nada para o Revit
 
 
 def test_relatorio_escapa_o_texto_do_despacho():
@@ -151,7 +155,7 @@ def test_config_sem_bloco_usa_o_padrao_e_acha_o_onedrive(tmp_path, monkeypatch):
     monkeypatch.setenv("OneDrive", str(tmp_path / "OD"))
     c = C.ler_config()
     assert c["projetos_raiz"] == [str(proj)] and c["email_para"] == ["felipebercan@gmail.com", "jcmorais.eng@gmail.com"]
-    assert c["email_usuario"] == "moraisengdev@gmail.com" and c["inicio"] == "22:00" and c["motor_ligado"] is False
+    assert c["email_usuario"] == "moraisengdev@gmail.com" and c["inicio"] == "22:00" and c["motor_ligado"] is True   # 03/12: rotinas prontas, ligado
 
 
 def test_onedrive_da_empresa_com_outro_nome(tmp_path):
@@ -182,3 +186,68 @@ def test_erro_com_caractere_quebrado_nao_prende_o_pedido(tmp_path, monkeypatch):
     corpo = s.patches[-1][2]
     assert corpo["situacao"] == "ERRO" and any("não abriu o modelo" in a for a in corpo["resultado"]["avisos"])
     assert (tmp_path / "trab" / ped["id"] / "erro.txt").exists()
+
+
+class SupaFila(FakeSupa):
+    """Tabela em memória: GET devolve as linhas pela situação; PATCH aplica."""
+
+    def __init__(self, linhas):
+        super().__init__()
+        self.linhas = linhas
+
+    def rest(self, metodo, caminho, corpo=None, prefer=""):
+        self.patches.append((metodo, caminho, corpo))
+        import re as _re
+        sit = _re.search(r"situacao=eq\.([^&]+)", caminho)
+        sit = sit and sit.group(1).replace("%20", " ")
+        pid = _re.search(r"id=eq\.([^&]+)", caminho)
+        pid = pid and pid.group(1)
+        alvo = [l for l in self.linhas if (not sit or l["situacao"] == sit) and (not pid or l["id"] == pid)]
+        if metodo == "GET":
+            return [dict(l) for l in alvo]
+        for l in alvo:
+            l.update(corpo or {})
+        return [dict(l) for l in alvo] if "representation" in prefer else None
+
+
+def test_pedido_rodando_de_rodada_que_morreu_e_solto_na_hora():
+    """03/12: RR 03 QD 03 LT 05 ficou RODANDO de 30/11 até 03/12. Com a trava na mão, todo RODANDO é órfão."""
+    s = SupaFila([{"id": "a", "situacao": "RODANDO", "tentativas": 1, "resultado": None},
+                  {"id": "b", "situacao": "RODANDO", "tentativas": 7, "resultado": {"resumo": "Trabalhando: x"}},
+                  {"id": "c", "situacao": "NA FILA", "tentativas": 0}])
+    assert C.soltar_presos(s) == 2
+    sit = {l["id"]: l["situacao"] for l in s.linhas}
+    assert sit == {"a": "NA FILA", "b": "ERRO", "c": "NA FILA"}
+    b = [l for l in s.linhas if l["id"] == "b"][0]
+    assert "Pedir de novo" in " ".join(b["resultado"]["avisos"]) and "parou no meio" in b["resultado"]["resumo"]
+
+
+def test_trava_do_sistema_um_robo_por_vez(tmp_path):
+    arq = tmp_path / "correcoes.trava"
+    with C.Trava(arq) as t1:
+        assert t1.ok and C.esta_rodando(arq)
+        with C.Trava(arq) as t2:
+            assert not t2.ok
+    assert not C.esta_rodando(arq)            # processo saiu = trava solta (mesmo com o arquivo lá)
+    assert arq.exists()
+
+
+def test_rodar_agora_do_dono_vale_fora_da_janela_e_uma_vez(tmp_path, monkeypatch):
+    monkeypatch.setattr(C, "TRAVA", tmp_path / "correcoes.trava")
+    monkeypatch.setattr(C, "AGORA", tmp_path / "CORRECOES_AGORA.txt")
+    monkeypatch.setattr(C, "SAUDE", tmp_path / "saude.json")
+    monkeypatch.setattr(C, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(C, "RODANDO", tmp_path / "rodando")
+    monkeypatch.setattr(C, "ler_config", lambda: {"_supa_url": "u", "_supa_key": "k", "inicio": "22:00", "fim": "06:00"})
+    s = SupaFila([{"id": "p1", "situacao": "NA FILA", "tentativas": 0, "obra": "X"}])
+    monkeypatch.setattr(C, "Supa", lambda url, chave: s)
+    atendidos = []
+    monkeypatch.setattr(C, "atender", lambda supa, cfg, ped: atendidos.append(ped["id"]) or "FEITO")
+    import argparse
+    meio_dia = lambda: argparse.Namespace(agora=False, id=None, motor=False)
+    monkeypatch.setattr(C, "dentro_da_janela", lambda *a: False)
+    assert C.rodar(meio_dia()) == 0 and atendidos == []                 # fora da janela, sem pedido do dono
+    C.AGORA.write_text("x")
+    assert C.rodar(meio_dia()) == 0 and atendidos == ["p1"]
+    assert not C.AGORA.exists() and not (tmp_path / "rodando" / "correcoes.json").exists()
+    assert json.loads((tmp_path / "saude.json").read_text(encoding="utf-8"))["pedidos"] == [{"id": "p1", "situacao": "FEITO"}]

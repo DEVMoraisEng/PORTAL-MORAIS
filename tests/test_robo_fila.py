@@ -678,3 +678,38 @@ def test_comissao_monta_argv_e_recusa_lixo():
     argv = R.argumentos("mc-venda", ok, True)[0]
     assert R.apos_gravar(argv) is None
     assert R.marcar_erro_argv(argv)[:5] == ["-m", "venda.mc.comissao", "--page", PG, "--marcar-erro"]
+
+
+# ---------------------------------------------------------------- 03/12: robô de correções de projeto
+def test_tarefa_das_correcoes_do_jeito_da_pasta():
+    import pathlib as _p
+    s = R.script_tarefa_correcoes(r"C:\Py\python.exe", _p.PureWindowsPath(r"C:\AUTOMAÇÕES MAIS CONTROLE\_portal"))
+    assert "'MoraisEng - Correcoes de projeto'" in s and "-LogonType Interactive" in s and "IgnoreNew" in s
+    assert "-At 22:00" in s and "-Minutes 15" in s and "-Hours 8" in s
+    assert r'"C:\AUTOMAÇÕES MAIS CONTROLE\_portal\servidor\robo_correcoes.py"' in s
+
+
+def test_rodar_agora_das_correcoes_solta_a_tarefa(tmp_path, monkeypatch):
+    monkeypatch.setattr(R, "CORRECOES_AGORA", tmp_path / "CORRECOES_AGORA.txt")
+    monkeypatch.setattr(R, "garantir_tarefa_correcoes", lambda rodar=None: "existe")
+    monkeypatch.setattr(R, "log", lambda *a, **k: None)
+    soltas = []
+    soltar = lambda nome: (soltas.append(nome) or True, "")
+    assert R.cuidar_correcoes(soltar=soltar) == "existe" and soltas == []
+    R.CORRECOES_AGORA.write_text("x")
+    assert R.cuidar_correcoes(soltar=soltar) == "solta" and soltas == ["MoraisEng - Correcoes de projeto"]
+
+
+def test_tarefa_das_correcoes_criada_uma_vez(tmp_path, monkeypatch):
+    import subprocess as sp
+    monkeypatch.setattr(R, "MARCA_TAREFA_CORRECOES", tmp_path / "ok.txt")
+    monkeypatch.setattr(R, "MARCA_TAREFA_CORRECOES_FALHOU", tmp_path / "falhou.txt")
+    monkeypatch.setattr(R, "log", lambda *a, **k: None)
+    monkeypatch.setattr(R.os, "name", "nt")
+    chamadas = []
+
+    def rodar(argv, **kw):
+        chamadas.append(argv[0])
+        return sp.CompletedProcess(argv, 1 if argv[0] == "schtasks" else 0, "", "")
+    assert R.garantir_tarefa_correcoes(rodar) == "criada" and chamadas == ["schtasks", "powershell"]
+    assert R.garantir_tarefa_correcoes(rodar) is None and len(chamadas) == 2       # marca recente: não confere de novo

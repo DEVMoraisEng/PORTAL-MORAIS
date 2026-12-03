@@ -11,6 +11,28 @@ Peças:
 - `supabase/correcoes_projeto.sql` — tabela `correcoes_projeto` e bucket privado `correcoes-projeto`.
 - `servidor/robo_correcoes.py` — o robô da noite. `servidor/correcoes_motor.py` (fase 2) — IA + Revit.
 
+## c11 (03/12/2026) — como roda HOJE (vale mais que as seções antigas abaixo)
+
+- **Quem chama o robô**: a fila do servidor (`robo_fila.py`, de minuto em minuto) cria sozinha a tarefa
+  **"MoraisEng - Correcoes de projeto"** (das 22h às 6h, de 15 em 15 min, só com o usuário conectado — o Revit precisa
+  da sessão). Pedido que chega às 23h é atendido na mesma noite. Nada para clicar.
+- **Rodar agora (teste, fora da janela)**: criar o arquivo vazio `C:\AUTOMAÇÕES MAIS CONTROLE\_central\CORRECOES_AGORA.txt`.
+  Em até 1 min a fila solta a tarefa; o robô apaga o arquivo ao começar (vale para uma rodada).
+- **Motor ligado por padrão**, no modo **rotinas**: a IA (uma chamada) só lê o despacho e escolhe a rotina de cada item;
+  quem mexe no modelo é `servidor/correcoes_rotinas.py`. Antes de abrir o Revit o robô já tem o plano; se nenhum item tem
+  rotina, o Revit nem abre e o pedido volta PARCIAL com a lista do que fazer à mão. Para desligar: `"motor_ligado": false`
+  no bloco "correcoes" do `robos-portal.json`.
+- **Rotinas prontas**: `caixa_recarga_volume`, `seta_inclinacao_calcada`, `corte_area_descoberta`,
+  `area_privativa_fracao` (testadas no Revit do servidor em 01/12) e `quarto_empregada` (03/12, regra do Morais: Quarto 01
+  vira QUARTO DE EMPREGADA, os outros quartos sobem um número, sem mexer em parede; etiqueta encostando em anotação = CONFERIR).
+- **Pedido preso**: a trava agora é do Windows (`msvcrt.locking`) — robô que morre solta a trava. Ao começar, todo pedido
+  RODANDO é de uma rodada que morreu: volta para a fila (ou ERRO depois de 2 tentativas, com "Pedir de novo" no portal).
+  O portal avisa "Sem sinal do robô há …" em pedido RODANDO parado há mais de 30 min.
+- **Modelo não salvou** = os itens viram FALHOU (antes ficavam FEITO). **PDF não exportou** = item "PDF de aprovação" FALHOU.
+- **Caixa de recarga** só regrava o que está diferente (rodar de novo não salva o modelo à toa).
+- **Plano da IA**: se a API recusar a ferramenta obrigatória (raciocínio ligado), repete com `tool_choice` automático.
+- Escritório de Robôs: `_central\rodando\correcoes.json` mostra a obra e o passo enquanto roda.
+
 ## Fase 1 (agora): caminho portal → servidor → e-mail, sem mexer no Revit
 
 O robô baixa os anexos, acha a pasta da obra e o `.rvt` da arquitetura, monta o relatório e manda o e-mail. O pedido
@@ -109,3 +131,36 @@ Conferir o PDF, o relatório e o modelo. Estando bom, ligar de vez com `"motor_l
 
 Limites por pedido (opcionais no bloco "correcoes"): `"ia_modelo": "claude-fable-5-2"`, `"ia_max_passos": 80`,
 `"ia_max_tokens": 3000000`, `"revit_exe"`, `"rotas_porta": 48884`.
+
+## Fase 2b (01/12/2026): ROTINAS PRONTAS — a IA só escolhe, o código fixo corrige
+
+Por que: em 30/11 foram 4 rodadas com a IA escrevendo código livre no Revit (erro de SSL, HTTP 400 de bloco de
+raciocínio, resposta cortada) e nenhum item concluído. Em 01/12 a correção do RR 03 QD 03 LT 05 (parecer de Senador
+Canedo) foi feita à mão no servidor, pelo mesmo caminho do robô, e cada tipo de item virou rotina em
+`servidor/correcoes_rotinas.py`. As 4 rotinas foram rodadas no Revit do servidor numa cópia do modelo de antes da
+correção e deram o mesmo resultado da correção à mão.
+
+Como fica um pedido (modo `"rotinas"`, o padrão):
+1. abre o Revit (`/nosplash`) e o modelo, acha a folha **ARQUITETÔNICO RESIDENCIAL** (tipo ".FOLHAS - APROVAÇÃO GERAL");
+2. **uma** chamada à IA com o despacho: a ferramenta `plano` (obrigatória) devolve cada item como
+   `ROTINA` (+ nome e parâmetros), `NAO_E_PROJETO` ou `SEM_ROTINA`. A IA não recebe ferramenta de código;
+3. cada rotina roda um código fixo numa Transaction, relê o que mudou (texto, cota, posição, colisão de anotação)
+   e exporta a imagem da vista mexida (vai junto no portal);
+4. item `SEM_ROTINA` vira **CONFERIR** ("fazer à mão") — o robô não mexe;
+5. se alguma rotina mudou o modelo: `/salvar`, os `*.0001.rvt` que o Revit cria vão para o `_backup` do dia, PDF
+   só da folha de aprovação no lugar do `ARQ APROVAÇÃO …pdf` (nunca o "- ERRADO.pdf").
+
+| Rotina | Entrada | Faz | Confere |
+|---|---|---|---|
+| `caixa_recarga_volume` | `diametro` (padrão 0,80), `altura` (só se a equipe informou), `volume_min` (1,00) | cotas da legenda CAIXA DE RECARGA + 4 linhas do memorial | relê cotas e textos; 3,14·r²·H ≥ mínimo. Altura escolhida pelo robô = **CONFERIR** |
+| `seta_inclinacao_calcada` | `inclinacao` (padrão: o "I: X%" da nota da calçada) | seta para o meio-fio + "i = X%" em cada REBAIXO MEIO FIO da PLANTA BAIXA | colisão com textos/cotas/anotações/linhas; desloca até 4×; não duplica |
+| `corte_area_descoberta` | `corte` ("A"), `ambiente` ("GARAGEM") | oculta na vista (não apaga) linha de detalhe horizontal sobre o ambiente, cotas presas nela e telhado/laje/forro do modelo em cima | relê que não sobrou linha cobrindo o ambiente |
+| `area_privativa_fracao` | — (lê a TABELA DE ÁREAS da prancha) | "CASA 0X / Á. PRIVATIVA / Á. CONSTRUÍDA / Á. PERMEÁVEL" em toda planta da prancha (fundo opaco na PLANTA BAIXA) e **move a linha DIVISA das frações** quando a cota presa nela não bate com a fração da tabela (caso da IMPLANTAÇÃO do RR 03: 5,00/7,00 → 6,00/6,00) | relê textos e a cota da divisa |
+
+Configuração (bloco "correcoes", opcional): `"modo": "rotinas"` (padrão) ou `"livre"` (o motor de 30/11);
+`"caixa_recarga": {"diametro": 0.80, "volume_min": 1.00}`.
+
+Rotina nova = função de cálculo em Python (testável) + código IronPython em `correcoes_rotinas.py` que termina com
+`fim()` (resultado em `##RES## {json}`; usar `js()` — o `json` do IronPython 2.7 quebra com "²"/acento e com Int64)
++ entrada no `CATALOGO` + teste em `tests/test_correcoes_rotinas.py`. Antes do PR, rodar no Revit do servidor numa
+cópia do modelo.
