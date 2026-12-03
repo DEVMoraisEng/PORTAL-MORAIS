@@ -186,3 +186,11 @@ Rotina nova = função de cálculo em Python (testável) + código IronPython em
 `fim()` (resultado em `##RES## {json}`; usar `js()` — o `json` do IronPython 2.7 quebra com "²"/acento e com Int64)
 + entrada no `CATALOGO` + teste em `tests/test_correcoes_rotinas.py`. Antes do PR, rodar no Revit do servidor numa
 cópia do modelo.
+
+### c19 (03/12/2026) — altura da linha do muro oculto
+No Corte A-A do RR 03 QD 03 LT 05 a linha saiu a 2,30 m do piso da garagem (+0,15), 15 cm acima do muro da
+área permeável. Agora a altura vem do topo do muro VISÍVEL que encosta na ponta do muro oculto (qualquer
+categoria, nasce no chão, topo de 1,60 a 2,70 m). Só sem vizinho vale a regra dos 2,30 m. Linha de muro do
+próprio robô (estilo "MORAIS - LINHA DE MURO") na mesma faixa em outra altura é apagada e refeita.
+Muro feito de pedaços: pedaço oculto curto na mesma profundidade emenda no muro grande (no RR 03 a linha vai de
+4,94 até a parede do banho, 5,18).
