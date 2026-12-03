@@ -11,6 +11,15 @@ Peças:
 - `supabase/correcoes_projeto.sql` — tabela `correcoes_projeto` e bucket privado `correcoes-projeto`.
 - `servidor/robo_correcoes.py` — o robô da noite. `servidor/correcoes_motor.py` (fase 2) — IA + Revit.
 
+## c13 (03/12/2026) — "Rodar de novo agora" e parede fechada no corte
+
+- Botão **Rodar de novo agora** no portal (era "Pedir de novo"): o pedido volta para a fila e, em até 1 min, a fila do
+  servidor solta o robô — de dia também (só esses pedidos; os outros continuam esperando as 22h).
+- `corte_area_descoberta` agora **fecha a linha da parede** onde a laje/telhado oculto estava unido a ela (linha de
+  detalhe na face da parede cortada, na altura do que saiu) — inclusive quando a cobertura já tinha sido ocultada antes.
+- `caixa_recarga_volume` mantém o complemento depois da conta (ex.: "(1 CAIXA POR CASA)") e não pede conferência
+  quando o memorial já estava com a altura certa.
+
 ## c12 (03/12/2026) — rotinas de texto e data + memória do Analista
 
 - Rotinas novas: **`trocar_texto`** (texto errado apontado pela prefeitura: grafia, tipologia, título do carimbo, lei

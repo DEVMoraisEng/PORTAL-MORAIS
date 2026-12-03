@@ -58,7 +58,7 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-VERSAO = "c12"
+VERSAO = "c13"
 AQUI = pathlib.Path(__file__).resolve().parent
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
 CONFIG = CENTRAL / "robos-portal.json"
@@ -519,7 +519,7 @@ def soltar_presos(supa: Supa) -> int:
     """Chamado só COM a trava na mão: nenhum outro robô de correções está vivo, então todo pedido RODANDO é de uma
     rodada que morreu no meio (queda de energia, janela fechada, processo derrubado). 03/12: o RR 03 QD 03 LT 05
     ficou RODANDO de 30/11 20:22 até 03/12 — sem rodada nova, nada o soltava e o portal não deixava pedir de novo.
-    Volta para a fila; depois de MAX_TENTATIVAS vira ERRO (com o motivo) e a equipe usa "Pedir de novo"."""
+    Volta para a fila; depois de MAX_TENTATIVAS vira ERRO (com o motivo) e a equipe usa "Rodar de novo agora"."""
     presos = supa.rest("GET", "%s?select=id,tentativas,resultado&situacao=eq.RODANDO" % TABELA) or []
     for p in presos:
         res = p.get("resultado") or {}
@@ -527,7 +527,7 @@ def soltar_presos(supa: Supa) -> int:
             res = {}
         if int(p.get("tentativas") or 0) >= MAX_TENTATIVAS:
             res.setdefault("avisos", []).append(
-                "O robô parou no meio desta correção (%d tentativa(s)). Use \"Pedir de novo\" para pôr na fila outra vez."
+                "O robô parou no meio desta correção (%d tentativa(s)). Use \"Rodar de novo agora\" no portal para tentar outra vez."
                 % int(p.get("tentativas") or 0))
             res["resumo"] = "O robô parou no meio e não terminou esta correção."
             supa.rest("PATCH", "%s?id=eq.%s&situacao=eq.RODANDO" % (TABELA, p["id"]),
@@ -620,6 +620,19 @@ def marcar_rodando(fase: str | None) -> None:
         pass
 
 
+def pedido_de_agora(historico: list, agora: dt.datetime | None = None, prazo_min: int = 30) -> bool:
+    """03/12: "Rodar de novo agora" no portal = último passo do histórico "pediu de novo" há menos de prazo_min."""
+    try:
+        ult = (historico or [])[-1]
+        if str(ult.get("acao") or "") != "pediu de novo":
+            return False
+        quando = dt.datetime.fromisoformat(str(ult.get("em") or "").replace("Z", "+00:00"))
+        agora = agora or dt.datetime.now(dt.timezone.utc)
+        return dt.timedelta(0) <= agora - quando <= dt.timedelta(minutes=prazo_min)
+    except Exception:
+        return False
+
+
 def rodar(args) -> int:
     try:
         cfg = ler_config()
@@ -629,7 +642,12 @@ def rodar(args) -> int:
     if getattr(args, "motor", False):
         cfg["motor_ligado"] = True
     agora_pedido = AGORA.exists()
+    so_do_portal = False
     if agora_pedido:
+        try:      # criado pela fila por causa do "Rodar de novo agora": fora da janela, só esses pedidos
+            so_do_portal = "(portal)" in AGORA.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            pass
         args.agora = True
         try:
             AGORA.unlink()        # um pedido do dono vale para UMA rodada (se cair, não fica rodando de novo e de novo)
@@ -657,6 +675,8 @@ def rodar(args) -> int:
             filtro = "&id=eq.%s" % args.id if args.id else ""
             fila = supa.rest("GET", "%s?select=*&situacao=eq.%s%s&order=pedido_em.asc"
                              % (TABELA, urllib.parse.quote("NA FILA"), filtro)) or []
+            if so_do_portal and not dentro_da_janela(dt.datetime.now(), *janela):
+                fila = [p for p in fila if pedido_de_agora(p.get("historico"))]
             log("correções %s: %d pedido(s) na fila%s" % (VERSAO, len(fila), " (pedido do dono: rodar agora)" if agora_pedido else ""))
             for ped in fila:
                 if not args.agora and not dentro_da_janela(dt.datetime.now(), *janela):

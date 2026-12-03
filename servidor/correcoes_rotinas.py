@@ -295,6 +295,7 @@ def tipo_opaco(tipo):
 CAIXA = r'''
 C = PARAMS["calc"]
 v = achar_vista([], u"CAIXA DE RECARGA")
+ALVO = {}
 REGRAS_TXT = [("necessario", r"^VOLUME NECESSARIO\s*="),
               ("formula", r"^[\d\s,.]+=\s*3[,.]14\s*X"),
               ("altura", r"^H\s*="),
@@ -315,10 +316,18 @@ def fazer():
     for chave, rx in REGRAS_TXT:
         t = achados[chave]
         antes = limpo(t.Text)
-        if antes == C["textos"][chave]:
+        # 03/12: o complemento depois da conta (ex.: " (1 CAIXA POR CASA)") é da equipe e fica — na 1ª rodada
+        # real o robô tirou esse complemento do RR 03 QD 03 LT 05.
+        fins = list(re.finditer(u"\\d+[,.]\\d+\\s*m[\u00b33]?", antes, re.I))
+        resto = antes[fins[-1].end():] if fins else u""
+        if resto and not re.match(u"^\\s*[(\\-]", resto):
+            resto = u""
+        alvo = C["textos"][chave] + resto
+        ALVO[chave] = alvo
+        if antes == alvo:
             continue                      # 03/12: já está certo — não mexe (o robô não salva à toa)
-        t.Text = C["textos"][chave]
-        RES["feito"].append(u"memorial: '%s' -> '%s'" % (antes, C["textos"][chave]))
+        t.Text = alvo
+        RES["feito"].append(u"memorial: '%s' -> '%s'" % (antes, alvo))
     cotas = {}
     for d in FilteredElementCollector(doc, v.Id).OfClass(Dimension).ToElements():
         if d.Segments.Size > 0:
@@ -343,7 +352,7 @@ def fazer():
     doc.Regenerate()
     # conferência: relê tudo
     for chave, rx in REGRAS_TXT:
-        if limpo(achados[chave].Text) != C["textos"][chave]:
+        if limpo(achados[chave].Text) != ALVO[chave]:
             raise Falha(u"conferência: o texto '%s' não ficou como devia" % chave)
     for chave in ("diametro", "altura"):
         if (cotas[chave].ValueOverride or u"").replace(u"⁭", u"") != C["cotas"][chave]:
@@ -353,8 +362,9 @@ try:
     RES["mudou"] = bool(RES["feito"])
     if not RES["feito"]:
         RES["feito"].append(u"memorial e cotas já estavam com %s m / %s m" % (C["cotas"]["diametro"], C["cotas"]["altura"]))
-    RES["status"] = "CONFERIR" if C["escolhida"] else "FEITO"
-    if C["escolhida"]:
+    # altura escolhida pelo robô só pede conferência se ele MUDOU algo (se já estava assim, a decisão foi da equipe)
+    RES["status"] = "CONFERIR" if C["escolhida"] and RES["mudou"] else "FEITO"
+    if C["escolhida"] and RES["mudou"]:
         RES["motivo"] = u"altura %s m escolhida pelo robô para dar o volume mínimo — confirme a decisão de engenharia" % C["cotas"]["altura"]
 except Falha as e:
     RES["motivo"] = u"%s" % e
@@ -470,13 +480,16 @@ for x in vistas_na_folha():
 def faixa(pts, eixo):
     vals = [p.X * eixo.X + p.Y * eixo.Y + p.Z * eixo.Z for p in pts]
     return min(vals), max(vals)
-def candidatos(v, salas, so_visiveis):
+def cantos(bb):
+    return [XYZ(x, y, z) for x in (bb.Min.X, bb.Max.X) for y in (bb.Min.Y, bb.Max.Y) for z in (bb.Min.Z, bb.Max.Z)]
+def candidatos(v, salas, so_visiveis, so_ocultos=False):
     eixo = v.RightDirection
     out = []
     for e in FilteredElementCollector(doc, v.Id).OwnedByView(v.Id).ToElements():
         if not isinstance(e, CurveElement):
             continue
-        if so_visiveis and e.IsHidden(v):
+        oculto = e.IsHidden(v)
+        if (so_visiveis and oculto) or (so_ocultos and not oculto):
             continue
         c = e.GeometryCurve
         p0, p1 = c.GetEndPoint(0), c.GetEndPoint(1)
@@ -489,6 +502,79 @@ def candidatos(v, salas, so_visiveis):
                 out.append(e)
                 break
     return out
+def coberturas(v, objs, salas):
+    # telhado/laje/forro do modelo em cima do ambiente (oculto ou não na vista)
+    out = []
+    for bic in (BuiltInCategory.OST_Roofs, BuiltInCategory.OST_Floors, BuiltInCategory.OST_Ceilings):
+        for e in FilteredElementCollector(doc).OfCategory(bic).WhereElementIsNotElementType().ToElements():
+            bb = e.get_BoundingBox(None)
+            if bb is None:
+                continue
+            for r, (sa, sb, piso) in zip(objs, salas):
+                if bb.Min.Z < piso + 1.8 * M:
+                    continue
+                cx, cy = (bb.Min.X + bb.Max.X) / 2, (bb.Min.Y + bb.Max.Y) / 2
+                if r.IsPointInRoom(XYZ(cx, cy, piso + 1.0 * M)):
+                    out.append(e)
+                    break
+    return out
+ESTILO = None
+def estilo():
+    for n in (u"<Linhas largas>", u"<Linhas m\xe9dias>", u"<Linhas finas>"):
+        gs = estilo_linha(n)
+        if gs is not None:
+            return gs
+    return None
+def fechar_paredes(v, tirados):
+    # 03/12 (pedido do Morais, RR 03 QD 03 LT 05): a laje/telhado oculto estava unido à parede e a linha da face da
+    # parede ficou aberta naquela altura. Desenha a linha de detalhe na face da parede, na altura do que saiu.
+    R, Vd = v.RightDirection, v.ViewDirection
+    d = v.Origin.X * Vd.X + v.Origin.Y * Vd.Y + v.Origin.Z * Vd.Z
+    def ponto(s, z):
+        return XYZ(R.X * s + Vd.X * d, R.Y * s + Vd.Y * d, z)
+    paredes = []
+    for w in FilteredElementCollector(doc, v.Id).OfClass(Wall).ToElements():
+        bb = w.get_BoundingBox(None)
+        if bb is None:
+            continue
+        pa, pb = faixa(cantos(bb), Vd)
+        if not (pa - 0.01 <= d <= pb + 0.01):
+            continue                 # só parede cortada pelo corte
+        wa, wb = faixa(cantos(bb), R)
+        paredes.append((w, wa, wb, bb.Min.Z, bb.Max.Z))
+    existentes = []
+    for e in FilteredElementCollector(doc, v.Id).OwnedByView(v.Id).ToElements():
+        if isinstance(e, CurveElement) and not e.IsHidden(v):
+            c = e.GeometryCurve
+            p0, p1 = c.GetEndPoint(0), c.GetEndPoint(1)
+            if abs(p0.Z - p1.Z) > 0.05:
+                s0, s1 = faixa([p0, p1], R)
+                existentes.append(((s0 + s1) / 2, min(p0.Z, p1.Z), max(p0.Z, p1.Z)))
+    tol = 0.05 * M
+    gs = estilo()
+    feitas = []
+    for e in tirados:
+        bb = e.get_BoundingBox(None)
+        if bb is None or bb.Max.Z - bb.Min.Z < 0.02 * M:
+            continue
+        ea, eb = faixa(cantos(bb), R)
+        z0, z1 = bb.Min.Z, bb.Max.Z
+        for (w, wa, wb, wz0, wz1) in paredes:
+            if not (eb >= wa - tol and ea <= wb + tol):
+                continue
+            if wz0 > z0 + 0.01 or wz1 < z1 - 0.01:
+                continue             # a parede não cobre a altura do que saiu
+            face = wa if (ea + eb) / 2 < (wa + wb) / 2 else wb
+            ja = [x for x in existentes if abs(x[0] - face) < 0.01 * M and x[1] <= z0 + 0.01 and x[2] >= z1 - 0.01]
+            if ja:
+                continue
+            ln = doc.Create.NewDetailCurve(v, Line.CreateBound(ponto(face, z0), ponto(face, z1)))
+            if gs is not None:
+                ln.LineStyle = gs
+            existentes.append((face, z0, z1))
+            feitas.append(eid(ln))
+            RES["feito"].append(u"linha da parede %d fechada no %s (de %.2f a %.2f m de altura)" % (eid(w), v.Name, z0 * FT, z1 * FT))
+    return feitas
 def fazer():
     if v is None:
         raise Falha(u"não achei o CORTE %s-%s na prancha" % (letra, letra))
@@ -514,28 +600,23 @@ def fazer():
                 ocultar.append(d.Id)
         except Exception:
             pass
-    # telhado/laje/forro do modelo em cima do ambiente
-    for bic in (BuiltInCategory.OST_Roofs, BuiltInCategory.OST_Floors, BuiltInCategory.OST_Ceilings):
-        for e in FilteredElementCollector(doc, v.Id).OfCategory(bic).WhereElementIsNotElementType().ToElements():
-            bb = e.get_BoundingBox(None)
-            if bb is None:
-                continue
-            for r, (sa, sb, piso) in zip(objs, salas):
-                if bb.Min.Z < piso + 1.8 * M:
-                    continue
-                cx, cy = (bb.Min.X + bb.Max.X) / 2, (bb.Min.Y + bb.Max.Y) / 2
-                if r.IsPointInRoom(XYZ(cx, cy, piso + 1.0 * M)):
-                    ocultar.append(e.Id)
-                    RES["avisos"].append(u"ocultei no corte o elemento do modelo %s %d em cima do ambiente" % (e.Category.Name, eid(e)))
-                    break
-    if not ocultar:
-        return 0
-    v.HideElements(List[ElementId](ocultar))
-    doc.Regenerate()
-    if candidatos(v, salas, True):
-        raise Falha(u"conferência: ainda sobrou linha cobrindo o ambiente no corte")
-    RES["feito"].append(u"ocultos no %s (não apagados): %s" % (v.Name, [iv(i) for i in ocultar]))
-    return len(ocultar)
+    cobs = coberturas(v, objs, salas)
+    for e in cobs:
+        if not e.IsHidden(v):
+            ocultar.append(e.Id)
+            RES["avisos"].append(u"ocultei no corte o elemento do modelo %s %d em cima do ambiente" % (e.Category.Name, eid(e)))
+    if ocultar:
+        v.HideElements(List[ElementId](ocultar))
+        doc.Regenerate()
+        if candidatos(v, salas, True):
+            raise Falha(u"conferência: ainda sobrou linha cobrindo o ambiente no corte")
+        RES["feito"].append(u"ocultos no %s (não apagados): %s" % (v.Name, [iv(i) for i in ocultar]))
+    # o que já está oculto em cima do ambiente (desta rodada ou de antes) pode ter deixado a parede aberta
+    tirados = [e for e in cobs] + candidatos(v, salas, False, True)
+    fechadas = fechar_paredes(v, tirados)
+    if fechadas:
+        doc.Regenerate()
+    return len(ocultar) + len(fechadas)
 try:
     n = transacao(u"Correção prefeitura - ambiente descoberto no corte", fazer)
     if n:
@@ -543,7 +624,7 @@ try:
         RES["status"] = "FEITO"
     else:
         RES["status"] = "CONFERIR"
-        RES["motivo"] = u"não achei nada desenhado cobrindo o ambiente no corte; nada foi mudado"
+        RES["motivo"] = u"não achei nada desenhado cobrindo o ambiente no corte nem parede aberta; nada foi mudado"
 except Falha as e:
     RES["motivo"] = u"%s" % e
 fim()

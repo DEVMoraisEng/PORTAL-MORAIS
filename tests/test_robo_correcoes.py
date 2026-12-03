@@ -219,7 +219,7 @@ def test_pedido_rodando_de_rodada_que_morreu_e_solto_na_hora():
     sit = {l["id"]: l["situacao"] for l in s.linhas}
     assert sit == {"a": "NA FILA", "b": "ERRO", "c": "NA FILA"}
     b = [l for l in s.linhas if l["id"] == "b"][0]
-    assert "Pedir de novo" in " ".join(b["resultado"]["avisos"]) and "parou no meio" in b["resultado"]["resumo"]
+    assert "Rodar de novo agora" in " ".join(b["resultado"]["avisos"]) and "parou no meio" in b["resultado"]["resumo"]
 
 
 def test_trava_do_sistema_um_robo_por_vez(tmp_path):
