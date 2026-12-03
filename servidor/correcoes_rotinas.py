@@ -562,6 +562,7 @@ def fechar_paredes(v, tirados):
     tol = 0.05 * M
     gs = estilo()
     feitas = []
+    trechos = {}
     for e in tirados:
         bb = e.get_BoundingBox(None)
         if bb is None or bb.Max.Z - bb.Min.Z < 0.02 * M:
@@ -579,15 +580,77 @@ def fechar_paredes(v, tirados):
             if s1 - s0 < 0.01 * M:
                 continue
             face = wa if (ea + eb) / 2 < (wa + wb) / 2 else wb
-            ja = [x for x in existentes if abs(x[0] - face) < 0.01 * M and x[1] <= s0 + 0.01 and x[2] >= s1 - 0.01]
-            if ja:
-                continue
-            ln = doc.Create.NewDetailCurve(v, Line.CreateBound(ponto(face, s0), ponto(face, s1)))
-            if gs is not None:
-                ln.LineStyle = gs
-            existentes.append((face, s0, s1))
-            feitas.append(eid(ln))
-            RES["feito"].append(u"linha da parede %d fechada no %s (de %.2f a %.2f m de altura)" % (eid(w), v.Name, s0 * FT, s1 * FT))
+            chave = (eid(w), int(round(face * FT * 100)))
+            if chave in trechos:      # 03/12 12:38: um trecho por face (antes saíam linhas sobrepostas)
+                trechos[chave] = (face, min(trechos[chave][1], s0), max(trechos[chave][2], s1), w)
+            else:
+                trechos[chave] = (face, s0, s1, w)
+    for chave in sorted(trechos):
+        face, s0, s1, w = trechos[chave]
+        ja = [x for x in existentes if abs(x[0] - face) < 0.01 * M and x[1] <= s0 + 0.01 and x[2] >= s1 - 0.01]
+        if ja:
+            continue
+        ln = doc.Create.NewDetailCurve(v, Line.CreateBound(ponto(face, s0), ponto(face, s1)))
+        if gs is not None:
+            ln.LineStyle = gs
+        existentes.append((face, s0, s1))
+        feitas.append(eid(ln))
+        RES["feito"].append(u"linha da parede %d fechada no %s (de %.2f a %.2f m de altura)" % (eid(w), v.Name, s0 * FT, s1 * FT))
+    return feitas
+def fechar_muros(v, tirados, salas):
+    # 03/12 (Morais, RR 03 QD 03 LT 05): no Corte A-A, sem a cobertura da garagem, o muro do fundo ficou "vazio"
+    # entre a área permeável e a churrasqueira. Muro oculto NESTA vista atrás do ambiente: desenha a linha do topo
+    # dele (linha de detalhe), na faixa do ambiente — mesma regra do muro de 2,30 m da fachada lateral (19/11).
+    R, Vd = v.RightDirection, v.ViewDirection
+    d = v.Origin.X * Vd.X + v.Origin.Y * Vd.Y + v.Origin.Z * Vd.Z
+    def ponto(s, z):
+        return XYZ(R.X * s + Vd.X * d, R.Y * s + Vd.Y * d, z)
+    fx = [faixa(cantos(e.get_BoundingBox(None)), R) for e in tirados if e.get_BoundingBox(None) is not None]
+    fx += [(sa, sb) for (sa, sb, piso) in salas]
+    if not fx:
+        return []
+    sa_, sb_ = min(a for a, b in fx), max(b for a, b in fx)
+    piso = min(p for (a, b, p) in salas)
+    gs = estilo()
+    existentes = []
+    for e in FilteredElementCollector(doc, v.Id).OwnedByView(v.Id).ToElements():
+        if isinstance(e, CurveElement) and not e.IsHidden(v):
+            c = e.GeometryCurve
+            p0, p1 = c.GetEndPoint(0), c.GetEndPoint(1)
+            if abs(p0.Z - p1.Z) < 0.01:
+                s0, s1 = faixa([p0, p1], R)
+                existentes.append((p0.Z, s0, s1))
+    feitas = []
+    for w in FilteredElementCollector(doc).OfClass(Wall).ToElements():
+        bb = w.get_BoundingBox(None)
+        if bb is None:
+            continue
+        pa, pb = faixa(cantos(bb), Vd)
+        wa, wb = faixa(cantos(bb), R)
+        topo = bb.Max.Z
+        atras = pb < d + 0.01 and pa > d - 15.0 * M
+        perto = wb > sa_ - 0.05 * M and wa < sb_ + 0.05 * M
+        if not (atras and perto):
+            continue
+        try:
+            oculto = w.IsHidden(v)
+        except Exception:
+            oculto = False
+        RES["diag"].append(u"muro? %d oculto=%s s=%.2f..%.2f prof=%.2f..%.2f topo=%.2f" % (
+            eid(w), oculto, wa * FT, wb * FT, (d - pb) * FT, (d - pa) * FT, topo * FT))
+        if not oculto or not (piso + 1.8 * M <= topo <= piso + 3.2 * M):
+            continue
+        s0, s1 = max(wa, sa_), min(wb, sb_)
+        if s1 - s0 < 0.10 * M:
+            continue
+        if [x for x in existentes if abs(x[0] - topo) < 0.02 * M and x[1] <= s0 + 0.02 * M and x[2] >= s1 - 0.02 * M]:
+            continue
+        ln = doc.Create.NewDetailCurve(v, Line.CreateBound(ponto(s0, topo), ponto(s1, topo)))
+        if gs is not None:
+            ln.LineStyle = gs
+        existentes.append((topo, s0, s1))
+        feitas.append(eid(ln))
+        RES["feito"].append(u"linha do muro %d (oculto no corte) a %.2f m, de %.2f a %.2f" % (eid(w), topo * FT, s0 * FT, s1 * FT))
     return feitas
 def fazer():
     if v is None:
@@ -627,7 +690,7 @@ def fazer():
         RES["feito"].append(u"ocultos no %s (não apagados): %s" % (v.Name, [iv(i) for i in ocultar]))
     # o que já está oculto em cima do ambiente (desta rodada ou de antes) pode ter deixado a parede aberta
     tirados = [e for e in cobs] + candidatos(v, salas, False, True)
-    fechadas = fechar_paredes(v, tirados)
+    fechadas = fechar_paredes(v, tirados) + fechar_muros(v, tirados, salas)
     if fechadas:
         doc.Regenerate()
     return len(ocultar) + len(fechadas)
