@@ -621,6 +621,7 @@ def fechar_muros(v, tirados, salas):
                 s0, s1 = faixa([p0, p1], R)
                 existentes.append((p0.Z, s0, s1))
     feitas = []
+    muros = []
     for w in FilteredElementCollector(doc).OfClass(Wall).ToElements():
         bb = w.get_BoundingBox(None)
         if bb is None:
@@ -638,19 +639,30 @@ def fechar_muros(v, tirados, salas):
             oculto = False
         RES["diag"].append(u"muro? %d oculto=%s s=%.2f..%.2f prof=%.2f..%.2f topo=%.2f" % (
             eid(w), oculto, wa * FT, wb * FT, (d - pb) * FT, (d - pa) * FT, topo * FT))
-        if not oculto or not (piso + 1.8 * M <= topo <= piso + 3.2 * M):
+        muros.append((w, oculto, wa, wb, d - pb, topo))
+    # muro visível de altura de muro (1,80 a 2,60 m) — a linha nova segue a altura dele
+    visiveis = [(wa, wb, topo) for (w, oculto, wa, wb, prof, topo) in muros
+                if not oculto and piso + 1.8 * M <= topo <= piso + 2.6 * M]
+    for (w, oculto, wa, wb, prof, topo) in muros:
+        # 03/12 12:53: o muro do fundo da garagem do RR 03 (7028928) tem 3,35 m e está oculto; a parede 7028887
+        # (a 2 cm do corte, 36 cm) não é muro. Muro = oculto, mais de 20 cm atrás do corte, 50 cm ou mais de comprimento.
+        if not oculto or prof < 0.20 * M or wb - wa < 0.50 * M or topo < piso + 1.8 * M:
             continue
-        s0, s1 = max(wa, sa_), min(wb, sb_)
+        viz = [t for (a, b, t) in visiveis if abs(a - wb) < 0.10 * M or abs(b - wa) < 0.10 * M
+               or (a < wb and b > wa)]
+        altura = max(viz) if viz else min(topo, piso + 2.30 * M)   # sem vizinho: regra dos 2,30 m (19/11)
+        s0, s1 = max(wa, sa_ - 0.05 * M), min(wb, sb_ + 0.05 * M)
         if s1 - s0 < 0.10 * M:
             continue
-        if [x for x in existentes if abs(x[0] - topo) < 0.02 * M and x[1] <= s0 + 0.02 * M and x[2] >= s1 - 0.02 * M]:
+        if [x for x in existentes if abs(x[0] - altura) < 0.02 * M and x[1] <= s0 + 0.02 * M and x[2] >= s1 - 0.02 * M]:
             continue
-        ln = doc.Create.NewDetailCurve(v, Line.CreateBound(ponto(s0, topo), ponto(s1, topo)))
+        ln = doc.Create.NewDetailCurve(v, Line.CreateBound(ponto(s0, altura), ponto(s1, altura)))
         if gs is not None:
             ln.LineStyle = gs
-        existentes.append((topo, s0, s1))
+        existentes.append((altura, s0, s1))
         feitas.append(eid(ln))
-        RES["feito"].append(u"linha do muro %d (oculto no corte) a %.2f m, de %.2f a %.2f" % (eid(w), topo * FT, s0 * FT, s1 * FT))
+        RES["feito"].append(u"muro %d continua oculto; linha do muro desenhada a %.2f m, de %.2f a %.2f" % (
+            eid(w), (altura - piso) * FT, s0 * FT, s1 * FT))
     return feitas
 def fazer():
     if v is None:
