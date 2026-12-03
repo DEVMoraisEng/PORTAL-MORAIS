@@ -5,6 +5,7 @@
  *     03/12: nas outras telas a neve atrapalhava a leitura (pedido do Morais);
  *   · pisca-pisca pendurado embaixo do cabeçalho e Papai Noel ao lado do título;
  *   · Papai Noel tocando saxofone no canto da página principal: clicar toca músicas de Natal (03/12);
+ *     o ✕ recolhe num botãozinho 🎅 que traz ele de volta;
  *   · gorrinho no canto de cada cartão — SÓ na página principal (index.html);
  *     24/11: nas outras telas eram gorros demais (pedido do Morais).
  *
@@ -196,7 +197,7 @@
    * Só na página principal. Fica no canto de baixo, à direita; clicar toca músicas de Natal de domínio público
    * (Jingle Bells, Noite Feliz, We Wish You a Merry Christmas, Deck the Halls, Joy to the World), uma depois da
    * outra. O som é sintetizado aqui mesmo (Web Audio): nada de arquivo de áudio, nada toca sem o clique.
-   * Clicar de novo para; ⏭ pula para a próxima; ✕ esconde o Noel até fechar o navegador. */
+   * Clicar de novo para; ⏭ pula para a próxima; ✕ recolhe num botãozinho 🎅 (clicar nele traz o Noel de volta). */
   var NOEL_SAX =
     '<svg viewBox="0 0 100 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
     /* corpo e casaco */
@@ -358,12 +359,16 @@
       "html[data-tema='escuro'] #natal-sax .ns-bal,body.escuro #natal-sax .ns-bal{background:#1a2c38;color:#e7eff5}" +
       "html[data-tema='escuro'] #natal-sax .ns-bal::after{border-left-color:#1a2c38}" +
       "html[data-tema='escuro'] #natal-sax .ns-bt{background:#243a4a;color:#e7eff5}" +
+      "#natal-sax .ns-volta{display:none;pointer-events:auto;position:relative;width:48px;height:48px;border-radius:50%;border:2px solid #fff;" +
+        "background:#d62828;color:#fff;font-size:24px;line-height:1;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.35);padding:0}" +
+      "#natal-sax .ns-volta i{position:absolute;right:-6px;bottom:-4px;font-style:normal;font-size:16px}" +
+      "#natal-sax .ns-volta:hover{transform:scale(1.08)}" +
+      "#natal-sax.mini .ns-bal,#natal-sax.mini .ns-noel{display:none}#natal-sax.mini .ns-volta{display:block}" +
       "@media(max-width:600px){#natal-sax{right:8px;bottom:8px}#natal-sax .ns-noel{width:66px;height:80px}#natal-sax .ns-bal{margin-bottom:28px;font-size:12px}}";
     document.head.appendChild(s);
   }
   function saxofone(){
     if(!PRINCIPAL || document.getElementById("natal-sax")) return;
-    try{ if(sessionStorage.getItem("morais_natal_sax") === "fechado") return; }catch(e){}
     saxCss();
     var box = document.createElement("div");
     box.id = "natal-sax";
@@ -371,10 +376,18 @@
     box.innerHTML =
       '<div class="ns-bal" role="status"><span class="ns-txt">🎷 Clique para ouvir<small>músicas de Natal</small></span>' +
       '<button type="button" class="ns-bt ns-prox" title="Próxima música" aria-label="Próxima música" hidden>⏭</button>' +
-      '<button type="button" class="ns-bt ns-x" title="Esconder o Papai Noel" aria-label="Esconder o Papai Noel">✕</button></div>' +
+      '<button type="button" class="ns-bt ns-x" title="Recolher o Papai Noel (fica um botãozinho 🎅 para trazer de volta)" aria-label="Recolher o Papai Noel">✕</button></div>' +
       '<button type="button" class="ns-noel" aria-pressed="false" aria-label="Papai Noel no saxofone: tocar músicas de Natal" title="Tocar músicas de Natal">' +
-      NOEL_SAX + '</button>';
+      NOEL_SAX + '</button>' +
+      '<button type="button" class="ns-volta" title="Trazer o Papai Noel do saxofone de volta" aria-label="Trazer o Papai Noel do saxofone de volta">🎅<i>🎷</i></button>';
     document.body.appendChild(box);
+    /* 03/12/26: o ✕ não some com ele — recolhe num botãozinho 🎅 no canto, que traz de volta (lembrado neste navegador) */
+    function recolhido(sim){
+      box.classList.toggle("mini", !!sim);
+      try{ if(sim) localStorage.setItem("morais_natal_sax", "mini"); else localStorage.removeItem("morais_natal_sax"); }catch(e){}
+    }
+    try{ if(localStorage.getItem("morais_natal_sax") === "mini") box.classList.add("mini"); }catch(e){}
+    box.querySelector(".ns-volta").addEventListener("click", function(){ recolhido(false); });
     var bt = box.querySelector(".ns-noel"), txt = box.querySelector(".ns-txt"), prox = box.querySelector(".ns-prox"), notasT = null;
     function rotulo(nome){
       txt.innerHTML = SOM.tocando ? "♪ " + nome + "<small>clique no Noel para parar</small>" : "🎷 Clique para ouvir<small>músicas de Natal</small>";
@@ -406,8 +419,7 @@
     txt.addEventListener("click", alternar);
     prox.addEventListener("click", function(){ if(!SOM.tocando) return; soltar(); SOM.idx = (SOM.idx + 1) % MUSICAS.length; tocarMusica(SOM.idx, rotulo); });
     box.querySelector(".ns-x").addEventListener("click", function(){
-      parar(); try{ sessionStorage.setItem("morais_natal_sax", "fechado"); }catch(e){}
-      if(box.parentNode) box.parentNode.removeChild(box);
+      parar(); recolhido(true);
     });
     document.addEventListener("visibilitychange", function(){ if(document.hidden && SOM.tocando) parar(); });
   }
