@@ -517,6 +517,8 @@ function cruzar(contatos, propostas, vendas){
         if(!o) g.pessoas.set(k,Object.assign({},p)); else ["tel","email","cpf"].forEach(f=>{ if(!o[f]&&p[f]) o[f]=p[f]; }); });
       G.set(x.chave,g); });
     const out=[...G.values()].map(g=>{ g.itens.sort((a,b)=>(a.data||"").localeCompare(b.data||"")); g.data=g.itens[0].data;
+      /* nome do grupo: o que mais aparece (mesmo CPF com outro nome digitado numa proposta); empate = o mais recente */
+      const cont={}; g.itens.forEach(i=>{ cont[i.rot]=(cont[i.rot]||0)+1; }); g.nome=g.itens.slice().reverse().reduce((m,i)=>cont[i.rot]>cont[m]? i.rot : m, g.itens[g.itens.length-1].rot);
       g.bates=[]; g.duvs=[]; g.pessoas.forEach(p=>{ const b=bate(p); b.achou.forEach(a=>g.bates.push(Object.assign({p},a))); b.duv.forEach(a=>g.duvs.push(Object.assign({p},a))); });
       g.bates.sort((a,b)=>(a.c.t||"").localeCompare(b.c.t||"")); g.ok=g.bates.length>0; g.antes=g.ok && (g.bates[0].c.t||"").slice(0,10)<=(g.data||"9").slice(0,10); return g; });
     return out.sort((a,b)=>(b.ok-a.ok)||(b.data||"").localeCompare(a.data||""));
