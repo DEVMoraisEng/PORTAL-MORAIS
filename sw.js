@@ -172,6 +172,11 @@ const ARQUIVOS = ["./","./index.html","./login.html","./vendas.html","./ligacoes
                   "./atividades.html","./processos.html","./arquivos.html","./entretenimento.html","./escritorio-robos.html","./analista-projetos.html","./correcoes-projeto.html","./diario-curso.html","./analise-marketing.html","./diario-ementa.js","./logins.html","./escritorio-3d.js","./boletos-financeiro.html","./boletos-financeiro.js","./boletos-analise.js",
                   "./app.js","./alertas-docs.js","./fogos.js","./natal.js","./editor-blocos.js","./atv-alertas.js","./rf-rotas.js","./tema-escuro.js","./conteudo-atv.js","./venda/vgv-condominio.js","./painel-abas.js","./manifest.json"];
 
+/* 04/12/26 (nuvem) — LOGIN DO ACESSO VENCIDO: o Access responde 302 para outro domínio. Na NAVEGAÇÃO o redirecionamento
+   passa direto (a pessoa chega ao login); só falha de REDE cai na cópia guardada. Resposta de login/redirecionada nunca
+   é guardada. Pedido que não é navegação e volta redirecionado avisa as telas (mensagem loginVencido). */
+const guardavel = r => r && r.ok && r.type === "basic" && !r.redirected;
+function avisarLoginVencido(){ self.clients.matchAll({type:"window"}).then(cs=>cs.forEach(c=>c.postMessage({loginVencido:true}))).catch(()=>{}); }
 self.addEventListener("install", e=>{
   e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ARQUIVOS.map(u=>new Request(u,{cache:"reload"})))).then(()=>self.skipWaiting()));   // 07/11: instala com a cópia nova, não a do cache HTTP
 });
@@ -188,9 +193,17 @@ self.addEventListener("fetch", e=>{
   /* 07/11/26 — página (.html / navegação) sempre CONFERIDA no servidor (cache:"no-cache", 304 barato): o cache
      HTTP do GitHub Pages (10 min) fazia o "rede primeiro" devolver a versão velha logo depois de publicar. */
   const ehPagina = req.mode==="navigate" || /\.html$/.test(url.pathname) || url.pathname.endsWith("/");
-  const ir = ehPagina ? fetch(url.href, {cache:"no-cache", credentials:"same-origin"}) : fetch(req);
+  const copia = ()=>caches.match(req, {ignoreSearch:true}).then(r=>r||(req.mode==="navigate" ? caches.match("./index.html") : Response.error()));
+  if(req.mode==="navigate"){
+    e.respondWith(fetch(req).then(r=>{ if(guardavel(r)){ const cp=r.clone(); caches.open(CACHE).then(c=>c.put(req,cp)); } return r; }).catch(copia));
+    return;
+  }
+  const ir = fetch(new Request(req, ehPagina ? {cache:"no-cache", credentials:"same-origin", redirect:"manual"} : {redirect:"manual"}));
   e.respondWith(
-    ir.then(r=>{ const cp=r.clone(); caches.open(CACHE).then(c=>c.put(req,cp)); return r; })
-              .catch(()=>caches.match(req, {ignoreSearch:true}).then(r=>r||caches.match("./index.html")))
+    ir.then(r=>{
+      if(r.type==="opaqueredirect"){ avisarLoginVencido(); return copia(); }
+      if(guardavel(r)){ const cp=r.clone(); caches.open(CACHE).then(c=>c.put(req,cp)); }
+      return r;
+    }).catch(copia)
   );
 });
