@@ -38,6 +38,8 @@
  *   mkCampanhas     abas de campanha + classificação de cada lead
  *   mkClassificar   corrige a classificação de um lead (vai para a aba HYPERFLOW)
  *   mkClassImport   ADM: grava a classificação em lote (leitura da HyperFlow)
+ *   mkContatos      mk9: todos os contatos de todas as abas de leads (nome, telefone, e-mail, data, anúncio) —
+ *                   a página cruza com as propostas e as vendas do condomínio ("já tinha clicado na campanha?")
  *   mkLeads         lista do redirecionamento (atendimentos + site) com status
  *   mkEnviar        envia um lead para a planilha da imobiliária
  *   mkHudson        confirma envio ao Hudson (um ou vários de uma vez)
@@ -102,7 +104,7 @@
  *      ACESSOS e marcar em quem usa (Hudson, marketing).
  *************************************************************************/
 
-var MK_VERSAO = "mk8";
+var MK_VERSAO = "mk9";
 var MK_ACESSO = "ANÁLISE DE MARKETING";
 var MK_FUSO = "America/Sao_Paulo";
 
@@ -160,6 +162,7 @@ function mkRotear_(action, sess, p) {
       case "mkHudson":      return mkHudson_(sess, p);
       case "mkDesfazer":    return mkAdm_(sess) ? mkDesfazer_(sess, p) : { ok: false, erro: "APENAS_ADM" };
       case "mkSiteEditar":  return mkSiteEditar_(sess, p);
+      case "mkContatos":    return mkContatos_(!!p.forcar);
     }
     return { ok: false, erro: "ACAO_DESCONHECIDA: " + action };
   } catch (e) {
@@ -947,4 +950,41 @@ function mkEvento_(ssM, p) {
 function mkEventoTestar() {
   console.log(JSON.stringify(mkEventoTipo_("Qualificado", "cliente")) + " " + JSON.stringify(mkEventoTipo_("Respondeu", "corretor")) + " " +
     JSON.stringify(mkEventoTipo_("Fora do roteiro", "")) + " " + JSON.stringify(mkEventoTipo_("Falha na transferencia", "cliente")));
+}
+
+
+/* ===================== mk9 (04/12/2026, pedido do Morais) — CONTATOS DE TODAS AS ABAS =====================
+   Para cruzar as propostas e as vendas do condomínio com quem já tinha interagido com as campanhas.
+   Lê todas as abas da planilha de marketing (menos HYPERFLOW e ENVIOS PORTAL), acha a linha de cabeçalho
+   (nas 10 primeiras) e devolve { aba, t, nome, k (DDD + 8 dígitos), e (e-mail), ad }. Cache de 10 min. */
+var MK_CACHE_CONTATOS = "mk_contatos_v1";
+function mkContatos_(forcar) {
+  var cache = CacheService.getScriptCache();
+  if (!forcar) { var c = mkCacheLer_(cache, MK_CACHE_CONTATOS); if (c) return c; }
+  var ss = SpreadsheetApp.openById(mkProp_("MK_PLANILHA_MARKETING"));
+  var out = [], abas = [];
+  ss.getSheets().forEach(function (sh) {
+    var nome = sh.getName();
+    if (nome === MK_ABA_HYPER || nome === MK_ABA_ENVIOS) return;
+    var v = mkValores_(sh); if (v.length < 2) return;
+    var h = -1, iN = -1, iT = -1, iE = -1, iD = -1, iAd = -1;
+    for (var r = 0; r < Math.min(10, v.length); r++) {
+      var cab = v[r].map(String);
+      var n = mkCol_(cab, ["nome", "full_name", "cliente"]), t = mkCol_(cab, ["telefone", "phone_number", "whatsapp", "celular"]);
+      if (n >= 0 && t >= 0) { h = r; iN = n; iT = t; iE = mkCol_(cab, ["email", "e-mail"]); iD = mkCol_(cab, ["created_time", "data/hora", "data"]); iAd = mkCol_(cab, ["ad_name"]); break; }
+    }
+    if (h < 0) return;
+    if (iD < 0 && iN > 0 && !String(v[h][0]).trim()) iD = 0;   // LEADS CLIENTES: data na 1ª coluna, sem título
+    var q = 0;
+    for (var i = h + 1; i < v.length; i++) {
+      var l = v[i], k = mkChaveTel_(l[iT]), e = iE >= 0 ? String(l[iE] || "").trim().toLowerCase() : "", nm = mkTxt_(l[iN]);
+      if (!k && !e && !nm) continue;
+      out.push({ aba: nome, t: iD >= 0 ? mkIso_(l[iD]) : "", nome: nm, k: k, e: e, ad: iAd >= 0 ? mkTxt_(l[iAd]) : "" });
+      q++;
+    }
+    abas.push({ nome: nome, n: q });
+  });
+  var res = { ok: true, versao: MK_VERSAO, lidoEm: mkAgora_(), abas: abas, contatos: out };
+  mkCacheGrava_(cache, MK_CACHE_CONTATOS, res, 600);
+  return res;
 }
