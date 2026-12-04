@@ -1929,7 +1929,7 @@ function pintarOutra(){
       corpo.appendChild(o._contEl);
     }
   }
-  const vis=o.vistoria&&o.vendaId?`<a class="bt az" href="https://devmoraiseng.github.io/OBRAS-GERAL/#vist=${esc(o.vendaId)}" target="_blank" rel="noopener">📋 Formulário de vistoria</a>`:"";
+  const vis=o.vistoria&&o.vendaId?`<a class="bt az" href="/OBRAS-GERAL/#vist=${esc(o.vendaId)}" target="_blank" rel="noopener">📋 Formulário de vistoria</a>`:"";
   const aba=(o.podeAba||(o.carregando||o.erro)&&o.origem)&&ORIGEM_ABA[o.origem]?`<a class="bt ghost" href="${ORIGEM_ABA[o.origem]}">Abrir na aba ${esc(o.origem)} ↗</a>`:"";
   document.getElementById("mf-acoes").innerHTML=`${vis}${aba}<button class="bt ghost" onclick="fecharOutra()">Fechar</button>`;
 }

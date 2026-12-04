@@ -456,25 +456,25 @@ const SISTEMAS=[
   /* "MAPA DE VENDAS" é público: publico:true faz o botão aparecer pra
      qualquer usuário logado, sem precisar de liberação na coluna ACESSOS
      do banco LOGINS (diferente dos outros itens, que exigem a chave lá). */
-  {chave:"MAPA DE VENDAS",nome:"Mapa de Vendas",desc:"Disponibilidade e mapas por setor",ico:"M",link:"https://devmoraiseng.github.io/SITE-DE-VENDAS/",externo:true,grupo:"MAPAS",publico:true},
+  {chave:"MAPA DE VENDAS",nome:"Mapa de Vendas",desc:"Disponibilidade e mapas por setor",ico:"M",link:"/SITE-DE-VENDAS/",externo:true,grupo:"MAPAS",publico:true},
 
   /* público, igual ao Mapa de Vendas: aparece para qualquer usuário logado. */
   /* 28/09/26 — MAPA DE OBRAS (repositório OBRAS-GERAL): status das obras por
      lote, prazos 150/180 dias, medições da semana e calendários. Público como
      o Mapa de Vendas; quem tem acesso a DOCUMENTOS preenche o status lá. */
-  {chave:"MAPA DE OBRAS",nome:"Mapa de Obras",desc:"Status das obras por lote, prazos e medições",ico:"M",link:"https://devmoraiseng.github.io/OBRAS-GERAL/",externo:true,grupo:"MAPAS",publico:true},
-  {chave:"MAPA RESERVA DOS IPÊS",nome:"Mapa Reserva dos Ipês",desc:"Mapa de vendas e simulador do empreendimento",ico:"M",link:"https://devmoraiseng.github.io/SIMULADOR-RESERVA-DO-IP-S/",externo:true,grupo:"MAPAS",publico:true},
+  {chave:"MAPA DE OBRAS",nome:"Mapa de Obras",desc:"Status das obras por lote, prazos e medições",ico:"M",link:"/OBRAS-GERAL/",externo:true,grupo:"MAPAS",publico:true},
+  {chave:"MAPA RESERVA DOS IPÊS",nome:"Mapa Reserva dos Ipês",desc:"Mapa de vendas e simulador do empreendimento",ico:"M",link:"/SIMULADOR-RESERVA-DO-IP-S/",externo:true,grupo:"MAPAS",publico:true},
 
-  {chave:"RAS LÍDERES",nome:"RAS Líderes",desc:"Reunião de alinhamento — Líderes",ico:"R",link:"https://devmoraiseng.github.io/RAS-SEMANAL/",externo:true,grupo:"REUNIÕES"},
-  {chave:"RAS FINANCEIRO",nome:"RAS Financeiro",desc:"Reunião de alinhamento — Financeiro",ico:"R",link:"https://devmoraiseng.github.io/RAS-FINANCEIRO/",externo:true,grupo:"REUNIÕES"},
-  {chave:"RAS PROJETOS",nome:"RAS Projetos",desc:"Reunião de alinhamento — Projetos",ico:"R",link:"https://devmoraiseng.github.io/RAS-PROJETOS/",externo:true,grupo:"REUNIÕES"},
-  {chave:"RAS PÓS OBRAS",nome:"RAS Pós-Obra",desc:"Reunião de alinhamento — Pós-Obra",ico:"R",link:"https://devmoraiseng.github.io/RAS-POS-OBRAS/",externo:true,grupo:"REUNIÕES"},
-  {chave:"RAS COMPRAS",nome:"RAS Compras",desc:"Reunião de alinhamento — Compras",ico:"R",link:"https://devmoraiseng.github.io/RAS-COMPRAS/",externo:true,grupo:"REUNIÕES"},
+  {chave:"RAS LÍDERES",nome:"RAS Líderes",desc:"Reunião de alinhamento — Líderes",ico:"R",link:"/RAS-SEMANAL/",externo:true,grupo:"REUNIÕES"},
+  {chave:"RAS FINANCEIRO",nome:"RAS Financeiro",desc:"Reunião de alinhamento — Financeiro",ico:"R",link:"/RAS-FINANCEIRO/",externo:true,grupo:"REUNIÕES"},
+  {chave:"RAS PROJETOS",nome:"RAS Projetos",desc:"Reunião de alinhamento — Projetos",ico:"R",link:"/RAS-PROJETOS/",externo:true,grupo:"REUNIÕES"},
+  {chave:"RAS PÓS OBRAS",nome:"RAS Pós-Obra",desc:"Reunião de alinhamento — Pós-Obra",ico:"R",link:"/RAS-POS-OBRAS/",externo:true,grupo:"REUNIÕES"},
+  {chave:"RAS COMPRAS",nome:"RAS Compras",desc:"Reunião de alinhamento — Compras",ico:"R",link:"/RAS-COMPRAS/",externo:true,grupo:"REUNIÕES"},
   /* RAS OBRAS (03/09/2026). "RAS OBRAS" precisa existir, com acento e em
      maiúsculas, como opção da coluna ACESSOS no banco LOGINS — mesma regra
      dos outros itens acima. Se não bater, o botão não aparece e não dá erro
      nenhum na tela. */
-  {chave:"RAS OBRAS",nome:"RAS Obras",desc:"Reunião de alinhamento — Execução de obras",ico:"R",link:"https://devmoraiseng.github.io/RAS-OBRAS/",externo:true,grupo:"REUNIÕES"},
+  {chave:"RAS OBRAS",nome:"RAS Obras",desc:"Reunião de alinhamento — Execução de obras",ico:"R",link:"/RAS-OBRAS/",externo:true,grupo:"REUNIÕES"},
   /* 23/11/26 — DIÁRIO DO CURSO REVIT: último item de REUNIÕES. Cada estagiário
      preenche o avanço no curso (relatório + prints, com a data) e dá check nas
      aulas da ementa (% de conclusão); página de 15 dias que trava sozinha (a
@@ -500,13 +500,13 @@ const SISTEMAS=[
      Se não bater, o botão não aparece e não dá erro nenhum.
      21/10/26: as duas automações ficaram públicas (publico:true) — o botão
      aparece para qualquer usuário logado, sem depender da coluna ACESSOS. */
-  {chave:"PRANCHA HUMANIZADA",nome:"Prancha Humanizada",desc:"Planta do Revit → prancha de venda no timbrado",ico:"A",link:"https://devmoraiseng.github.io/AUT-PRANCHA-HUMANIZADA/",externo:true,grupo:"AUTOMAÇÕES",publico:true},
+  {chave:"PRANCHA HUMANIZADA",nome:"Prancha Humanizada",desc:"Planta do Revit → prancha de venda no timbrado",ico:"A",link:"/AUT-PRANCHA-HUMANIZADA/",externo:true,grupo:"AUTOMAÇÕES",publico:true},
   /* 28/09/26 — CONFERÊNCIA OC × NF (repositório CONFER-NCIA-COMPRAS), equipe
      de Compras. Diferente da Prancha, a página de destino TEM trava própria:
      ela usa a sessão deste portal e o Apps Script AUT-CONFERENCIA-NF recusa
      quem não tem "CONFERÊNCIA DE NF" na coluna ACESSOS do LOGINS (ADM,
      MASTER e TESTES passam sempre) — é ele que guarda a chave da OpenAI. */
-  {chave:"CONFERÊNCIA DE NF",nome:"Conferência OC × NF",desc:"Ordem de compra × nota fiscal: itens, quantidades e valores",ico:"C",link:"https://devmoraiseng.github.io/CONFER-NCIA-COMPRAS/",externo:true,grupo:"AUTOMAÇÕES",publico:true},
+  {chave:"CONFERÊNCIA DE NF",nome:"Conferência OC × NF",desc:"Ordem de compra × nota fiscal: itens, quantidades e valores",ico:"C",link:"/CONFER-NCIA-COMPRAS/",externo:true,grupo:"AUTOMAÇÕES",publico:true},
   /* 03/11/26 — ESCRITÓRIO DE ROBÔS: uma mesa por robô do servidor (horário,
      o que faz e o relatório de cada rodada, o mesmo do e-mail). Os dados são
      do bucket privado "analise" (servidor/escritorio_robos.py); o link

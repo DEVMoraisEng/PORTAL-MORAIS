@@ -5021,7 +5021,7 @@ function vgvChartHtml(){
 
 /* ===================== OBRAS: casas de rua × condomínios num card só (28/10) ===================== */
 let DASH_PP=null, _condC=new Map(), COND_UN={}, COND_UN_EM=null;
-const URL_UN_IPES='https://devmoraiseng.github.io/SIMULADOR-RESERVA-DO-IP-S/unidades.json';
+const URL_UN_IPES='/SIMULADOR-RESERVA-DO-IP-S/unidades.json';
 const META_PADRAO={'RESERVA DOS IPES':315000};      /* meta do simulador do Reserva dos Ipês */
 function tituloCond(t){ const min=new Set(['DA','DAS','DE','DO','DOS','E']); return String(t||'').toLowerCase().split(/\s+/).filter(Boolean).map((w,i)=>i&&min.has(w.toUpperCase())?w:w.charAt(0).toUpperCase()+w.slice(1)).join(' '); }
 function condoDe(cc){ const n=nzC(cc); if(_condC.has(n)) return _condC.get(n); let r=null;
