@@ -486,6 +486,10 @@ const SISTEMAS=[
      tipo, acessos, cargo, setor, aniversário, login novo e troca de senha). soAdmMaster: só
      ADM e MASTER veem o botão (nem TESTES). Trava de verdade: apps-script/LoginsConfig.gs. */
   {chave:"CONFIG LOGINS",nome:"Logins e Acessos",desc:"Quem entra no portal, o que vê e o nome que aparece",ico:"C",link:"logins.html",grupo:"CONFIGURAÇÕES",soAdmMaster:true},
+  /* 04/12/26 — CONFIGURAÇÕES › CONTAS E INVESTIDORES: as abas "Contas bancárias" (contas do Mais Controle e quais
+     aparecem para escolha na obra) e "Cadastros investidores" (cadastro de proprietários; CPFs só pelo botão) que
+     saíram de Obras em 13/11. Mesma página de Obras em modo configuração (obras.html?config=contas). */
+  {chave:"OBRAS",nome:"Contas e Investidores",desc:"Contas bancárias do Mais Controle e cadastro de proprietários/investidores",ico:"$",link:"obras.html?config=contas",grupo:"CONFIGURAÇÕES"},
 
   /* ---------- AUTOMAÇÕES ----------
      Mesma regra dos RAS: cada automação mora no PRÓPRIO repositório e entra

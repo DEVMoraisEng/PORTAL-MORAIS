@@ -1008,6 +1008,10 @@ const CONTAS_KEY="obras_contas_v1";
 let CONTAS=(function(){ try{ const x=JSON.parse(localStorage.getItem(CONTAS_KEY)||"null"); return x&&Array.isArray(x.l)?x.l:null; }catch(e){ return null; } })(),
     CONTAS_AVISO="", _contasEmVoo=null, _contasFresco=0, _contasTent=0;
 let ABA="obras", FILTRO="andamento", PESSOA=null, VER_FIN=false, OBRA=null, ATV=null, MODO="lista", CONT=null;
+/* 04/12/26 (dono): "Contas bancárias" e "Cadastros investidores" voltam, agora em CONFIGURAÇÕES › Contas e
+   Investidores (card do index → obras.html?config=contas). Nesse modo a página mostra SÓ essas duas abas. */
+const MODO_CONFIG=(function(){ try{ return new URLSearchParams(location.search).get("config")||""; }catch(e){ return ""; } })();
+if(MODO_CONFIG) ABA=MODO_CONFIG==="investidores"?"investidores":"contas";
 let SORT_OB={k:"data_prevista",d:1}, SORT_ATV={k:null,d:1};
 /* conteúdo das atividades: memória + localStorage (abre na hora, confere por trás) */
 /* 16/10: resposta e anexo do formulário gravam pela ESCRITA, como o checklist */
@@ -1230,10 +1234,13 @@ function pintarTabs(){
   /* 13/11/2026 (dono): abas "Contas bancárias" e "Cadastros investidores" removidas do portal. As funções
      pintarContas/pintarInvestidores ficam no arquivo (sem botão) — as contas continuam sendo lidas para a escolha
      da conta na obra e para os alertas. */
-  document.getElementById("tabs").innerHTML=[["obras","Obras"],["atividades","Atividades"],["alertas","Alertas"]].map(([k,r])=>
+  const abasVisiveis=MODO_CONFIG?[["contas","Contas bancárias"],["investidores","Cadastros investidores"]]:[["obras","Obras"],["atividades","Atividades"],["alertas","Alertas"]];
+  document.getElementById("tabs").innerHTML=abasVisiveis.map(([k,r])=>
     `<button class="tab ${ABA===k?"on":""}" title="${({obras:"Lista de obras e formulário de obra nova",atividades:"Atividades por pessoa — abre nas suas",alertas:"O que falta preencher ou decidir",contas:"Contas do Mais Controle e quais aparecem para escolha",investidores:"Cadastro de proprietários/investidores (só consulta)"})[k]||""}" onclick="ABA='${k}';FIXAS.clear();pintar()">${r}${k==="alertas"&&nAl?`<span class="nb">${nAl}</span>`:""}${k==="atividades"?`<span class="nb-atv" title="atividades em aberto">${D.atividades.filter(a=>!ehLig(a)&&!atvFeita(a)).length}</span>`:""}</button>`).join("");
 }
-function pintar(){ if(ABA!=="obras"&&ABA!=="atividades"&&ABA!=="alertas") ABA="obras"; pintarTabs(); if(ABA==="obras") pintarObras(); else if(ABA==="atividades") pintarAtividades(); else pintarAlertas(); }
+function pintar(){
+  if(MODO_CONFIG){ if(ABA!=="contas"&&ABA!=="investidores") ABA="contas"; pintarTabs(); if(ABA==="contas") pintarContas(); else pintarInvestidores(); return; }
+  if(ABA!=="obras"&&ABA!=="atividades"&&ABA!=="alertas") ABA="obras"; pintarTabs(); if(ABA==="obras") pintarObras(); else if(ABA==="atividades") pintarAtividades(); else pintarAlertas(); }
 
 /* ===================== ABA OBRAS ===================== */
 let BUSCA="", SETOR="";
@@ -3305,6 +3312,12 @@ async function gravarInv(id,col,el){
   } else { el.classList.add("erro"); toast("Não salvou: "+errMsg(r)); }
 }
 
+if(MODO_CONFIG){   /* cabeçalho e volta da página de Configurações */
+  document.title="Contas e Investidores · Morais";
+  const ht=document.querySelector(".htitle"), hs=document.querySelector(".hsub"), bv=document.querySelector(".crumb .btn-voltar");
+  if(ht) ht.textContent="Contas e Investidores"; if(hs) hs.textContent="Configurações · Morais Engenharia";
+  if(bv) bv.textContent="← Voltar para o Dashboard";
+}
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ if(ATV) fecharAtv(); else if(OBRA) fecharObra(); else fecharForm(); } });
 if(PODE) carregar();
 </script>
