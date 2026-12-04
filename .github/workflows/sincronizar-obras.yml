@@ -34,6 +34,8 @@ jobs:
           APLICAR: ${{ inputs.aplicar && '1' || '' }}
           FORCAR: ${{ inputs.forcar && '1' || '' }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PORTAL_ACESSO_ID: ${{ secrets.PORTAL_ACESSO_ID }}          # 04/12 (nuvem): vazio = endereço antigo
+          PORTAL_ACESSO_SEGREDO: ${{ secrets.PORTAL_ACESSO_SEGREDO }}
         run: |
           set -o pipefail
           python sincronizar_obras.py | tee saida.txt
