@@ -288,7 +288,7 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
  * Servidor: apps-script/MarketingLeads.gs (PORTAL-LEITURA). Acesso:
  * "ANÁLISE DE MARKETING" na coluna ACESSOS do LOGINS (ADM/MASTER sempre).
  * ============================================================================ */
-const PAGINA_VERSAO = "v6.4";
+const PAGINA_VERSAO = "v6.5";
 const SESS = exigirSessao();
 const $ = s => document.querySelector(s);
 const escA = s => String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -431,7 +431,7 @@ function etapaParada(l){
   const nomeDet=ETAPA_NOME[det]||det;
   if(/RECUSOU/.test(n)) return /LGPD|USO DOS DADOS/.test(n)? "Recusou o LGPD" : /NAO QUIS/.test(n)? "Não quis responder as perguntas" : "Recusou (sem detalhe)";
   if(/FORA DO ROTEIRO/.test(n)) return "Saiu do roteiro"+(det? " em "+nomeDet : "");
-  if(/PENDENTE/.test(n)) return det? "Parou em: "+nomeDet : "Parou (etapa não informada)";
+  if(/PENDENTE/.test(n)) return det? "Parou em: "+nomeDet : /^OPORTUNIDADE/.test(n)? "Sem detalhe (leitura antiga)" : "Parou (etapa não informada)";
   if(/CONCORDOU/.test(n)) return "Parou em: Renda";
   if(/ACEITOU/.test(n)) return "Parou em: LGPD";
   if(/RESPONDEU/.test(n)) return "Parou em: Aceitar as perguntas";
