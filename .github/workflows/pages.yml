@@ -149,6 +149,60 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: pip install requests && python espelhar_anexos.py
 
+      # ====================== NUVEM (Cloudflare) — convive com o GitHub Pages até a Tarefa 9 ======================
+      # continue-on-error em TODOS os passos da Cloudflare: antes da virada, falha aqui não pode derrubar a publicação
+      # antiga. Depois da virada (Tarefa 9) este bloco vira o caminho principal e o continue-on-error sai, junto com
+      # os passos do GitHub Pages.
+      - name: Nuvem - preparar Node
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # Endereço interno (portal.moraisengenhariaeconstrucao.com/PORTAL-MORAIS/, atrás do Cloudflare Access): o site
+      # inteiro, sem código de servidor. dist/*.json acabou de ser gerado acima, por isso o passo mora aqui.
+      - name: Nuvem - montar o site interno
+        continue-on-error: true
+        run: python nuvem/montar_site.py interno . PORTAL-MORAIS nuvem/site
+
+      - name: Nuvem - publicar o interno
+        continue-on-error: true
+        run: npx --yes wrangler@4.171.0 deploy -c nuvem/wrangler.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # Endereço público (mapas.moraisengenhariaeconstrucao.com): lista fechada do que corretor, cliente e campo abrem.
+      # Os dois repositórios vêm para dentro de nuvem/ (pasta que o conjunto interno nunca publica). Token só de
+      # leitura (LEITURA_REPOS_TOKEN); com os repositórios ainda públicos, sem o segredo cai no token padrão.
+      - name: Nuvem - baixar o mapa de vendas
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: DEVMoraisEng/SITE-DE-VENDAS
+          path: nuvem/entrada/vendas
+          token: ${{ secrets.LEITURA_REPOS_TOKEN || github.token }}
+
+      - name: Nuvem - baixar o simulador
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: DEVMoraisEng/SIMULADOR-RESERVA-DO-IP-S
+          path: nuvem/entrada/simulador
+          token: ${{ secrets.LEITURA_REPOS_TOKEN || github.token }}
+
+      # O montador PARA aqui se algum JSON público trouxer cliente, comissão, corretor, CPF ou telefone preenchido.
+      - name: Nuvem - montar o conjunto público
+        continue-on-error: true
+        run: python nuvem/montar_site.py publico . nuvem/entrada/vendas nuvem/entrada/simulador nuvem/publico/site
+
+      - name: Nuvem - publicar o público
+        continue-on-error: true
+        run: npx --yes wrangler@4.171.0 deploy -c nuvem/publico/wrangler.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
       - name: Configurar Pages
         uses: actions/configure-pages@v5
 
