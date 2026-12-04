@@ -18,6 +18,27 @@ def apontar(monkeypatch, resposta):
 
 
 # ---------------------------------------------------------------- sincronizar_obras.snap_anterior
+def test_retrato_com_credencial_vem_do_caminho_dos_robos(limpo, monkeypatch):
+    novo = Servidor(lambda p: (200, b'{"obras": {"o1": "h1"}}', {}))
+    monkeypatch.setattr(ap, "BASE_NOVA", novo.url)
+    monkeypatch.setenv("PORTAL_ACESSO_ID", "a")
+    monkeypatch.setenv("PORTAL_ACESSO_SEGREDO", "b")
+    assert so.snap_anterior() == {"o1": "h1"}
+    assert novo.visto[0][0].startswith("/PORTAL-MORAIS/robos/github/obras_sinc.json")
+    novo.fim()
+
+
+def test_ligacoes_com_credencial_vem_do_caminho_dos_robos(limpo, monkeypatch):
+    monkeypatch.delenv("MEDIDORES_LIGACOES_URL", raising=False)
+    novo = Servidor(lambda p: (200, LIG_OK, {}))
+    monkeypatch.setattr(ap, "BASE_NOVA", novo.url)
+    monkeypatch.setenv("PORTAL_ACESSO_ID", "a")
+    monkeypatch.setenv("PORTAL_ACESSO_SEGREDO", "b")
+    rm.ler_ligacoes()
+    assert novo.visto[0][0].startswith("/PORTAL-MORAIS/robos/servidor/ligacoes.json")
+    novo.fim()
+
+
 def test_retrato_valido_volta_como_dict(limpo, monkeypatch):
     s = apontar(monkeypatch, lambda p: (200, json.dumps({"gerado_em": "x", "obras": {"o1": "h1", "o2": "h2"}}).encode(), {}))
     assert so.snap_anterior() == {"o1": "h1", "o2": "h2"}

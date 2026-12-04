@@ -593,7 +593,7 @@ def ler_ligacoes() -> dict:
                     return _validar_ligacoes(json.loads(r.read().decode("utf-8")))
                 except ValueError as e:
                     raise acesso_portal.LeituraPortalFalhou(str(e)[:120]) from None
-        return acesso_portal.ler_json("dist/ligacoes.json", _validar_ligacoes, timeout=60,
+        return acesso_portal.ler_json("dist/ligacoes.json", _validar_ligacoes, caminho_robo="robos/servidor/ligacoes.json", timeout=60,
                                       user_agent="Mozilla/5.0 (robo medidores Morais)", consulta="?v=%d" % minuto)
     except acesso_portal.LeituraPortalFalhou as e:
         raise RuntimeError("não consegui ler a base de ligações do site (%s)" % e) from None

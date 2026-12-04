@@ -56,6 +56,7 @@ COL_REL = "OBRA-AUTO"
 SNAP = Path("dist/obras_sinc.json")
 #: lido pelo acesso_portal (endereço antigo sem credencial; com credencial, só o novo, com o token do Access)
 CAMINHO_SNAP = "dist/obras_sinc.json"
+CAMINHO_SNAP_ROBO = "robos/github/obras_sinc.json"      # cópia do conjunto interno, liberada ao token de serviço
 
 # (rótulo, colunas possíveis na OBRA, colunas possíveis em DOCUMENTOS, em VENDAS)
 # A primeira que existir em cada base é a usada. Coluna que não existe numa
@@ -363,7 +364,7 @@ def snap_anterior():
     FALHA FECHADA: ausente, HTML de login do Access, JSON inválido ou vazio devolve None, e None significa "não
     comparo": nunca "tudo mudou" (não dispara o robô do MC por todas as obras) nem "nada existia"."""
     try:
-        return acesso_portal.ler_json(CAMINHO_SNAP, _validar_snap, timeout=20,
+        return acesso_portal.ler_json(CAMINHO_SNAP, _validar_snap, caminho_robo=CAMINHO_SNAP_ROBO, timeout=20,
                                       consulta="?t=" + str(int(datetime.now().timestamp())))["obras"]
     except acesso_portal.LeituraPortalFalhou as e:
         print(f"! sem retrato anterior dos campos do MC: {e}. NÃO comparei e NÃO disparei o robô do MC "

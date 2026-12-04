@@ -64,10 +64,15 @@ def _limpar(texto, cred):
     return texto
 
 
-def ler_json(caminho, validar, *, timeout=60, user_agent="Mozilla/5.0 (robo morais)", consulta=""):
-    """GET de <base>/<caminho>; devolve validar(json). `validar` levanta ValueError se o conteúdo não presta."""
+def ler_json(caminho, validar, *, caminho_robo=None, timeout=60, user_agent="Mozilla/5.0 (robo morais)", consulta=""):
+    """GET de <base>/<caminho>; devolve validar(json). `validar` levanta ValueError se o conteúdo não presta.
+
+    Com credencial lê `caminho_robo` (cópia só para robôs, em /PORTAL-MORAIS/robos/..., onde o Access libera o token
+    de serviço); sem credencial lê `caminho` (dist/..., endereço antigo)."""
     cred = credenciais()
     base = BASE_NOVA if cred else BASE_ANTIGA
+    if cred and caminho_robo:
+        caminho = caminho_robo
     url = base + caminho + consulta
     cab = {"User-Agent": user_agent, "Accept": "application/json", "Cache-Control": "no-cache"}
     try:
