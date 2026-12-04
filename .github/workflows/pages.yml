@@ -153,22 +153,39 @@ jobs:
         run: pip install requests && python espelhar_anexos.py
 
       # ====================== NUVEM (Cloudflare) — convive com o GitHub Pages até a Tarefa 9 ======================
-      # continue-on-error em TODOS os passos da Cloudflare: antes da virada, falha aqui não pode derrubar a publicação
-      # antiga. Depois da virada (Tarefa 9) este bloco vira o caminho principal e o continue-on-error sai, junto com
-      # os passos do GitHub Pages.
+      # Sem os segredos da Cloudflare os passos são PULADOS com aviso (rodada verde). Com eles, falha de montagem ou de
+      # publicação não derruba o GitHub Pages (continue-on-error), mas o último passo deixa a rodada VERMELHA.
+      # A pasta final de cada conjunto só existe se a montagem e as conferências passaram; o deploy só roda depois.
+      - name: Nuvem - conferir segredos da Cloudflare
+        id: cf
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ativo=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Segredos da Cloudflare ainda não existem neste repositório: publicação na nuvem PULADA."
+          fi
+
       - name: Nuvem - preparar Node
-        continue-on-error: true
+        if: steps.cf.outputs.ativo == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
       # Endereço interno (portal.moraisengenhariaeconstrucao.com/PORTAL-MORAIS/, atrás do Cloudflare Access): o site
-      # inteiro, sem código de servidor. dist/*.json acabou de ser gerado acima, por isso o passo mora aqui.
+      # inteiro, sem código de servidor, mais as cópias dos robôs em /PORTAL-MORAIS/robos/. dist/*.json acabou de ser
+      # gerado acima, por isso o passo mora aqui.
       - name: Nuvem - montar o site interno
+        id: mi
+        if: steps.cf.outputs.ativo == 'true'
         continue-on-error: true
         run: python nuvem/montar_site.py interno . PORTAL-MORAIS nuvem/site
 
       - name: Nuvem - publicar o interno
+        id: pi
+        if: steps.cf.outputs.ativo == 'true' && steps.mi.outcome == 'success'
         continue-on-error: true
         run: npx --yes wrangler@4.171.0 deploy -c nuvem/wrangler.jsonc
         env:
@@ -176,9 +193,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       # Endereço público (mapas.moraisengenhariaeconstrucao.com): lista fechada do que corretor, cliente e campo abrem.
-      # Os dois repositórios vêm para dentro de nuvem/ (pasta que o conjunto interno nunca publica). Token só de
+      # Os dois repositórios vêm para dentro de nuvem/ (o conjunto interno nunca publica essa pasta). Token só de
       # leitura (LEITURA_REPOS_TOKEN); com os repositórios ainda públicos, sem o segredo cai no token padrão.
       - name: Nuvem - baixar o mapa de vendas
+        id: dv
+        if: steps.cf.outputs.ativo == 'true'
         continue-on-error: true
         uses: actions/checkout@v4
         with:
@@ -187,6 +206,8 @@ jobs:
           token: ${{ secrets.LEITURA_REPOS_TOKEN || github.token }}
 
       - name: Nuvem - baixar o simulador
+        id: ds
+        if: steps.cf.outputs.ativo == 'true'
         continue-on-error: true
         uses: actions/checkout@v4
         with:
@@ -194,17 +215,27 @@ jobs:
           path: nuvem/entrada/simulador
           token: ${{ secrets.LEITURA_REPOS_TOKEN || github.token }}
 
-      # O montador PARA aqui se algum JSON público trouxer cliente, comissão, corretor, CPF ou telefone preenchido.
+      # O montador monta numa pasta temporária e PARA (sem deixar a pasta final) se faltar arquivo de algum site ou se
+      # um JSON/CSV público trouxer cliente, comissão, corretor, CPF, telefone, renda etc. preenchido.
       - name: Nuvem - montar o conjunto público
+        id: mp
+        if: steps.cf.outputs.ativo == 'true' && steps.dv.outcome == 'success' && steps.ds.outcome == 'success'
         continue-on-error: true
         run: python nuvem/montar_site.py publico . nuvem/entrada/vendas nuvem/entrada/simulador nuvem/publico/site
 
       - name: Nuvem - publicar o público
+        id: pp
+        if: steps.cf.outputs.ativo == 'true' && steps.mp.outcome == 'success'
         continue-on-error: true
         run: npx --yes wrangler@4.171.0 deploy -c nuvem/publico/wrangler.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # O pacote do GitHub Pages empacota '.' e ignora o .gitignore: sem isto, nuvem/entrada (cópias dos outros
+      # repositórios, com código) e nuvem/site iriam para o endereço antigo.
+      - name: Nuvem - tirar a pasta nuvem do pacote do GitHub Pages
+        run: rm -rf nuvem
 
       - name: Configurar Pages
         uses: actions/configure-pages@v5
@@ -230,3 +261,10 @@ jobs:
       - name: Publicar
         id: deployment
         uses: actions/deploy-pages@v4
+
+      # Falha da nuvem não impediu o GitHub Pages acima, mas a rodada não pode ficar verde.
+      - name: Nuvem - falhar a rodada se a nuvem falhou
+        if: always() && (steps.mi.outcome == 'failure' || steps.pi.outcome == 'failure' || steps.dv.outcome == 'failure' || steps.ds.outcome == 'failure' || steps.mp.outcome == 'failure' || steps.pp.outcome == 'failure')
+        run: |
+          echo "::error::A publicação na Cloudflare falhou (veja os passos 'Nuvem - ...'); o GitHub Pages foi publicado normalmente."
+          exit 1
