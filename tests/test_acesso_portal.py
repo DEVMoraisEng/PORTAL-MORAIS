@@ -78,6 +78,19 @@ def test_com_credencial_do_ambiente_usa_so_o_novo_com_os_dois_cabecalhos(limpo, 
     antigo.fim(), novo.fim()
 
 
+def test_com_credencial_usa_o_caminho_proprio_dos_robos(limpo, monkeypatch):
+    antigo, novo = Servidor(ok_json), Servidor(ok_json)
+    monkeypatch.setattr(ap, "BASE_ANTIGA", antigo.url)
+    monkeypatch.setattr(ap, "BASE_NOVA", novo.url)
+    ap.ler_json("dist/x.json", valida, caminho_robo="robos/servidor/x.json")           # sem credencial: dist/
+    assert antigo.visto[0][0].startswith("/PORTAL-MORAIS/dist/x.json") and novo.visto == []
+    monkeypatch.setenv("PORTAL_ACESSO_ID", "a")
+    monkeypatch.setenv("PORTAL_ACESSO_SEGREDO", "b")
+    ap.ler_json("dist/x.json", valida, caminho_robo="robos/servidor/x.json")           # com credencial: só o caminho dos robôs
+    assert novo.visto[0][0].startswith("/PORTAL-MORAIS/robos/servidor/x.json") and len(antigo.visto) == 1
+    antigo.fim(), novo.fim()
+
+
 def test_credencial_vem_do_cofre_do_windows_quando_nao_ha_ambiente(limpo, monkeypatch):
     novo = Servidor(ok_json)
     monkeypatch.setattr(ap, "BASE_NOVA", novo.url)
