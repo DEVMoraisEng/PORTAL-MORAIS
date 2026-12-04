@@ -550,7 +550,8 @@ def textos_lista_cliente(page):
             t = (ops.nth(i).inner_text(timeout=2000) or "").strip()
         except Exception:
             continue
-        if t and N(t) not in ("NOVO CLIENTE", "SEM OPCOES", "NENHUM RESULTADO", "CARREGANDO..."):
+        if t and N(t) not in ("NOVO CLIENTE", "NOVA CONTA", "NOVA CONTA BANCARIA", "SEM OPCOES", "NENHUM RESULTADO",
+                              "CARREGANDO...") and not re.match(r"^(NOVO|NOVA) ", N(t)):
             out.append(t)
     return out
 
@@ -1139,6 +1140,50 @@ def tentativas_busca(texto):
     return unicos
 
 
+def buscas_conta_completas(conta):
+    """Função PURA (04/12/26): o que digitar no combo Conta — o nome COMPLETO primeiro (dono: "o erro é não
+    pesquisar o nome completo dela também"), depois só o nome antes do " - " e por fim os pedaços antigos."""
+    conta = str(conta or "").strip()
+    out = []
+    for t in [conta, conta.split(" - ")[0].strip()] + tentativas_busca(conta):
+        t = (t or "").strip()
+        if t and t not in out:
+            out.append(t)
+    return out
+
+
+def escolher_conta_digitando(page, conta, numero=""):
+    """04/12/26: digita o nome da conta de verdade (tecla a tecla) no combo Conta, espera a lista assentar e
+    clica na ÚNICA opção igual (ou igual + " - banco/número", conferindo o número) PELO TEXTO. Confere o
+    campo depois. Nunca imprime nome/número de conta. Devolve True/False."""
+    campo = page.locator(CAMPO["conta"]).first
+    for busca in buscas_conta_completas(conta):
+        try:
+            campo.scroll_into_view_if_needed()
+            campo.click(timeout=6000)
+            campo.press("Control+a")
+            campo.press("Backspace")
+            campo.type(busca, delay=25)
+        except Exception:
+            continue
+        textos = lista_assentada(page, prazo_s=8)
+        i = escolha_por_prefixo(textos, conta, numero)
+        if i is None:
+            continue
+        alvo = textos[i]
+        try:
+            page.locator("[role=listbox] [role=option]").filter(
+                has_text=re.compile(r"^\s*" + re.escape(alvo) + r"\s*$")).first.click(timeout=6000)
+        except Exception:
+            continue
+        page.wait_for_timeout(700)
+        ficou = valor_campo(page, CAMPO["conta"])
+        if ficou and (N(ficou) == N(alvo) or escolha_por_prefixo([ficou], conta, numero) == 0):
+            return True
+        print("  ! conta bancária: cliquei na opção mas o campo ficou diferente", flush=True)
+    return False      # sem Escape: no painel novo do MC o Escape fecha a edição inteira
+
+
 def preencher_conta(page, o):
     """Quem paga = Cliente; Conta = a exata, quando a obra tem a relação
     CONTA BANCÁRIA (`o["conta_exata"]`, montado em fila_de_obras/
@@ -1168,6 +1213,12 @@ def preencher_conta(page, o):
 
     conta_exata = (o.get("conta_exata") or "").strip()
     if conta_exata:
+        try:
+            if escolher_conta_digitando(page, conta_exata, o.get("conta_numero") or ""):
+                print("  conta bancária: escolhida (nome completo)", flush=True)
+                return True
+        except Exception as e:
+            print(f"  ! conta bancária (nome completo): {type(e).__name__}", flush=True)
         for t in tentativas_busca(conta_exata):
             try:
                 escolher_na_lista(page, CAMPO["conta"], t, alvo=conta_exata, prefixo=True, sigilo=True,

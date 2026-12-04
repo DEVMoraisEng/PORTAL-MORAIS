@@ -64,3 +64,15 @@ def test_alerta_quando_nao_salvou():
         return
     t = rmo.explicar_erro("o Cliente no Mais Controle ficou 'X' e não 'Y' — não salvei a obra", {"cliente_notion": "Y LTDA"})
     assert "não salvou" in t and "Y LTDA" in t
+
+
+def test_conta_digita_o_nome_completo_primeiro():
+    if rmo is None:
+        return
+    b = rmo.buscas_conta_completas("TERRA BELA - SICOOB")
+    assert b[0] == "TERRA BELA - SICOOB" and "TERRA BELA" in b
+    src = SRC[SRC.index("def preencher_conta("):]
+    assert src.index("escolher_conta_digitando(") < src.index("for t in tentativas_busca(conta_exata)")
+    corpo = SRC[SRC.index("def escolher_conta_digitando("):SRC.index("def preencher_conta(")]
+    assert "lista_assentada(page" in corpo and "escolha_por_prefixo(textos, conta, numero)" in corpo
+    assert "print(" in corpo and "conta}" not in corpo and "{alvo" not in corpo   # nunca imprime a conta
