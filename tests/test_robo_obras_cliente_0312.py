@@ -22,7 +22,32 @@ def test_nome_fantasia_nao_chuta_resultado_unico():
 def test_escolher_cliente_confere_o_campo():
     i = SRC.index("def escolher_cliente(")
     corpo = SRC[i:SRC.index("\ndef ", i + 10)]
-    assert "valor_campo(page, CAMPO[\"cliente\"])" in corpo and "mesmo_nome(nome, ficou)" in corpo
+    assert 'valor_campo(page, CAMPO["cliente"])' in corpo and "mesmo_nome(a, ficou)" in corpo
+    # 04/12/26: clica PELO TEXTO, nunca pela posição, e espera a lista assentar
+    assert "lista_assentada(page)" in corpo and "re.escape(alvo)" in corpo and ".nth(" not in corpo
+
+
+def test_digita_o_nome_completo():
+    if rmo is None:
+        return
+    b = rmo.buscas_cliente_completas(["MORAIS PARTICIPACOES IMOBILIARIAS SPE I LTDA", "MORAIS PARTICIPACOES IMOBILIARIAS SPE"])
+    assert b[0] == "MORAIS PARTICIPACOES IMOBILIARIAS SPE I LTDA"
+    assert "MORAIS PARTICIPACOES IMOBILIARIAS SPE I" in b and "MORAIS PARTICIPACOES IMOBILIARIAS SPE" in b
+    assert all(len(x) > 25 for x in b)
+
+
+def test_cep_geral_da_cidade_so_em_cep_vazio():
+    if rmo is None:
+        return
+    o = {"titulo": "RUA MACEIO QD 129 LT 71A", "cidade": "Goiânia", "setor": ""}
+    e = rmo.endereco_da_obra(o, None)
+    assert e["cep"] == "74000000" and e["cep_geral"]
+    assert "cep" in rmo.diferencas_endereco(e, {"cep": "", "estado": "Goiás"})
+    assert "cep" not in rmo.diferencas_endereco(e, {"cep": "74345123", "estado": "Goiás"})
+    e2 = rmo.endereco_da_obra({"titulo": "RUA X QD 1 LT 2", "cidade": "Senador Canedo", "setor": ""}, None)
+    assert e2["cep"] == "75250000"
+    e3 = rmo.endereco_da_obra({"titulo": "RUA X QD 1 LT 2", "cidade": "Buritis", "setor": ""}, {"cep": "38660-000"})
+    assert e3["cep"] == "38660000" and not e3["cep_geral"]
 
 
 def test_confere_cliente_antes_de_salvar_nos_dois_fluxos():

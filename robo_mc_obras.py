@@ -23,6 +23,7 @@ import json
 import os
 import pathlib
 import sys
+import time
 
 from playwright.sync_api import sync_playwright
 
@@ -528,31 +529,85 @@ def motivo_cliente(textos, nome):
     return ("duplicado", n) if n > 1 else ("ausente", n)
 
 
-def escolher_cliente(page, nome):
-    vistos = []
-    def crit(textos):
-        vistos[:] = list(textos)
-        return escolha_cliente(textos, nome)
-    ultimo = None
-    for busca in buscas_cliente(nome):
+def buscas_cliente_completas(nomes):
+    """Função PURA (04/12/26): o que digitar no combo Cliente — o NOME COMPLETO, sem cortar (dono: "escrever o
+    nome do cliente completo e selecionar, já que só vai aparecer 1"). Primeiro o nome do Notion, depois o mesmo
+    sem LTDA/ME..., depois o nome fantasia do MC (se diferente)."""
+    out = []
+    for n in nomes:
+        for t in (n, sem_sufixo_empresa(n or "")):
+            t = (t or "").strip()
+            if t and t not in out:
+                out.append(t)
+    return out
+
+
+def textos_lista_cliente(page):
+    ops = page.locator("[role=listbox] [role=option]")
+    out = []
+    for i in range(ops.count()):
         try:
-            escolhido = escolher_na_lista(page, CAMPO["cliente"], busca, alvo=nome, criterio=crit, digitar=True)
+            t = (ops.nth(i).inner_text(timeout=2000) or "").strip()
+        except Exception:
+            continue
+        if t and N(t) not in ("NOVO CLIENTE", "SEM OPCOES", "NENHUM RESULTADO", "CARREGANDO..."):
+            out.append(t)
+    return out
+
+
+def lista_assentada(page, prazo_s=10):
+    """Lê a lista do combo até ela PARAR de mudar (duas leituras iguais seguidas): o combo do MC busca no
+    servidor enquanto digita, e ler cedo demais pegava a lista da busca anterior."""
+    ant, fim = None, time.time() + prazo_s
+    while time.time() < fim:
+        page.wait_for_timeout(500)
+        t = textos_lista_cliente(page)
+        if t and t == ant:
+            return t
+        ant = t
+    return ant or []
+
+
+def escolher_cliente(page, nome, outros=()):
+    """04/12/26: digita o NOME COMPLETO no combo Cliente, espera a lista assentar, clica na opção PELO TEXTO
+    (nunca pela posição) e confere o que ficou no campo. Só aceita uma opção igual ao Proprietário do Notion
+    (ou ao nome fantasia do MC), ignorando LTDA/acento/caixa."""
+    aceitos = [x for x in [nome, *outros] if x]
+    campo = page.locator(CAMPO["cliente"]).first
+    vistos, ultimo = [], None
+    for busca in buscas_cliente_completas(aceitos):
+        try:
+            campo.scroll_into_view_if_needed()
+            campo.click(timeout=6000)
+            campo.press("Control+a")
+            campo.press("Backspace")
+            campo.type(busca, delay=30)
         except Exception as e:
             ultimo = e
             continue
-        # 03/12/26 (dono: "todas as obras que mudou cliente ficaram erradas"): a lista do combo novo do MC
-        # carrega enquanto digita — o índice lido podia apontar para OUTRA opção na hora do clique.
-        # Agora confere o que ficou no campo; diferente = não vale (e o chamador não salva).
-        page.wait_for_timeout(500)
+        textos = lista_assentada(page)
+        vistos[:] = textos
+        iguais = [t for t in textos if any(mesmo_nome(a, t) for a in aceitos)]
+        if len(iguais) > 1:
+            raise RuntimeError(f"cliente '{nome}' aparece {len(iguais)} vezes com o mesmo nome na lista do MC (cadastro duplicado)")
+        if not iguais:
+            ultimo = RuntimeError(f"digitei '{busca}' e a lista mostrou {len(textos)} opção(ões), nenhuma igual")
+            continue
+        alvo = iguais[0]
+        op = page.locator("[role=listbox] [role=option]").filter(
+            has_text=re.compile(r"^\s*" + re.escape(alvo) + r"\s*$")).first
+        try:
+            op.click(timeout=6000)
+        except Exception as e:
+            ultimo = e
+            continue
+        page.wait_for_timeout(700)
         ficou = valor_campo(page, CAMPO["cliente"])
-        if mesmo_nome(nome, ficou):
+        if any(mesmo_nome(a, ficou) for a in aceitos):
             return ficou
-        ultimo = RuntimeError(f"cliquei em '{escolhido}' mas o campo ficou com '{ficou or '(vazio)'}'")
+        ultimo = RuntimeError(f"cliquei em '{alvo}' mas o campo ficou com '{ficou or '(vazio)'}'")
         print(f"  ! cliente: {ultimo}", flush=True)
-    tipo, n = motivo_cliente(vistos, nome)
-    if tipo == "duplicado":
-        raise RuntimeError(f"cliente '{nome}' aparece {n} vezes com o mesmo nome na lista do MC (cadastro duplicado)")
-    raise RuntimeError(f"cliente '{nome}' não apareceu igual na lista do MC ({len(vistos)} opções vistas; {str(ultimo)[:80]})")
+    raise RuntimeError(f"cliente '{nome}' não apareceu igual na lista do MC ({len(vistos)} opções vistas; {str(ultimo)[:100]})")
 
 
 # ---------------------------------------------------------------- orçamento
@@ -967,6 +1022,11 @@ def buscar_cep(rua, cidade, bairro_esperado):
     return achado
 
 
+# 04/12/26 (dono): rua que o ViaCEP não acha -> CEP geral da cidade, em vez de travar a obra com alerta.
+# Só preenche CEP VAZIO no MC: CEP que já existe lá nunca é trocado pelo geral.
+CEP_GERAL = {"GOIANIA": "74000000", "SENADOR CANEDO": "75250000", "APARECIDA DE GOIANIA": "74900000"}
+
+
 def endereco_da_obra(o, viacep=None):
     """Função PURA (com `viacep` = resultado de buscar_cep): os campos do bloco
     Endereço do MC para a obra."""
@@ -980,8 +1040,12 @@ def endereco_da_obra(o, viacep=None):
             logradouro = viacep["logradouro"]
         if viacep.get("bairro") and not SETORES_END.get(N(o.get("setor"))):
             bairro = viacep["bairro"]
+    cep_geral = False
+    if not cep:
+        cep = CEP_GERAL.get(N((o.get("cidade") or "").split(",")[0]), "")
+        cep_geral = bool(cep)
     return {"cep": cep, "logradouro": logradouro, "numero": "s/n", "complemento": compl,
-            "bairro": bairro, "cidade": o.get("cidade") or ""}
+            "bairro": bairro, "cidade": o.get("cidade") or "", "cep_geral": cep_geral}
 
 
 CAMPO_END = {
@@ -1006,6 +1070,8 @@ def diferencas_endereco(alvo, atual):
     vazio no alvo (ex.: CEP não achado) não conta como diferença."""
     dif = []
     for k in ("cep", "logradouro", "numero", "complemento", "bairro", "cidade"):
+        if k == "cep" and alvo.get("cep_geral") and atual.get("cep"):
+            continue          # CEP geral só entra em CEP vazio
         if alvo.get(k) and N(alvo[k]) != N(atual.get(k)):
             dif.append(k)
     if N(atual.get("estado")) not in ("GOIAS", "GO"):
@@ -1037,6 +1103,8 @@ def preencher_endereco(page, o, so=None):
     texto = f"{e['logradouro']}, {e['numero']}, {e['bairro']}, {e['cep'] or '(sem CEP)'}, {e['cidade']} - GO ({e['complemento']})"
     if not e["cep"]:
         _falha(o, "CEP", f"não achei o CEP de '{e['logradouro']}' no ViaCEP")
+    elif e.get("cep_geral") and (todos or "cep" in so):
+        print(f"  CEP: o ViaCEP não achou '{e['logradouro']}' — usei o CEP geral de {e['cidade']}", flush=True)
     print(f"  endereço: {texto}", flush=True)
     return e
 
@@ -1234,7 +1302,7 @@ def criar_no_mc(page, o):
         _falha(o, "dados gerais", e)
 
     abrir_secao(page, "Dados do cliente")
-    cliente = escolher_cliente(page, o["cliente"])
+    cliente = escolher_cliente(page, o["cliente"], (o.get("cliente_notion"),))
     print(f"  cliente: {cliente}", flush=True)
     fechar_replicar(page)
 
@@ -1854,7 +1922,7 @@ def conferir_cliente_antes_de_salvar(page, o):
         return
     print(f"  ! cliente antes de salvar: está '{ficou or '(vazio)'}', devia ser '{alvos[0]}' — escolhendo de novo", flush=True)
     try:
-        escolher_cliente(page, alvos[0])
+        escolher_cliente(page, alvos[0], alvos[1:])
         fechar_replicar(page)
     except Exception as e:
         print(f"  ! {str(e)[:150]}", flush=True)
@@ -1966,7 +2034,7 @@ def completar_no_mc(page, o):
     cliente_atual = valor_campo(page, CAMPO["cliente"])
     if o["cliente"] and not mesmo_nome(o["cliente"], cliente_atual):
         try:
-            c = escolher_cliente(page, o["cliente"])
+            c = escolher_cliente(page, o["cliente"], (o.get("cliente_notion"),))
             fechar_replicar(page)
             mudou.append(f"cliente {cliente_atual or '(vazio)'} -> {c}")
         except Exception as e:
