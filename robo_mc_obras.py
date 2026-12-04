@@ -529,13 +529,46 @@ def motivo_cliente(textos, nome):
     return ("duplicado", n) if n > 1 else ("ausente", n)
 
 
+_SOBRA_OK = {"I", "LTDA", "ME", "EPP", "EIRELI", "SA", "S/A", "S.A.", "S.A"}
+
+
+def cliente_confere(nome, opcao):
+    """Função PURA (04/12/26): a opção do combo do MC é o cliente `nome` do Notion? Igual (ignorando LTDA,
+    acento, caixa) OU o nome do Notion começando pelas palavras da opção e sobrando só "I"/LTDA/ME...
+    ("MORAIS PARTICIPACOES IMOBILIARIAS SPE I LTDA" no Notion = "MORAIS PARTICIPACOES IMOBILIARIAS SPE" no MC).
+    Nunca o contrário (opção mais comprida) e nunca sobrando outra palavra ("SPE II" ≠ "SPE")."""
+    if mesmo_nome(nome, opcao):
+        return True
+    a = N(nome).replace(",", " ").split()
+    b = N(opcao).replace(",", " ").split()
+    if not b or len(b) >= len(a) or a[:len(b)] != b:
+        return False
+    return all(w.replace(".", "") in {x.replace(".", "") for x in _SOBRA_OK} for w in a[len(b):])
+
+
+def escolha_cliente_combo(textos, aceitos):
+    """Função PURA (04/12/26): entre as opções, a ÚNICA que é o cliente. Várias que conferem ("SPE" e "SPE I"
+    para "SPE I LTDA") -> fica a mais completa (mais palavras); empate -> None (não chuta)."""
+    ok = [t for t in textos if any(cliente_confere(a, t) for a in aceitos)]
+    if not ok:
+        return None
+    if any(len([u for u in ok if N(u) == N(t)]) > 1 for t in ok):
+        return "DUPLICADO"
+    maior = max(len(N(t).split()) for t in ok)
+    top = [t for t in ok if len(N(t).split()) == maior]
+    return top[0] if len(top) == 1 else None
+
+
 def buscas_cliente_completas(nomes):
     """Função PURA (04/12/26): o que digitar no combo Cliente — o NOME COMPLETO, sem cortar (dono: "escrever o
     nome do cliente completo e selecionar, já que só vai aparecer 1"). Primeiro o nome do Notion, depois o mesmo
     sem LTDA/ME..., depois o nome fantasia do MC (se diferente)."""
     out = []
     for n in nomes:
-        for t in (n, sem_sufixo_empresa(n or "")):
+        base = sem_sufixo_empresa(n or "")
+        pal = base.split()
+        sem_i = " ".join(pal[:-1]) if len(pal) > 2 and N(pal[-1]) == "I" else ""   # "...SPE I" -> "...SPE"
+        for t in (n, base, sem_i):
             t = (t or "").strip()
             if t and t not in out:
                 out.append(t)
@@ -588,13 +621,12 @@ def escolher_cliente(page, nome, outros=()):
             continue
         textos = lista_assentada(page)
         vistos[:] = textos
-        iguais = [t for t in textos if any(mesmo_nome(a, t) for a in aceitos)]
-        if len(iguais) > 1:
-            raise RuntimeError(f"cliente '{nome}' aparece {len(iguais)} vezes com o mesmo nome na lista do MC (cadastro duplicado)")
-        if not iguais:
+        alvo = escolha_cliente_combo(textos, aceitos)
+        if alvo == "DUPLICADO":
+            raise RuntimeError(f"cliente '{nome}' aparece mais de uma vez com o mesmo nome na lista do MC (cadastro duplicado)")
+        if not alvo:
             ultimo = RuntimeError(f"digitei '{busca}' e a lista mostrou {len(textos)} opção(ões), nenhuma igual")
             continue
-        alvo = iguais[0]
         op = page.locator("[role=listbox] [role=option]").filter(
             has_text=re.compile(r"^\s*" + re.escape(alvo) + r"\s*$")).first
         try:
@@ -604,7 +636,7 @@ def escolher_cliente(page, nome, outros=()):
             continue
         page.wait_for_timeout(700)
         ficou = valor_campo(page, CAMPO["cliente"])
-        if any(mesmo_nome(a, ficou) for a in aceitos):
+        if any(cliente_confere(a, ficou) for a in aceitos):
             return ficou
         ultimo = RuntimeError(f"cliquei em '{alvo}' mas o campo ficou com '{ficou or '(vazio)'}'")
         print(f"  ! cliente: {ultimo}", flush=True)
@@ -1969,7 +2001,7 @@ def conferir_cliente_antes_de_salvar(page, o):
         return
     abrir_secao(page, "Dados do cliente")
     ficou = valor_campo(page, CAMPO["cliente"])
-    if any(mesmo_nome(a, ficou) for a in alvos):
+    if any(cliente_confere(a, ficou) for a in alvos):
         return
     print(f"  ! cliente antes de salvar: está '{ficou or '(vazio)'}', devia ser '{alvos[0]}' — escolhendo de novo", flush=True)
     try:
@@ -1978,7 +2010,7 @@ def conferir_cliente_antes_de_salvar(page, o):
     except Exception as e:
         print(f"  ! {str(e)[:150]}", flush=True)
     ficou = valor_campo(page, CAMPO["cliente"])
-    if any(mesmo_nome(a, ficou) for a in alvos):
+    if any(cliente_confere(a, ficou) for a in alvos):
         return
     try:
         page.keyboard.press("Escape")

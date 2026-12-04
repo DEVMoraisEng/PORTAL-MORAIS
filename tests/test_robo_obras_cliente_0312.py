@@ -22,7 +22,7 @@ def test_nome_fantasia_nao_chuta_resultado_unico():
 def test_escolher_cliente_confere_o_campo():
     i = SRC.index("def escolher_cliente(")
     corpo = SRC[i:SRC.index("\ndef ", i + 10)]
-    assert 'valor_campo(page, CAMPO["cliente"])' in corpo and "mesmo_nome(a, ficou)" in corpo
+    assert 'valor_campo(page, CAMPO["cliente"])' in corpo and "cliente_confere(a, ficou)" in corpo
     # 04/12/26: clica PELO TEXTO, nunca pela posição, e espera a lista assentar
     assert "lista_assentada(page)" in corpo and "re.escape(alvo)" in corpo and ".nth(" not in corpo
 
@@ -76,3 +76,20 @@ def test_conta_digita_o_nome_completo_primeiro():
     corpo = SRC[SRC.index("def escolher_conta_digitando("):SRC.index("def preencher_conta(")]
     assert "lista_assentada(page" in corpo and "escolha_por_prefixo(textos, conta, numero)" in corpo
     assert "print(" in corpo and "conta}" not in corpo and "{alvo" not in corpo   # nunca imprime a conta
+
+
+def test_cliente_spe_i_ltda_no_notion_e_spe_no_mc():
+    if rmo is None:
+        return
+    cc = rmo.cliente_confere
+    assert cc("MORAIS PARTICIPACOES IMOBILIARIAS SPE I LTDA", "MORAIS PARTICIPACOES IMOBILIARIAS SPE")
+    assert not cc("MORAIS PARTICIPACOES IMOBILIARIAS SPE II LTDA", "MORAIS PARTICIPACOES IMOBILIARIAS SPE")
+    assert not cc("MORAIS PARTICIPACOES IMOBILIARIAS SPE", "MORAIS PARTICIPACOES IMOBILIARIAS SPE I")
+    assert not cc("ANGELA MOREIRA DOS SANTOS", "ANGELA MOREIRA")
+    esc = rmo.escolha_cliente_combo
+    nome = ["MORAIS PARTICIPACOES IMOBILIARIAS SPE I LTDA"]
+    assert esc(["MORAIS PARTICIPACOES IMOBILIARIAS SPE", "MORAIS PARTICIPACOES IMOBILIARIAS SPE II"], nome) == "MORAIS PARTICIPACOES IMOBILIARIAS SPE"
+    assert esc(["MORAIS PARTICIPACOES IMOBILIARIAS SPE", "MORAIS PARTICIPACOES IMOBILIARIAS SPE I"], nome) == "MORAIS PARTICIPACOES IMOBILIARIAS SPE I"
+    assert esc(["ANGELA MOREIRA DOS SANTOS"], nome) is None
+    assert esc(["X SPE", "X SPE"], ["X SPE LTDA"]) == "DUPLICADO"
+    assert rmo.buscas_cliente_completas(nome)[-1] == "MORAIS PARTICIPACOES IMOBILIARIAS SPE"
