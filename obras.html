@@ -884,6 +884,19 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
   .ph .end{font-size:20px}
   .pl,.resumo,.cont{padding-left:12px;padding-right:12px}
 }
+/* 04/12/26 — Configurações › Contas e Investidores no celular: toque de 44 px e fonte 16 px (iPhone sem zoom) */
+@media (max-width:600px){
+  body.cfg #view .toolbar .bt, body.cfg #view .toolbar select, body.cfg #view .toolbar .busca{min-height:44px;font-size:16px}
+  body.cfg #tabs{flex-wrap:wrap}
+  body.cfg #tabs .tab{flex:1 1 auto;min-height:44px;font-size:14px;padding:8px 10px;white-space:normal}
+  body.cfg #view th.stick, body.cfg #view td.stick{white-space:normal;max-width:52vw;min-width:0}
+  body.cfg #view td.stick input{width:100%;min-width:0}
+  body.cfg #view .toolbar{flex-wrap:wrap;gap:8px}
+  body.cfg #view .toolbar .busca, body.cfg #view .toolbar select{flex:1 1 100%;max-width:none!important}
+  body.cfg #view td input[type=checkbox]{width:24px;height:24px;margin:10px}
+  body.cfg #view td input:not([type=checkbox]), body.cfg #view td select{min-height:44px;font-size:16px}
+  body.cfg .crumb .btn-voltar{display:inline-flex;align-items:center;min-height:44px}
+}
 </style>
 </head>
 <body>
@@ -3313,6 +3326,7 @@ async function gravarInv(id,col,el){
 }
 
 if(MODO_CONFIG){   /* cabeçalho e volta da página de Configurações */
+  document.body.classList.add("cfg");
   document.title="Contas e Investidores · Morais";
   const ht=document.querySelector(".htitle"), hs=document.querySelector(".hsub"), bv=document.querySelector(".crumb .btn-voltar");
   if(ht) ht.textContent="Contas e Investidores"; if(hs) hs.textContent="Configurações · Morais Engenharia";
