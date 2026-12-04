@@ -93,3 +93,15 @@ def test_cliente_spe_i_ltda_no_notion_e_spe_no_mc():
     assert esc(["ANGELA MOREIRA DOS SANTOS"], nome) is None
     assert esc(["X SPE", "X SPE"], ["X SPE LTDA"]) == "DUPLICADO"
     assert rmo.buscas_cliente_completas(nome)[-1] == "MORAIS PARTICIPACOES IMOBILIARIAS SPE"
+
+
+def test_spe_e_scp4_existem_no_mc():
+    """04/12/26: no MC existem 'MORAIS PARTICIPACOES IMOBILIARIAS SPE' e '... SPE I LTDA SCP 4'."""
+    if rmo is None:
+        return
+    nome = "MORAIS PARTICIPACOES IMOBILIARIAS SPE I LTDA"
+    mc = ["MORAIS PARTICIPACOES IMOBILIARIAS SPE", "MORAIS PARTICIPACOES IMOBILIARIAS SPE I LTDA SCP 4"]
+    assert rmo.escolha_cliente_combo(mc, [nome]) == "MORAIS PARTICIPACOES IMOBILIARIAS SPE"
+    assert not rmo.cliente_confere(nome, "MORAIS PARTICIPACOES IMOBILIARIAS SPE I LTDA SCP 4")
+    assert rmo.escolha_nome_fantasia(mc, nome) == "MORAIS PARTICIPACOES IMOBILIARIAS SPE"
+    assert "cliente_confere(a, cliente_atual) for a in cliente_esperado(o)" in SRC
