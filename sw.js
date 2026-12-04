@@ -195,7 +195,7 @@ self.addEventListener("fetch", e=>{
   const ehPagina = req.mode==="navigate" || /\.html$/.test(url.pathname) || url.pathname.endsWith("/");
   const copia = ()=>caches.match(req, {ignoreSearch:true}).then(r=>r||(req.mode==="navigate" ? caches.match("./index.html") : Response.error()));
   if(req.mode==="navigate"){
-    e.respondWith(fetch(req).then(r=>{ if(guardavel(r)){ const cp=r.clone(); caches.open(CACHE).then(c=>c.put(req,cp)); } return r; }).catch(copia));
+    e.respondWith(fetch(new Request(req,{cache:"no-cache"})).then(r=>{ if(guardavel(r)){ const cp=r.clone(); caches.open(CACHE).then(c=>c.put(req,cp)); } return r; }).catch(copia));
     return;
   }
   const ir = fetch(new Request(req, ehPagina ? {cache:"no-cache", credentials:"same-origin", redirect:"manual"} : {redirect:"manual"}));
