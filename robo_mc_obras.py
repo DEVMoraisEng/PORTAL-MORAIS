@@ -457,6 +457,10 @@ def escolha_nome_fantasia(nomes, nome):
     iguais = [x for x in nomes if mesmo_nome(nome, x)]
     if len(iguais) == 1:
         return iguais[0]
+    if not iguais:      # 04/12/26: "... SPE I LTDA" (Notion) = "... SPE" (MC); "... SPE I LTDA SCP 4" não serve
+        e = escolha_cliente_combo(nomes, [nome])
+        if e and e != "DUPLICADO":
+            return e
     # 03/12/26: saiu o "resultado único vale" — na grade nova do MC a coluna lida pode não ser o nome,
     # e um resultado só NÃO prova que é o mesmo cliente. Só igual (ignorando LTDA/acento) vale.
     return None
@@ -2115,7 +2119,10 @@ def completar_no_mc(page, o):
     # VAZIO e tentava escolher de novo (FL 27 QD 38 LT 22/23 já tinham MORAIS FLORENÇA SPE). Abre antes.
     abrir_secao(page, "Dados do cliente")
     cliente_atual = valor_campo(page, CAMPO["cliente"])
-    if o["cliente"] and not mesmo_nome(o["cliente"], cliente_atual):
+    # 04/12/26 (dono): no MC existem "MORAIS PARTICIPACOES IMOBILIARIAS SPE" e "... SPE I LTDA SCP 4"; a obra
+    # que já está com "... SPE" (Notion "... SPE I LTDA") estava CERTA — o robô achava diferente e tentava
+    # trocar. Agora compara com a mesma regra da escolha (cliente_confere) e não mexe no que já confere.
+    if o["cliente"] and not (cliente_atual and any(cliente_confere(a, cliente_atual) for a in cliente_esperado(o))):
         try:
             c = escolher_cliente(page, o["cliente"], (o.get("cliente_notion"),))
             fechar_replicar(page)
