@@ -519,8 +519,9 @@ POR_PAGINA = 50          # 04/11: com 100 o GraphQL recusou (PAGINATION_MAX_ITEM
 STATUS_FORA = ("CANCELED", "CANCELLED", "REJECTED", "REFUSED")
 #: 04/11 (pedido do dono): só as obras da aba "Verificar se a obra está apta para a solicitação" (ligacoes.html).
 #: A base é a mesma que a tela lê, o dist/ligacoes.json publicado no site.
-URL_LIGACOES = os.environ.get("MEDIDORES_LIGACOES_URL") or \
-    "https://devmoraiseng.github.io/PORTAL-MORAIS/dist/ligacoes.json"
+#: 04/12 (nuvem): sem MEDIDORES_LIGACOES_URL a leitura passa pelo acesso_portal (endereço antigo sem credencial; com
+#: PORTAL_ACESSO_ID/SEGREDO ou o cofre "portal-acesso", só o novo, com o token do Access).
+URL_LIGACOES = os.environ.get("MEDIDORES_LIGACOES_URL") or ""
 #: 1º passo: a lista LEVE (sem itens), só para achar as solicitações das obras da aba.
 Q_LISTA = (
     "query ($first: Int, $after: String, $specification: PurchaseRequestSpecificationInput, "
@@ -570,18 +571,34 @@ def obras_da_aba(dados: dict) -> dict:
     return out
 
 
+def _validar_ligacoes(d):
+    if not isinstance(d, dict) or not d.get("ok") or not isinstance(d.get("ligacoes"), list):
+        raise ValueError("base de ligações vazia, ok=false ou em formato inesperado")
+    return d
+
+
 def ler_ligacoes() -> dict:
+    """Base de ligações do portal. FALHA FECHADA: login em HTML, JSON inválido, ok=false ou sem 'ligacoes' levanta
+    erro (a rodada não confere nada), nunca vira lista vazia."""
     import urllib.request
-    req = urllib.request.Request(URL_LIGACOES + "?v=%d" % int(dt.datetime.now().timestamp() // 60),
-                                 headers={"User-Agent": "Mozilla/5.0 (robo medidores Morais)", "Cache-Control": "no-cache"})
+    import acesso_portal
+    minuto = int(dt.datetime.now().timestamp() // 60)
+    url = os.environ.get("MEDIDORES_LIGACOES_URL") or URL_LIGACOES
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            d = json.loads(r.read().decode("utf-8"))
+        if url:       # endereço explícito (teste ou espelho): sem credencial, como antes
+            req = urllib.request.Request(url + "?v=%d" % minuto, headers={
+                "User-Agent": "Mozilla/5.0 (robo medidores Morais)", "Cache-Control": "no-cache"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                try:
+                    return _validar_ligacoes(json.loads(r.read().decode("utf-8")))
+                except ValueError as e:
+                    raise acesso_portal.LeituraPortalFalhou(str(e)[:120]) from None
+        return acesso_portal.ler_json("dist/ligacoes.json", _validar_ligacoes, timeout=60,
+                                      user_agent="Mozilla/5.0 (robo medidores Morais)", consulta="?v=%d" % minuto)
+    except acesso_portal.LeituraPortalFalhou as e:
+        raise RuntimeError("não consegui ler a base de ligações do site (%s)" % e) from None
     except Exception as e:  # noqa: BLE001
         raise RuntimeError("não consegui ler a base de ligações do site (%s)" % type(e).__name__) from None
-    if not d.get("ok"):
-        raise RuntimeError("a base de ligações do site está vazia (ok=false) — nada a conferir")
-    return d
 
 
 def compras_da_solicitacao(sol: dict) -> list:

@@ -62,6 +62,9 @@ jobs:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           APLICAR: "1"
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 04/12 (nuvem): token de serviço do Access para ler dist/obras_sinc.json no endereço novo. Vazio = endereço antigo.
+          PORTAL_ACESSO_ID: ${{ secrets.PORTAL_ACESSO_ID }}
+          PORTAL_ACESSO_SEGREDO: ${{ secrets.PORTAL_ACESSO_SEGREDO }}
         run: python sincronizar_obras.py
 
       # 08/10/26 — VENDAS ligada a uma obra (OBRA-AUTO) com ENDEREÇO, CASA ou

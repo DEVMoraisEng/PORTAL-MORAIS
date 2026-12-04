@@ -42,6 +42,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import acesso_portal
 from fetch_vendas import ler_banco, api
 
 ID_OBRAS = "306c5ab532d3812fa14fe9a281510128"          # (EMP) Projeto 2.0
@@ -53,7 +54,8 @@ LIMITE_SEGURO = 120
 COL_ALERTA = "ENDEREÇO ALTERADO"       # mesma coluna do alerta de endereço (MapaObras.gs)
 COL_REL = "OBRA-AUTO"
 SNAP = Path("dist/obras_sinc.json")
-URL_SNAP = "https://devmoraiseng.github.io/PORTAL-MORAIS/dist/obras_sinc.json"
+#: lido pelo acesso_portal (endereço antigo sem credencial; com credencial, só o novo, com o token do Access)
+CAMINHO_SNAP = "dist/obras_sinc.json"
 
 # (rótulo, colunas possíveis na OBRA, colunas possíveis em DOCUMENTOS, em VENDAS)
 # A primeira que existir em cada base é a usada. Coluna que não existe numa
@@ -346,12 +348,26 @@ def hash_mc(props, esq_obra):
     return hashlib.sha1(json.dumps(vals, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:16]
 
 
+def _validar_snap(d):
+    obras = d.get("obras") if isinstance(d, dict) else None
+    if not isinstance(obras, dict) or not obras:
+        raise ValueError("retrato sem 'obras' (vazio ou formato inesperado)")
+    if not all(isinstance(k, str) and isinstance(v, str) for k, v in obras.items()):
+        raise ValueError("retrato com 'obras' em formato inesperado")
+    return d
+
+
 def snap_anterior():
+    """Retrato publicado na rodada anterior ({obra: hash}) ou None.
+
+    FALHA FECHADA: ausente, HTML de login do Access, JSON inválido ou vazio devolve None, e None significa "não
+    comparo": nunca "tudo mudou" (não dispara o robô do MC por todas as obras) nem "nada existia"."""
     try:
-        with urllib.request.urlopen(URL_SNAP + "?t=" + str(int(datetime.now().timestamp())), timeout=20) as r:
-            return json.loads(r.read().decode("utf-8")).get("obras") or {}
-    except Exception as e:
-        print(f"(sem foto anterior dos campos do MC: {str(e)[:60]})", flush=True)
+        return acesso_portal.ler_json(CAMINHO_SNAP, _validar_snap, timeout=20,
+                                      consulta="?t=" + str(int(datetime.now().timestamp())))["obras"]
+    except acesso_portal.LeituraPortalFalhou as e:
+        print(f"! sem retrato anterior dos campos do MC: {e}. NÃO comparei e NÃO disparei o robô do MC "
+              "(a rodada das 06h23 cobre); o retrato novo é gravado mesmo assim.", flush=True)
         return None
 
 
