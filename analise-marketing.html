@@ -141,6 +141,16 @@ input[type=search]{min-width:0;width:240px}
 .kpi .pcts{margin-top:8px;padding-top:7px;border-top:1px solid var(--border2);display:grid;gap:3px}
 .kpi .pcts div{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:12px;color:var(--text3);white-space:nowrap}
 .kpi .pcts b{font-family:'Barlow Condensed';font-size:17px;font-weight:800;color:var(--text);line-height:1}
+.kpi.clic{cursor:pointer;transition:border-color .15s}
+.kpi.clic:hover,.kpi.clic:focus-visible{border-color:var(--verde);outline:none}
+.paradas{display:grid;gap:6px;margin-top:12px}
+.paradas details{border:1px solid var(--border2);border-radius:9px;background:var(--bg2)}
+.paradas summary{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(60px,1fr) auto auto;gap:10px;align-items:center;padding:10px 12px;cursor:pointer;min-height:44px;font-size:13px}
+.paradas .pb{height:8px;border-radius:5px;background:var(--bg3);overflow:hidden}
+.paradas .pb i{display:block;height:100%;background:var(--c-par,#2a9d6f)}
+.paradas b{font-family:'Barlow Condensed';font-size:17px}
+.paradas ul{margin:0;padding:4px 14px 10px 30px;font-size:12.5px;display:grid;gap:3px}
+@media(max-width:600px){.paradas summary{grid-template-columns:minmax(0,1fr) auto auto}.paradas .pb{display:none}}
 .kpi i.sw{position:absolute;top:12px;right:12px;width:12px;height:12px;border-radius:4px}
 .dois{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 @media(max-width:900px){.dois{grid-template-columns:1fr}}
@@ -278,7 +288,7 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
  * Servidor: apps-script/MarketingLeads.gs (PORTAL-LEITURA). Acesso:
  * "ANÁLISE DE MARKETING" na coluna ACESSOS do LOGINS (ADM/MASTER sempre).
  * ============================================================================ */
-const PAGINA_VERSAO = "v6.2";
+const PAGINA_VERSAO = "v6.3";
 const SESS = exigirSessao();
 const $ = s => document.querySelector(s);
 const escA = s => String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -383,8 +393,10 @@ function metricas(ls){
   const c=contar(ls);
   const resp=c.CLIENTE+c.CORRETOR+c["RESPONDEU E PAROU"];
   const comp=ls.filter(l=>clsDe(l)==="CLIENTE"&&l.completo).length;
+  /* v6.3: "pararam no meio" = cliente que não finalizou o fluxo (inclui quem recusou o LGPD) + respondeu e parou */
+  const parouLs=ls.filter(l=>(clsDe(l)==="CLIENTE"&&!l.completo)||clsDe(l)==="RESPONDEU E PAROU");
   const n=c.n, validos=n-c.INV;
-  return Object.assign(c,{ resp, comp, validos, tCli: n? c.CLIENTE/n : 0, tResp: n? resp/n : 0, tCor: n? c.CORRETOR/n : 0, tCliV: validos? c.CLIENTE/validos : 0 });
+  return Object.assign(c,{ resp, comp, validos, parou: parouLs.length, parouLs, tCli: n? c.CLIENTE/n : 0, tResp: n? resp/n : 0, tCor: n? c.CORRETOR/n : 0, tCliV: validos? c.CLIENTE/validos : 0 });
 }
 function pct1(x){ return ((x||0)*100).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1})+"%"; }
 function pcts(v,m,soLeads){
@@ -393,18 +405,53 @@ function pcts(v,m,soLeads){
 }
 function dl(v,m){ return pctT(m.n? v/m.n : 0)+' dos leads'; }
 function dlv(v,m){ return dl(v,m)+' · '+pctT(m.validos? v/m.validos : 0)+' dos válidos'; }
-function kpis(m){
-  const k=(n,r,sub,sw)=>'<div class="kpi">'+(sw?'<i class="sw '+sw+'"></i>':'')+'<div class="n">'+n+'</div><div class="r">'+r+'</div>'+(sub||'')+'</div>';
+function kpis(m, nome){
+  const k=(n,r,sub,sw,clique)=>'<div class="kpi'+(clique?' clic" role="button" tabindex="0" onclick="'+clique+'" onkeydown="if(event.key===\'Enter\')'+clique+'" title="Ver em que etapa pararam':'')+'">'+(sw?'<i class="sw '+sw+'"></i>':'')+'<div class="n">'+n+'</div><div class="r">'+r+'</div>'+(sub||'')+'</div>';
   return '<div class="kpis">'+
     k(m.n,"Leads captados")+
     k(m.validos,"Leads válidos",pcts(m.validos,m,true))+
+    k(m.INV,"Sem número válido / sem conversa",pcts(m.INV,m,true),"sw-nc")+
     k(m.CLIENTE,"Clientes",pcts(m.CLIENTE,m),"sw-cli")+
     k(m.comp,"Finalizaram o fluxo",pcts(m.comp,m))+
+    k(m.parou,"Pararam no meio ›",pcts(m.parou,m),"",m.parou? 'abrirParadas('+regParadas(nome||"Campanha",m.parouLs)+')' : '')+
     k(m.CORRETOR,"Corretores",pcts(m.CORRETOR,m),"sw-cor")+
-    (m["RESPONDEU E PAROU"]? k(m["RESPONDEU E PAROU"],"Respondeu e parou",pcts(m["RESPONDEU E PAROU"],m,true),"sw-par") : "")+
     k(m["SEM RESPOSTA"],"Sem resposta",pcts(m["SEM RESPOSTA"],m,true),"sw-sr")+
-    k(m.INV,"Sem número válido / sem conversa",pcts(m.INV,m,true),"sw-nc")+
   '</div>';
+}
+
+/* ===================== ONDE PARARAM (v6.3) =====================
+   A etapa gravada vem do aviso da HyperFlow ("Disparo: Pendente · renda", "Disparo: Recusou · Nao concordou ...").
+   Sem o detalhe, a etapa seguinte à última concluída é onde a pessoa parou. */
+const ETAPA_NOME={lead1:"Aceitar as perguntas",lgpd:"LGPD",renda:"Renda",profissao:"Profissão",preferencia:"Preferência de contato"};
+const ORDEM_PARADA=["Parou em: Aceitar as perguntas","Não quis responder as perguntas","Parou em: LGPD","Recusou o LGPD","Parou em: Renda","Parou em: Profissão","Parou em: Preferência de contato"];
+function semAcento(s){ return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,""); }
+function etapaParada(l){
+  const e=String(l.etapa||""), n=semAcento(e).toUpperCase();
+  const det=semAcento((e.split(" · ")[1]||"").trim()).toLowerCase();
+  const nomeDet=ETAPA_NOME[det]||det;
+  if(/RECUSOU/.test(n)) return /LGPD|USO DOS DADOS/.test(n)? "Recusou o LGPD" : /NAO QUIS/.test(n)? "Não quis responder as perguntas" : "Recusou (sem detalhe)";
+  if(/FORA DO ROTEIRO/.test(n)) return "Saiu do roteiro"+(det? " em "+nomeDet : "");
+  if(/PENDENTE/.test(n)) return det? "Parou em: "+nomeDet : "Parou (etapa não informada)";
+  if(/CONCORDOU/.test(n)) return "Parou em: Renda";
+  if(/ACEITOU/.test(n)) return "Parou em: LGPD";
+  if(/RESPONDEU/.test(n)) return "Parou em: Aceitar as perguntas";
+  return "Sem detalhe (leitura antiga)";
+}
+function regParadas(nome, ls){ ST._paradas=ST._paradas||[]; return ST._paradas.push({nome, ls})-1; }
+function abrirParadas(i){
+  const reg=(ST._paradas||[])[i]; if(!reg) return;
+  const g={}; reg.ls.forEach(l=>{ const e=etapaParada(l); (g[e]=g[e]||[]).push(l); });
+  const ordem=e=>{ const k=ORDEM_PARADA.indexOf(e); return k<0? 50+(e.startsWith("Saiu")?0:10) : k; };
+  const linhas=Object.keys(g).sort((a,b)=>ordem(a)-ordem(b)||g[b].length-g[a].length), tot=reg.ls.length, max=Math.max(...linhas.map(e=>g[e].length),1);
+  const h='<div class="modal-fundo" onclick="if(event.target===this)fecharCard()"><div class="modal" role="dialog" aria-modal="true" aria-label="Onde pararam">'+
+    '<div class="modal-cab"><div style="min-width:0"><div class="r-tipo">Pararam no meio do fluxo</div><div class="cond" style="font-size:22px;font-weight:800;line-height:1.1;overflow-wrap:anywhere">'+escA(reg.nome)+'</div>'+
+    '<div class="dica">'+tot+' leads · '+txtPeriodo()+' · % sobre os que pararam</div></div><button class="btn" onclick="fecharCard()" aria-label="Fechar">✕</button></div>'+
+    '<div class="paradas">'+linhas.map(e=>'<details><summary><span class="pe">'+escA(e)+'</span><span class="pb"><i style="width:'+(g[e].length*100/max)+'%"></i></span><b>'+pct1(g[e].length/tot)+'</b><span class="muted">'+g[e].length+'</span></summary>'+
+      '<ul>'+g[e].sort((a,b)=>(b.t||"").localeCompare(a.t||"")).map(l=>'<li>'+escA(l.nome||"—")+' <span class="muted">· '+escA(l.tel||"")+' · '+fmtDH(l.t)+'</span></li>').join("")+'</ul></details>').join("")+'</div>'+
+    '<p class="dica" style="margin-top:10px">Clique na etapa para ver os nomes. "Sem detalhe (leitura antiga)" são leads lidos antes de 01/12, pela leitura das Oportunidades.</p>'+
+  '</div></div>';
+  let el=document.getElementById("card-anuncio"); if(!el){ el=document.createElement("div"); el.id="card-anuncio"; document.body.appendChild(el); }
+  el.innerHTML=h; document.body.style.overflow="hidden"; const b=el.querySelector(".modal .btn"); b&&b.focus();
 }
 
 /* ===================== META (v6) ===================== */
@@ -460,8 +507,9 @@ function custos(m, G){
   const dest=(r,n,p)=>'<div class="dest custo"><div class="r">'+r+'</div><div class="n">'+n+'</div><div class="p">'+p+'</div></div>';
   return '<div class="fg-t">Custo na Meta <small>'+txtPeriodo()+'</small></div><div class="destaques">'+
     dest("Investido",fmtR(G.g),fmtN(G.i)+" impressões · "+fmtN(G.k)+" cliques no link")+
-    dest("Custo por lead",c(m.n),m.n+" leads"+(m.validos!==m.n? ' · '+c(m.validos)+' por lead válido':''))+
-    dest("Custo por cliente",c(m.CLIENTE),m.CLIENTE+" clientes")+
+    dest("Custo por lead",c(m.n),m.n+" leads captados")+
+    dest("Custo por lead válido",c(m.validos),m.validos+" leads com número válido")+
+    dest("Custo por cliente total",c(m.CLIENTE),m.CLIENTE+" clientes")+
     dest("Custo por cliente que finalizou o fluxo",c(m.comp),m.comp+" finalizaram o fluxo")+
   '</div>'+(G.g===0? '<p class="dica" style="margin-top:6px">Nenhum gasto da Meta casou com estes leads no período (campanha com outro nome na conta de anúncios?).</p>':'');
 }
@@ -520,12 +568,14 @@ function tabelaGrupo(id, linhas, titulo){
   const th=(k,r,t)=>'<th class="num ord" onclick="ordenar(\''+id+'\',\''+k+'\')" title="'+(t||"Ordenar")+'">'+r+(ord===k?(ORD_ASC[k]?' ▴':' ▾'):'')+'</th>';
   const meta=metaOk();
   return '<div class="tbl-wrap"><table><thead><tr><th>'+titulo+'</th>'+th("tResp","Respostas")+th("n","Leads")+
-    '<th style="min-width:140px">Composição</th>'+th("CLIENTE","Clientes")+th("comp","Finalizaram")+th("CORRETOR","Corretores")+th("RESPONDEU E PAROU","Parou")+th("SEM RESPOSTA","Sem resp.")+
-    th("INV","Sem nº válido")+(meta? th("gasto","Investido")+th("cpl","Custo/lead","Ordenar (menor primeiro)")+th("cpc","Custo/cliente","Ordenar (menor primeiro)") : '')+'</tr></thead><tbody>'+
+    '<th style="min-width:140px">Composição</th>'+th("CLIENTE","Clientes")+th("comp","Finalizaram")+th("CORRETOR","Corretores")+th("parou","Pararam no meio")+th("SEM RESPOSTA","Sem resp.")+
+    th("INV","Sem nº válido")+(meta? th("gasto","Investido")+th("cpl","Custo/lead","Ordenar (menor primeiro)")+th("cpc","Custo/cliente total","Ordenar (menor primeiro)") : '')+'</tr></thead><tbody>'+
     linhas.map(g=>'<tr><td class="nome">'+celNome(id,g)+'</td>'+
       '<td class="num" title="Responderam na HyperFlow (cliente + corretor + respondeu e parou) ÷ leads">'+(g.n? '<b>'+pctT(g.resp/g.n)+'</b><br><span class="muted" style="font-size:11px">'+g.resp+' de '+g.n+'</span>' : '<span class="muted">—</span>')+'</td>'+
       '<td class="num"><b>'+g.n+'</b></td><td>'+pilha(g)+'</td>'+
-      ["CLIENTE","comp","CORRETOR","RESPONDEU E PAROU","SEM RESPOSTA","INV"].map(k=>'<td class="num">'+(g[k]||'<span class="muted">0</span>')+(g[k]&&g.n?' <span class="muted">'+pct(g[k],g.n)+'%</span>':'')+'</td>').join("")+
+      ["CLIENTE","comp","CORRETOR","parou","SEM RESPOSTA","INV"].map(k=>'<td class="num">'+
+        (k==="parou"&&g.parou? '<button class="lnk" onclick="abrirParadas('+regParadas(g.nome,g.parouLs)+')" title="Ver em que etapa pararam">'+g.parou+'</button>' : (g[k]||'<span class="muted">0</span>'))+
+        (g[k]&&g.n?' <span class="muted">'+pct(g[k],g.n)+'%</span>':'')+'</td>').join("")+
       (meta? '<td class="num">'+(g.G? fmtR(g.G.g) : '—')+'</td><td class="num">'+fmtR(g.cpl)+'</td><td class="num"><b>'+fmtR(g.cpc)+'</b></td>' : '')+
     '</tr>').join("")+
   '</tbody></table></div>';
@@ -578,7 +628,7 @@ function filtroPeriodo(){
     '<span class="hspace"></span><a class="btn peq" href="'+escA(ST.C.planilha)+'" target="_blank" rel="noopener">Abrir planilha ↗</a><button class="btn peq" onclick="carregarCampanhas(true)">↻ Atualizar</button></div>';
 }
 function desenharCampanhas(listaAberta){
-  const C=ST.C; if(!C) return; ST._cards=[];
+  const C=ST.C; if(!C) return; ST._cards=[]; ST._paradas=[];
   const abas=[{nome:"__dec",rot:"★ Decisões",cls:"dec"},{nome:"__comp",rot:"Comparativo"}].concat(C.abas.map(a=>({nome:a.nome,rot:a.rot||a.nome})));
   ST._abas=abas.map(a=>a.nome);
   let h='<div class="subabas" role="tablist" aria-label="Sub-abas de Campanhas"><span class="rot">Campanhas ›</span>'+abas.map((a,i)=>'<button class="subaba '+(a.cls||"")+'" role="tab" aria-selected="'+(ST.aba===a.nome)+'" onclick="ST.aba=ST._abas['+i+'];desenharCampanhas()">'+escA(a.rot)+'</button>').join("")+'</div>';
@@ -588,7 +638,7 @@ function desenharCampanhas(listaAberta){
   else{
     const A=C.abas.find(a=>a.nome===ST.aba); const leads=A.leads.filter(noPeriodo); const m=metricas(leads), F=filtroLeads(A.leads);
     const ini=leads.map(l=>l.t).filter(Boolean).sort();
-    h+='<div class="painel"><div class="tit"><span class="cond">'+escA(rotCamp(A.nome))+'</span><em>aba da planilha: '+escA(A.nome)+(ini.length?' · '+fmtD(ini[0])+' a '+fmtD(ini[ini.length-1]):"")+'</em></div>'+kpis(m)+
+    h+='<div class="painel"><div class="tit"><span class="cond">'+escA(rotCamp(A.nome))+'</span><em>aba da planilha: '+escA(A.nome)+(ini.length?' · '+fmtD(ini[0])+' a '+fmtD(ini[ini.length-1]):"")+'</em></div>'+kpis(m, rotCamp(A.nome))+
       '<div style="margin-top:14px">'+legenda()+pilha(m,true)+'</div>'+custos(m, gasto(F))+'</div>';
     h+='<div class="painel"><div class="tit"><span class="cond">Desempenho dos anúncios</span><em>clique no anúncio para ver a capa, o custo e a captação dia a dia</em></div>'+legenda()+tabelaGrupo("ad",soMeta(grupos(leads,"ad",F),F,"ad"),"Anúncio")+'</div>';
     h+='<div class="painel"><div class="tit"><span class="cond">Desempenho dos conjuntos</span><em>clique no conjunto para ver os anúncios dele</em></div>'+tabelaGrupo("set",soMeta(grupos(leads,"adset",F),F,"adset"),"Conjunto")+'</div>';
@@ -623,7 +673,7 @@ function tabelaDecisao(lista, media, titulo, campo, aba){
   lista.sort((a,b)=>a.v.ord-b.v.ord || b.tCli-a.tCli || b.n-a.n);
   const meta=metaOk();
   return '<div class="tbl-wrap"><table><thead><tr><th>Decisão</th><th>'+titulo+'</th><th>Leads</th><th>Responderam</th><th>Clientes</th><th>Taxa de cliente</th><th>Finalizaram o fluxo</th><th>Corretores</th>'+
-    (meta?'<th>Investido</th><th>Custo por lead</th><th>Custo por cliente</th>':'')+'<th>Por quê</th></tr></thead><tbody>'+
+    (meta?'<th>Investido</th><th>Custo por lead</th><th>Custo por cliente total</th>':'')+'<th>Por quê</th></tr></thead><tbody>'+
     lista.map(g=>'<tr><td><span class="vered v-'+g.v.id+'">'+g.v.rot+'</span>'+(g.CORRETOR>g.CLIENTE&&g.CORRETOR>=3?'<br><span class="tag-cor">atrai mais corretor</span>':'')+'</td>'+
       '<td class="nome">'+(campo==="ad"? '<div class="cnome">'+thumb(g.nome,g.adIds)+linkGrupo("ad",g.nome,aba,g)+'</div>' : linkGrupo("adset",g.nome,aba,g))+'</td><td class="num">'+g.n+'</td>'+
       '<td class="num">'+g.resp+' <span class="muted">'+pctT(g.tResp)+'</span></td>'+
@@ -643,7 +693,7 @@ function decisoes(){
   const dest=(cls,r,n,p)=>'<div class="dest '+cls+'"><div class="r">'+r+'</div><div class="n">'+n+'</div><div class="p">'+p+'</div></div>';
   let h='<div class="painel"><div class="tit"><span class="cond">O que está dando retorno</span><em>só a campanha atual'+(atual?' (aba '+escA(atual.nome)+')':'')+' · '+txtPeriodo()+'</em></div><div class="destaques">'+
     dest("", "Taxa de cliente", pctT(M.tCli), M.CLIENTE+" clientes em "+M.n+" leads · "+pctT(M.tCliV)+" dos válidos")+
-    (G&&G.g? dest("", "Custo por cliente", fmtR(M.CLIENTE? G.g/M.CLIENTE : null), fmtR(G.g)+" investidos") : dest("", "Taxa de resposta", pctT(M.tResp), M.resp+" responderam a HyperFlow"))+
+    (G&&G.g? dest("", "Custo por cliente total", fmtR(M.CLIENTE? G.g/M.CLIENTE : null), fmtR(G.g)+" investidos") : dest("", "Taxa de resposta", pctT(M.tResp), M.resp+" responderam a HyperFlow"))+
     (melhor? dest("bom","Melhor anúncio",escA(melhor.nome),pctT(melhor.tCli)+" viram cliente ("+melhor.CLIENTE+" de "+melhor.n+")"+cx(melhor)) : dest("","Melhor anúncio","—","nenhum anúncio com "+DEC.min+"+ leads"))+
     (pior&&pior!==melhor? dest("ruim","Pior anúncio",escA(pior.nome),pctT(pior.tCli)+" viram cliente ("+pior.CLIENTE+" de "+pior.n+")"+cx(pior)) : "")+
   '</div></div>';
@@ -665,6 +715,7 @@ function funil(M){
     linha("Responderam",M.resp,M.n,dlv(M.resp,M))+
     linha("Clientes",M.CLIENTE,M.n,dlv(M.CLIENTE,M))+
     linha("Finalizaram o fluxo",M.comp,M.n,dlv(M.comp,M))+
+    (M.parou? linha('<button class="lnk" onclick="abrirParadas('+regParadas("Campanha atual",M.parouLs)+')">Pararam no meio ›</button>',M.parou,M.n,dlv(M.parou,M)) : '')+
     linha("Corretores",M.CORRETOR,M.n,dlv(M.CORRETOR,M))+
     linha("Sem resposta",M["SEM RESPOSTA"],M.n,dlv(M["SEM RESPOSTA"],M))+
     linha("Sem número válido / sem conversa",M.INV,M.n,dl(M.INV,M),true)+
@@ -677,7 +728,7 @@ function semanas(ls, F){
   const ks=Object.keys(g).sort(); if(!ks.length) return '<p class="dica">Sem datas.</p>';
   const meta=metaOk();
   let ant=null;
-  return '<div class="tbl-wrap"><table><thead><tr><th>Semana (seg)</th><th>Leads</th><th>Clientes</th><th>Taxa de cliente</th><th>Corretores</th><th>Taxa de resposta</th>'+(meta?'<th>Investido</th><th>Custo por cliente</th>':'')+'<th>vs. semana anterior</th></tr></thead><tbody>'+
+  return '<div class="tbl-wrap"><table><thead><tr><th>Semana (seg)</th><th>Leads</th><th>Clientes</th><th>Taxa de cliente</th><th>Corretores</th><th>Taxa de resposta</th>'+(meta?'<th>Investido</th><th>Custo por cliente total</th>':'')+'<th>vs. semana anterior</th></tr></thead><tbody>'+
     ks.map(k=>{ const m=metricas(g[k]); let vs='<span class="muted">—</span>';
       if(ant && ant.n>=5 && m.n>=5){ const d=(m.tCli-ant.tCli)*100; vs=Math.abs(d)<1?'<span class="muted">igual</span>':(d>0?'<span style="color:var(--ok);font-weight:700">▲ '+d.toFixed(1).replace(".",",")+' p.p.</span>':'<span style="color:var(--div);font-weight:700">▼ '+(-d).toFixed(1).replace(".",",")+' p.p.</span>'); }
       const G=meta? gasto(Object.assign({},F,{de:k,ate:fimSem(k)})) : null;
@@ -713,7 +764,7 @@ function cardGrupo(i){
         (a.lnk?'<a class="btn peq" style="margin-top:10px" href="'+escA(a.lnk)+'" target="_blank" rel="noopener">Ver o anúncio na Meta ↗</a>':'')+'</div></div>';
     } else if(metaOk()) topo='<p class="dica" style="margin:10px 0">Anúncio não encontrado na conta de anúncios da Meta com esse nome.</p>';
   }
-  const meta=G? dest("Investido",fmtR(G.g),fmtN(G.i)+" impressões")+dest("Custo por lead",fmtR(m.cpl),G.l? G.l+" leads contados pela Meta":"")+dest("Custo por cliente",fmtR(m.cpc),"")+dest("Custo por cliente que finalizou o fluxo",fmtR(m.cpf),"")+
+  const meta=G? dest("Investido",fmtR(G.g),fmtN(G.i)+" impressões")+dest("Custo por lead",fmtR(m.cpl),G.l? G.l+" leads contados pela Meta":"")+dest("Custo por cliente total",fmtR(m.cpc),"")+dest("Custo por cliente que finalizou o fluxo",fmtR(m.cpf),"")+
       dest("Cliques no link",fmtN(G.k),"CTR "+pctT(G.i? G.k/G.i : 0))+dest("CPM",fmtR(G.i? G.g*1000/G.i : null),"custo por mil impressões")+dest("Custo por clique",fmtR(G.k? G.g/G.k : null),"") : "";
   let h='<div class="modal-fundo" onclick="if(event.target===this)fecharCard()"><div class="modal" role="dialog" aria-modal="true" aria-label="'+(campo==="ad"?"Anúncio ":"Conjunto ")+escA(c.nome)+'">'+
     '<div class="modal-cab"><div style="min-width:0"><div class="r-tipo">'+(campo==="ad"?"Anúncio":"Conjunto (público)")+'</div><div class="cond" style="font-size:22px;font-weight:800;line-height:1.1;overflow-wrap:anywhere">'+escA(c.nome)+'</div>'+
@@ -758,7 +809,7 @@ function comparativo(){
     return '<div class="tbl-wrap"><table><thead><tr><th>Anúncio</th><th class="num">'+(cls==="CLIENTE"?"Clientes":"Corretores")+'</th><th style="min-width:120px"></th><th class="num">% dos leads do anúncio</th></tr></thead><tbody>'+
       g.map(x=>'<tr><td class="nome">'+escA(x.nome)+'</td><td class="num"><b>'+x[cls]+'</b></td><td><div class="pilha"><i class="'+(cls==="CLIENTE"?"sw-cli":"sw-cor")+'" style="flex:'+x[cls]+'"></i><i style="flex:'+(max-x[cls])+';background:transparent"></i></div></td><td class="num">'+pct(x[cls],x.n)+'% <span class="muted">de '+x.n+'</span></td></tr>').join("")+'</tbody></table></div>';
   };
-  return '<div class="painel"><div class="tit"><span class="cond">Todas as campanhas</span><em>'+C.abas.length+' abas de campanha</em></div>'+kpis(tot)+custos(tot,gasto(Ftot))+'</div>'+
+  return '<div class="painel"><div class="tit"><span class="cond">Todas as campanhas</span><em>'+C.abas.length+' abas de campanha</em></div>'+kpis(tot,"Todas as campanhas")+custos(tot,gasto(Ftot))+'</div>'+
     '<div class="painel"><div class="tit"><span class="cond">Campanha × resultado</span></div>'+legenda()+tabelaGrupo("aba",porAba,"Campanha")+'</div>'+
     '<div class="dois"><div class="painel"><div class="tit"><span class="cond">Anúncios que mais geram clientes</span></div>'+rank("CLIENTE")+'</div>'+
     '<div class="painel"><div class="tit"><span class="cond">Anúncios que mais geram corretores</span></div>'+rank("CORRETOR")+'</div></div>'+

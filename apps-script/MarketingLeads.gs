@@ -85,6 +85,10 @@
  *   Nunca rebaixa (SEM RESPOSTA < RESPONDEU E PAROU < CLIENTE/CORRETOR < CLIENTE completo) e nunca mexe em MANUAL.
  *   Lead da planilha desde MK_EVENTOS_DESDE, com telefone e sem nenhum aviso há 1 h, aparece como SEM RESPOSTA.
  *
+ * mk8 (04/12/2026): o aviso traz também ultima_etapa (Pendente / Fora do roteiro) e motivo (Recusou: LGPD ou não quis
+ *   seguir); vão gravados na etapa ("Disparo: Pendente · renda") para a página mostrar ONDE cada lead parou.
+ *   Fora do roteiro de quem já é cliente (não finalizado) atualiza a etapa sem trocar o tipo.
+ *
  * COMO INSTALAR (projeto PORTAL-LEITURA — o da URL padrão do portal):
  *   1) Arquivo novo "MarketingLeads" (script) com este conteúdo.
  *   2) Melhorias.gs — DENTRO de melhoriasRotear_, junto dos outros ganchos:
@@ -98,7 +102,7 @@
  *      ACESSOS e marcar em quem usa (Hudson, marketing).
  *************************************************************************/
 
-var MK_VERSAO = "mk7";
+var MK_VERSAO = "mk8";
 var MK_ACESSO = "ANÁLISE DE MARKETING";
 var MK_FUSO = "America/Sao_Paulo";
 
@@ -927,10 +931,16 @@ function mkEvento_(ssM, p) {
     if (atual && atual.fonte === "MANUAL") return { ok: true, ignorado: "correção manual" };
     var rn = (MK_RANK[t.tipo] || 0) + (t.completo ? 1 : 0);
     var ra = atual ? (MK_RANK[atual.tipo] || 0) + (atual.tipo === "CLIENTE" && atual.completo ? 1 : 0) : -1;
-    if (atual && rn < ra) return { ok: true, ignorado: "não rebaixa " + atual.tipo };
+    var det = String(p.ultima_etapa || p.motivo || "").replace(/\{\{[^}]*\}\}/g, "").trim();   // mk8
+    var etapaTxt = "Disparo: " + String(p.etapa || "").slice(0, 60) + (det ? " · " + det.slice(0, 50) : "");
+    if (atual && rn < ra) {
+      /* mk8: quem já é cliente (sem finalizar) e sai do roteiro: guarda onde parou, sem rebaixar o tipo */
+      if (atual.tipo === "CLIENTE" && !atual.completo && t.tipo === "RESPONDEU E PAROU") t = { tipo: "CLIENTE", completo: false };
+      else return { ok: true, ignorado: "não rebaixa " + atual.tipo };
+    }
     var n = mkGravarHyper_(ssM, [{ k: k, nome: p.nome || (atual && atual.nome) || "", tipo: t.tipo, completo: t.completo,
-      etapa: "Disparo: " + String(p.etapa || "").slice(0, 60), fonte: "HYPERFLOW-EVENTOS", at: mkAgora_(), por: "HyperFlow" }], null);
-    return { ok: true, gravados: n, tipo: t.tipo, completo: t.completo };
+      etapa: etapaTxt, fonte: "HYPERFLOW-EVENTOS", at: mkAgora_(), por: "HyperFlow" }], null);
+    return { ok: true, gravados: n, tipo: t.tipo, completo: t.completo, etapa: etapaTxt };
   } finally { lock.releaseLock(); }
 }
 /* teste pelo editor: simula o aviso da HyperFlow para um telefone (não grava se for MANUAL) */
