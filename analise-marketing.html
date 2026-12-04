@@ -218,6 +218,12 @@ details.lista>summary::-webkit-details-marker{display:none}
 .fg-t{margin:14px 0 8px;padding-bottom:3px;border-bottom:1px solid var(--border2);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text3)}
 .fg-t small{font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;margin-left:6px}
 .dest.custo{border-left:4px solid var(--azul)}
+/* v6.6 propostas e vendas × campanhas */
+button.dest{font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:44px;border-left:4px solid var(--verde)}
+button.dest:hover{border-color:var(--verde)}
+.xo{padding:3px 0;min-width:220px}.xo+.xo{border-top:1px dashed var(--border2)}
+.xt{display:inline-block;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:800;background:var(--bg3);color:var(--text3)}.xt.ok{background:var(--verde);color:#fff}
+.xh{margin:16px 0 6px;font-size:14px}
 .capa{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:16px;margin-top:12px;align-items:start}
 .capa img{width:100%;max-height:380px;object-fit:contain;border-radius:10px;border:1px solid var(--border2);background:var(--bg3);display:block}
 .semcapa{border:1px dashed var(--border);border-radius:10px;padding:40px 10px;text-align:center;color:var(--text3);font-size:12.5px}
@@ -288,7 +294,7 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
  * Servidor: apps-script/MarketingLeads.gs (PORTAL-LEITURA). Acesso:
  * "ANÁLISE DE MARKETING" na coluna ACESSOS do LOGINS (ADM/MASTER sempre).
  * ============================================================================ */
-const PAGINA_VERSAO = "v6.5";
+const PAGINA_VERSAO = "v6.6";
 const SESS = exigirSessao();
 const $ = s => document.querySelector(s);
 const escA = s => String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -449,6 +455,115 @@ function abrirParadas(i){
     '<div class="paradas">'+linhas.map(e=>'<details><summary><span class="pe">'+escA(e)+'</span><span class="pb"><i style="width:'+(g[e].length*100/max)+'%"></i></span><b>'+pct1(g[e].length/tot)+'</b><span class="muted">'+g[e].length+'</span></summary>'+
       '<ul>'+g[e].sort((a,b)=>(b.t||"").localeCompare(a.t||"")).map(l=>'<li>'+escA(l.nome||"—")+' <span class="muted">· '+escA(l.tel||"")+' · '+fmtDH(l.t)+'</span></li>').join("")+'</ul></details>').join("")+'</div>'+
     '<p class="dica" style="margin-top:10px">Clique na etapa para ver os nomes. "Sem detalhe (leitura antiga)" são leads lidos antes de 01/12, pela leitura das Oportunidades.</p>'+
+  '</div></div>';
+  let el=document.getElementById("card-anuncio"); if(!el){ el=document.createElement("div"); el.id="card-anuncio"; document.body.appendChild(el); }
+  el.innerHTML=h; document.body.style.overflow="hidden"; const b=el.querySelector(".modal .btn"); b&&b.focus();
+}
+
+/* ===================== v6.6 (04/12/26, pedido do Morais) — PROPOSTAS E VENDAS × CAMPANHAS =====================
+   Quem mandou proposta (aba Propostas do simulador) e quem comprou (banco de vendas do condomínio) já tinha
+   interagido com alguma campanha? Contatos de TODAS as abas da planilha de marketing (Meta antiga e atual, Site e
+   os repassados às imobiliárias — Apps Script mk9, mkContatos). Sem repetir pessoas: propostas agrupadas pelo CPF
+   do proponente (a mesma pessoa com 3 propostas conta 1), vendas pelo CPF do proponente.
+   Bate por TELEFONE (DDD + 8 últimos dígitos), E-MAIL ou NOME COMPLETO, olhando proponente, cônjuge e 2º/3º
+   comprador. Telefone e e-mail de CORRETOR não contam (tem venda com o WhatsApp do corretor no lugar do cliente).
+   Telefone igual com 1º nome diferente, ou só nome parecido, vai para "a conferir" e não entra na conta.
+   Custo: investido em TODAS as campanhas da conta na Meta ÷ propostas / vendas que passaram pelas campanhas. */
+const X={ st:"", r:null, erro:"" };
+const xNome=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().replace(/[^A-Z ]/g," ").replace(/\s+/g," ").trim();
+const X_STOP=new Set(["DE","DA","DO","DOS","DAS","E"]);
+const xTok=s=>xNome(s).split(" ").filter(t=>t&&!X_STOP.has(t));
+const xTel=s=>{ let d=String(s||"").replace(/\D/g,""); if(d.length>11&&d.startsWith("55")) d=d.slice(2); return d.length<10? "" : d.slice(0,2)+d.slice(-8); };
+const xMail=s=>String(s||"").trim().toLowerCase().replace(/,/g,".").replace(/\+[^@]*@/,"@");
+const xCpf=s=>String(s||"").replace(/\D/g,"");
+function xVal(l,nome){ const v=l&&l.v||{}; let x=v[nome];
+  if(x===undefined){ const a=xNome(nome); const k=Object.keys(v).find(k=>xNome(k)===a); x=k===undefined? null : v[k]; }
+  if(x==null) return ""; if(typeof x==="object") return String(x.nome||x.name||x.start||""); return String(x).trim(); }
+function xRotAba(a){ return a==="Site"? "Site" : a==="LEADS CLIENTES"? "Repassados às imobiliárias" : (ST.rot&&ST.rot[a]? ST.rot[a]+" ("+a+")" : a==="Página1"? "1ª campanha (Página1)" : a); }
+
+async function carregarCruz(forcar){
+  if(X.st==="carregando") return;
+  X.st="carregando"; pintarCruz();
+  const [c,p,v]=await Promise.all([api({action:"mkContatos",forcar:!!forcar}), api({action:"simsPropostas"}), api({action:"simsVendasCond"})]);
+  if(!c.ok){ X.st="erro"; X.erro= c.erro==="ACAO_DESCONHECIDA"? "Falta publicar a versão nova do Apps Script (mk9)." : msgErro(c.erro); pintarCruz(); return; }
+  X.r=cruzar(c.contatos||[], p&&p.propostas? p.propostas : null, v&&v.ok&&Array.isArray(v.linhas)? v.linhas : null);
+  X.r.semProp=!(p&&p.propostas); X.r.semVend=!(v&&v.ok);
+  X.st="ok"; pintarCruz();
+}
+function cruzar(contatos, propostas, vendas){
+  const porTel={}, porMail={}, porNome={};
+  contatos.forEach(c=>{ if(c.k) (porTel[c.k]=porTel[c.k]||[]).push(c); const e=xMail(c.e); if(e) (porMail[e]=porMail[e]||[]).push(c);
+    const n=xTok(c.nome); if(n.length>=2) (porNome[n.join(" ")]=porNome[n.join(" ")]||[]).push(c); c._t=n; });
+  /* telefones e e-mails de corretor não identificam cliente */
+  const exTel=new Set(), exMail=new Set();
+  (propostas||[]).forEach(p=>{ const t=xTel(p.celularCorretor||(p.dados||{}).celularCorretor); if(t) exTel.add(t); });
+  (vendas||[]).forEach(l=>{ const t=xTel(xVal(l,"CELULAR CORRETOR")); if(t) exTel.add(t); const e=xMail(xVal(l,"EMAIL CORRETOR")); if(e) exMail.add(e); });
+  function bate(pes){
+    const pt=xTok(pes.nome), achou=new Map(), duv=new Map();
+    const add=(m,c,por)=>{ const k=c.aba+"|"+c.t+"|"+c.nome; const o=m.get(k)||{c,por:new Set()}; o.por.add(por); m.set(k,o); };
+    const mesmo1=c=>!c._t.length || !pt.length || c._t[0]===pt[0] || pt.includes(c._t[0]);
+    const t=xTel(pes.tel); if(t && !exTel.has(t)) (porTel[t]||[]).forEach(c=> mesmo1(c)? add(achou,c,"telefone") : add(duv,c,"telefone igual, nome diferente"));
+    const e=xMail(pes.email); if(e && !exMail.has(e)) (porMail[e]||[]).forEach(c=>add(achou,c,"e-mail"));
+    if(pt.length>=2) (porNome[pt.join(" ")]||[]).forEach(c=>add(achou,c,"nome completo"));
+    if(pt.length>=2) contatos.forEach(c=>{ const n=c._t; if(n.length<2||n[0]!==pt[0]||!n.slice(1).every(x=>pt.includes(x))) return;
+      const k=c.aba+"|"+c.t+"|"+c.nome; if(achou.has(k)) achou.get(k).por.add("nome"); else if(n.length>=3) add(duv,c,"nome parecido"); });
+    achou.forEach((v,k)=>duv.delete(k));
+    return { achou:[...achou.values()], duv:[...duv.values()] };
+  }
+  function grupo(lista){   /* lista de {chave, rot, data, info, pessoas:[{papel,nome,tel,email,cpf}]} → pessoas únicas */
+    const G=new Map();
+    lista.forEach(x=>{ const g=G.get(x.chave)||{chave:x.chave, nome:x.rot, itens:[], pessoas:new Map()}; g.itens.push(x);
+      x.pessoas.forEach(p=>{ if(!p.nome&&!p.tel&&!p.email) return; const k=xCpf(p.cpf)||xNome(p.nome)||xTel(p.tel); const o=g.pessoas.get(k);
+        if(!o) g.pessoas.set(k,Object.assign({},p)); else ["tel","email","cpf"].forEach(f=>{ if(!o[f]&&p[f]) o[f]=p[f]; }); });
+      G.set(x.chave,g); });
+    const out=[...G.values()].map(g=>{ g.itens.sort((a,b)=>(a.data||"").localeCompare(b.data||"")); g.data=g.itens[0].data;
+      g.bates=[]; g.duvs=[]; g.pessoas.forEach(p=>{ const b=bate(p); b.achou.forEach(a=>g.bates.push(Object.assign({p},a))); b.duv.forEach(a=>g.duvs.push(Object.assign({p},a))); });
+      g.bates.sort((a,b)=>(a.c.t||"").localeCompare(b.c.t||"")); g.ok=g.bates.length>0; g.antes=g.ok && (g.bates[0].c.t||"").slice(0,10)<=(g.data||"9").slice(0,10); return g; });
+    return out.sort((a,b)=>(b.ok-a.ok)||(b.data||"").localeCompare(a.data||""));
+  }
+  const P = propostas? grupo(propostas.map(p=>{ const d=p.dados||{}; return { chave: xCpf(p.cpf)||xNome(p.cliente), rot: p.cliente||"—", data: String(p.criadoEm||"").slice(0,10),
+      info: "Unid. "+(p.unidade||"?")+" · "+(p.status||"")+" · "+fmtD(p.criadoEm),
+      pessoas:[ {papel:"Proponente", nome:p.cliente, cpf:p.cpf, tel:d.celular||d.telefone, email:d.emailProponente},
+                {papel:d.maisDeUmComprador?"2º comprador":"Cônjuge", nome:d.conjuge, cpf:d.cpfConjuge, tel:d.celularConjuge, email:d.emailConjuge} ] }; })) : [];
+  const V = vendas? grupo(vendas.map(l=>{ const pes=[ {papel:"Proponente", nome:xVal(l,"PROPONENTE"), cpf:xVal(l,"CPF PROPONENTE"), tel:xVal(l,"Nº Whatsapp"), email:xVal(l,"Email")},
+        {papel:"Cônjuge", nome:xVal(l,"CONJUGE"), cpf:xVal(l,"CPF CONJUGE"), tel:xVal(l,"CELULAR CONJUGE"), email:xVal(l,"EMAIL CONJUGE")} ];
+      [1,2,3].forEach(n=>{ pes.push({papel:(n+1)+"º comprador", nome:xVal(l,"COMPRADOR "+n), cpf:xVal(l,"CPF COMPRADOR "+n), tel:xVal(l,"CELULAR COMPRADOR "+n), email:xVal(l,"EMAIL COMPRADOR "+n)});
+        pes.push({papel:"Cônjuge do "+(n+1)+"º comprador", nome:xVal(l,"CONJUGE DO COMPRADOR "+n), cpf:xVal(l,"CPF CONJUGE DO COMPRADOR "+n), tel:"", email:xVal(l,"EMAIL CONJUGE DO COMPRADOR "+n)}); });
+      const dv=xVal(l,"DATA DA VENDA").slice(0,10);
+      return { chave: xCpf(xVal(l,"CPF PROPONENTE"))||xNome(xVal(l,"PROPONENTE"))||("u"+xVal(l,"UNIDADE")), rot: xVal(l,"PROPONENTE")||"—", data: dv,
+        info: "Unid. "+(xVal(l,"UNIDADE")||"?")+" · venda "+fmtD(dv), pessoas: pes }; })) : [];
+  return { P, V, contatos: contatos.length };
+}
+function xInvestido(){ if(!metaOk()) return null; let g=0; ST.C.meta.dias.forEach(x=>{ g+=+x.g||0; }); return g; }
+function htmlCruz(){
+  const tit='<div class="tit"><span class="cond">Propostas e vendas que passaram pelas campanhas</span><em>todas as campanhas e o site · sem repetir pessoas · clique para ver quem</em></div>';
+  if(X.st!=="ok") return tit+(X.st==="erro"? '<div class="aviso erro">'+escA(X.erro)+' <button class="lnk" onclick="carregarCruz(true)">tentar de novo</button></div>' : '<div class="carregando">Cruzando as propostas e as vendas com os leads das campanhas…</div>');
+  const R=X.r, inv=xInvestido();
+  const conta=L=>({ n:L.length, ok:L.filter(g=>g.ok).length, duv:L.filter(g=>!g.ok&&g.duvs.length).length });
+  const p=conta(R.P), v=conta(R.V);
+  const card=(tipo,rot,c,sub)=>'<button type="button" class="dest clic" onclick="abrirCruz(\''+tipo+'\')"><div class="r">'+rot+' ›</div><div class="n">'+c.ok+' de '+c.n+'</div><div class="p">'+sub+' · '+pctT(c.n? c.ok/c.n : 0)+(c.duv? ' · '+c.duv+' a conferir' : '')+'</div></button>';
+  return tit+'<div class="destaques">'+
+    (R.semProp? '<div class="dest"><div class="r">Propostas</div><div class="n">—</div><div class="p">sem acesso às propostas</div></div>' : card("P","Propostas recebidas",p,"pessoas já tinham interagido"))+
+    (R.semVend? '<div class="dest"><div class="r">Vendas</div><div class="n">—</div><div class="p">sem acesso às vendas</div></div>' : card("V","Vendas do condomínio",v,"compradores já tinham interagido"))+
+    (inv!=null? '<div class="dest custo"><div class="r">Custo por proposta das campanhas</div><div class="n">'+fmtR(p.ok? inv/p.ok : null)+'</div><div class="p">'+fmtR(inv)+' investidos em todas as campanhas ÷ '+p.ok+'</div></div>'+
+                '<div class="dest custo"><div class="r">Custo por venda das campanhas</div><div class="n">'+fmtR(v.ok? inv/v.ok : null)+'</div><div class="p">'+fmtR(inv)+' investidos em todas as campanhas ÷ '+v.ok+'</div></div>' : '')+
+  '</div>';
+}
+function pintarCruz(){ const el=document.getElementById("cruz"); if(el) el.innerHTML=htmlCruz(); }
+function abrirCruz(tipo){
+  const L=tipo==="P"? X.r.P : X.r.V, nome=tipo==="P"? "Propostas recebidas" : "Vendas do condomínio";
+  const sim=L.filter(g=>g.ok), duv=L.filter(g=>!g.ok&&g.duvs.length), nao=L.filter(g=>!g.ok&&!g.duvs.length);
+  const onde=b=>'<div class="xo"><b>'+escA(xRotAba(b.c.aba))+'</b>'+(b.c.ad?' · '+escA(b.c.ad):'')+' · '+fmtD(b.c.t)+'<br><span class="muted">'+escA(b.p.papel)+': '+escA(b.c.nome||b.p.nome)+' · bateu por '+[...b.por].join(" + ")+'</span></div>';
+  const linha=(g,lista)=>'<tr><td class="nome">'+escA(g.nome)+'</td><td>'+g.itens.map(i=>escA(i.info)).join("<br>")+'</td><td>'+lista.map(onde).join("")+'</td>'+
+    '<td class="num">'+(g.ok? (g.antes? '<span class="xt ok">antes</span>' : '<span class="xt">depois</span>') : '—')+'</td></tr>';
+  const tab=(gs,lista)=>'<div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th>'+(tipo==="P"?"Propostas":"Venda")+'</th><th>Onde interagiu</th><th>Antes da '+(tipo==="P"?"1ª proposta":"venda")+'?</th></tr></thead><tbody>'+gs.map(g=>linha(g,lista(g))).join("")+'</tbody></table></div>';
+  const h='<div class="modal-fundo" onclick="if(event.target===this)fecharCard()"><div class="modal" role="dialog" aria-modal="true" aria-label="'+nome+' × campanhas">'+
+    '<div class="modal-cab"><div style="min-width:0"><div class="r-tipo">Passaram pelas campanhas</div><div class="cond" style="font-size:22px;font-weight:800;line-height:1.1">'+nome+'</div>'+
+    '<div class="dica">'+sim.length+' de '+L.length+' pessoas · '+X.r.contatos+' contatos lidos em todas as abas da planilha de leads</div></div><button class="btn" onclick="fecharCard()" aria-label="Fechar">✕</button></div>'+
+    (sim.length? tab(sim,g=>g.bates) : '<p class="dica">Ninguém bateu com os leads das campanhas.</p>')+
+    (duv.length? '<h4 class="xh">A conferir ('+duv.length+') — não entram na conta</h4>'+tab(duv,g=>g.duvs) : '')+
+    (nao.length? '<details class="lista" style="margin-top:12px"><summary>▸ Sem interação com as campanhas ('+nao.length+')</summary><p class="dica" style="margin-top:8px">'+nao.map(g=>escA(g.nome)).join(" · ")+'</p></details>' : '')+
+    '<p class="dica" style="margin-top:10px">Bate por telefone, e-mail ou nome completo do proponente, cônjuge e 2º/3º comprador. Telefone e e-mail de corretor não contam. "Antes" = o 1º contato com a campanha foi até o dia da '+(tipo==="P"?"1ª proposta":"venda")+'.</p>'+
   '</div></div>';
   let el=document.getElementById("card-anuncio"); if(!el){ el=document.createElement("div"); el.id="card-anuncio"; document.body.appendChild(el); }
   el.innerHTML=h; document.body.style.overflow="hidden"; const b=el.querySelector(".modal .btn"); b&&b.focus();
@@ -647,6 +762,7 @@ function desenharCampanhas(listaAberta){
   }
   $("#sec-camp").innerHTML=h;
   if(listaAberta){ const d=$("#sec-camp details.lista"); if(d) d.open=true; }
+  if(ST.aba==="__dec" && !X.st) carregarCruz(false);   // v6.6
 }
 function infoHyper(){
   const C=ST.C, r=C.robo, M=C.meta;
@@ -697,6 +813,7 @@ function decisoes(){
     (melhor? dest("bom","Melhor anúncio",escA(melhor.nome),pctT(melhor.tCli)+" viram cliente ("+melhor.CLIENTE+" de "+melhor.n+")"+cx(melhor)) : dest("","Melhor anúncio","—","nenhum anúncio com "+DEC.min+"+ leads"))+
     (pior&&pior!==melhor? dest("ruim","Pior anúncio",escA(pior.nome),pctT(pior.tCli)+" viram cliente ("+pior.CLIENTE+" de "+pior.n+")"+cx(pior)) : "")+
   '</div></div>';
+  h+='<div class="painel" id="cruz">'+htmlCruz()+'</div>';   // v6.6
   h+='<div class="painel"><div class="tit"><span class="cond">Funil — do anúncio ao cliente</span></div>'+funil(M)+custos(M,G)+'</div>';
   h+='<div class="painel"><div class="tit"><span class="cond">Desempenho dos anúncios</span><em>média de cliente: '+pctT(media)+' · clique no anúncio para ver a capa e o custo</em></div>'+tabelaDecisao(porAd,media,"Anúncio","ad",atual&&atual.nome)+'</div>';
   h+='<div class="painel"><div class="tit"><span class="cond">Desempenho dos conjuntos (público)</span><em>clique no conjunto para ver os anúncios dele</em></div>'+tabelaDecisao(porSet,media,"Conjunto","adset",atual&&atual.nome)+'</div>';
