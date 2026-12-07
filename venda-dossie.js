@@ -1956,9 +1956,10 @@
     var px = u.pix || {}, preciso = comPixPreciso(e.texto), bloq = !!u.ocupado || !!e.processando || !!u.testes || u.adm === false;
     var aberto = preciso || !!px.aberto || u.ocupado === "com-pix-salvar";
     var h = '<details class="dz-linha com com-pix"' + (aberto ? " open" : "") + '><summary class="dz-rot" style="cursor:pointer;padding:12px 0;min-height:44px;box-sizing:border-box">' +
-      (preciso ? "<b>Cadastrar chave Pix do corretor</b>" : "Cadastrar ou trocar a chave Pix do corretor") + "</summary>";
-    h += '<div class="dz-nota com">Grava no cadastro de corretores (CORRETORES – CONTRATO). Ao lançar, o robô leva a chave para o cadastro do Mais Controle' +
-      " — e, se o corretor ainda não existir lá, cadastra ele como fornecedor.</div>";
+      (preciso ? "<b>Cadastrar chave Pix do corretor</b>" : "Cadastrar chave Pix do corretor") + "</summary>";
+    h += '<div class="dz-nota com">Grava no cadastro de corretores (CORRETORES – CONTRATO). Ao lançar, o robô cadastra o corretor no Mais Controle' +
+      " se ele ainda não existir, ou põe a chave no cadastro de lá se estiver vazio. Chave que já está no Mais Controle não é trocada pelo robô:" +
+      " para trocar, mude no cadastro do corretor no Mais Controle (a prévia avisa quando as duas forem diferentes).</div>";
     if (u.adm === false) h += '<div class="dz-nota com">Só perfil ADM ou MASTER cadastra a chave Pix.</div>';
     h += '<div class="dz-linha com com-pix-c"><label class="dz-rot" for="com-pix-tipo">Tipo da chave</label><select id="com-pix-tipo" data-com="pix-tipo"' + (bloq ? " disabled" : "") + ">" +
       COM_PIX_TIPOS.map(function (o) { return '<option value="' + o[0] + '"' + ((px.tipo || "CPF") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></div>";

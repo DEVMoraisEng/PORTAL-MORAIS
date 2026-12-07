@@ -1086,8 +1086,18 @@ def test_sem_cadastro_em_lugar_nenhum_continua_sem_favorecido():
     cad = [{"properties": {"Nome": titulo("CORRETOR TESTE"), "CPF/CNPJ": txt("111.444.777-00"),   # DV errado
                            "CHAVE PIX": txt("CPF: 11144477735")}}]
     for corretores in ([], cad):
-        r = K.processar(PAGE, NotionFake(pagina(), corretores=corretores), ErpGrava(fornecedores=[]), "1.00@2026-11-24", hoje=HOJE)
+        r = K.processar(PAGE, NotionFake(_sem_cpf(pagina()), corretores=corretores), ErpGrava(fornecedores=[]),
+                        "1.00@2026-11-24", hoje=HOJE)
         assert r["codigo"] == "SEM_FAVORECIDO"
+    # com o CPF na venda diferente do cadastro de corretores: recusa pelo documento
+    r = K.processar(PAGE, NotionFake(pagina(), corretores=cad), ErpGrava(fornecedores=[]), "1.00@2026-11-24", hoje=HOJE)
+    assert r["codigo"] == "DOCUMENTO_DIVERGE"
+
+def _sem_cpf(pg):
+    """Venda sem CPF CORRETOR e sem EMAIL CORRETOR (o caso de quem precisa da tela "Cadastrar chave Pix")."""
+    pg["properties"]["CPF CORRETOR"] = txt("")
+    pg["properties"]["EMAIL CORRETOR"] = txt("")
+    return pg
 
 def test_pix_do_cadastro_de_corretores_e_gravado_no_mc_ao_lancar_so_se_vazio():
     forn = [{"id": "f-1", "name": "CORRETOR TESTE", "status": "ACTIVE", "cpf": "11144477735", "bankAccount": ""}]
@@ -1100,7 +1110,90 @@ def test_pix_do_cadastro_de_corretores_e_gravado_no_mc_ao_lancar_so_se_vazio():
 
 def test_preparar_nao_troca_chave_que_ja_esta_no_mc():
     e = ErpGrava(fornecedores=[{"id": "f-1", "name": "X", "status": "ACTIVE", "bankAccount": "PIX: CELULAR 62900000000"}])
-    assert K.preparar_favorecido(e, {"id": "f-1", "_pix_do_cadastro": True}, "CPF: 11144477735") == [] and e.puts == []
+    with pytest.raises(K.Recusa) as r:
+        K.preparar_favorecido(e, {"id": "f-1", "_pix_do_cadastro": True}, "CPF: 11144477735")
+    assert r.value.codigo == "PREVIA_DESATUALIZADA" and e.puts == []
+    # a mesma chave que a prévia mostrou já está lá: segue sem PUT
+    assert K.preparar_favorecido(e, {"id": "f-1", "_pix_do_cadastro": True}, "TELEFONE: 62900000000") == [] and e.puts == []
+
+# ----------------------------------------------------------------- revisão de dinheiro do PR #383 (07/12/2026)
+def test_venda_sem_cpf_mas_corretor_ja_no_mc_usa_o_cadastro_e_nao_duplica():
+    forn = [{"id": "f-1", "name": "CORRETOR TESTE", "status": "ACTIVE", "cpf": "11144477735", "bankAccount": ""}]
+    n, e = NotionFake(_sem_cpf(pagina()), corretores=copy.deepcopy(CAD_CPF)), ErpGrava(fornecedores=copy.deepcopy(forn))
+    K.processar(PAGE, n, e, "1000.00@2026-11-24", hoje=HOJE)
+    assert "NOVO" not in coluna(n) and "Favorecido: CORRETOR TESTE" in coluna(n)
+    r = K.processar(PAGE, n, e, "1000.00@2026-11-24", aplicar=True, hoje=HOJE)
+    assert r["codigo"] == "LANCADA" and e.criados == [] and e.posts[0]["participant"] == {"id": "f-1"}
+
+def test_corretor_criado_depois_da_previa_nao_e_criado_de_novo():
+    n, e = NotionFake(_sem_cpf(pagina()), corretores=copy.deepcopy(CAD_CPF)), ErpGrava(fornecedores=[])
+    K.processar(PAGE, n, e, "1000.00@2026-11-24", hoje=HOJE)
+    assert "NOVO" in coluna(n)
+    e.fornecedores.append({"id": "f-mao", "name": "CORRETOR TESTE", "status": "ACTIVE", "cpf": "11144477735",
+                           "bankAccount": ""})
+    e.criados.append("marca")   # faz o ErpGrava procurar na lista de fornecedores
+    r = K.processar(PAGE, n, e, "1000.00@2026-11-24", aplicar=True, hoje=HOJE)
+    assert r["codigo"] == "PREVIA_DESATUALIZADA" and e.posts == [] and e.criados == ["marca"]
+
+def test_lancar_duas_vendas_do_mesmo_corretor_cria_um_cadastro_so():
+    e = ErpGrava(fornecedores=[])
+    n = NotionFake(_sem_cpf(pagina()), corretores=copy.deepcopy(CAD_CPF))
+    K.processar(PAGE, n, e, "1000.00@2026-11-24", hoje=HOJE)
+    assert K.processar(PAGE, n, e, "1000.00@2026-11-24", aplicar=True, hoje=HOJE)["codigo"] == "LANCADA"
+    n2 = NotionFake(_sem_cpf(pagina()), corretores=copy.deepcopy(CAD_CPF))
+    K.processar(PAGE, n2, e, "500.00@2026-11-24", hoje=HOJE)
+    assert "NOVO" not in coluna(n2) and len(e.criados) == 1
+
+def test_conta_bancaria_sem_pix_no_mc_recusa_e_nao_usa_a_chave_do_cadastro():
+    forn = [{"id": "f-1", "name": "CORRETOR TESTE", "status": "ACTIVE", "cpf": "11144477735",
+             "bankAccount": "BANCO X AG 1 CC 2"}]
+    n, e = NotionFake(pagina(), corretores=copy.deepcopy(CAD_CPF)), ErpGrava(fornecedores=copy.deepcopy(forn))
+    r = K.processar(PAGE, n, e, "1000.00@2026-11-24", hoje=HOJE)
+    assert r["codigo"] == "CONTA_SEM_PIX" and e.puts == []
+
+def test_previa_avisa_quando_o_cadastro_de_corretores_tem_outra_chave():
+    forn = [{"id": "f-1", "name": "CORRETOR TESTE", "status": "ACTIVE", "cpf": "11144477735",
+             "bankAccount": "PIX: CELULAR 62900000000"}]
+    n, e = NotionFake(pagina(), corretores=copy.deepcopy(CAD_CPF)), ErpGrava(fornecedores=copy.deepcopy(forn))
+    K.processar(PAGE, n, e, "1000.00@2026-11-24", hoje=HOJE)
+    assert "Pix: TELEFONE: 62900000000" in coluna(n)
+    assert "o cadastro de corretores tem outra chave (CPF: 11144477735); vale a do Mais Controle" in coluna(n)
+
+def test_put_que_falha_recusa_antes_do_titulo():
+    class PutFalha(ErpGrava):
+        def pedir(self, metodo, caminho, corpo=None, params=None):
+            if metodo == "PUT" and caminho.startswith("/participants/"):
+                raise RuntimeError("fora do ar")
+            return super().pedir(metodo, caminho, corpo, params)
+    forn = [{"id": "f-1", "name": "CORRETOR TESTE", "status": "ACTIVE", "cpf": "11144477735", "bankAccount": ""}]
+    n, e = NotionFake(pagina(), corretores=copy.deepcopy(CAD_CPF)), PutFalha(fornecedores=copy.deepcopy(forn))
+    K.processar(PAGE, n, e, "1000.00@2026-11-24", hoje=HOJE)
+    r = K.processar(PAGE, n, e, "1000.00@2026-11-24", aplicar=True, hoje=HOJE)
+    assert r["codigo"] == "PIX_NAO_GRAVADO_NO_CADASTRO" and e.posts == []
+
+def test_put_que_muda_outro_campo_recusa_antes_do_titulo():
+    class PutEstraga(ErpGrava):
+        def pedir(self, metodo, caminho, corpo=None, params=None):
+            if metodo == "PUT" and caminho.startswith("/participants/"):
+                corpo = dict(corpo, name="")
+            return super().pedir(metodo, caminho, corpo, params)
+    forn = [{"id": "f-1", "name": "CORRETOR TESTE", "status": "ACTIVE", "cpf": "11144477735", "bankAccount": ""}]
+    n, e = NotionFake(pagina(), corretores=copy.deepcopy(CAD_CPF)), PutEstraga(fornecedores=copy.deepcopy(forn))
+    K.processar(PAGE, n, e, "1000.00@2026-11-24", hoje=HOJE)
+    r = K.processar(PAGE, n, e, "1000.00@2026-11-24", aplicar=True, hoje=HOJE)
+    assert r["codigo"] == "PIX_NAO_GRAVADO_NO_CADASTRO" and e.posts == []
+
+def test_apelido_em_lista_e_titulo_ganha_do_apelido():
+    lista = [{"properties": {"Nome": titulo("NOME COMPLETO"), "APELIDO": txt("outro; Corretor Teste"),
+                             "CPF/CNPJ": txt("111.444.777-35"), "CHAVE PIX": txt("CPF: 11144477735")}}]
+    assert K._cadastro_corretor(NotionFake(pagina(), corretores=lista), "CORRETOR TESTE")["nome"] == "NOME COMPLETO"
+    dois = lista + [{"properties": {"Nome": titulo("CORRETOR TESTE"), "CPF/CNPJ": txt("529.982.247-25"),
+                                    "CHAVE PIX": txt("CPF: 52998224725")}}]
+    assert K._cadastro_corretor(NotionFake(pagina(), corretores=dois), "CORRETOR TESTE")["documento"] == "52998224725"
+
+def test_favorecido_novo_usa_o_nome_completo_do_cadastro():
+    f = K.favorecido_novo({"documento": "11144477735", "pix": "CPF: 11144477735", "nome": "Nome Completo"}, "apelido")
+    assert f["name"] == "NOME COMPLETO"
 
 def test_cadastro_de_corretores_achado_pelo_apelido():
     cad = [{"properties": {"Nome": titulo("NOME COMPLETO DO CORRETOR"), "APELIDO": txt("corretor teste"),
