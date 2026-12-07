@@ -1407,9 +1407,12 @@ var ContratoVenda = (function () {
     return m;
   }
   var EM_BRANCO = "____";
+  /* 07/12/2026: item 3.b do contrato do advogado (versão 07.12.2026) — áreas do terreno e comuns de cada casa */
+  var AREAS_0712 = ["AREA_PRIVATIVA_TERRENO", "AREA_PRIVATIVA_DESCOBERTA", "AREA_COMUM", "AREA_COMUM_CONSTRUIDA",
+    "AREA_COMUM_DESCOBERTA", "AREA_TOTAL_UNIDADE"];
   var CAMPOS_EM_BRANCO = ["UNIDADE", "AREA_PRIVATIVA", "FRACAO_IDEAL", "MATRICULA_INDIVIDUAL", "CRI",
     "ALVARA_NUMERO", "ALVARA_DATA", "PRAZO_CONCLUSAO", "CASA_NUMERO", "CASA_TIPO", "CASA_PLANTA",
-    "AREA_PRIVATIVA_CONSTRUIDA", "AREA_TOTAL_CONSTRUIDA", "FRACAO_IDEAL_M2", "FRACAO_IDEAL_PCT"];
+    "AREA_PRIVATIVA_CONSTRUIDA", "AREA_TOTAL_CONSTRUIDA", "FRACAO_IDEAL_M2", "FRACAO_IDEAL_PCT"].concat(AREAS_0712);
 
   /* Marcadores do contrato do condomínio do advogado (21/10/2026). Fora do condomínio, todos vazios. */
   var CHAVES_QUADRO = ["COMPRADORES_QUADRO", "CORRETOR_QUADRO", "CORRETOR_DOC_ROTULO", "CASA_NUMERO", "CASA_TIPO", "CASA_PLANTA",
@@ -1417,7 +1420,7 @@ var ContratoVenda = (function () {
     "VALOR_OPERACAO_EXTENSO", "VALOR_IMOVEL_EXTENSO", "COMISSAO_EXTENSO", "SINAL_EXTENSO", "SINAL_VENCIMENTO",
     "ENTRADA_TOTAL", "ENTRADA_PCT", "ENTRADA_SALDO", "PARCELAS_PRE_CHAVES", "PARCELAS_POS_CHAVES", "MEIO_PAGAMENTO",
     "FINANCIAMENTO_VALOR", "FINANCIAMENTO_PCT", "FINANCIAMENTO_FRASE", "COMISSAO_PCT",
-    "ENTRADA_IMOVEL", "ENTRADA_COMISSAO", "PERMUTA_CONDICOES"];
+    "ENTRADA_IMOVEL", "ENTRADA_COMISSAO", "PERMUTA_CONDICOES"].concat(AREAS_0712);
   function marcadoresQuadro(d) {
     var co = d.condominio, m = {};
     if (!co) { CHAVES_QUADRO.forEach(function (k) { m[k] = ""; }); return m; }
@@ -1435,6 +1438,12 @@ var ContratoVenda = (function () {
     m.AREA_TOTAL_CONSTRUIDA = tb ? moedaBR(tb.areaTotalConstruida) : "";
     m.FRACAO_IDEAL_M2 = tb ? moedaBR(tb.fracaoM2) : "";
     m.FRACAO_IDEAL_PCT = tb ? tb.fracaoPct : "";
+    m.AREA_PRIVATIVA_TERRENO = tb && tb.areaPrivativaTerreno ? moedaBR(tb.areaPrivativaTerreno) : "";
+    m.AREA_PRIVATIVA_DESCOBERTA = tb && tb.areaPrivativaDescoberta ? moedaBR(tb.areaPrivativaDescoberta) : "";
+    m.AREA_COMUM = tb && tb.areaComum ? moedaBR(tb.areaComum) : "";
+    m.AREA_COMUM_CONSTRUIDA = tb && tb.areaComumConstruida ? moedaBR(tb.areaComumConstruida) : "";
+    m.AREA_COMUM_DESCOBERTA = tb && tb.areaComumDescoberta ? moedaBR(tb.areaComumDescoberta) : "";
+    m.AREA_TOTAL_UNIDADE = tb && tb.areaTotalUnidade ? moedaBR(tb.areaTotalUnidade) : "";
     m.VALOR_OPERACAO_EXTENSO = ext(va.operacao);
     m.VALOR_IMOVEL_EXTENSO = ext(va.imovel);
     m.COMISSAO_EXTENSO = va.semComissao ? "" : ext(va.comissao);

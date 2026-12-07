@@ -46,7 +46,9 @@ const dados = (o) => C.montarDadosContrato(fontes(o));
 test("tabela das casas do Reserva dos Ipês: tipo pelo memorial (casa 62 é tipo 06), áreas e fração", () => {
   assert.deepEqual(U.unidade("RESERVA DOS IPÊS", "13"), {
     numero: 13, tipo: "02", planta: "Tipo 2", areaPrivativaConstruida: 70.27, areaTotalConstruida: 71.97,
-    fracaoM2: 257.79, fracaoPct: "1,613", casaModelo: false });
+    fracaoM2: 257.79, fracaoPct: "1,613", casaModelo: false,
+    areaPrivativaTerreno: 180.09, areaPrivativaDescoberta: 109.82, areaComum: 77.7, areaComumConstruida: 1.7,
+    areaComumDescoberta: 76, areaTotalUnidade: 257.79 });
   assert.equal(U.unidade("CONDOMÍNIO RESERVA DOS IPÊS", "CASA 01").casaModelo, true);
   assert.equal(U.unidade("reserva dos ipes", "1").fracaoM2, 257.7);
   const tipos = { 6: "01", 7: "02", 18: "02", 19: "03", 30: "03", 31: "04", 39: "04", 40: "02", 51: "02", 52: "05", 61: "05", 62: "06" };
@@ -54,6 +56,18 @@ test("tabela das casas do Reserva dos Ipês: tipo pelo memorial (casa 62 é tipo
   assert.equal(U.unidade("RESERVA DOS IPÊS", "62").fracaoM2, 257.77);
   assert.equal(U.unidade("RESERVA DOS IPÊS", "55").fracaoM2, 257.76);
   assert.equal(U.unidade("RESERVA DOS IPÊS", "35").fracaoM2, 257.7);
+  /* 07/12/2026: memorial R02 cl. 7 — privativo do terreno por tipo + 77,70 m² comuns = fração; somas do memorial */
+  const priv = { 1: 180, 31: 180, 7: 180.09, 19: 180.09, 40: 180.09, 52: 180.06, 62: 180.07 };
+  for (const [n, p] of Object.entries(priv)) assert.equal(U.unidade("RESERVA DOS IPÊS", n).areaPrivativaTerreno, p, "casa " + n);
+  let somaPriv = 0, somaComum = 0;
+  for (let n = 1; n <= 62; n++) {
+    const u = U.unidade("RESERVA DOS IPÊS", String(n));
+    assert.equal(Math.round((u.areaPrivativaTerreno + u.areaComum) * 100) / 100, u.fracaoM2, "casa " + n + ": privativo + comum = fração");
+    assert.equal(Math.round((u.areaPrivativaConstruida + u.areaPrivativaDescoberta) * 100) / 100, u.areaPrivativaTerreno, "casa " + n);
+    somaPriv += u.areaPrivativaTerreno; somaComum += u.areaComum;
+  }
+  assert.equal(Math.round(somaPriv * 100) / 100, 11163.91, "total das frações privativas do memorial");
+  assert.equal(Math.round(somaComum * 100) / 100, 4817.4, "área comum total do memorial");
   assert.equal(U.unidade("RESERVA DOS IPÊS", "63"), null);
   assert.equal(U.unidade("OUTRO CONDOMÍNIO", "1"), null);
 });
@@ -91,6 +105,12 @@ test("condomínio completo: sem faltas; comissão do COMPRADOR DENTRO do valor d
   assert.equal(m.AREA_TOTAL_CONSTRUIDA, "71,97");
   assert.equal(m.FRACAO_IDEAL_M2, "257,79");
   assert.equal(m.FRACAO_IDEAL_PCT, "1,613");
+  assert.equal(m.AREA_PRIVATIVA_TERRENO, "180,09");
+  assert.equal(m.AREA_PRIVATIVA_DESCOBERTA, "109,82");
+  assert.equal(m.AREA_COMUM, "77,70");
+  assert.equal(m.AREA_COMUM_CONSTRUIDA, "1,70");
+  assert.equal(m.AREA_COMUM_DESCOBERTA, "76,00");
+  assert.equal(m.AREA_TOTAL_UNIDADE, "257,79");
   assert.equal(m.VALOR_OPERACAO_EXTENSO, "R$ 305.000,00 (trezentos e cinco mil reais)");
   assert.equal(m.VALOR_IMOVEL_EXTENSO, "R$ 291.275,00 (duzentos e noventa e um mil duzentos e setenta e cinco reais)", "305.000 − 13.725");
   assert.equal(m.COMISSAO_EXTENSO, "R$ 13.725,00 (treze mil setecentos e vinte e cinco reais)");
@@ -172,7 +192,9 @@ test("casa fora da tabela: tipo e áreas em branco viram aviso, não travam", ()
   assert.deepEqual(C.faltasContrato(d), []);
   assert.ok(C.avisosContrato(d).includes("Em branco no contrato: tipo e áreas da casa (casa fora da tabela do condomínio)"));
   const m = C.marcadores(d);
-  for (const k of ["CASA_TIPO", "CASA_PLANTA", "AREA_PRIVATIVA_CONSTRUIDA", "AREA_TOTAL_CONSTRUIDA", "FRACAO_IDEAL_M2", "FRACAO_IDEAL_PCT"])
+  for (const k of ["CASA_TIPO", "CASA_PLANTA", "AREA_PRIVATIVA_CONSTRUIDA", "AREA_TOTAL_CONSTRUIDA", "FRACAO_IDEAL_M2", "FRACAO_IDEAL_PCT",
+                   "AREA_PRIVATIVA_TERRENO", "AREA_PRIVATIVA_DESCOBERTA", "AREA_COMUM", "AREA_COMUM_CONSTRUIDA",
+                   "AREA_COMUM_DESCOBERTA", "AREA_TOTAL_UNIDADE"])
     assert.equal(m[k], "____", k);
 });
 
