@@ -1041,3 +1041,128 @@ def test_depois_da_recusa_previa_nova_e_aplicar_lanca_uma_vez():
     _com_previa(n, e)
     r = K.processar(PAGE, n, e, "4000.00@2026-11-24", aplicar=True, hoje=HOJE)
     assert r["situacao"] == "LANCADA" and len(e.posts) == 1
+
+
+# ----------------------------------------------------------------- 07/12/2026: Cadastrar chave Pix + "Comissão gerada?"
+class ErpGrava(ErpFake):
+    """Registra POST/PUT de /participants (o resto como o ErpFake)."""
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.criados, self.puts = [], []
+    def participantes_por_documento(self, doc):
+        return [f for f in self.fornecedores if doc and doc in (f.get("cpf"), f.get("cnpj"))] if self.criados else \
+            super().participantes_por_documento(doc)
+    def pedir(self, metodo, caminho, corpo=None, params=None):
+        if metodo == "POST" and caminho == "/participants":
+            self.criados.append(corpo)
+            novo = dict(corpo, id="f-novo")
+            self.fornecedores.append(novo)
+            return {"id": "f-novo"}
+        if metodo == "PUT" and caminho.startswith("/participants/"):
+            self.puts.append(corpo)
+            pid = caminho.split("/")[2]
+            for f in self.fornecedores:
+                if f["id"] == pid:
+                    f.update(corpo)
+            return corpo
+        return super().pedir(metodo, caminho, corpo, params)
+
+CAD_CPF = [{"properties": {"Nome": titulo("CORRETOR TESTE"), "CPF/CNPJ": txt("111.444.777-35"),
+                           "CHAVE PIX": txt("CPF: 11144477735"), "E-MAIL": txt("corretor@teste.example")}}]
+
+def test_corretor_sem_cadastro_no_mc_vira_favorecido_novo_e_e_criado_so_ao_lancar():
+    n, e = NotionFake(pagina(), corretores=copy.deepcopy(CAD_CPF)), ErpGrava(fornecedores=[])
+    r = K.processar(PAGE, n, e, "1000.00@2026-11-24", hoje=HOJE)
+    assert r["situacao"] == "PREVIA" and e.criados == [] and e.posts == []
+    assert "Favorecido: NOVO — CORRETOR TESTE | 111.444.777-35" in coluna(n)
+    r = K.processar(PAGE, n, e, "1000.00@2026-11-24", aplicar=True, hoje=HOJE)
+    assert r["codigo"] == "LANCADA", r
+    c = e.criados[0]
+    assert c["role"] == "SUPPLIER" and c["type"] == "PERSON" and c["cpf"] == "11144477735"
+    assert c["bankAccount"] == "PIX: CPF 11144477735" and c["email"] == "corretor@teste.example"
+    assert e.posts[0]["participant"] == {"id": "f-novo"}
+
+def test_sem_cadastro_em_lugar_nenhum_continua_sem_favorecido():
+    cad = [{"properties": {"Nome": titulo("CORRETOR TESTE"), "CPF/CNPJ": txt("111.444.777-00"),   # DV errado
+                           "CHAVE PIX": txt("CPF: 11144477735")}}]
+    for corretores in ([], cad):
+        r = K.processar(PAGE, NotionFake(pagina(), corretores=corretores), ErpGrava(fornecedores=[]), "1.00@2026-11-24", hoje=HOJE)
+        assert r["codigo"] == "SEM_FAVORECIDO"
+
+def test_pix_do_cadastro_de_corretores_e_gravado_no_mc_ao_lancar_so_se_vazio():
+    forn = [{"id": "f-1", "name": "CORRETOR TESTE", "status": "ACTIVE", "cpf": "11144477735", "bankAccount": ""}]
+    n, e = NotionFake(pagina(), corretores=copy.deepcopy(CAD_CPF)), ErpGrava(fornecedores=copy.deepcopy(forn))
+    K.processar(PAGE, n, e, "1000.00@2026-11-24", hoje=HOJE)
+    assert "gravada no cadastro do Mais Controle" in coluna(n) and e.puts == []
+    r = K.processar(PAGE, n, e, "1000.00@2026-11-24", aplicar=True, hoje=HOJE)
+    assert r["codigo"] == "LANCADA" and len(e.puts) == 1
+    assert e.puts[0]["bankAccount"] == "PIX: CPF 11144477735" and e.puts[0]["cpf"] == "11144477735"
+
+def test_preparar_nao_troca_chave_que_ja_esta_no_mc():
+    e = ErpGrava(fornecedores=[{"id": "f-1", "name": "X", "status": "ACTIVE", "bankAccount": "PIX: CELULAR 62900000000"}])
+    assert K.preparar_favorecido(e, {"id": "f-1", "_pix_do_cadastro": True}, "CPF: 11144477735") == [] and e.puts == []
+
+def test_cadastro_de_corretores_achado_pelo_apelido():
+    cad = [{"properties": {"Nome": titulo("NOME COMPLETO DO CORRETOR"), "APELIDO": txt("corretor teste"),
+                           "CPF/CNPJ": txt("111.444.777-35"), "CHAVE PIX": txt("CPF: 11144477735")}}]
+    assert K._cadastro_corretor(NotionFake(pagina(), corretores=cad), "CORRETOR TESTE")["pix"] == "CPF: 11144477735"
+
+def test_banco_do_pix_volta_pelo_pix_do_banco():
+    for pix in ("CPF: 11144477735", "CNPJ: 00000000000191", "TELEFONE: 62900000000", "E-MAIL: a@b.example"):
+        assert K.pix_do_banco(K.banco_do_pix(pix)) == pix
+
+# formato medido em 07/12/2026 num título de comissão pago (campos que importam)
+TP_PAGO_1_DE_2 = {"installments": [
+    {"plannedDate": "2026-11-26", "paid": True, "markedAsPaid": False, "dateOfPayment": "2026-11-26",
+     "paids": [{"payingDate": "2026-11-26", "paidValue": 10.0}]},
+    {"plannedDate": "2026-12-26", "paid": False, "markedAsPaid": False, "dateOfPayment": None, "paids": []}]}
+
+def test_parcelas_do_titulo_formato_medido():
+    assert K.parcelas_do_titulo(TP_PAGO_1_DE_2) == [
+        {"vence": "2026-11-26", "pago": True, "pago_em": "2026-11-26"},
+        {"vence": "2026-12-26", "pago": False, "pago_em": ""}]
+    marcada = {"installments": [{"plannedDate": "2026-12-01", "paid": False, "markedAsPaid": True,
+                                 "markedPayingDate": "2026-12-02", "paids": []}]}
+    assert K.parcelas_do_titulo(marcada)[0] == {"vence": "2026-12-01", "pago": True, "pago_em": "2026-12-02"}
+
+@pytest.mark.parametrize("ps,frase", [
+    ([], "não"),
+    ([{"vence": "2026-12-01", "pago": False}], "sim, parcela única - em aberto"),
+    ([{"vence": "2026-12-01", "pago": True, "pago_em": "2026-12-03"}], "sim, parcela única - paga em 03/12/2026"),
+    ([{"vence": "a", "pago": False}, {"vence": "b", "pago": False}], "sim, 2 parcelas - nenhuma paga"),
+    ([{"vence": "a", "pago": True, "pago_em": "2026-11-26"}, {"vence": "b", "pago": False}],
+     "sim, 2 parcelas - 1 paga em 26/11/2026"),
+    ([{"vence": "a", "pago": True, "pago_em": "2026-11-26"}, {"vence": "b", "pago": True, "pago_em": "2026-12-26"}],
+     "sim, 2 parcelas - todas pagas"),
+    ([{"vence": "a", "pago": True, "pago_em": "2026-11-26"}, {"vence": "b", "pago": True, "pago_em": "2026-12-26"},
+      {"vence": "c", "pago": False}], "sim, 3 parcelas - 2 pagas, a última em 26/12/2026"),
+])
+def test_situacao_texto(ps, frase):
+    assert K.situacao_texto(ps) == frase
+
+class ErpTitulos:
+    def __init__(self, tps, erro=False): self.tps, self.erro, self.lidos = tps, erro, []
+    def pedir(self, metodo, caminho, corpo=None, params=None):
+        assert metodo == "GET" and caminho.startswith("/trade-payables/")
+        if self.erro: raise ErpErro("fora")
+        tid = caminho.split("/")[2]; self.lidos.append(tid); return self.tps[tid]
+
+def _pg_sit(estado, sit=None):
+    pg = pagina(estado)
+    if sit is not None: pg["properties"]["MC - COMISSÃO SITUAÇÃO"] = txt(sit)
+    return pg
+
+def test_atualizar_situacao_le_os_titulos_lancados_e_grava_so_se_mudou():
+    col = "PRÉVIA OK [#1]\nLANÇADA | título tp-9 | R$ 20,00 | 2 parcela(s) | recibos: 2/2 | 26/11 10:00"
+    assert K.titulos_lancados(col) == ["tp-9"]
+    n, e = NotionFake(_pg_sit(col, "")), ErpTitulos({"tp-9": TP_PAGO_1_DE_2})
+    assert K.atualizar_situacao(n, e, PAGE, n.pg["properties"]) == "ok"
+    assert n.gravado[-1] == {"MC - COMISSÃO SITUAÇÃO": "sim, 2 parcelas - 1 paga em 26/11/2026"}
+    assert K.atualizar_situacao(n, e, PAGE, n.pg["properties"]) == "igual"
+    n2 = NotionFake(_pg_sit("PRÉVIA OK [#1]", "x"))
+    assert K.atualizar_situacao(n2, ErpTitulos({}), PAGE, n2.pg["properties"]) == "ok"
+    assert n2.gravado[-1] == {"MC - COMISSÃO SITUAÇÃO": "não"}
+    n3 = NotionFake(_pg_sit(col))   # sem a coluna nova: nada
+    assert K.atualizar_situacao(n3, e, PAGE, n3.pg["properties"]) == "sem_coluna" and n3.gravado == []
+    n4 = NotionFake(_pg_sit(col, "antiga"))   # ERP fora: a frase antiga fica
+    assert K.atualizar_situacao(n4, ErpTitulos({}, erro=True), PAGE, n4.pg["properties"]) == "erro" and n4.gravado == []

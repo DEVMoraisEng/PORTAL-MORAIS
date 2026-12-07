@@ -71,6 +71,7 @@ var LogContratoVenda = (function () {
       return "subiu o documento do corretor" + (pre.length ? ": preencheu " + curto(pre.join(", "), DETALHE_MAX) : "") + (dv.length ? " (diverge: " + curto(dv.join(", "), 80) + ")" : "");
     },
     mcLancar: function () { return "lançou a venda no Mais Controle"; },
+    mcComissaoPix: function (p) { return "cadastrou a chave Pix do corretor" + (p && p.tipo ? " (" + String(p.tipo).slice(0, 12) + ")" : ""); },
     mcComissao: function (p) { return p && p.aplicar ? "lançou a comissão do corretor" : "pediu a prévia da comissão"; },
     gerarVendaCondominio: function () { return "gerou a venda do condomínio"; },
     salvarContaPreReserva: function () { return "gravou a conta de devolução da reserva"; },

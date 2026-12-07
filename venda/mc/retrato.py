@@ -174,6 +174,11 @@ def atualizar_todas(notion, erp, db_id: str, agora: str) -> tuple[int, int]:
             res = gravar_pagina(notion, obter, linha["id"], props, agora)
         except Exception:   # falha ao gravar no Notion: conta e segue para a próxima
             res = "erro"
+        try:   # 07/12/2026: coluna "Comissão gerada?" (MC - COMISSÃO SITUAÇÃO); só lê o ERP, nunca muda ok/erro
+            from . import comissao as K
+            K.atualizar_situacao(notion, obter(), linha["id"], props)
+        except Exception:   # noqa: BLE001
+            pass
         if res == "ok":
             ok += 1
         else:

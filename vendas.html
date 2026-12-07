@@ -1440,7 +1440,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 <script src="venda/FluxoLivre.js?v=29"></script><!-- 29/10: Alterar fluxo -->
 <script src="venda/quadro-fluxo.js?v=1"></script><!-- 31/10: quadro do pro soluto segue o fluxo alterado -->
 <script src="venda/Antecipacao.js?v=1"></script><!-- 31/10: Antecipação — a conta roda no navegador -->
-<script src="venda-dossie.js?v=107"></script>
+<script src="venda-dossie.js?v=108"></script>
 <script src="venda/contrato-vendida.js?v=4"></script>
 <script src="venda/atualizar-venda.js?v=1"></script><!-- 07/11: Atualizar venda pela proposta -->
 <script src="venda/reserva-prazo-ui.js?v=1"></script><!-- 12/11: faixa "a reserva cai amanhã" -->
@@ -2094,6 +2094,20 @@ function condColunas(){
   if(todas) COND.colunas.forEach(c=>{ if(c.tipo!=="files"&&!usados.has(c.nome)){ usados.add(c.nome); out.push(c); } });
   return out.filter(Boolean);
 }
+/* 07/12/2026 (Gustavo): coluna "Comissão gerada?" logo depois de COMISSÃO. A frase vem de MC - COMISSÃO SITUAÇÃO, que o robô
+   grava ao lançar a comissão e o retrato diário refaz lendo os títulos no Mais Controle (venda/mc/comissao.py::situacao_texto):
+   não · sim, parcela única - em aberto / paga em dd/mm/aaaa · sim, N parcelas - nenhuma paga / 1 paga em dd/mm/aaaa / todas pagas.
+   Sem a frase ainda, as linhas LANÇADA de MC - COMISSÃO dizem se já foi lançada. */
+function cdComissaoGerada(l){
+  const sit=String(cdVal(l,"MC - COMISSÃO SITUAÇÃO")||"").trim();
+  if(sit) return sit;
+  return /^LANÇADA \|/m.test(String(cdVal(l,"MC - COMISSÃO")||""))?"sim (pagamento ainda não lido)":"não";
+}
+function cdComissaoTd(l){
+  const t=cdComissaoGerada(l), cls=t==="não"?"":(/todas pagas|parcela única - paga/.test(t)?"ok":"pend");
+  return '<td title="'+esc(t)+'">'+(cls?'<span class="cd-tag '+cls+'">'+esc(t)+'</span>':esc(t))+'</td>';
+}
+function cdEhColComissao(nome){ return cdNorm(nome)==="COMISSAO"; }
 function condRender(){
   if(!COND) return;
   const cols=condColunas(), termo=cdNorm(document.getElementById("cd-busca").value), st=document.getElementById("cd-status").value;
@@ -2109,9 +2123,15 @@ function condRender(){
   }).sort((a,b)=>String(cdVal(a,tit)||"").localeCompare(String(cdVal(b,tit)||""),"pt-BR",{numeric:true}));
   document.getElementById("cd-count").textContent=linhas.length+" unidade(s)";
   if(!COND.linhas.length){ document.getElementById("cd-wrap").innerHTML='<div class="vazio">Nenhuma venda no banco ainda. Marque uma proposta como <b>VENDIDA</b> em Simulações → Propostas para ela aparecer aqui.</div>'; return; }
-  let h='<table><thead><tr>'+cols.map((c,i)=>'<th title="'+esc(c.nome)+'">'+esc(cdRotuloTela(c.nome))+'</th>'+(i===0?'<th>Etapa</th>':'')).join("")+'</tr></thead><tbody>';
+  /* a coluna nova vai depois de COMISSÃO; sem ela na tela, depois da Etapa */
+  const posCom=Math.max(0,cols.findIndex(c=>cdEhColComissao(c.nome)));
+  const thCom='<th title="Comissão do corretor lançada no Mais Controle e paga?">Comissão gerada?</th>';
+  let h='<table><thead><tr>'+cols.map((c,i)=>'<th title="'+esc(c.nome)+'">'+esc(cdRotuloTela(c.nome))+'</th>'+(i===0?'<th>Etapa</th>':'')+(i===posCom?thCom:'')).join("")+'</tr></thead><tbody>';
   linhas.forEach(l=>{
-    h+='<tr data-id="'+esc(l.id)+'">'+cols.map((c,i)=>{
+    h+='<tr data-id="'+esc(l.id)+'">'+cols.map((c,i)=>cdCelula(l,c,i)+(i===posCom?cdComissaoTd(l):'')).join("")+'</tr>';
+  });
+  document.getElementById("cd-wrap").innerHTML=h+'</tbody></table>';
+  function cdCelula(l,c,i){
       const v=cdVal(l,c.nome), ed=cdEditavel(c)&&i>0;
       if(i===0) return '<td class="un" onclick="condAbrir(\''+esc(l.id)+'\')">'+esc(v||"(sem unidade)")+'</td><td>'+condEtapaTag(l)+'</td>';
       let txt="";
@@ -2123,9 +2143,7 @@ function condRender(){
       if(c.nome==="STATUS DO CADASTRO" && txt) return '<td><span class="cd-tag '+(txt==="COMPLETO"?"ok":"pend")+'">'+esc(txt)+'</span></td>';
       const cls=(ed?"ed":"")+(c.tipo==="number"?" num":"");
       return '<td class="'+cls.trim()+'"'+(ed?' data-col="'+esc(c.nome)+'" data-tipo="'+c.tipo+'" onclick="condEditar(this)"':'')+' title="'+esc(txt)+'">'+esc(txt)+'</td>';
-    }).join("")+'</tr>';
-  });
-  document.getElementById("cd-wrap").innerHTML=h+'</tbody></table>';
+  }
 }
 
 /* ---- edição de célula ---- */
