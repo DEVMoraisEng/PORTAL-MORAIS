@@ -1771,7 +1771,21 @@
     FAVORECIDO_INVALIDO: "O favorecido escolhido não é válido — escolha de novo e peça a prévia.",
     COLUNA_FALTANDO: "A base de vendas não tem a coluna MC - COMISSÃO.",
     SEM_VENDA_ID: "A venda ainda não está no Mais Controle — lance a venda primeiro.",
-    MC_ANEXOS_SEM_FILA: "O robô do servidor não está configurado neste ambiente — anexe à mão no Mais Controle."
+    MC_ANEXOS_SEM_FILA: "O robô do servidor não está configurado neste ambiente — anexe à mão no Mais Controle.",
+    /* 07/12/2026: Cadastrar chave Pix do corretor (ComissaoMC.gs, mcComissaoPix) */
+    SEM_PERMISSAO_PIX: "Só o perfil ADM ou MASTER cadastra a chave Pix do corretor.",
+    PIX_TIPO_INVALIDO: "Escolha o tipo da chave Pix.",
+    PIX_CPF_INVALIDO: "A chave CPF não é um CPF válido — confira os números.",
+    PIX_CNPJ_INVALIDO: "A chave CNPJ não é um CNPJ válido — confira os números.",
+    PIX_CELULAR_INVALIDO: "Celular inválido: DDD + número (ex.: 62 99999-0000).",
+    PIX_EMAIL_INVALIDO: "E-mail da chave Pix inválido.",
+    PIX_ALEATORIA_INVALIDA: "Chave aleatória inválida (são 32 letras/números, com ou sem hífens).",
+    DOCUMENTO_INVALIDO: "O CPF/CNPJ do corretor não é válido — confira os números.",
+    DOCUMENTO_FALTANDO: "Informe o CPF ou CNPJ do corretor (o cadastro de corretores ainda não tem).",
+    DOCUMENTO_DIVERGE: "O CPF/CNPJ digitado é diferente do que está no cadastro de corretores — nada foi gravado. Deixe o campo em branco ou corrija o cadastro.",
+    CORRETOR_DUPLICADO: "O corretor tem cadastro duplicado em CORRETORES – CONTRATO — deixe uma linha só.",
+    CORRETOR_NA_VENDA_FALTANDO: "A venda não tem CORRETOR preenchido.",
+    SO_CONDOMINIO: "Só para venda do condomínio."
   };
   function mensagemMC(r) {
     var e = String((r && r.erro) || "");
@@ -1931,6 +1945,32 @@
              soma: f.res.ok ? "Soma: " + comReais(comCent(f.res.soma)) + " de " + comReais(f.saldoC) + " de saldo"
                             : (f.res.erro || "Confira os valores e as datas.") };
   }
+  /* 07/12/2026 (Gustavo): "quando o corretor não tiver cadastro, tem que abrir uma tela pra cadastrar o pix" — a recusa
+     do robô por falta de Pix/cadastro abre sozinha o bloco "Cadastrar chave Pix"; fora isso ele fica recolhido. */
+  function comPixPreciso(texto) {
+    var t = String(texto || "").split("\n")[0];
+    return /^RECUSADO/i.test(t) && /Cadastrar chave Pix|não tem chave Pix|não está cadastrado no Mais Controle|não é um CNPJ válido/i.test(t);
+  }
+  var COM_PIX_TIPOS = [["CPF", "CPF"], ["CNPJ", "CNPJ"], ["CELULAR", "Celular"], ["E-MAIL", "E-mail"], ["ALEATÓRIA", "Chave aleatória"]];
+  function htmlComPix(e, u) {
+    var px = u.pix || {}, preciso = comPixPreciso(e.texto), bloq = !!u.ocupado || !!e.processando || !!u.testes || u.adm === false;
+    var aberto = preciso || !!px.aberto || u.ocupado === "com-pix-salvar";
+    var h = '<details class="dz-linha com com-pix"' + (aberto ? " open" : "") + '><summary class="dz-rot" style="cursor:pointer;padding:12px 0;min-height:44px;box-sizing:border-box">' +
+      (preciso ? "<b>Cadastrar chave Pix do corretor</b>" : "Cadastrar chave Pix do corretor") + "</summary>";
+    h += '<div class="dz-nota com">Grava no cadastro de corretores (CORRETORES – CONTRATO). Ao lançar, o robô cadastra o corretor no Mais Controle' +
+      " se ele ainda não existir, ou põe a chave no cadastro de lá se estiver vazio. Chave que já está no Mais Controle não é trocada pelo robô:" +
+      " para trocar, mude no cadastro do corretor no Mais Controle (a prévia avisa quando as duas forem diferentes).</div>";
+    if (u.adm === false) h += '<div class="dz-nota com">Só perfil ADM ou MASTER cadastra a chave Pix.</div>';
+    h += '<div class="dz-linha com com-pix-c"><label class="dz-rot" for="com-pix-tipo">Tipo da chave</label><select id="com-pix-tipo" data-com="pix-tipo"' + (bloq ? " disabled" : "") + ">" +
+      COM_PIX_TIPOS.map(function (o) { return '<option value="' + o[0] + '"' + ((px.tipo || "CPF") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></div>";
+    h += '<div class="dz-linha com com-pix-c"><label class="dz-rot" for="com-pix-chave">Chave Pix</label><input id="com-pix-chave" type="text" maxlength="80" autocomplete="off" data-com="pix-chave" value="' +
+      esc(px.chave || "") + '"' + (bloq ? " disabled" : "") + "></div>";
+    h += '<div class="dz-linha com com-pix-c"><label class="dz-rot" for="com-pix-doc">CPF ou CNPJ do corretor <small>(se o cadastro de corretores ainda não tiver)</small></label><input id="com-pix-doc" type="text" inputmode="numeric" maxlength="20" autocomplete="off" data-com="pix-doc" value="' +
+      esc(px.doc || "") + '"' + (bloq ? " disabled" : "") + "></div>";
+    h += '<div class="dz-linha com"><button type="button" class="bt bt-mini" data-acao="com-pix-salvar"' + (bloq || !String(px.chave || "").trim() ? " disabled" : "") + ">" +
+      (u.ocupado === "com-pix-salvar" ? "salvando…" : "Salvar chave e ver prévia") + "</button></div>";
+    return h + "</details>";
+  }
   /* e = {comissao, jaLancado, texto, corretor, processando} (mcComissaoEstado) ou null; u = {adm, testes, ocupado, msg, modo, n, valores, datas, fav, ...} */
   function htmlComissao(e, u) {
     u = u || {};
@@ -1955,6 +1995,7 @@
       h += "</div>";
     }
     if (e.processando) h += '<div class="dz-linha com"><b>o robô está trabalhando… (1 a 3 minutos)</b></div>';
+    if (f.saldoC > 0) h += htmlComPix(e, u);
     if (f.saldoC > 0) {
       var bloq = c.ocupado || u.testes;
       h += '<div class="dz-linha com"><label class="com-op"><input type="radio" name="com-modo" data-com="modo" value="vista"' + (f.modo === "vista" ? " checked" : "") + dis(bloq) + "> À vista</label>" +
@@ -2215,7 +2256,7 @@
                    destinosDoEnvio: destinosDoEnvio, resultadoPorEspaco: resultadoPorEspaco,
                    resumo: resumo, escala: escala, tipoAceito: tipoAceito, painelCarregando: painelCarregando,
                    htmlContrato: htmlContrato, htmlPerguntaTipo: htmlPerguntaTipo, resumoCondicoes: resumoCondicoes, htmlCondicoesResumo: htmlCondicoesResumo, htmlContratoLeitura: htmlContratoLeitura, MSG_SO_LEITURA: MSG_SO_LEITURA, htmlReservaContrato: htmlReservaContrato, MSG_RESERVA_VENCIDA: MSG_RESERVA_VENCIDA, etapaContrato: etapaContrato, estadoContrato: estadoContrato, mensagemContrato: mensagemContrato, htmlMC: htmlMC, pedidoParado: pedidoParado, mensagemMC: mensagemMC,
-                   topicosMC: topicosMC, htmlComissao: htmlComissao, parcelasDoForm: parcelasDoForm, comParcelasDaPrevia: comParcelasDaPrevia, comCalculo: comCalculo, novoUiCom: novoUiCom, MC_URL_VENDA: MC_URL_VENDA, htmlTestemunhas: htmlTestemunhas, htmlConjugePR: htmlConjugePR,
+                   topicosMC: topicosMC, htmlComissao: htmlComissao, comPixPreciso: comPixPreciso, parcelasDoForm: parcelasDoForm, comParcelasDaPrevia: comParcelasDaPrevia, comCalculo: comCalculo, novoUiCom: novoUiCom, MC_URL_VENDA: MC_URL_VENDA, htmlTestemunhas: htmlTestemunhas, htmlConjugePR: htmlConjugePR,
                    htmlCampos: htmlCampos, htmlConta: htmlConta, htmlFluxo: htmlFluxo, htmlFluxoVivo: htmlFluxoVivo, htmlFluxoDesconto: htmlFluxoDesconto, htmlFluxoBem: htmlFluxoBem, aplicarCrlv: aplicarCrlv, permutaSemBem: permutaSemBem, guiarEditor: guiarEditor, fxMexeu: fxMexeu, guardarDataAntes: guardarDataAntes, preMexida: preMexida, fluxoDoPdf: fluxoDoPdf, travarLinha: travarLinha, aplicarSugestao: aplicarSugestao, limparGuia: limparGuia, travasAoApagar: travasAoApagar, faltasDoBem: faltasDoBem, campoBem: campoBem, lerNumBR: lerNumBR, contaDoEstado: contaDoEstado, pedidoCampos: pedidoCampos, temDigitado: temDigitado,
                    contaDasEntradas: contaDasEntradas, faltasDaResposta: faltasDaResposta, detalheFluxoGravado: detalheFluxoGravado,
                    htmlFiadores: htmlFiadores, fiadoresDoEstado: fiadoresDoEstado, valoresFiadores: valoresFiadores,
@@ -2266,6 +2307,7 @@
     /* 24/11: Comissão do corretor — campos empilham no celular, 16 px e alvo de 44 px */
     ".vb-mc .com-op,.vb-mc .com-cand{display:inline-flex;gap:6px;align-items:center;margin-right:12px;min-height:32px}.vb-mc .com-cand{display:flex;margin-right:0;overflow-wrap:anywhere}" +
     ".vb-mc .com-p{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.vb-mc .com-p input{min-width:0;max-width:100%}.vb-mc .com-p input[data-com=v]{width:130px}" +
+    ".vb-mc .com-pix-c{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.vb-mc .com-pix-c input,.vb-mc .com-pix-c select{min-width:0;max-width:100%;flex:1 1 200px}" +
     "@media (max-width:600px){.vb-mc .com input,.vb-mc .com select{font-size:16px;min-height:44px}.vb-mc .com .bt{min-height:44px}.vb-mc .com-cand,.vb-mc .com-op{min-height:44px}.vb-mc .com-p input{flex:1 1 140px}}" +
     /* 01/11 (plano 23 A): Documentos assinados — nome e botões quebram de linha no celular */
     ".vb-ass .ass-docs,.vb-pr-ass .ass-docs{list-style:none;padding-left:0}" +
@@ -4183,6 +4225,13 @@
     function aoMudarCom(el) {
       var cm = uiM.comissao, k = el.getAttribute("data-com"); if (!cm.estado) return;
       if (k === "v" || k === "d") { comAoVivo(); return; }
+      if (/^pix-/.test(k)) {   /* 07/12: Cadastrar chave Pix — guarda sem repintar (o foco fica no campo) */
+        var px = cm.ui.pix = cm.ui.pix || {};
+        px[{ "pix-tipo": "tipo", "pix-chave": "chave", "pix-doc": "doc" }[k]] = el.value; px.aberto = true;
+        var bs = raiz && raiz.querySelector('.vb-mc [data-acao="com-pix-salvar"]');
+        if (bs) bs.disabled = !String(px.chave || "").trim() || !!cm.ui.ocupado || !!uiM.testes || cm.ui.adm === false;
+        return;
+      }
       lerFormCom();
       if (k === "modo") { cm.ui.modo = el.value === "parcelado" ? "parcelado" : "vista"; cm.ui.valores = null; cm.ui.datas = null; }
       else if (k === "n") { cm.ui.modo = "parcelado"; cm.ui.n = Number(el.value) || 2; cm.ui.valores = null; cm.ui.datas = null; }
@@ -4194,6 +4243,20 @@
       if (cm.ui.ocupado || uiM.ocupado) return;
       if (acao === "com-atualizar") { cm.msg = ""; await carregarCom(); return; }
       if (!cm.estado) return;
+      if (acao === "com-pix-salvar") {   /* 07/12/2026: grava a chave no cadastro de corretores e já pede a prévia */
+        var px = cm.ui.pix || {};
+        if (!String(px.chave || "").trim()) return;
+        cm.ui.ocupado = acao; cm.msg = ""; pintarM();
+        var rp = await chamarVenda({ action: "mcComissaoPix", pageId: pageId, tipo: px.tipo || "CPF", chave: px.chave, documento: px.doc || "" });
+        if (!vivo()) return;
+        cm.ui.ocupado = null;
+        if (!rp.ok) { cm.msg = mensagemMC(rp); pintarM(); return; }
+        cm.ui.pix = { tipo: px.tipo };
+        lerFormCom();
+        var cp = comCalculo(cm.estado, Object.assign({}, cm.ui, { testes: uiM.testes }));
+        if (!cp.podePrevia) { cm.msg = "Chave salva no cadastro do corretor. Clique em Ver prévia."; pintarM(); return; }
+        acao = "com-previa";
+      }
       lerFormCom();
       var c = comCalculo(cm.estado, Object.assign({}, cm.ui, { testes: uiM.testes }));
       var aplicar = acao === "com-lancar";

@@ -392,18 +392,30 @@ def _cadastro_corretor(notion, nome) -> dict | None:
     db = os.environ.get("DB_CORRETORES", "").strip()
     if not db or not nome:
         return None
-    alvo, achadas = R.chave(nome), []
+    alvo, por_titulo, por_apelido = R.chave(nome), [], []
+    if not alvo:
+        return None
     for ln in notion.linhas(db) or []:
         props = ln.get("properties") or {}
         por = {R.chave(k): v for k, v in props.items()}
         tit = next((R._valor(v) for v in props.values() if isinstance(v, dict) and v.get("type") == "title"), None)
+        # 07/12/2026: mesma ordem do portal (ctrAcharCorretor_): 1º título igual; se nenhum, APELIDO item a item
+        # (lista separada por "," ou ";"). 2 ou mais no mesmo nível = None (repetida)
+        apelidos = [R.chave(a) for a in re.split(r"[,;]", str(R._valor(por.get("APELIDO")) or ""))]
         if R.chave(tit) == alvo:
-            c = {"documento": R.so_digitos(R._valor(por.get("CPF/CNPJ"))), "pix": None}
-            try:
-                c["pix"] = pix_da_chave(R._valor(por.get("CHAVE PIX")))
-            except PixDuvidoso as e:
-                c["duvidoso"] = e.chave
-            achadas.append(c)
+            destino = por_titulo
+        elif alvo in apelidos:
+            destino = por_apelido
+        else:
+            continue
+        c = {"documento": R.so_digitos(R._valor(por.get("CPF/CNPJ"))), "pix": None,
+             "nome": " ".join(str(tit or "").split()), "email": R._valor(por.get("E-MAIL"))}
+        try:
+            c["pix"] = pix_da_chave(R._valor(por.get("CHAVE PIX")))
+        except PixDuvidoso as e:
+            c["duvidoso"] = e.chave
+        destino.append(c)
+    achadas = por_titulo or por_apelido
     return achadas[0] if len(achadas) == 1 else None
 
 
@@ -473,6 +485,89 @@ def _releitura_bate(depois: dict, parcelas: list[dict], total: float, fav_id: st
     pedidas = sorted((p["data"], round(p["valor"], 2)) for p in parcelas)
     return (abs(valor - total) < 0.01 and lidas == pedidas
             and str(((depois or {}).get("participant") or {}).get("id") or "") == str(fav_id))
+
+
+def favorecido_novo(cad: dict | None, corretor) -> dict | None:
+    """07/12/2026: corretor sem cadastro no MC -> favorecido "novo" montado da linha em CORRETORES – CONTRATO, só com
+    CPF/CNPJ válido e chave Pix lida sem dúvida. None = falta algo (segue SEM_FAVORECIDO)."""
+    cad = cad or {}
+    doc = R.so_digitos(cad.get("documento"))
+    if not cad.get("pix") or not ((len(doc) == 11 and R.cpf_valido(doc)) or (len(doc) == 14 and R.cnpj_valido(doc))):
+        return None
+    nome = " ".join(str(cad.get("nome") or corretor or "").upper().split())   # nome completo da linha, não o apelido
+    if not nome:
+        return None
+    f = {"id": "", "_novo": True, "name": nome, "status": "ACTIVE", "_pix": cad["pix"], "email": cad.get("email")}
+    f["cnpj" if len(doc) == 14 else "cpf"] = doc
+    return f
+
+
+def banco_do_pix(pix: str) -> str:
+    """"CPF: 111…" -> "PIX: CPF 111…" (o formato que pix_do_banco lê de volta, com o rótulo do tipo)."""
+    tipo, _, chave = str(pix or "").partition(": ")
+    rot = {"TELEFONE": "CELULAR"}.get(tipo, tipo)
+    return "PIX: %s %s" % (rot, chave) if chave else ""
+
+
+def preparar_favorecido(erp, fav: dict, pix: str) -> list[str]:
+    """Só no lançamento, antes do POST do título. Favorecido novo: cria o fornecedor no MC (Recusa se não der — nada
+    foi lançado). Chave que veio do cadastro de corretores: grava "PIX: …" no bankAccount do cadastro do MC se ele
+    estiver VAZIO (nunca troca uma chave que já está lá); se não conseguir gravar, Recusa antes do título (o ERP
+    copia o bankAccount do cadastro para o pagamento — sem a chave lá, o Pix não sai).
+    Medido em 26/11: PUT do detalhe inteiro só com bankAccount trocado não mexe em outro campo (relido e conferido)."""
+    if fav.get("_novo"):
+        doc = _doc(fav)
+        # revisão 07/12: alguém pode ter cadastrado o corretor depois da prévia — nunca criar um 2º com o mesmo CPF/CNPJ
+        if [p for p in (erp.participantes_por_documento(doc) or []) if isinstance(p, dict) and p.get("id")]:
+            raise Recusa("PREVIA_DESATUALIZADA", "o corretor já tem cadastro no Mais Controle (criado depois da "
+                         "prévia) — nada foi lançado; peça a prévia de novo")
+        corpo = {"status": "ACTIVE", "type": "COMPANY" if len(doc) == 14 else "PERSON", "role": "SUPPLIER",
+                 "name": fav["name"], "contacts": [], "phones": [], "bankAccount": banco_do_pix(pix)}
+        corpo["cnpj" if len(doc) == 14 else "cpf"] = doc
+        if R.email_valido(fav.get("email")):
+            corpo["email"] = R.email_valido(fav.get("email"))
+        try:
+            r = erp.pedir("POST", "/participants", corpo=corpo)
+        except Exception as e:   # noqa: BLE001
+            raise Recusa("FAVORECIDO_NAO_CRIADO", "não consegui cadastrar o corretor no Mais Controle (%s) — nada foi "
+                         "lançado; confira no Mais Controle antes de pedir de novo" % str(e)[:150])
+        fid = r.get("id") if isinstance(r, dict) else None
+        if not fid:   # sem id na resposta: procura pelo documento (pode ter criado)
+            achados = [p for p in (erp.participantes_por_documento(doc) or [])
+                       if isinstance(p, dict) and p.get("id") and p.get("status") == "ACTIVE"]
+            if len(achados) != 1:
+                raise Recusa("FAVORECIDO_NAO_CRIADO", "o Mais Controle não confirmou o cadastro do corretor — nada foi "
+                             "lançado; confira no Mais Controle antes de pedir de novo")
+            fid = achados[0]["id"]
+        fav["id"] = str(fid)
+        return []
+    if not fav.get("_pix_do_cadastro"):
+        return []
+    falhou = Recusa("PIX_NAO_GRAVADO_NO_CADASTRO", "não consegui gravar a chave Pix no cadastro do corretor no Mais "
+                    "Controle — nada foi lançado; ponha a chave no cadastro dele (\"PIX: <tipo> <chave>\") e peça de novo")
+    try:
+        det = erp.pedir("GET", "/participants/%s" % fav["id"])
+        if not isinstance(det, dict) or str(det.get("id") or "") != str(fav["id"]):
+            raise falhou
+        atual = str(det.get("bankAccount") or "").strip()
+        if atual:   # alguém pôs algo depois da prévia: só segue se for exatamente esta chave
+            if pix_do_banco(atual) == pix:
+                return []
+            raise Recusa("PREVIA_DESATUALIZADA", "o cadastro do corretor no Mais Controle mudou depois da prévia — "
+                         "nada foi lançado; peça a prévia de novo")
+        novo = dict(det)
+        novo["bankAccount"] = banco_do_pix(pix)
+        erp.pedir("PUT", "/participants/%s" % fav["id"], corpo=novo)
+        depois = erp.pedir("GET", "/participants/%s" % fav["id"])
+        campos = ("name", "cpf", "cnpj", "email", "role", "status")
+        if (not isinstance(depois, dict) or pix_do_banco(depois.get("bankAccount")) != pix
+                or any((depois.get(k) or None) != (det.get(k) or None) for k in campos)):
+            raise falhou
+        return []
+    except Recusa:
+        raise
+    except Exception:   # noqa: BLE001
+        raise falhou
 
 
 def processar(page_id: str, notion, erp, parcelas_txt: str, favorecido_id: str = "", aplicar: bool = False,
@@ -592,23 +687,45 @@ def processar(page_id: str, notion, erp, parcelas_txt: str, favorecido_id: str =
         # 5. favorecido
         contato = C.contato_corretor(props)
         cands = candidatos(erp, contato.get("documento"), contato.get("email"))
-        if not cands:
-            raise Recusa("SEM_FAVORECIDO", "o corretor não está cadastrado no Mais Controle (nem pelo CPF nem pelo "
-                         "e-mail) — cadastre-o e peça de novo")
         cad = None
+        if not cands:
+            # 07/12/2026 (Gustavo): corretor sem cadastro no MC não trava mais — a tela "Cadastrar chave Pix" grava o
+            # CPF/CNPJ e a chave em CORRETORES – CONTRATO e o robô cria o fornecedor no MC na hora de lançar
+            cad = _cadastro_corretor(notion, d.get("corretor")) or {}
+            doc_venda = R.so_digitos(contato.get("documento"))
+            if doc_venda and cad.get("documento") and doc_venda != cad["documento"]:
+                raise Recusa("DOCUMENTO_DIVERGE", "o CPF/CNPJ do corretor na venda não é o do cadastro de corretores — "
+                             "nada foi feito; confira qual está certo e peça de novo")
+            # revisão 07/12: a venda pode não ter o CPF, mas o corretor já estar no MC — procura pelo documento do
+            # cadastro de corretores antes de propor um cadastro novo (nunca duplicar o fornecedor)
+            if cad.get("documento"):
+                cands = candidatos(erp, cad["documento"], None)
+            if not cands:
+                novo = favorecido_novo(cad, d.get("corretor"))
+                if not novo:
+                    raise Recusa("SEM_FAVORECIDO", "o corretor não está cadastrado no Mais Controle (nem pelo CPF nem "
+                                 "pelo e-mail) — use \"Cadastrar chave Pix\" (CPF/CNPJ e chave do corretor) e peça de "
+                                 "novo")
+                cands = [novo]
         for c in cands:
+            if c.get("_novo"):          # chave já lida do cadastro de corretores; não há bankAccount no MC
+                continue
             try:
                 c["_pix"] = pix_do_banco(c.get("bankAccount"))
             except PixDuvidoso as e:
                 c["_pix"], c["_duvidoso"] = None, e.chave
                 continue
-            if not c["_pix"] and _doc(c):
+            # revisão 07/12: bankAccount com conta (sem Pix) não é trocado — o pagamento sairia nessa conta
+            if not c["_pix"] and str(c.get("bankAccount") or "").strip():
+                c["_conta_sem_pix"] = True
+                continue
+            if not c["_pix"] and _doc(c) and not c.get("_novo"):
                 if cad is None:
                     cad = _cadastro_corretor(notion, d.get("corretor")) or {}
                 # a chave do cadastro de corretores é do corretor: só vale para o cadastro com o documento dele
                 if _doc(c) in {R.so_digitos(contato.get("documento")), cad.get("documento")}:
                     if cad.get("pix"):
-                        c["_pix"] = cad["pix"]
+                        c["_pix"], c["_pix_do_cadastro"] = cad["pix"], True
                     elif cad.get("duvidoso"):
                         c["_duvidoso"] = cad["duvidoso"]
         fav_id = str(favorecido_id or "").strip()
@@ -633,9 +750,13 @@ def processar(page_id: str, notion, erp, parcelas_txt: str, favorecido_id: str =
             raise Recusa("PIX_DUVIDOSO", "a chave Pix %s tem 14 dígitos mas não é um CNPJ válido — confira o cadastro "
                          "do favorecido (ponha o tipo na frente, ex.: \"PIX: ALEATÓRIA <chave>\") e peça de novo"
                          % fav["_duvidoso"])
+        if not pix and fav.get("_conta_sem_pix"):
+            raise Recusa("CONTA_SEM_PIX", "o cadastro do favorecido no Mais Controle tem conta bancária, não chave Pix "
+                         "— o robô não troca: ponha \"PIX: <tipo> <chave>\" no cadastro dele no Mais Controle e peça "
+                         "de novo")
         if not pix:
             raise Recusa("SEM_PIX", "o favorecido não tem chave Pix (nem no cadastro do Mais Controle nem na "
-                         "CORRETORES – CONTRATO) — cadastre a chave e peça de novo")
+                         "CORRETORES – CONTRATO) — use \"Cadastrar chave Pix\" e peça de novo")
 
         # 7. catálogo
         n = len(parcelas)
@@ -658,18 +779,34 @@ def processar(page_id: str, notion, erp, parcelas_txt: str, favorecido_id: str =
         except ValueError:
             raise Recusa("CATALOGO_FALTANDO", "a condição de pagamento do Mais Controle não bate com %d parcela(s)" % n)
 
-        plano = {"parcelas": parcelas, "favorecido_id": str(fav["id"]), "comissao": comissao, "ja_lancado": ja,
+        fav_chave = ("novo:" + _doc(fav)) if fav.get("_novo") else str(fav["id"])
+        plano = {"parcelas": parcelas, "favorecido_id": fav_chave, "comissao": comissao, "ja_lancado": ja,
                  "pix": pix, "conta_id": str(conta["id"]), "descricao": desc}
         assin = assinatura(plano)
 
         # 8. prévia
         if not aplicar:
             linhas = ["PRÉVIA OK [#%s] | %s" % (assin, desc),
-                      "Favorecido: %s | %s" % (" ".join(str(fav.get("name") or "").split()), _fmt_doc(_doc(fav))),
-                      "Pix: " + pix,
+                      "Favorecido: %s%s | %s" % ("NOVO — " if fav.get("_novo") else "",
+                                                 " ".join(str(fav.get("name") or "").split()), _fmt_doc(_doc(fav))),
+                      "Pix: " + pix]
+            if fav.get("_novo"):
+                linhas.append("O corretor não tem cadastro no Mais Controle: ao lançar, ele é cadastrado como "
+                              "fornecedor com esta chave Pix")
+            elif fav.get("_pix_do_cadastro"):
+                linhas.append("A chave veio do cadastro de corretores: ao lançar, ela é gravada no cadastro do "
+                              "Mais Controle (para sair no pagamento)")
+            linhas += [
                       "Parcelas: " + _parcelas_txt(parcelas),
                       "Conta: " + str(conta.get("name") or conta["id"]),
                       "Saldo da comissão: %s de %s" % (reais(saldo), reais(comissao))] + ja_txt
+            if not fav.get("_novo") and not fav.get("_pix_do_cadastro"):
+                # revisão 07/12: a tela "Cadastrar chave Pix" grava em CORRETORES; o MC manda no pagamento
+                if cad is None:
+                    cad = _cadastro_corretor(notion, d.get("corretor")) or {}
+                if cad.get("pix") and cad["pix"] != pix and cad.get("documento") == _doc(fav):
+                    linhas.append("ATENÇÃO: o cadastro de corretores tem outra chave (%s); vale a do Mais Controle — "
+                                  "para trocar, mude no cadastro do corretor no Mais Controle" % cad["pix"])
             if _pix_nao_e_o_documento(pix, fav):
                 linhas.append("ATENÇÃO: a chave Pix (CPF/CNPJ) não é o documento do favorecido")
             if len(cands) > 1:
@@ -681,6 +818,12 @@ def processar(page_id: str, notion, erp, parcelas_txt: str, favorecido_id: str =
         if assinatura_do_texto(estado) != assin:
             raise Recusa("PREVIA_DESATUALIZADA", "a comissão, as parcelas, o favorecido ou o Pix mudaram depois da "
                          "prévia (ou não há prévia) — nada foi lançado; peça a prévia de novo")
+        # 10. favorecido no MC antes do título: o ERP copia a chave do cadastro para o pagamento (paidToBankAccount)
+        avisos_fav = preparar_favorecido(erp, fav, pix)
+        res["avisos"] += avisos_fav
+        if fav.get("_novo"):
+            # o título nasce para o cadastro que acabou de ser criado; corpo montado de novo com o id real
+            corpo["participant"] = {"id": fav["id"]}
     except Recusa as e:
         return fim("RECUSADO", "RECUSADO: " + e.texto, e.codigo)
     except ErpErro as e:
@@ -757,10 +900,100 @@ def processar(page_id: str, notion, erp, parcelas_txt: str, favorecido_id: str =
     if not bate:
         linha += " — releitura NÃO bateu: confira no Mais Controle"
     fim("LANCADA", "", "LANCADA", depois=[linha], obrigatorio=True)
+    try:   # 07/12/2026: a coluna "Comissão gerada?" já sai certa (sem esperar o retrato do dia seguinte)
+        atualizar_situacao(notion, erp, page_id, (notion.pagina(page_id) or {}).get("properties") or {})
+    except Exception:   # noqa: BLE001
+        pass
     if res["codigo"] == "LANCADA_SEM_ANOTAR" and trocou:
         res["codigo"] = "LANCADA"            # a linha LANÇADA (recibos pendentes) ficou; só a contagem não entrou
         res["avisos"].append("RECIBOS_NAO_ANOTADOS")
     return res
+
+
+# ----------------------------------------------------------------- 07/12/2026: coluna "Comissão gerada?"
+# Pedido do Gustavo: na lista do condomínio, uma coluna que diga se a comissão já foi lançada no MC e se foi paga.
+# O robô grava a frase em MC - COMISSÃO SITUAÇÃO logo depois de lançar e o retrato diário (robo_mc_retratos) a refaz
+# lendo os títulos das linhas LANÇADA. Só LÊ o ERP.
+
+COL_SITUACAO = "MC - COMISSÃO SITUAÇÃO"
+
+
+def _data_br_curta(iso) -> str:
+    s = str(iso or "")[:10]
+    return "%s/%s/%s" % (s[8:10], s[5:7], s[0:4]) if len(s) == 10 else ""
+
+
+def parcelas_do_titulo(tp: dict) -> list[dict]:
+    """Título A PAGAR do ERP -> [{"vence", "pago", "pago_em"}]. Medido em 07/12/2026 (títulos de comissão pagos):
+    a parcela paga vem com paid=true e paids[].payingDate; marcada como paga à mão traz markedAsPaid/markedPayingDate."""
+    out = []
+    for x in (tp or {}).get("installments") or []:
+        if not isinstance(x, dict):
+            continue
+        datas = [str(y.get("payingDate") or "")[:10] for y in x.get("paids") or [] if isinstance(y, dict)]
+        datas = [d for d in datas if d]
+        pago = bool(x.get("paid") is True or x.get("markedAsPaid") is True)
+        quando = max(datas) if datas else str(x.get("markedPayingDate") or x.get("dateOfPayment") or "")[:10]
+        out.append({"vence": str(x.get("plannedDate") or "")[:10], "pago": pago, "pago_em": quando if pago else ""})
+    return sorted(out, key=lambda p: p["vence"])
+
+
+def situacao_texto(parcelas: list[dict]) -> str:
+    """As frases do pedido do Gustavo (07/12/2026)."""
+    n = len(parcelas or [])
+    if not n:
+        return "não"
+    pagas = [p for p in parcelas if p.get("pago")]
+    ultima = _data_br_curta(max((p.get("pago_em") or "") for p in pagas)) if pagas else ""
+    em = (" em " + ultima) if ultima else ""
+    if n == 1:
+        return "sim, parcela única - paga" + em if pagas else "sim, parcela única - em aberto"
+    if not pagas:
+        return "sim, %d parcelas - nenhuma paga" % n
+    if len(pagas) == n:
+        return "sim, %d parcelas - todas pagas" % n
+    if len(pagas) == 1:
+        return "sim, %d parcelas - 1 paga%s" % (n, em)
+    return "sim, %d parcelas - %d pagas, a última%s" % (n, len(pagas), em)
+
+
+def titulos_lancados(texto_coluna) -> list[str]:
+    """Ids dos títulos das linhas LANÇADA da coluna MC - COMISSÃO (na ordem, sem repetir)."""
+    ids = []
+    for ln in str(texto_coluna or "").splitlines():
+        m = _RE_LANCADA.match(ln)
+        if m and m.group(1) not in ids:
+            ids.append(m.group(1))
+    return ids
+
+
+def situacao_da_coluna(erp, texto_coluna) -> str:
+    """Frase da situação somando as parcelas de todos os títulos lançados. Erro do ERP sobe (quem chama decide)."""
+    ids = titulos_lancados(texto_coluna)
+    if not ids:
+        return "não"
+    parcelas = []
+    for tid in ids:
+        tp = erp.pedir("GET", "/trade-payables/%s" % tid)
+        if not isinstance(tp, dict) or not tp.get("installments"):
+            raise ErpErro("título %s sem parcelas na leitura" % tid)
+        parcelas += parcelas_do_titulo(tp)
+    return situacao_texto(sorted(parcelas, key=lambda p: p["vence"]))
+
+
+def atualizar_situacao(notion, erp, page_id: str, props: dict) -> str:
+    """Grava MC - COMISSÃO SITUAÇÃO se mudou. Devolve 'ok', 'igual', 'sem_coluna' ou 'erro' (nunca levanta)."""
+    try:
+        por = {R.chave(k): v for k, v in (props or {}).items()}
+        if R.chave(COL_SITUACAO) not in por:
+            return "sem_coluna"
+        frase = situacao_da_coluna(erp, R._valor(por.get(R.chave(COL_ESTADO))))
+        if str(R._valor(por.get(R.chave(COL_SITUACAO))) or "") == frase:
+            return "igual"
+        notion.gravar_textos(page_id, props, {COL_SITUACAO: frase})
+        return "ok"
+    except Exception:   # noqa: BLE001 — a situação é só para a lista; nunca derruba quem chama
+        return "erro"
 
 
 def main(argv=None) -> int:
