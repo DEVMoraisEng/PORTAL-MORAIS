@@ -1446,7 +1446,7 @@
     /* 27/11/2026 (dono): exceção à regra do sinal (ato/30/60/90) para ESTA venda — só quem muda o valor da casa; quem
        autorizou fica gravado no fluxo e no histórico. Aparece quando o sinal sai dos prazos ou a exceção já existe. */
     var rSx = FL().validar({ valor: ed.valor, entrega: ed.entrega, hoje: hojeFluxo(), linhas: ed.linhas }, ed.padrao, ed.anterior || null);
-    var sinalFora = rSx.erros.some(function (x) { return /sem pular prazo/.test(x); });
+    var sinalFora = rSx.erros.some(function (x) { return /sem pular prazo|no máximo 4 parcelas|prazos do sinal/.test(x); });   /* 08/12: 5ª parcela também pede a exceção */
     if (ed.podePreco && (sinalFora || String(ed.sinalExcecao || "").trim()))
       h += '<div class="dz-linha"><label class="dz-campo" style="display:block">Exceção do sinal autorizada por (só se o dono autorizou fugir do ato + 30 + 60 + 90) ' +
         '<input type="text" maxlength="120" data-fx="sinalExcecao" value="' + esc(ed.sinalExcecao || "") + '"' + dis +

@@ -643,7 +643,12 @@ var FluxoLivre = (function () {
       if (f.sinalExcecao) { avisos.push("Linha " + (e.k + 1) + ": sinal vence em " + dataBR(e.d) + " fora do ato + 30 + 60 + 90 — exceção autorizada: " + f.sinalExcecao); return; }
       erroLinha(e.k, "sinal vence em " + dataBR(e.d) + ": o sinal é ato + 30 + 60 + 90 dias, sem pular prazo — esta parcela vence em " + dataBR(e.certa) + " — use Corrigir datas");
     });
-    if (sp.demais) erros.push("O sinal vai em no máximo 4 parcelas (ato, 30, 60 e 90 dias)");
+    /* 08/12/2026 (financeiro, un45: sinal 0/30/60/90/120 de 2 mil, "é exceção, pode fazer"): com a exceção autorizada,
+       a 5ª parcela em diante também vira aviso — sem exceção, continua no máximo 4 */
+    if (sp.demais) {
+      if (f.sinalExcecao) avisos.push("O sinal passa de 4 parcelas — exceção autorizada: " + f.sinalExcecao);
+      else erros.push("O sinal vai em no máximo 4 parcelas (ato, 30, 60 e 90 dias)");
+    }
     /* 07/11/2026 (dono): uma parcela pré-chaves por mês e um balão por mês.
        08/11/2026 (dono, duas partes de 11 deixavam um mês sem parcela): mês sem parcela no meio não salva mais */
     var ocup = {}, bal = {}, minM = null, maxM = null;
@@ -707,10 +712,10 @@ var FluxoLivre = (function () {
           if (l.t !== "sinal") return;
           nSinal += Math.max(0, l.n);
           var ult = isoValida(l.d) ? maisMeses(l.d, (Math.max(1, l.n) - 1) * l.i) : "";
-          if (ass && isoValida(l.d) && (l.d < ass || ult > limite))
+          if (ass && isoValida(l.d) && (l.d < ass || ult > limite) && !(f.sinalExcecao && l.d >= ass))
             erroLinha(k, "sinal só nos prazos do sinal: de " + dataBR(ass) + " a " + dataBR(limite) + " (ato, 30, 60 e 90 dias)");
         });
-        if (nSinal > 4) erros.push("O restante do sinal vai em no máximo 4 parcelas (ato, 30, 60 e 90 dias)");
+        if (nSinal > 4 && !f.sinalExcecao) erros.push("O restante do sinal vai em no máximo 4 parcelas (ato, 30, 60 e 90 dias)");
       }
       /* 08/11/2026 (dono): "o sinal sempre tem que ser >= que o mínimo" — o mínimo é o da casa de agora (unidade 13, que veio
          da 11, mais cara: 10 mil), com ou sem reserva paga; o sinal da proposta não entra na conta */
