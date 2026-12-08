@@ -22,3 +22,8 @@ def test_contrato_feito_conta():
 
 def test_envelope_so_enviado_nao_e_contrato_feito():
     assert F.venda_realizada("NÃO", None, "ENVIADO") is False
+
+
+def test_armazenou_vazio_em_lista_ou_dict_nao_conta():
+    assert F.venda_realizada([], None, "") is False
+    assert F.venda_realizada({}, None, "") is False

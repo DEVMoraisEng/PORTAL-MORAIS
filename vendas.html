@@ -122,6 +122,15 @@ select:focus,input:focus{outline:none;border-color:var(--verde);box-shadow:0 0 0
 .al-cab{background:transparent;border:0;box-shadow:none;padding:0 14px;margin-bottom:6px;color:var(--text3);font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.4px}
 .al3 .preench{display:flex;align-items:center}
 .campo-inline select,.campo-inline input{width:100%;max-width:220px}
+/* 08/12/2026 (dono): Situação do Processo — card da etapa ao lado do alerta: CONTRATO ASSINADO NO BANCO
+   (com a data) ou, antes disso, PROCESSO CONFORME */
+.al .at-etapa{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;font-size:11px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;white-space:nowrap;border:1px solid}
+.al .at-etapa.conf{background:rgba(52,120,200,.12);color:#3478c8;border-color:rgba(52,120,200,.35)}
+.al .at-etapa.ass{background:rgba(42,157,92,.14);color:var(--verde-esc);border-color:rgba(42,157,92,.4)}
+.al .at-etapa small{font-weight:700;opacity:.85;text-transform:none}
+html[data-tema="escuro"] .al .at-etapa.conf{color:#8cc0ff}
+html[data-tema="escuro"] .al .at-etapa.ass{color:#8ce0a5}
+.al .at-etapa+.txt{margin-left:0}
 
 /* filtros + informativo */
 .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
@@ -1031,6 +1040,8 @@ body{display:flex;flex-direction:column;min-height:100vh}
   /* alertas e atividades: as 3 colunas viram blocos empilhados */
   .al.al3{grid-template-columns:1fr;gap:6px;padding:10px 12px}
   .al.al3.al-cab{display:none}
+  .al:has(.at-etapa){flex-wrap:wrap}
+  .al .at-etapa{margin-left:0;white-space:normal}
   .al .txt{font-size:12px}
   .preench-item{flex-direction:column;align-items:stretch}
   .preench-item>label{min-width:0}
@@ -3133,6 +3144,9 @@ function tcNorm(x){ return String(x==null?"":x).trim().toUpperCase(); }
 function tcTipo(x){ return String(x==null?"":x).trim(); }
 function tcChave(setor,tipo){ return tcNorm(setor)+"|"+tcTipo(tipo); }
 function tcEhModelo(r){ return tcNorm(r.modelo)==="SIM"; }
+/* 08/12/2026: no mapa, casa com cliente e sem contrato armazenado virou RESERVADA (vendida=false); nestas listas
+   ela continua saindo como antes (comCliente). */
+function tcVendida(r){ return !!(r && (r.vendida || r.comCliente)); }
 function tcRotulo(r){ return (r.endereco||"(sem endereço)")+(r.casa?" — C"+r.casa:""); }
 async function carregarTiposCasa(){
   const [mv, vivo]=await Promise.all([
@@ -3171,7 +3185,7 @@ function renderTiposSemModelo(){
     if(fSetor && g.setor!==fSetor) return false;
     if(fTipo && g.tipo!==fTipo) return false;
     // tipo esgotado (todas vendidas) só aparece se já tiver algo cadastrado
-    return g.casas.some(r=>!r.vendida) || !!tcCadastro(g.setor,g.tipo);
+    return g.casas.some(r=>!tcVendida(r)) || !!tcCadastro(g.setor,g.tipo);
   }).sort((a,b)=>a.setor.localeCompare(b.setor,"pt-BR")||a.tipo.localeCompare(b.tipo,"pt-BR",{numeric:true}));
   if(!lista.length){
     wrap.innerHTML='<div class="vazio">Todos os tipos'+(fSetor||fTipo?" deste filtro":"")+' têm casa modelo própria. 🎉</div>';
@@ -3191,7 +3205,7 @@ function renderTiposSemModelo(){
     const mods=opcoesModelo(g.setor);
     const idSel=String(cad.casaModeloId||"").replace(/-/g,"");
     const casas=g.casas.slice().sort((a,b)=>tcRotulo(a).localeCompare(tcRotulo(b),"pt-BR",{numeric:true}));
-    const casasTxt=casas.map(r=>tcRotulo(r)+(r.vendida?" (vendida)":"")).join(" · ");
+    const casasTxt=casas.map(r=>tcRotulo(r)+(tcVendida(r)?" (vendida)":"")).join(" · ");
     let celModelo;
     if(podeEditar){
       celModelo=`<td><select class="tc-modelo" data-setor="${esc(g.setor)}" data-tipo="${esc(g.tipo)}">`+
@@ -3297,7 +3311,7 @@ function renderLinksCasas(){
   const fTipo=tcTipo(document.getElementById("mod-tipo").value);
   const busca=(document.getElementById("mod-busca").value||"").toLowerCase();
   const lista=TC.rows.filter(r=>{
-    if(tcEhModelo(r) || r.vendida) return false;        // casa modelo: tabela de cima; vendida: fora do mapa
+    if(tcEhModelo(r) || tcVendida(r)) return false;        // casa modelo: tabela de cima; vendida: fora do mapa
     if(fSetor && tcNorm(r.setor)!==fSetor) return false;
     if(fTipo && tcTipo(r.tipo)!==fTipo) return false;
     if(busca && String(r.endereco||"").toLowerCase().indexOf(busca)<0) return false;
@@ -3861,9 +3875,23 @@ function renderAtrasados(){
     return {dias:Math.floor((agora-new Date(d+"T00:00:00"))/86400000), data:d.split("-").reverse().join("/")}; };
   linhas.forEach(x=>{ x.t=tempo(x.v); });
   linhas.sort((a,b)=>ORDEM[a.prazo]-ORDEM[b.prazo] || ((b.t?b.t.dias:-1)-(a.t?a.t.dias:-1)));
+  /* 08/12/2026 (dono): card da etapa entre o endereço e o alerta — CONTRATO ASSINADO NO BANCO (ASSINOU E ARMAZENOU
+     CONTRATO DO BANCO? = SIM, com a DATA DE ASSINATURA DO CONTRATO) ou, se ainda não, PROCESSO CONFORME
+     (PROCESSO CONFORME? = SIM). Nenhum dos dois = sem card. */
+  const ehSim=x=>normNome(String(x==null?"":x))==="SIM";
+  const dataBr=d=>{ const s=String(d||"").slice(0,10); return /^\d{4}-\d{2}-\d{2}$/.test(s)?s.split("-").reverse().join("/"):""; };
+  const etapa=v=>{
+    if(ehSim(getV(v.valores,"ASSINOU E ARMAZENOU CONTRATO DO BANCO?"))){
+      const d=dataBr(getV(v.valores,"DATA DE ASSINATURA DO CONTRATO"));
+      return `<span class="at-etapa ass">✓ Contrato assinado no banco${d?` <small>${d}</small>`:""}</span>`;
+    }
+    if(ehSim(getV(v.valores,"PROCESSO CONFORME?"))) return `<span class="at-etapa conf">✓ Processo conforme</span>`;
+    return "";
+  };
   box.innerHTML=linhas.map(({v,prazo,t})=>{
     const casa=getV(v.valores,"CASA");
     return `<div class="al" style="border-left-color:${COR[prazo]}"><span class="end" onclick='abrirObra(${jsArg(v.id)})'>${esc(getV(v.valores,"ENDEREÇO")||"(sem endereço)")}${casa?` <small class="at-casa">Casa ${esc(casa)}</small>`:""}</span>`+
+      etapa(v)+
       `<span class="txt">${TXT[prazo]}${t?` <b class="at-dias" style="background:${COR[prazo]}${prazo==="sit1"?";color:#4a3b00":""}" title="Documentos enviados em ${t.data}">${t.dias} dias</b>`:""}</span></div>`;
   }).join("");
 }
@@ -3961,8 +3989,9 @@ function temCliente(rec){
    trocar de "Casas vendidas" pra "Casas disponíveis" mostrava praticamente
    as mesmas linhas (e os dois contadores do informativo somavam a mesma
    obra duas vezes). */
-/* REGRA TRAVADA PELO DONO (Morais, 11/11/2026), casa de rua: saiu a régua do CONTRATO - GERADO EM / 48 h
-   (e a do SINAL, no fetch_vendas.py). Reserva da casa de rua é só RESERVADA = SIM por 24 h, no mapa de vendas.
+/* REGRA TRAVADA PELO DONO (Morais), casa de rua — o MAPA de vendas segue a regra de 08/12/2026 (fetch_vendas.py,
+   situacao_mapa): VENDIDA = ARMAZENOU CONTRATO COMPRA E VENDA? = SIM/ÁGIO; com cliente = RESERVADA; reserva
+   manual 24 h. Aqui na planilha "vendida" continua sendo "tem cliente" (contadores e médias de vendas).
    NÃO ALTERAR sem pedido do próprio Morais — ver REGRAS-TRAVADAS.md. */
 function vendidaDe(rec){ return temCliente(rec); }
 function situacoesDe(valores,rec){
