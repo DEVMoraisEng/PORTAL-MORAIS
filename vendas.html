@@ -357,6 +357,7 @@ tr.setor-detalhe td{background:var(--bg2);padding:12px 16px}
 .cd-etapa{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid #B7791F;color:#8a5a12;background:#FFF6DD;white-space:nowrap}
 .cd-etapa.ok{border-color:var(--verde);color:var(--verde-esc,#1a6b40);background:transparent}
 .cd-etapa.erro{border-color:#C0392B;color:#a12d22;background:#FDECEA}
+.cd-etapa-grupo{display:flex;flex-wrap:wrap;gap:4px;min-width:150px;max-width:330px}
 @media (max-width:640px){
   .cd-etapas{grid-template-columns:1fr;gap:6px}
   .cd-et{display:grid;grid-template-columns:32px 1fr;gap:10px;text-align:left;align-items:center}
@@ -2100,11 +2101,13 @@ function condColunas(){
    Sem a frase ainda, as linhas LANÇADA de MC - COMISSÃO dizem se já foi lançada. */
 function cdComissaoGerada(l){
   const sit=String(cdVal(l,"MC - COMISSÃO SITUAÇÃO")||"").trim();
-  if(sit) return sit;
-  return /^LANÇADA \|/m.test(String(cdVal(l,"MC - COMISSÃO")||""))?"sim (pagamento ainda não lido)":"não";
+  /* 07/12/2026 (Gustavo): "mantenha o padrão tudo em caixa alta" */
+  if(sit) return sit.toUpperCase();
+  return /^LANÇADA \|/m.test(String(cdVal(l,"MC - COMISSÃO")||""))?"SIM (PAGAMENTO AINDA NÃO LIDO)":"NÃO";
 }
+function cdComissaoPaga(t){ return /TODAS PAGAS|PARCELA ÚNICA - PAGA/.test(String(t||"")); }
 function cdComissaoTd(l){
-  const t=cdComissaoGerada(l), cls=t==="não"?"":(/todas pagas|parcela única - paga/.test(t)?"ok":"pend");
+  const t=cdComissaoGerada(l), cls=t==="NÃO"?"":(cdComissaoPaga(t)?"ok":"pend");
   return '<td title="'+esc(t)+'">'+(cls?'<span class="cd-tag '+cls+'">'+esc(t)+'</span>':esc(t))+'</td>';
 }
 function cdEhColComissao(nome){ return cdNorm(nome)==="COMISSAO"; }
@@ -2308,10 +2311,30 @@ function condEtapas(l){
   return {itens:it, atual:atual};   /* atual = -1: tudo feito */
 }
 function condEtapaTag(l){
-  const e=condEtapas(l);
-  if(e.atual<0) return '<span class="cd-etapa ok">Concluída</span>';
+  const e=condEtapas(l), iAss=e.itens.findIndex(x=>x.nome==="Assinaturas");
+  /* 07/12/2026 (Gustavo): contratos assinados deixam de ser "Concluída" — o selo diz CONTRATOS ASSINADOS e, ao lado,
+     o que segue: a venda no Mais Controle e a comissão do corretor. Tudo em CAIXA ALTA. A regra do mapa (VENDIDA só com
+     condEtapas(l).atual<0, venda/contrato-vendida.js) não muda. */
+  if(e.atual<0||e.atual>iAss) return condIndicadoresPosVenda(l,e);
   const x=e.itens[e.atual];
-  return '<span class="cd-etapa'+(x.erro?' erro':'')+'" title="'+esc(x.nome+(x.sub?' · '+x.sub:''))+'">'+esc(condEtapaTexto(x))+'</span>';
+  return '<span class="cd-etapa'+(x.erro?' erro':'')+'" title="'+esc(x.nome+(x.sub?' · '+x.sub:''))+'">'+esc(condEtapaTexto(x).toUpperCase())+'</span>';
+}
+/* depois das assinaturas: CONTRATOS ASSINADOS + venda no MC (pendente / lançando / no MC) + comissão (pendente / a pagar / paga) */
+function condIndicadoresPosVenda(l,e){
+  const tag=(cls,t,tit)=>'<span class="cd-etapa'+(cls?' '+cls:'')+'"'+(tit?' title="'+esc(tit)+'"':'')+'>'+esc(t)+'</span>';
+  const mc=e.itens[e.itens.length-1], tags=[tag("ok","CONTRATOS ASSINADOS")];
+  tags.push(mc.feito?tag("ok","VENDA NO MC"):mc.sub==="processando"?tag("","LANÇANDO NO MC…"):tag("","⚠ VENDA PENDENTE MC"));
+  const com=condComissaoIndicador(l); if(com) tags.push(tag(com.cls,com.texto,com.titulo));
+  return '<span class="cd-etapa-grupo">'+tags.join("")+'</span>';
+}
+/* comissão do corretor na ETAPA, pela mesma leitura da coluna "Comissão gerada?"; sem comissão na venda, nada */
+function condComissaoIndicador(l){
+  const v=Number(cdVal(l,"COMISSÃO"));
+  if(!(v>0)) return null;
+  const t=cdComissaoGerada(l);
+  if(t==="NÃO") return {cls:"",texto:"⚠ COMISSÃO PENDENTE",titulo:"Comissão do corretor ainda não lançada no Mais Controle"};
+  if(cdComissaoPaga(t)) return {cls:"ok",texto:"COMISSÃO PAGA",titulo:t};
+  return {cls:"",texto:"⚠ COMISSÃO A PAGAR",titulo:t};
 }
 /* 03/11/2026 (dono: "Contrato fica meio avulso"): o selo da coluna ETAPA diz o que falta, com ⚠ quando é pendência
    ("⚠ Pendente contrato", "⚠ Pendente assinatura · 2 de 4"); recusado/cancelado/expirado sai sem ⚠, em vermelho */
