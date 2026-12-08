@@ -1394,6 +1394,76 @@ function escolherCorretorContrato_(col, sess, p) {
   return r;
 }
 
+/* Ação "escolherImobiliariaVenda" (08/12/2026, Gustavo): p.imobiliaria = { id } | "MERCADO" | { nova: {NOME, "CPF/CNPJ", CRECI, "E-MAIL"} }.
+ * Grava na VENDA (IMOBILIÁRIA: 1º apelido da linha, senão o título — vale para sempre nesta venda) e no CORRETOR
+ * (SITUAÇÃO e IMOBILIÁRIA ATUAL — vale para as próximas). Corretor sem linha: cria (TIPO CORRETOR). Duplicado ou base
+ * sem as colunas novas: grava só a venda e devolve avisos. Só casa de rua. */
+function escolherImobiliariaVenda_(col, sess, p) {
+  var info = {}, pg = ctrLerPaginaVenda_(p.pageId, info);
+  if (info.base === "CONDOMINIO") return { ok: false, erro: "SO_CASA_DE_RUA" };
+  if (!prop_("DB_CORRETORES")) return { ok: false, erro: "CADASTRO_NAO_CONFIGURADO" };
+  var esc = p.imobiliaria, avisos = [], dbc = String(prop_("DB_CORRETORES")).split(",")[0].trim();
+  var bc = ctrTiposDaBase_(dbc), tipos = bc.tipos, linhas = ctrLinhasBase_(dbc);
+  var mercado = esc === "MERCADO", alvo = null, nomeVenda = "";
+  if (mercado) nomeVenda = "MERCADO";
+  else if (esc && typeof esc === "object" && esc.id) {
+    alvo = ctrImobiliariasDaBase_(linhas).filter(function (i) { return i.id === String(esc.id); })[0];
+    if (!alvo) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["Imobiliária: escolha uma da lista"] };
+    var lAlvo = linhas.filter(function (l) { return String(l.__id) === alvo.id; })[0];
+    var apTxt = ctrTxt_(ctrCampo_(ctrPorChave_(lAlvo), "APELIDO")).split(/[;,]/)[0].trim();
+    nomeVenda = apTxt || alvo.nome;
+  } else if (esc && typeof esc === "object" && esc.nova && typeof esc.nova === "object") {
+    var nome = String(esc.nova.NOME || "").trim().toUpperCase();
+    if (!nome) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["Imobiliária nova: nome"] };
+    if (ctrAcharCorretor_(linhas, nome)) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["Imobiliária nova: já existe no cadastro — escolha na lista"] };
+    var val = ContratoVenda.validarCampos({ corretor: { "CPF/CNPJ": esc.nova["CPF/CNPJ"] || "", CRECI: esc.nova.CRECI || "", "E-MAIL": esc.nova["E-MAIL"] || "" } });
+    if (!val.ok) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: val.erros };
+    if (!bc.titulo) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["A base CORRETORES não tem coluna de título"] };
+    var pn = {}; pn[bc.titulo] = ctrValorCadastro_("title", nome);
+    var tTipo = tipos[RegrasVenda.chave("TIPO")];
+    if (tTipo && tTipo.tipo === "select") pn[tTipo.real] = ctrValorCadastro_("select", "IMOBILIÁRIA");
+    ["CPF/CNPJ", "CRECI", "E-MAIL"].forEach(function (k) {
+      var v = String(esc.nova[k] || "").trim(), t = tipos[RegrasVenda.chave(k)];
+      if (v && t && CTR_TIPOS_GRAVAVEIS[t.tipo]) { var x = ctrValorCadastro_(t.tipo, v); if (x) pn[t.real] = x; }
+    });
+    var criada = notion_("POST", "/pages", { parent: { database_id: dbc }, properties: pn });
+    alvo = { id: String(criada.id || ""), nome: nome }; nomeVenda = nome;
+  } else return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["Imobiliária: escolha uma opção"] };
+
+  /* 1) a venda */
+  var colImob = null; for (var n in pg.properties) if (RegrasVenda.chave(n) === RegrasVenda.chave("IMOBILIÁRIA")) colImob = n;
+  if (!colImob) return { ok: false, erro: "COLUNA_FALTANDO", coluna: "IMOBILIÁRIA" };
+  var pv = {}; pv[colImob] = { select: { name: nomeVenda.slice(0, 100) } };
+  notion_("PATCH", "/pages/" + p.pageId, { properties: pv });
+  if (mercado) PropertiesService.getScriptProperties().deleteProperty(CTR_CORRETOR_MODO + ctrIdLimpo_(p.pageId));
+
+  /* 2) o corretor */
+  var corretor = ctrTxt_(ctrCampo_(ctrPorChave_(pg.properties), "CORRETOR")).trim(), lc = ctrAcharCorretor_(linhas, corretor);
+  var tSit = tipos[RegrasVenda.chave("SITUAÇÃO")], tAtual = tipos[RegrasVenda.chave("IMOBILIÁRIA ATUAL")];
+  if (!tSit || !tAtual) avisos.push("O cadastro de corretores não tem as colunas SITUAÇÃO / IMOBILIÁRIA ATUAL: a imobiliária ficou só na venda.");
+  else if (lc && lc.duplicado) avisos.push("Corretor com cadastro duplicado em CORRETORES – CONTRATO: a imobiliária ficou só na venda.");
+  else if (corretor) {
+    var pc = {};
+    pc[tSit.real] = ctrValorCadastro_("select", mercado ? "MERCADO" : "IMOBILIÁRIA");
+    pc[tAtual.real] = ctrValorCadastro_("relation", mercado ? "" : alvo.id);
+    if (lc) notion_("PATCH", "/pages/" + lc.id, { properties: pc });
+    else if (!bc.titulo) avisos.push("A base CORRETORES não tem coluna de título: o corretor não foi cadastrado.");
+    else {
+      pc[bc.titulo] = ctrValorCadastro_("title", corretor);
+      var tTipoC = tipos[RegrasVenda.chave("TIPO")];
+      if (tTipoC && tTipoC.tipo === "select") pc[tTipoC.real] = ctrValorCadastro_("select", "CORRETOR");
+      notion_("POST", "/pages", { parent: { database_id: dbc }, properties: pc });
+    }
+  }
+  ctrLog_("escolherImobiliariaVenda " + String(p.pageId).slice(0, 8) + " " + (mercado ? "MERCADO" : "ok"));
+  pg = ctrLerPaginaVenda_(p.pageId, {});
+  var r = { ok: true, avisos: avisos, intermediador: ctrIntermediadorEstado_(p.pageId, pg) };
+  try { r.comissaoCorretor = ctrComissaoCorretorEstado_(pg); } catch (e) { ctrErro_("escolherImobiliariaVenda comissao", e); }
+  var pre = ctrLerPre_(p.pageId);
+  if (pre && !pre.conferidoEm) r.desatualizado = ctrPreDesatualizado_(col, p, pre);
+  return r;
+}
+
 /* ---- entrega 12: formulário dos cadastros ----
  * Grava na linha do cadastro só as colunas enviadas (lista branca do ContratoVenda.CAMPOS_CADASTRO) e só
  * colunas que existem; cria a linha do corretor (título = CORRETOR da venda) ou do loteamento (SETOR ou nome do
@@ -1836,6 +1906,10 @@ function salvarCamposContrato_(col, sess, p) {
         if (!bc.titulo) erros.push("Corretor: a base CORRETORES não tem coluna de título");
         else if (novoNome && RegrasVenda.chave(novoNome) !== RegrasVenda.chave(nomeVenda)) ctrRenomearCorretor_(pc, bc.tipos, novoNome, [nomeVenda], "", erros);
         else pc[bc.titulo] = ctrValorCadastro_("title", nomeVenda);
+        /* 08/12/2026 (Gustavo): linha nova já nasce com TIPO (IMOBILIÁRIA quando a venda vai com a imobiliária; senão CORRETOR) */
+        var tTipoC = bc.tipos[RegrasVenda.chave("TIPO")];
+        if (tTipoC && tTipoC.tipo === "select")
+          pc[tTipoC.real] = ctrValorCadastro_("select", ctrIntermediador_(p.pageId, ctrPorChave_(ctrLerPaginaVenda_(p.pageId).properties)).modo === "CORRETOR" ? "CORRETOR" : "IMOBILIÁRIA");
         plano.push({ grupo: "corretor", criarEm: dbc, props: pc });
       }
     }
@@ -1852,6 +1926,8 @@ function salvarCamposContrato_(col, sess, p) {
           var pp = ctrPropsCadastro_("corretorPessoa", V.corretorPessoa, bp.tipos, erros);
           if (!bp.titulo) erros.push("Corretor que vai junto: a base CORRETORES não tem coluna de título");
           else pp[bp.titulo] = ctrValorCadastro_("title", itP.pessoa);
+          var tTipoP = bp.tipos[RegrasVenda.chave("TIPO")];
+          if (tTipoP && tTipoP.tipo === "select") pp[tTipoP.real] = ctrValorCadastro_("select", "CORRETOR");
           plano.push({ grupo: "corretorPessoa", criarEm: dbp, props: pp });
         }
       }

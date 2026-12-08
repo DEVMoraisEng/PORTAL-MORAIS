@@ -53,3 +53,84 @@ test("base sem as colunas novas: lista pelo CNPJ e nada quebra", () => {
   assert.deepEqual(interm(c).imobiliarias.map((x) => x.nome), ["EXEMPLO IMOVEIS LTDA"]);
   assert.equal(interm(c).sugerida, null);
 });
+
+/* ---- Task 3: escolherImobiliariaVenda ---- */
+const escolher = (c, imobiliaria) => chamar(c, { action: "escolherImobiliariaVenda", imobiliaria });
+const escritaCorretor = (c) => c.n.escritas.filter((e) => e.base === "db-corr" && e.linha === 0).at(-1);
+
+test("escolher imobiliária da base: grava na venda (apelido) e no corretor (situação + atual)", () => {
+  const c = cen({}, [PESSOA(), IMOB_A]);
+  const r = escolher(c, { id: "db-corr-linha-1" });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(c.n.patches.at(-1)["IMOBILIÁRIA"].select.name, "EXEMPLO");
+  const p = escritaCorretor(c).props;
+  assert.equal(p["SITUAÇÃO"].select.name, "IMOBILIÁRIA");
+  assert.deepEqual(p["IMOBILIÁRIA ATUAL"].relation, [{ id: "db-corr-linha-1" }]);
+  assert.equal(r.intermediador.imobiliaria, "EXEMPLO");
+});
+
+test("Mercado: venda = MERCADO, corretor SITUAÇÃO MERCADO e atual vazia, modo volta a CORRETOR", () => {
+  const c = cen({ "IMOBILIÁRIA": sel("EXEMPLO") }, [PESSOA({ "IMOBILIÁRIA ATUAL": rel("db-corr-linha-1") }), IMOB_A]);
+  chamar(c, { action: "escolherCorretorContrato", modo: "IMOBILIARIA" });
+  const r = escolher(c, "MERCADO");
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(c.n.patches.at(-1)["IMOBILIÁRIA"].select.name, "MERCADO");
+  const p = escritaCorretor(c).props;
+  assert.equal(p["SITUAÇÃO"].select.name, "MERCADO");
+  assert.deepEqual(p["IMOBILIÁRIA ATUAL"].relation, []);
+  assert.equal(r.intermediador.modo, "CORRETOR");
+});
+
+test("imobiliária nova: cria linha TIPO IMOBILIÁRIA com o nome e liga o corretor nela", () => {
+  const c = cen({}, [PESSOA()]);
+  const r = escolher(c, { nova: { NOME: "Imob Nova Ltda", "CPF/CNPJ": "11.444.777/0001-61", "E-MAIL": "a@exemplo.com" } });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const nova = c.n.escritas.find((e) => e.metodo === "POST").props;
+  assert.equal(nova.NOME.title[0].text.content, "IMOB NOVA LTDA");
+  assert.equal(nova.TIPO.select.name, "IMOBILIÁRIA");
+  assert.equal(c.n.patches.at(-1)["IMOBILIÁRIA"].select.name, "IMOB NOVA LTDA");
+});
+
+test("corretor sem cadastro: cria a linha dele (TIPO CORRETOR) ao escolher", () => {
+  const c = cen({ CORRETOR: sel("Sem Cadastro") }, [IMOB_A]);
+  const r = escolher(c, { id: "db-corr-linha-0" });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const criada = c.n.escritas.find((e) => e.metodo === "POST").props;
+  assert.equal(criada.NOME.title[0].text.content, "Sem Cadastro");
+  assert.equal(criada.TIPO.select.name, "CORRETOR");
+  assert.deepEqual(criada["IMOBILIÁRIA ATUAL"].relation, [{ id: "db-corr-linha-0" }]);
+});
+
+test("corretor duplicado: grava só a venda e avisa", () => {
+  const c = cen({}, [PESSOA(), PESSOA({ NOME: tit("OUTRO FULANO") }), IMOB_A]);
+  const r = escolher(c, { id: "db-corr-linha-2" });
+  assert.equal(r.ok, true);
+  assert.equal(c.n.patches.at(-1)["IMOBILIÁRIA"].select.name, "EXEMPLO");
+  assert.equal(c.n.escritas.length, 0);
+  assert.match(r.avisos[0], /duplicado/);
+});
+
+test("base sem as colunas novas: grava a venda e avisa que faltam colunas", () => {
+  const velho = { NOME: "title", CRECI: "rich_text", "CPF/CNPJ": "rich_text", APELIDO: "rich_text", "E-MAIL": "email" };
+  const c = cen({}, [PESSOA(), IMOB_A], velho);
+  const r = escolher(c, { id: "db-corr-linha-1" });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.match(r.avisos.join(" "), /SITUAÇÃO|IMOBILIÁRIA ATUAL/);
+});
+
+test("id que não é imobiliária da base é recusado", () => {
+  const c = cen({}, [PESSOA(), IMOB_A]);
+  assert.equal(escolher(c, { id: "db-corr-linha-0" }).ok, false);
+});
+
+test("corretor com SITUAÇÃO MERCADO e venda sem imobiliária: sugerida = Mercado", () => {
+  const c = cen({}, [PESSOA({ "SITUAÇÃO": sel("MERCADO") }), IMOB_A]);
+  assert.deepEqual(interm(c).sugerida, { id: "MERCADO", nome: "Mercado" });
+});
+
+test("corretor com cadastro duplicado: duplicado = true e sem sugerida", () => {
+  const c = cen({}, [PESSOA(), PESSOA({ NOME: tit("OUTRO FULANO") }), IMOB_A]);
+  const im = interm(c);
+  assert.equal(im.duplicado, true);
+  assert.equal(im.sugerida, null);
+});
