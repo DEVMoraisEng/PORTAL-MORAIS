@@ -1,5 +1,5 @@
 /* 08/12/2026 (Gustavo): na Planilha Casas Condomínio a ETAPA virou três colunas curtas logo depois da UNIDADE —
- * CONTRATO, MC e COMISSÃO (uma bolinha por parcela) — e CORRETOR · IMOBILIÁRIA depois do PROPONENTE. Tudo em CAIXA ALTA.
+ * CONTRATO, MC e COMISSÃO (uma bolinha por parcela) — e as colunas CORRETOR e IMOBILIÁRIA logo depois do PROPONENTE. Tudo em CAIXA ALTA.
  * A regra do mapa (condEtapas(l).atual < 0) não muda. Só dados inventados — repositório público. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,11 +21,12 @@ const ctx = {};
 vm.createContext(ctx);
 vm.runInContext([
   vendas.match(/const cdNormK=.*;/)[0],
+  vendas.match(/const cdNorm=.*;/)[0],
   "function esc(s){ return String(s==null?'':s); }",
   ...["function cdVal(l,nome)", "function cdTemArq(v)", "function cdSit(l,col)", "function condUsaPreReserva(l)",
       "function condEtapas(l)", "function condEtapaTexto(x)", "function cdComissaoGerada(l)",
       "function condSituacaoTds(l)", "function condContratoSelo(e,ass)", "function condMcMarca(e,ass)",
-      "function condComissaoParcelas(t)", "function condComissaoCelula(l,ass)", "function condCorretorCelula(l)"].map(f => trecho(vendas, f))
+      "function condComissaoParcelas(t)", "function condComissaoCelula(l,ass)", "function condCorretorDepoisDoProponente(cols)"].map(f => trecho(vendas, f))
 ].join("\n"), ctx);
 
 const linha = v => ({ id: "x", v: Object.assign({ "CONDOMÍNIO": "RESERVA DOS IPÊS", "UNIDADE": "15", "COMISSÃO": 1000 }, v) });
@@ -86,11 +87,13 @@ test("venda sem comissão: —", () => {
   assert.equal(txt(tds(linha(Object.assign({ "COMISSÃO": null }, MC)))[2]), "—");
 });
 
-test("CORRETOR · IMOBILIÁRIA: os dois, só um, ou —", () => {
-  assert.equal(txt(ctx.condCorretorCelula(linha({ "CORRETOR": "CORRETOR A", "IMOBILIÁRIA": "IMOB X" }))), "CORRETOR A · IMOB X");
-  assert.equal(txt(ctx.condCorretorCelula(linha({ "CORRETOR": "CORRETOR A" }))), "CORRETOR A");
-  assert.equal(txt(ctx.condCorretorCelula(linha({ "IMOBILIÁRIA": "IMOB X" }))), "IMOB X");
-  assert.equal(txt(ctx.condCorretorCelula(linha({}))), "—");
+test("CORRETOR e IMOBILIÁRIA (as colunas editáveis) vão para logo depois do PROPONENTE", () => {
+  const c = n => ({ nome: n, tipo: "rich_text" });
+  const nomes = cols => ctx.condCorretorDepoisDoProponente(cols).map(x => x.nome);
+  assert.deepEqual(nomes([c("UNIDADE"), c("PROPONENTE"), c("CPF PROPONENTE"), c("DATA DA VENDA"), c("CORRETOR"), c("TELEFONE CORRETOR"), c("IMOBILIÁRIA")]),
+    ["UNIDADE", "PROPONENTE", "CORRETOR", "IMOBILIÁRIA", "CPF PROPONENTE", "DATA DA VENDA", "TELEFONE CORRETOR"]);
+  assert.deepEqual(nomes([c("UNIDADE"), c("PROPONENTE"), c("Imobiliária")]), ["UNIDADE", "PROPONENTE", "Imobiliária"]);
+  assert.deepEqual(nomes([c("UNIDADE"), c("CORRETOR")]), ["UNIDADE", "CORRETOR"]);
 });
 
 test("a frase do robô continua em CAIXA ALTA", () => {
