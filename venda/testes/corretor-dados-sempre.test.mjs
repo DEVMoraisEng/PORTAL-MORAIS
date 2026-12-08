@@ -15,7 +15,9 @@ const PESSOA = mescla(CORRETOR, { NOME: tit("FULANO DE TAL"), APELIDO: rt("Corre
 
 function cenarioImob(modo, linhas = [PESSOA, EXEMPLO]) {
   const colunas = Object.assign(colunasVenda(), { "IMOBILIÁRIA": { tipo: "select", opcoes: ["IVAN IMÓVEIS"] } });
-  const c = cenario({ drive, colunas, venda: { CORRETOR: sel("Corretor Teste"), "IMOBILIÁRIA": sel("IVAN IMÓVEIS") }, bases: { "db-corr": linhas } });
+  const ESQ = { NOME: "title", CRECI: "rich_text", "CPF/CNPJ": "rich_text", APELIDO: "rich_text", "E-MAIL": "email" };
+  const c = cenario({ drive, colunas, venda: { CORRETOR: sel("Corretor Teste"), "IMOBILIÁRIA": sel("IVAN IMÓVEIS") },
+    bases: { "db-corr": structuredClone(linhas) }, esquemas: { "db-corr": ESQ } });   /* cópia: o Notion falso grava nos objetos */
   if (modo) c.r = c.g.chamar({ action: "escolherCorretorContrato", token: tokenDe(), pageId: PAGE, modo });
   return c;
 }
@@ -71,14 +73,19 @@ test("tela: corretor pede CPF; o rascunho digitado vale sobre o cadastro", () =>
   assert.doesNotMatch(h, /dz-falta/);
 });
 
-test("tela: a imobiliária e o corretor mostra o corretor que vai junto e avisa o que falta dele", () => {
+test("tela: a imobiliária e o corretor abre também CRECI e CPF do corretor que vai junto, editáveis", () => {
   const ok = D.htmlComissaoCorretor(D.comissaoDoEstado({ corretor: "EXEMPLO IMOVEIS LTDA", modo: "AMBOS", faltaDados: [], campos: [],
     dados: { CRECI: "1", "CPF/CNPJ": "11.222.333/0001-81", "E-MAIL": "i@exemplo.com" },
     pessoa: { nome: "FULANO DE TAL", temCadastro: true, creci: "123", cpfCnpj: "000.000.003-53" } }), { rascunho: {} }, "");
-  assert.match(ok, /assina pela imobiliária: <b>FULANO DE TAL<\/b> — CRECI 123 — CPF 000\.000\.003-53/);
+  assert.match(ok, /Corretor que vai junto e assina pela imobiliária — FULANO DE TAL/);
+  assert.match(ok, /CRECI do corretor<\/label><input type="text"[^>]*data-campo="corretorPessoa\|CRECI" data-orig="123"[^>]*value="123"/);
+  assert.match(ok, /CPF do corretor<\/label><input[^>]*data-campo="corretorPessoa\|CPF\/CNPJ" data-orig="000\.000\.003-53"/);
   const falta = D.htmlComissaoCorretor(D.comissaoDoEstado({ corretor: "EXEMPLO IMOVEIS LTDA", modo: "AMBOS", faltaDados: [], campos: [],
     dados: { CRECI: "1", "CPF/CNPJ": "x", "E-MAIL": "i@exemplo.com" }, pessoa: { nome: "BELTRANO", temCadastro: false } }), { rascunho: {} }, "");
-  assert.match(falta, /Falta CRECI e CPF de BELTRANO no cadastro de corretores \(não tem cadastro\)/);
+  assert.match(falta, /CRECI do corretor <span class="dz-falta">\(falta\)<\/span>/);
+  assert.match(falta, /BELTRANO ainda não tem cadastro .* cria o cadastro dele/);
+  assert.match(falta, /data-acao="c-corretor-salvar"/);
+  assert.match(falta, /vem preenchido nos próximos contratos/);
 });
 
 test("só o que ela mudou é gravado: caixa preenchida e intocada não vai, mexida vai, caixa sem orig vai", () => {
@@ -113,4 +120,40 @@ test("servidor: com a imobiliária escolhida, o e-mail mudado na caixa vai para 
   assert.notEqual(estado(c).dados["E-MAIL"], undefined);
   const outra = c.g.chamar({ action: "escolherCorretorContrato", token: tokenDe(), pageId: PAGE, modo: "CORRETOR" }).comissaoCorretor;
   assert.notEqual(outra.dados["E-MAIL"], "nova@exemplo.com");
+});
+
+test("servidor: Salvar dados do corretor (soCadastro) grava no cadastro e NÃO gera pré-contrato", () => {
+  const c = cenarioImob("IMOBILIARIA");
+  const antes = c.d.estado.copias.length;
+  const s = c.g.chamar({ action: "salvarCamposContrato", token: tokenDe(), pageId: PAGE, soCadastro: true, campos: { corretor: { CRECI: "CRECI-J 88" } } });
+  assert.equal(s.ok, true, JSON.stringify(s));
+  assert.deepEqual(s.salvos, ["corretor"]);
+  assert.equal(c.d.estado.copias.length, antes, "não gerou documento");
+  assert.equal(s.comissaoCorretor.dados.CRECI, "CRECI-J 88");
+  assert.equal(estado(c).dados.CRECI, "CRECI-J 88", "fica no cadastro para os próximos contratos");
+  const r = c.g.chamar({ action: "salvarCamposContrato", token: tokenDe(), pageId: PAGE, soCadastro: true, campos: { vendedor: { RG: "1" } } });
+  assert.equal(r.erro, "CAMPOS_INVALIDOS");
+});
+
+test("servidor: o CPF do corretor que vai junto grava na linha DELE, não na da imobiliária", () => {
+  const c = cenarioImob("AMBOS", [mescla(PESSOA, { CRECI: rt("") }), EXEMPLO]);
+  const s = c.g.chamar({ action: "salvarCamposContrato", token: tokenDe(), pageId: PAGE, soCadastro: true, campos: { corretorPessoa: { CRECI: "CRECI 999-F" } } });
+  assert.equal(s.ok, true, JSON.stringify(s));
+  assert.equal(s.comissaoCorretor.pessoa.creci, "CRECI 999-F");
+  assert.equal(s.comissaoCorretor.dados.CRECI, "CRECI-J 77");
+});
+
+test("servidor: corretor que vai junto sem cadastro ganha a linha dele com o nome da venda", () => {
+  const c = cenarioImob("AMBOS", [EXEMPLO]);
+  const s = c.g.chamar({ action: "salvarCamposContrato", token: tokenDe(), pageId: PAGE, soCadastro: true, campos: { corretorPessoa: { "CPF/CNPJ": "52998224725" } } });
+  assert.equal(s.ok, true, JSON.stringify(s));
+  assert.equal(s.comissaoCorretor.pessoa.temCadastro, true);
+  assert.equal(s.comissaoCorretor.pessoa.cpfCnpj, "529.982.247-25");
+});
+
+test("servidor: corretorPessoa fora do modo \"os dois\" não grava e avisa", () => {
+  const c = cenarioImob("IMOBILIARIA");
+  const s = c.g.chamar({ action: "salvarCamposContrato", token: tokenDe(), pageId: PAGE, soCadastro: true, campos: { corretorPessoa: { CRECI: "1" } } });
+  assert.equal(s.ok, true, JSON.stringify(s));
+  assert.match(s.naoSalvos[0], /só com "A imobiliária e o corretor"/);
 });

@@ -779,16 +779,19 @@
              "CPF/CNPJ": modo === "CORRETOR" ? "CPF do corretor (ou CNPJ, se for empresa)" : "CNPJ da imobiliária",
              "E-MAIL": modo === "CORRETOR" ? "E-mail do corretor (recebe a assinatura)" : "E-mail da imobiliária (recebe a assinatura)" };
   }
-  function htmlPessoaAmbos(p) {
+  function htmlPessoaAmbos(p, u, dis) {
     if (!p || !p.nome) return "";
-    var falta = [];
-    if (!p.creci) falta.push("CRECI");
-    if (!p.cpfCnpj) falta.push("CPF");
-    var h = '<div class="dz-msg dz-nota" data-pessoa-ambos>Corretor que vai junto e assina pela imobiliária: <b>' + esc(p.nome) + "</b>" +
-      (p.creci ? " — CRECI " + esc(p.creci) : "") + (p.cpfCnpj ? " — CPF " + esc(p.cpfCnpj) : "") + "</div>";
-    if (p.duplicado) h += '<div class="dz-aviso">' + esc(p.nome) + " tem cadastro duplicado em CORRETORES – CONTRATO — deixe uma linha só.</div>";
-    else if (falta.length) h += '<div class="dz-aviso">Falta ' + falta.join(" e ") + " de " + esc(p.nome) + " no cadastro de corretores" +
-      (p.temCadastro ? "" : " (não tem cadastro)") + ' — escolha "O corretor" acima, preencha e volte para "A imobiliária e o corretor".</div>';
+    var h = '<div class="dz-linha dz-grupo" data-pessoa-ambos><b>Corretor que vai junto e assina pela imobiliária — ' + esc(p.nome) + "</b></div>";
+    if (p.duplicado) return h + '<div class="dz-aviso">' + esc(p.nome) + " tem cadastro duplicado em CORRETORES – CONTRATO — deixe uma linha só.</div>";
+    /* 08/12/2026 (Gustavo: "tem que abrir os dados do corretor tb"): CRECI e CPF dele abertos para conferir/completar;
+       gravam na linha DELE (grupo corretorPessoa; sem cadastro, a linha é criada com o nome da venda) */
+    var rasc = (u && u.rascunho) || {};
+    [["CRECI", "CRECI do corretor", p.creci], ["CPF/CNPJ", "CPF do corretor", p.cpfCnpj]].forEach(function (x) {
+      var k = "corretorPessoa|" + x[0], orig = x[2] || "", v = k in rasc ? rasc[k] : orig;
+      h += '<div class="dz-linha"><label class="dz-rot">' + esc(x[1]) + (orig ? "" : ' <span class="dz-falta">(falta)</span>') +
+        '</label><input type="text" maxlength="300" data-campo="' + esc(k) + '" data-orig="' + esc(orig) + '"' + (dis || "") + ' value="' + esc(v) + '"></div>';
+    });
+    if (!p.temCadastro) h += '<div class="dz-msg dz-nota">' + esc(p.nome) + " ainda não tem cadastro em CORRETORES – CONTRATO — o que for digitado cria o cadastro dele.</div>";
     return h;
   }
   function htmlDadosCorretor(cc, u, dis) {
@@ -801,9 +804,12 @@
           return '<div class="dz-linha"><label class="dz-rot">' + esc(rot[c]) + (f.indexOf(c) >= 0 ? ' <span class="dz-falta">(falta)</span>' : "") +
             '</label><input type="' + (c === "E-MAIL" ? "email" : "text") + '" maxlength="300" data-campo="' + esc(k) + '" data-orig="' + esc(orig) + '"' + dis +
             ' value="' + esc(v) + '"></div>';
-        }).join("") + (cc.modo === "AMBOS" ? htmlPessoaAmbos(cc.pessoa) : "") +
-        '<div class="dz-msg dz-nota">Confira. Se mudar ou completar algo, o "Gerar pré-contrato" salva no cadastro de ' + esc(cc.corretor || "quem vai no contrato") +
-        ". O que ficar em branco só é exigido no contrato final.</div>";
+        }).join("") + (cc.modo === "AMBOS" ? htmlPessoaAmbos(cc.pessoa, u, dis) : "") +
+        '<div class="dz-linha"><button type="button" class="bt bt-mini" data-acao="c-corretor-salvar" style="min-height:44px"' + dis +
+        '>Salvar dados do corretor</button></div>' + (u && u.ocupadoContrato === "corretorDados" ? '<div class="dz-linha"><b>salvando…</b></div>' : "") +
+        (u && u.msgCorretor ? '<div class="dz-msg dz-nota" data-msg-corretor>' + esc(u.msgCorretor) + "</div>" : "") +
+        '<div class="dz-msg dz-nota">Confira. O que mudar ou completar fica salvo no cadastro de ' + esc(cc.corretor || "quem vai no contrato") +
+        " e já vem preenchido nos próximos contratos (o \"Gerar pré-contrato\" também salva). O que ficar em branco só é exigido no contrato final.</div>";
     }
     if (!f.length) return "";
     return f.map(function (c) {
@@ -4553,8 +4559,29 @@
         /* 27/11/2026 (Juliana): o bloco do corretor seguia "ainda não tem cadastro" depois de salvar — parecia que não salvou */
         if (r.comissaoCorretor && estadoC) { var ccN = comissaoDoEstado(r.comissaoCorretor); if (ccN) estadoC.comissaoCorretor = ccN; }
         /* 03/12: o que não passou (CPF, e-mail…) continua na caixa para corrigir */
-        if (r.ok) { var volta = {}, rAnt = uiC.rascunho; if (r.naoSalvos) Object.keys(rAnt).forEach(function (k) { if (/^corretor\|/.test(k)) volta[k] = rAnt[k]; }); limparCaixasCampos(); uiC.rascunho = volta; }
+        if (r.ok) { var volta = {}, rAnt = uiC.rascunho; if (r.naoSalvos) Object.keys(rAnt).forEach(function (k) { if (/^corretor(Pessoa)?\|/.test(k)) volta[k] = rAnt[k]; }); limparCaixasCampos(); uiC.rascunho = volta; }
         return tratarGeracao(r, false);
+      }
+      if (acao === "c-corretor-salvar") {
+        /* 08/12/2026 (Gustavo): grava no cadastro do corretor/imobiliária na hora, sem gerar — fica para os próximos contratos */
+        guardarRascunho();
+        var pedCor = pedidoCampos(entradasCampos().filter(function (x) { return /^corretor(Pessoa)?\|/.test(x.chave); }), null);
+        if (!pedCor) { uiC.msgCorretor = "Nada mudou nos dados do corretor — já está salvo assim no cadastro."; pintar(); return; }
+        uiC.ocupadoContrato = "corretorDados"; uiC.msgCorretor = ""; pintar();
+        seq = ++seqC;
+        r = await chamarVenda({ action: "salvarCamposContrato", pageId: pageId, campos: pedCor.campos, soCadastro: true }, 150000);
+        if (seq !== seqC || !vivo()) return;
+        uiC.ocupadoContrato = null;
+        if (r.comissaoCorretor && estadoC) { var ccD = comissaoDoEstado(r.comissaoCorretor); if (ccD) estadoC.comissaoCorretor = ccD; }
+        if (r.ok) {
+          var voltaD = {};
+          Object.keys(uiC.rascunho).forEach(function (k) { if (r.naoSalvos && /^corretor(Pessoa)?\|/.test(k)) voltaD[k] = uiC.rascunho[k]; else if (!/^corretor(Pessoa)?\|/.test(k)) voltaD[k] = uiC.rascunho[k]; });
+          uiC.rascunho = voltaD;
+          uiC.msgCorretor = r.naoSalvos && r.naoSalvos.length ? "Salvei o resto. Não salvei: " + r.naoSalvos.join("; ") + "." :
+            "Dados salvos no cadastro — vêm preenchidos nos próximos contratos." + (estadoC && estadoC.pre ? " Gere o pré-contrato de novo para este contrato sair com eles." : "");
+        } else uiC.msgCorretor = mensagemContrato(r);
+        pintar();
+        return;
       }
       if (acao === "c-creci-subir") {
         /* 27/11/2026: escolhe a foto/PDF do CRECI, a IA lê no servidor (lerCreciCorretor) e preenche só o vazio do cadastro */
@@ -5103,9 +5130,9 @@
     /* 27/11/2026: corretor × imobiliária × os dois no contrato — grava na hora e relê o bloco da comissão */
     async function aoEscolherIntermediador(modo) {
       if (!raiz || uiC.ocupadoContrato || !vivo()) return;
-      uiC.ocupadoContrato = "intermediador"; uiC.msg = ""; pintar();
+      uiC.ocupadoContrato = "intermediador"; uiC.msg = ""; uiC.msgCorretor = ""; pintar();
       /* 08/12: as caixas eram de quem estava escolhido antes — o rascunho delas não pode ir para o cadastro do novo */
-      Object.keys(uiC.rascunho).forEach(function (k) { if (/^corretor\|/.test(k)) delete uiC.rascunho[k]; });
+      Object.keys(uiC.rascunho).forEach(function (k) { if (/^corretor(Pessoa)?\|/.test(k)) delete uiC.rascunho[k]; });
       var seq = ++seqC;
       var r = await chamarVenda({ action: "escolherCorretorContrato", pageId: pageId, modo: modo });
       if (seq !== seqC || !vivo()) return;
