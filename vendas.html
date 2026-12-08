@@ -123,14 +123,14 @@ select:focus,input:focus{outline:none;border-color:var(--verde);box-shadow:0 0 0
 .al3 .preench{display:flex;align-items:center}
 .campo-inline select,.campo-inline input{width:100%;max-width:220px}
 /* 08/12/2026 (dono): Situação do Processo — card da etapa ao lado do alerta: CONTRATO ASSINADO NO BANCO
-   (com a data) ou, antes disso, PROCESSO CONFORME */
-.al .at-etapa{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;font-size:11px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;white-space:nowrap;border:1px solid}
+   (com a data) e/ou PROCESSO CONFORME */
+.al .at-etapas{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.al .at-etapa{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;font-size:11px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;white-space:nowrap;border:1px solid}
 .al .at-etapa.conf{background:rgba(52,120,200,.12);color:#3478c8;border-color:rgba(52,120,200,.35)}
 .al .at-etapa.ass{background:rgba(42,157,92,.14);color:var(--verde-esc);border-color:rgba(42,157,92,.4)}
 .al .at-etapa small{font-weight:700;opacity:.85;text-transform:none}
 html[data-tema="escuro"] .al .at-etapa.conf{color:#8cc0ff}
 html[data-tema="escuro"] .al .at-etapa.ass{color:#8ce0a5}
-.al .at-etapa+.txt{margin-left:0}
 
 /* filtros + informativo */
 .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
@@ -1040,8 +1040,9 @@ body{display:flex;flex-direction:column;min-height:100vh}
   /* alertas e atividades: as 3 colunas viram blocos empilhados */
   .al.al3{grid-template-columns:1fr;gap:6px;padding:10px 12px}
   .al.al3.al-cab{display:none}
-  .al:has(.at-etapa){flex-wrap:wrap}
-  .al .at-etapa{margin-left:0;white-space:normal}
+  .al:has(.at-etapas){flex-wrap:wrap}
+  .al .at-etapas{margin-left:0;justify-content:flex-start}
+  .al .at-etapa{white-space:normal}
   .al .txt{font-size:12px}
   .preench-item{flex-direction:column;align-items:stretch}
   .preench-item>label{min-width:0}
@@ -3880,13 +3881,15 @@ function renderAtrasados(){
      (PROCESSO CONFORME? = SIM). Nenhum dos dois = sem card. */
   const ehSim=x=>normNome(String(x==null?"":x))==="SIM";
   const dataBr=d=>{ const s=String(d||"").slice(0,10); return /^\d{4}-\d{2}-\d{2}$/.test(s)?s.split("-").reverse().join("/"):""; };
+  /* 08/12/2026 (dono): com os dois SIM aparecem os dois cards */
   const etapa=v=>{
+    let h="";
+    if(ehSim(getV(v.valores,"PROCESSO CONFORME?"))) h+=`<span class="at-etapa conf">✓ Processo conforme</span>`;
     if(ehSim(getV(v.valores,"ASSINOU E ARMAZENOU CONTRATO DO BANCO?"))){
       const d=dataBr(getV(v.valores,"DATA DE ASSINATURA DO CONTRATO"));
-      return `<span class="at-etapa ass">✓ Contrato assinado no banco${d?` <small>${d}</small>`:""}</span>`;
+      h+=`<span class="at-etapa ass">✓ Contrato assinado no banco${d?` <small>${d}</small>`:""}</span>`;
     }
-    if(ehSim(getV(v.valores,"PROCESSO CONFORME?"))) return `<span class="at-etapa conf">✓ Processo conforme</span>`;
-    return "";
+    return h?`<span class="at-etapas">${h}</span>`:"";
   };
   box.innerHTML=linhas.map(({v,prazo,t})=>{
     const casa=getV(v.valores,"CASA");
