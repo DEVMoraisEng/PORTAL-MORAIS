@@ -1,5 +1,5 @@
 /* 08/12/2026 (Gustavo): na Planilha Casas Condomínio a ETAPA virou três colunas curtas logo depois da UNIDADE —
- * CONTRATO, MC e COMISSÃO (uma bolinha por parcela) — e as colunas CORRETOR e IMOBILIÁRIA logo depois do PROPONENTE. Tudo em CAIXA ALTA.
+ * CONTRATO, MC e COMISSÃO (uma bolinha por parcela) — e, depois, PROPONENTE · CPF · MC · COMISSÃO · CORRETOR · IMOBILIÁRIA. Tudo em CAIXA ALTA.
  * A regra do mapa (condEtapas(l).atual < 0) não muda. Só dados inventados — repositório público. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,11 +22,12 @@ vm.createContext(ctx);
 vm.runInContext([
   vendas.match(/const cdNormK=.*;/)[0],
   vendas.match(/const cdNorm=.*;/)[0],
+  vendas.match(/const COND_FRENTE=.*;/)[0],
   "function esc(s){ return String(s==null?'':s); }",
   ...["function cdVal(l,nome)", "function cdTemArq(v)", "function cdSit(l,col)", "function condUsaPreReserva(l)",
       "function condEtapas(l)", "function condEtapaTexto(x)", "function cdComissaoGerada(l)",
       "function condSituacaoTds(l)", "function condContratoSelo(e,ass)", "function condMcMarca(e,ass)",
-      "function condComissaoParcelas(t)", "function condComissaoCelula(l,ass)", "function condCorretorDepoisDoProponente(cols)"].map(f => trecho(vendas, f))
+      "function condComissaoParcelas(t)", "function condComissaoCelula(l,ass)", "function condOrdemFrente(cols)", "function condPosMcComissao(cols)", "function condSituacaoPartes(l)"].map(f => trecho(vendas, f))
 ].join("\n"), ctx);
 
 const linha = v => ({ id: "x", v: Object.assign({ "CONDOMÍNIO": "RESERVA DOS IPÊS", "UNIDADE": "15", "COMISSÃO": 1000 }, v) });
@@ -87,13 +88,20 @@ test("venda sem comissão: —", () => {
   assert.equal(txt(tds(linha(Object.assign({ "COMISSÃO": null }, MC)))[2]), "—");
 });
 
-test("CORRETOR e IMOBILIÁRIA (as colunas editáveis) vão para logo depois do PROPONENTE", () => {
+test("frente da planilha: UNIDADE · PROPONENTE · CPF · CORRETOR · IMOBILIÁRIA, e MC/COMISSÃO entram depois do CPF", () => {
   const c = n => ({ nome: n, tipo: "rich_text" });
-  const nomes = cols => ctx.condCorretorDepoisDoProponente(cols).map(x => x.nome);
-  assert.deepEqual(nomes([c("UNIDADE"), c("PROPONENTE"), c("CPF PROPONENTE"), c("DATA DA VENDA"), c("CORRETOR"), c("TELEFONE CORRETOR"), c("IMOBILIÁRIA")]),
-    ["UNIDADE", "PROPONENTE", "CORRETOR", "IMOBILIÁRIA", "CPF PROPONENTE", "DATA DA VENDA", "TELEFONE CORRETOR"]);
-  assert.deepEqual(nomes([c("UNIDADE"), c("PROPONENTE"), c("Imobiliária")]), ["UNIDADE", "PROPONENTE", "Imobiliária"]);
-  assert.deepEqual(nomes([c("UNIDADE"), c("CORRETOR")]), ["UNIDADE", "CORRETOR"]);
+  const cols = ctx.condOrdemFrente([c("UNIDADE"), c("CORRETOR"), c("Email"), c("PROPONENTE"), c("DATA DA VENDA"), c("IMOBILIÁRIA"), c("CPF PROPONENTE")]);
+  assert.deepEqual([...cols.map(x => x.nome)], ["UNIDADE", "PROPONENTE", "CPF PROPONENTE", "CORRETOR", "IMOBILIÁRIA", "Email", "DATA DA VENDA"]);
+  assert.equal(ctx.condPosMcComissao(cols), 2);
+  assert.equal(ctx.condPosMcComissao([c("UNIDADE"), c("PROPONENTE")]), 1);
+  assert.equal(ctx.condPosMcComissao([c("UNIDADE"), c("Email")]), 0);
+  assert.deepEqual([...ctx.condOrdemFrente([c("UNIDADE"), c("Email")]).map(x => x.nome)], ["UNIDADE", "Email"]);
+});
+
+test("CONTRATO vai junto da UNIDADE e MC + COMISSÃO num bloco à parte", () => {
+  const [a, b] = ctx.condSituacaoPartes(linha(ASS));
+  assert.equal((a.match(/<td/g) || []).length, 1);
+  assert.equal((b.match(/<td/g) || []).length, 2);
 });
 
 test("a frase do robô continua em CAIXA ALTA", () => {
