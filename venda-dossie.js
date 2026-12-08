@@ -798,7 +798,11 @@
     var rasc = (u && u.rascunho) || {}, f = cc.faltaDados || [];
     if (cc.dados) {
       var rot = rotulosCorretor(cc.modo);
+      /* 08/12/2026 (Gustavo): "corrigir o nome da imobiliária" — o nome que o contrato imprime também abre para corrigir */
+      var kN = "corretor|NOME", origN = cc.corretor || "", vN = kN in rasc ? rasc[kN] : origN;
       return '<div class="dz-linha dz-grupo"><b>Dados que vão no contrato</b></div>' +
+        '<div class="dz-linha"><label class="dz-rot">' + (cc.modo === "CORRETOR" ? "Nome do corretor" : "Nome (razão social) da imobiliária") +
+        '</label><input type="text" maxlength="300" data-campo="' + kN + '" data-orig="' + esc(origN) + '"' + dis + ' value="' + esc(vN) + '"></div>' +
         ["CRECI", "CPF/CNPJ", "E-MAIL"].map(function (c) {
           var k = "corretor|" + c, orig = cc.dados[c] || "", v = k in rasc ? rasc[k] : orig;
           return '<div class="dz-linha"><label class="dz-rot">' + esc(rot[c]) + (f.indexOf(c) >= 0 ? ' <span class="dz-falta">(falta)</span>' : "") +
@@ -839,8 +843,15 @@
     if (cc.duplicado) return h + '<div class="dz-aviso">O corretor tem cadastro duplicado em CORRETORES – CONTRATO — deixe uma linha só.</div>';
     /* 27/11/2026: documento do CRECI — a IA lê e preenche CRECI e CPF/CNPJ vazios do cadastro (nunca troca o que já está) */
     var disCr = dis || (u.ocupadoContrato === "creci" ? " disabled" : "");
-    h += '<div class="dz-linha"><button type="button" class="bt bt-mini" data-acao="c-creci-subir" style="min-height:44px"' + disCr + ">Subir documento do corretor</button> " +
-      '<span class="dz-nota">CRECI, cartão CNPJ, contrato social ou CNH/RG (foto ou PDF): preenche sozinho o que estiver vazio</span></div>';
+    /* 08/12/2026 (Gustavo: "anexar e ler o creci pj e creci pf"): um botão para cada — PJ grava na linha da imobiliária,
+       PF na do corretor (com "a imobiliária e o corretor", a do corretor que vai junto) */
+    var botoesCr = cc.modo === "CORRETOR" ? [["PARTE", "Subir CRECI do corretor (PF)"]]
+      : cc.modo === "AMBOS" ? [["PARTE", "Subir CRECI da imobiliária (PJ)"], ["PESSOA", "Subir CRECI do corretor (PF)"]]
+      : [["PARTE", "Subir CRECI da imobiliária (PJ)"]];
+    if (!cc.dados) botoesCr = [["", "Subir documento do corretor"]];   /* servidor anterior */
+    h += '<div class="dz-linha">' + botoesCr.map(function (b) {
+      return '<button type="button" class="bt bt-mini" data-acao="c-creci-subir" data-creci-alvo="' + b[0] + '" style="min-height:44px"' + disCr + ">" + b[1] + "</button>";
+    }).join(" ") + ' <span class="dz-nota">CRECI, cartão CNPJ, contrato social ou CNH/RG (foto ou PDF): a IA lê, preenche o que estiver vazio e guarda o arquivo no cadastro</span></div>';
     if (u.ocupadoContrato === "creci") h += '<div class="dz-linha"><b>lendo o documento…</b></div>';
     else if (u.creci) h += htmlResumoCreci(u.creci);
     h += htmlDadosCorretor(cc, u, dis);
@@ -4585,6 +4596,7 @@
       }
       if (acao === "c-creci-subir") {
         /* 27/11/2026: escolhe a foto/PDF do CRECI, a IA lê no servidor (lerCreciCorretor) e preenche só o vazio do cadastro */
+        var alvoCr = String(b.getAttribute("data-creci-alvo") || "");   /* 08/12: PARTE | PESSOA */
         var fCr = await escolherArquivo(false, "image/*,application/pdf");
         if (!fCr || !vivo() || uiC.ocupadoContrato) return;
         var arqCr = await prepararArquivo(fCr, true);
@@ -4593,11 +4605,11 @@
         guardarRascunho();
         uiC.ocupadoContrato = "creci"; uiC.msg = ""; uiC.creci = null; pintar();
         seq = ++seqC;
-        r = await chamarVenda({ action: "lerCreciCorretor", pageId: pageId, arquivo: arqCr.base64, mime: arqCr.mime, nomeArquivo: arqCr.nome }, 120000);
+        r = await chamarVenda({ action: "lerCreciCorretor", pageId: pageId, arquivo: arqCr.base64, mime: arqCr.mime, nomeArquivo: arqCr.nome, alvo: alvoCr || undefined }, 120000);
         if (seq !== seqC || !vivo()) return;
         if (r.erro === "DOC_DE_OUTRO_NOME") {
           if (window.confirm("O documento é de " + r.lido + " e o corretor da venda é " + r.corretor + ". É a mesma pessoa ou empresa? OK = usar este documento.")) {
-            r = await chamarVenda({ action: "lerCreciCorretor", pageId: pageId, arquivo: arqCr.base64, mime: arqCr.mime, nomeArquivo: arqCr.nome, confirmarNome: true }, 120000);
+            r = await chamarVenda({ action: "lerCreciCorretor", pageId: pageId, arquivo: arqCr.base64, mime: arqCr.mime, nomeArquivo: arqCr.nome, confirmarNome: true, alvo: alvoCr || undefined }, 120000);
             if (seq !== seqC || !vivo()) return;
           } else { uiC.ocupadoContrato = null; uiC.creci = [{ aviso: true, texto: "Documento não usado: é de outro nome. Nada foi gravado." }]; pintar(); return; }
         }

@@ -11,7 +11,7 @@ const cc = D.comissaoDoEstado({ corretor: "FULANO DE TAL", temCadastro: true, fo
 
 test("bloco do corretor: botão Subir documento do corretor, com alvo de toque de 44 px", () => {
   const h = D.htmlComissaoCorretor(cc, { rascunho: {} }, "");
-  assert.match(h, /<button type="button" class="bt bt-mini" data-acao="c-creci-subir" style="min-height:44px">Subir documento do corretor<\/button>/);
+  assert.match(h, /<button type="button" class="bt bt-mini" data-acao="c-creci-subir" data-creci-alvo="" style="min-height:44px">Subir documento do corretor<\/button>/);   /* 08/12: data-creci-alvo (PJ/PF) */
   assert.match(D.htmlComissaoCorretor(cc, {}, " disabled"), /data-acao="c-creci-subir"[^>]* disabled>/, "perfil TESTES não sobe");
   assert.match(D.htmlComissaoCorretor(cc, { ocupadoContrato: "creci" }, ""), /data-acao="c-creci-subir"[^>]* disabled>[\s\S]*lendo o documento…/);
   /* sem corretor na venda ou com cadastro duplicado não há o que preencher */

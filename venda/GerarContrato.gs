@@ -1387,6 +1387,22 @@ function ctrPropsCadastro_(grupo, valores, tipos, erros) {
   });
   return props;
 }
+/* 08/12/2026: troca o título da linha do cadastro de corretores e guarda os nomes antigos no APELIDO (sem repetir).
+   Sem a coluna APELIDO não troca: a venda deixaria de achar a linha. */
+function ctrRenomearCorretor_(props, tipos, novoNome, antigos, apelidoAtual, erros) {
+  var tit = null, ta = tipos[RegrasVenda.chave(CRECI_APELIDO_COL)];
+  for (var k in tipos) if (tipos[k].tipo === "title") tit = tipos[k].real;
+  if (!tit) { erros.push("Corretor — Nome: a base CORRETORES não tem coluna de título"); return; }
+  if (!ta || ta.tipo !== "rich_text") { erros.push("Corretor — Nome: a base CORRETORES precisa da coluna APELIDO para trocar o nome"); return; }
+  var lista = String(apelidoAtual || "").trim(), tem = ContratoVenda.apelidos(lista), kNovo = RegrasVenda.chave(novoNome);
+  (antigos || []).forEach(function (n) {
+    n = String(n || "").trim(); var k = RegrasVenda.chave(n);
+    if (!k || k === kNovo || tem.indexOf(k) >= 0) return;
+    lista = lista ? lista + "; " + n : n; tem.push(k);
+  });
+  props[tit] = ctrValorCadastro_("title", novoNome.toUpperCase());
+  if (lista !== String(apelidoAtual || "").trim()) props[ta.real] = ctrValorCadastro_("rich_text", lista);
+}
 function ctrTiposDaLinha_(props) {
   var t = {};
   for (var n in props) if (props[n] && props[n].type) t[RegrasVenda.chave(n)] = { real: n, tipo: props[n].type };
@@ -1600,6 +1616,13 @@ function lerCreciCorretor_(col, sess, p) {
   var info = {}, pg = ctrLerPaginaVenda_(p.pageId, info);
   if (info.base === "CONDOMINIO") return { ok: false, erro: "SO_CASA_DE_RUA" };
   var interm = ctrIntermediador_(p.pageId, ctrPorChave_(pg.properties)), nome = interm.nome;   /* a linha que o contrato imprime */
+  /* 08/12/2026 (Gustavo: "anexar e ler o creci pj e creci pf"): p.alvo escolhe a linha — "PARTE" (quem vai no contrato:
+     a imobiliária, ou o corretor) ou "PESSOA" (o corretor que vai junto com a imobiliária). Sem alvo, como antes. */
+  var alvo = p.alvo === "PESSOA" || p.alvo === "PARTE" ? p.alvo : "";
+  if (alvo === "PESSOA") {
+    if (interm.modo !== "AMBOS" || !interm.pessoa) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["Documento do corretor (PF): escolha \"A imobiliária e o corretor\" antes"] };
+    nome = interm.pessoa;
+  }
   if (!nome) return { ok: false, erro: "CORRETOR_NA_VENDA_FALTANDO" };
   var linhas = ctrLinhasBase_(prop_("DB_CORRETORES"));
   var lc = ctrAcharCorretor_(linhas, nome);
@@ -1622,7 +1645,7 @@ function lerCreciCorretor_(col, sess, p) {
   function doDocumento(alvo) { return ContratoVenda.nomeDoDocumento(alvo, lido.nome) || ContratoVenda.nomeDoDocumento(alvo, lido.fantasia); }
   if (lido.nome) {
     var bate = doDocumento(nome) || !!(lc && (doDocumento(lc.titulo) || doDocumento(ctrTxt_(ctrCampo_(lc.c, CRECI_APELIDO_COL)))));
-    if (!bate && interm.pessoa && doDocumento(interm.pessoa)) {
+    if (!bate && !alvo && interm.pessoa && doDocumento(interm.pessoa)) {
       nome = interm.pessoa; lc = ctrAcharCorretor_(linhas, nome); bate = true;
       if (lc && lc.duplicado) return { ok: false, erro: "FALTAM_DADOS", faltas: ["Corretor: cadastro duplicado em CORRETORES – CONTRATO"] };
     }
@@ -1755,14 +1778,22 @@ function salvarCamposContrato_(col, sess, p) {
       }
     }
     if (V.corretor) {
+      /* 08/12/2026: NOME corrige o título da linha (o nome que o contrato imprime). O nome antigo e o da venda entram no
+         APELIDO, para esta e as próximas vendas com o mesmo CORRETOR/IMOBILIÁRIA continuarem achando a linha. */
+      var novoNome = String(V.corretor.NOME || "").trim(), Vc = Object.assign({}, V.corretor); delete Vc.NOME;
+      var nomeVenda = ctrTxt_(A.nomeCorretor).trim();
       if (A.corretor && A.corretor.id) {
-        plano.push({ grupo: "corretor", id: A.corretor.id, props: ctrPropsCadastro_("corretor", V.corretor, ctrTiposDaLinha_(A.corretor.props), erros) });
+        var tiposC = ctrTiposDaLinha_(A.corretor.props), pcE = ctrPropsCadastro_("corretor", Vc, tiposC, erros);
+        if (novoNome && RegrasVenda.chave(novoNome) !== RegrasVenda.chave(A.corretor.titulo))
+          ctrRenomearCorretor_(pcE, tiposC, novoNome, [A.corretor.titulo, nomeVenda], ctrTxt_(ctrCampo_(A.corretor.c || {}, CRECI_APELIDO_COL)), erros);
+        plano.push({ grupo: "corretor", id: A.corretor.id, props: pcE });
       } else {
-        if (!ctrTxt_(A.nomeCorretor).trim()) return { ok: false, erro: "CORRETOR_NA_VENDA_FALTANDO" };
+        if (!nomeVenda) return { ok: false, erro: "CORRETOR_NA_VENDA_FALTANDO" };
         var dbc = String(prop_("DB_CORRETORES")).split(",")[0].trim(), bc = ctrTiposDaBase_(dbc);
-        var pc = ctrPropsCadastro_("corretor", V.corretor, bc.tipos, erros);
+        var pc = ctrPropsCadastro_("corretor", Vc, bc.tipos, erros);
         if (!bc.titulo) erros.push("Corretor: a base CORRETORES não tem coluna de título");
-        else pc[bc.titulo] = ctrValorCadastro_("title", ctrTxt_(A.nomeCorretor).trim());
+        else if (novoNome && RegrasVenda.chave(novoNome) !== RegrasVenda.chave(nomeVenda)) ctrRenomearCorretor_(pc, bc.tipos, novoNome, [nomeVenda], "", erros);
+        else pc[bc.titulo] = ctrValorCadastro_("title", nomeVenda);
         plano.push({ grupo: "corretor", criarEm: dbc, props: pc });
       }
     }
