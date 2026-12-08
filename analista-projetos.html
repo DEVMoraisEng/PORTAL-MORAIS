@@ -258,7 +258,8 @@ GYN: { nome:"Goiânia", lei:"LC 349/2022 (Plano Diretor), LC 364/2023 (Código d
   ["G-PER-2",3,"A soma das áreas permeáveis cotadas em planta (cada canteiro) é igual ao valor do carimbo, do quadro de áreas e do memorial."],
   ["G-PER-3",3,"Nomenclatura correta em planta e memorial: grama = 'COBERTURA VEGETAL PERMEÁVEL'; concregrama = 'COBERTURA VEGETAL NÃO PERMEÁVEL'. Nunca 'cobertura vegetal impermeável' nem concregrama rotulado como área permeável."],
   ["G-PER-4",3,"Concregrama (cobertura vegetal não permeável) aparece SOMENTE no carimbo, com o valor exato da planta (ex.: 6 x 3,46 = 20,76 m²). O quadro de áreas e o memorial da caixa de recarga trazem só a área permeável em grama, sem linha de concregrama e sem repetir áreas permeáveis/impermeáveis."],
-  ["G-ACE-1",3,"Acesso de veículos em faixas: faixa central de grama com no máximo 1,00 m; faixas de rolagem (concregrama ou piso) com no mínimo 0,50 m cada; conjunto de 2,40 m; as rodas não podem passar sobre a grama. As larguras são as cotas pequenas em sequência no pé do acesso (ex.: 60 · 60 · 60 = rolagem · grama · rolagem, em centímetros)."],
+  ["G-ACE-1",3,"Acesso de veículos em faixas, em CADA casa (alinhamento da GERECCO, laudo de 07/12/2026): a largura da vaga/acesso é SÓ a soma FAIXA DE ROLAGEM + GRAMA + FAIXA DE ROLAGEM, e essa soma tem de dar no mínimo 2,40 m (vaga M, LC 364/2023 arts. 105 e 112). A vaga tracejada mais larga que as faixas (ex.: 2,50 m desenhada sobre a grama vizinha) NÃO conta: com 60 · 60 · 60 o acesso tem 1,80 m e é 'corrigir'. Faixa central de grama com no máximo 1,00 m; faixas de rolagem (concregrama ou piso) com no mínimo 0,50 m cada; as rodas não podem passar sobre a grama. As larguras são as cotas pequenas em sequência no pé do acesso, em centímetros (rolagem · grama · rolagem). Soluções que atendem: 80 · 80 · 80 ou 70 · 100 · 70 (60 · 120 · 60 soma 2,40 m mas passa da grama máxima de 1,00 m). Ao alargar, refaça as áreas de grama e de concregrama e o memorial da caixa de recarga (G-REC-0)."],
+  ["G-ACE-2",2,"Projeção da vaga desenhada coincidindo com as faixas do acesso (mesma largura do conjunto rolagem + grama + rolagem) e com comprimento mínimo de 5,00 m (vaga M 2,40 x 5,00 m, LC 364/2023 art. 105). Vaga com área de 12,00 m² e 2,50 m de largura tem só 4,80 m: é 'corrigir'."],
  ]],
  ["Caixa de recarga",[
   ["G-REC-1",3,"Memorial de cálculo: área impermeabilizada = área do lote − cobertura vegetal permeável (só grama; concregrama não desconta). Volume necessário = área impermeabilizada ÷ 200. Volume utilizado ≥ necessário."],
@@ -522,7 +523,7 @@ TAREFA: as imagens são partes da prancha do projeto, nesta ordem:
 ${lote.map((x,i)=>`Imagem ${i+1}: ${x.rot}`).join("\n")}
 Leia cada imagem com atenção de analista: textos, cotas, níveis, quadros, carimbo, hachuras, símbolos. ${p==="EXE"
  ? `Procure de propósito e registre em "valores": em CADA banheiro/lavabo (diga a casa), as cotas que estão dentro dele — bancada (comprimento e profundidade), eixo da bacia até a parede, largura e profundidade do box —; em cada fossa e sumidouro, o diâmetro ou os lados e as cotas até as divisas e até a casa; em cada cômodo, a cota transversal e a longitudinal; a cota total da frente do lote em cada peça. As cotas de banheiro e de fossa são pequenas: amplie a atenção nelas antes de dizer que não existem. Se a cota existe mas o número está ilegível no recorte, registre "cota presente, ilegível" — isso NÃO é falta de cota.`
- : `Procure de propósito e registre em "valores": a cota do recuo frontal (do alinhamento da frente até a edificação), cada afastamento lateral e de fundo, cada rebaixo de meio-fio, as cotas pequenas em sequência no acesso de veículos (larguras das faixas), cada área de grama e de concregrama, e cada texto de abertura (POSSUI/NÃO POSSUI ABERTURA) com a parede a que se refere.`} Registre tudo o que serve para julgar o checklist. Transcreva números exatamente como estão. Não invente: se não dá para ler, diga que está ilegível.
+ : `Procure de propósito e registre em "valores": a cota do recuo frontal (do alinhamento da frente até a edificação), cada afastamento lateral e de fundo, cada rebaixo de meio-fio, as cotas pequenas em sequência no acesso de veículos de cada casa (larguras das faixas: rolagem · grama · rolagem), a largura e o comprimento cotados da vaga, cada área de grama e de concregrama, e cada texto de abertura (POSSUI/NÃO POSSUI ABERTURA) com a parede a que se refere.`} Registre tudo o que serve para julgar o checklist. Transcreva números exatamente como estão. Não invente: se não dá para ler, diga que está ilegível.
 
 Responda SOMENTE com JSON:
 {"pecas":["peças gráficas vistas, ex.: planta de locação, corte AA, carimbo"],
@@ -532,7 +533,7 @@ Responda SOMENTE com JSON:
 }
 function promptLaudo(p, leituras, texto){
   const nums = p==="EXE" ? `{"area_lote":null,"banheiros_total":null,"banheiros_com_bancada_cotada":null,"banheiros_com_bacia_cotada":null,"banheiros_com_box_cotado":null,"fossas_desenhadas":null,"fossas_cotadas":null,"sumidouros_desenhados":null,"sumidouros_cotados":null}` : p==="GYN"
-  ? `{"area_lote":null,"area_construida":null,"parcelas_grama_m2":[],"parcelas_concregrama_m2":[],"permeavel_no_carimbo":null,"concregrama_no_carimbo":null,"permeavel_no_quadro":null,"indice_paisagistico_memorial":null,"area_impermeabilizada_memorial":null,"volume_caixa_necessario_memorial":null,"area_base_caixa":null,"altura_caixa":null,"volume_unitario_caixa":null,"n_caixas":null,"volume_caixa_utilizado":null,"caixas_locadas_em_planta":null,"rebaixos_m":[],"fracoes_m2":[],"faixa_grama_acesso_m":null,"faixa_rolagem_m":null,"recuo_frontal_m":null,"altura_na_divisa_m":null,"nivel_calcada_lote":null,"nivel_calcada_sarjeta":null,"largura_calcada_m":null,"unidades_desenhadas":null,"unidades_no_carimbo":null}`
+  ? `{"area_lote":null,"area_construida":null,"parcelas_grama_m2":[],"parcelas_concregrama_m2":[],"permeavel_no_carimbo":null,"concregrama_no_carimbo":null,"permeavel_no_quadro":null,"indice_paisagistico_memorial":null,"area_impermeabilizada_memorial":null,"volume_caixa_necessario_memorial":null,"area_base_caixa":null,"altura_caixa":null,"volume_unitario_caixa":null,"n_caixas":null,"volume_caixa_utilizado":null,"caixas_locadas_em_planta":null,"rebaixos_m":[],"fracoes_m2":[],"acessos_faixas_m":[],"vagas_comp_m":[],"recuo_frontal_m":null,"altura_na_divisa_m":null,"nivel_calcada_lote":null,"nivel_calcada_sarjeta":null,"largura_calcada_m":null,"unidades_desenhadas":null,"unidades_no_carimbo":null}`
   : `{"area_lote":null,"area_lote_no_carimbo":null,"area_construida":null,"parcelas_permeavel_m2":[],"permeavel_no_quadro":null,"permeavel_exigido_pct":null,"volume_caixa_total":null,"n_caixas":null,"volume_por_caixa":null,"altura_caixa_detalhe":null,"altura_caixa_memorial":null,"faixa_servico_m":null,"faixa_livre_m":null,"vaga_larg_m":null,"vaga_comp_m":null,"menor_dim_dormitorio_m":null,"soma_cotas_frente_m":null,"frente_terreno_m":null,"altura_muro_frontal_m":null,"espessura_parede_divisa_cm":null,"ambientes":[{"nome":"","tipo":"sala|dormitorio|escritorio|cozinha|banheiro|outro","area_piso":null,"area_aberturas":null}]}`;
   const defs = p==="EXE" ? `- banheiros_total: quantos banheiros/lavabos aparecem na planta, somando todas as casas. banheiros_com_*: em quantos deles a cota daquele item aparece.
 - fossas_desenhadas / sumidouros_desenhados: quantos aparecem em planta. *_cotados: quantos têm dimensão E distância às divisas cotadas.
@@ -543,7 +544,8 @@ function promptLaudo(p, leituras, texto){
 - indice_paisagistico_memorial, area_impermeabilizada_memorial, volume_caixa_necessario_memorial, area_base_caixa, altura_caixa, volume_unitario_caixa, n_caixas, volume_caixa_utilizado (= volume total): as linhas do memorial, como escritas.
 - caixas_locadas_em_planta: quantas caixas de recarga aparecem desenhadas na locação.
 - rebaixos_m: a cota de cada rebaixo de meio-fio, na ordem. fracoes_m2: a fração de cada casa.
-- faixa_grama_acesso_m: largura da faixa de grama ENTRE as duas faixas de roda. faixa_rolagem_m: largura da MENOR faixa de roda.
+- acessos_faixas_m: UMA lista por casa com as três larguras do acesso de veículos, na ordem [rolagem, grama, rolagem], em metros (ex.: cotas 60 · 60 · 60 → [0.6,0.6,0.6]). Use as cotas pequenas em sequência no pé do acesso; NÃO use a largura da vaga tracejada (ex.: 2,50). Casa sem acesso em faixas (piso inteiro) → não entra.
+- vagas_comp_m: comprimento cotado da vaga de cada casa (a cota ao longo do carro, ex.: 4,82 ou 5,00).
 - recuo_frontal_m: distância cotada do alinhamento da frente (limite do lote com a calçada) até a edificação; é a cota vertical na lateral da frente da planta de locação (ex.: 6,49). Não confunda com cotas internas da casa (ex.: 5,99). altura_na_divisa_m: altura final cotada no corte.
 - nivel_calcada_lote / nivel_calcada_sarjeta: níveis cotados na calçada (null se não houver cota de nível NA CALÇADA).
 - unidades_desenhadas: número de casas desenhadas. unidades_no_carimbo: número de unidades escrito no carimbo.`
@@ -630,10 +632,18 @@ function contas(p, n){
     if (vs.length>=2) add("Área permeável entre peças", vs.map(x=>`${x[0]} ${fmt(x[1])}`).join(" · "), "valores iguais", vs.every(x=>Math.abs(x[1]-vs[0][1])<=0.011), "G-PER-2");
     (n.rebaixos_m||[]).map(numBR).filter(x=>x!=null).forEach((r,i)=>add(`Rebaixo de meio-fio ${i+1}`, `${fmt(r)} m`, "entre 3,00 e 3,50 m, sem abas", r>=3-1e-9&&r<=3.5+1e-9, "G-CAL-2"));
     (n.fracoes_m2||[]).map(numBR).filter(x=>x!=null).forEach((f,i)=>add(`Fração ideal ${i+1}`, `${fmt(f)} m²`, "mínimo 90,00 m²", f>=90-1e-9, "G-QUA-1"));
-    const fg=numBR(n.faixa_grama_acesso_m), fr=numBR(n.faixa_rolagem_m);
-    if (fg!=null) add("Faixa de grama do acesso", `${fmt(fg)} m`, "máximo 1,00 m", fg<=1+1e-9, "G-ACE-1");
-    if (fr!=null) add("Faixa de rolagem", `${fmt(fr)} m`, "mínimo 0,50 m", fr>=.5-1e-9, "G-ACE-1");
-    if (fg!=null&&fr!=null) add("Largura do acesso em faixas", `${fmt(fr)} + ${fmt(fg)} + ${fmt(fr)} = ${fmt(2*fr+fg)} m`, "conjunto de 2,40 m", 2*fr+fg>=2.4-1e-9, "G-ACE-1");
+    /* 08/12/26: alinhamento da GERECCO (laudo 1809/2026) — largura da vaga = rolagem + grama + rolagem ≥ 2,40 m.
+       Soma as TRÊS cotas reais de cada casa (antes usava a menor rolagem duas vezes). Os campos antigos
+       faixa_grama_acesso_m / faixa_rolagem_m ficam só como reserva. */
+    let acs=(Array.isArray(n.acessos_faixas_m)?n.acessos_faixas_m:[]).map(a=>(Array.isArray(a)?a:[]).map(numBR)).filter(a=>a.length===3&&a.every(x=>x!=null));
+    if (!acs.length){ const fg=numBR(n.faixa_grama_acesso_m), fr=numBR(n.faixa_rolagem_m); if (fg!=null&&fr!=null) acs=[[fr,fg,fr]]; }
+    acs.forEach((a,i)=>{
+      const [r1,gr,r2]=a, tot=Math.round((r1+gr+r2)*100)/100, q=acs.length>1?` · casa ${i+1}`:"";
+      add(`Largura do acesso em faixas${q}`, `${fmt(r1)} + ${fmt(gr)} + ${fmt(r2)} = ${fmt(tot)} m`, "rolagem + grama + rolagem ≥ 2,40 m", tot>=2.4-1e-9, "G-ACE-1");
+      if (gr>1+1e-9) add(`Faixa de grama do acesso${q}`, `${fmt(gr)} m`, "máximo 1,00 m", false, "G-ACE-1");
+      if (Math.min(r1,r2)<.5-1e-9) add(`Faixa de rolagem${q}`, `${fmt(Math.min(r1,r2))} m`, "mínimo 0,50 m cada", false, "G-ACE-1");
+    });
+    (n.vagas_comp_m||[]).map(numBR).filter(x=>x!=null).forEach((v,i,a)=>add(`Comprimento da vaga${a.length>1?` · casa ${i+1}`:""}`, `${fmt(v)} m`, "mínimo 5,00 m (vaga M)", v>=5-1e-9, "G-ACE-2"));
     const ipm=numBR(n.indice_paisagistico_memorial), aim=numBR(n.area_impermeabilizada_memorial);
     if (ipm!=null&&g!=null) add("Memorial: índice paisagístico", `${fmt(ipm)} m²`, `soma da grama em planta = ${fmt(g)} m²`, Math.abs(ipm-g)<=0.011, "G-REC-0");
     if (aim!=null&&lote&&g!=null) add("Memorial: área impermeabilizada", `${fmt(aim)} m²`, `${fmt(lote)} − ${fmt(g)} = ${fmt(lote-g)} m²`, Math.abs(aim-(lote-g))<=0.011, "G-REC-0");
