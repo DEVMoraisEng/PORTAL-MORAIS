@@ -1549,6 +1549,9 @@ var ContratoVenda = (function () {
       { coluna: "CPF/CNPJ", rotulo: "CPF", tipo: "cpfcnpj" }
     ],
     corretor: [
+      /* 08/12/2026 (Gustavo: "acrescente a possibilidade de corrigir o nome da imobiliária"): NOME = título da linha no
+         cadastro; o nome antigo e o da venda viram APELIDO para a venda continuar achando a linha (GerarContrato) */
+      { coluna: "NOME", rotulo: "Nome", tipo: "texto" },
       { coluna: "CRECI", rotulo: "CRECI", tipo: "texto" },
       { coluna: "CPF/CNPJ", rotulo: "CPF/CNPJ", tipo: "cpfcnpj" },
       { coluna: "NACIONALIDADE", rotulo: "Nacionalidade", tipo: "texto" },
