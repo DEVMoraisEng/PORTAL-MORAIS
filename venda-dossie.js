@@ -671,6 +671,7 @@
      nem faz o "Gerar pré-contrato" achar que há algo digitado */
   function entradasMexidas(l) {
     return (l || []).filter(function (x) {
+      if (/^imobNova\|/.test(String(x.chave || ""))) return false;   /* 08/12: caixas da imobiliária nova têm botão próprio — não são do cadastro do corretor */
       return x.orig === null || x.orig === undefined || String(x.valor === null || x.valor === undefined ? "" : x.valor).trim() !== String(x.orig).trim();
     }).map(function (x) { return { chave: x.chave, valor: x.valor }; });
   }
@@ -727,20 +728,57 @@
    * às vezes a imobiliária + o corretor". Só aparece quando a venda tem IMOBILIÁRIA. Grava na hora (escolherCorretorContrato). */
   function intermediadorDoEstado(x) {
     if (!x || typeof x !== "object") return null;
+    var io = function (i) { return i && typeof i === "object" && i.id ? { id: String(i.id), nome: String(i.nome || "") } : null; };
     return { modo: ["IMOBILIARIA", "AMBOS"].indexOf(x.modo) >= 0 ? x.modo : "CORRETOR", corretor: String(x.corretor || ""),
-             imobiliaria: String(x.imobiliaria || ""), nome: String(x.nome || ""), pessoa: String(x.pessoa || "") };
+             imobiliaria: String(x.imobiliaria || ""), nome: String(x.nome || ""), pessoa: String(x.pessoa || ""),
+             mercado: x.mercado === true, imobiliariaId: String(x.imobiliariaId || ""), situacao: String(x.situacao || ""), duplicado: x.duplicado === true,
+             imobiliariaAtual: io(x.imobiliariaAtual), sugerida: io(x.sugerida),
+             imobiliarias: (Array.isArray(x.imobiliarias) ? x.imobiliarias : []).map(io).filter(Boolean) };
   }
+  /* 08/12/2026: o que fazer com a escolha do seletor da imobiliária: ABRIR_NOVA | FECHAR_NOVA (voltou para "— escolha —" com as
+     caixas abertas) | NADA | GRAVAR */
+  function decisaoImobiliaria(valor, nova, imobNovaAberta) {
+    if (nova) return "GRAVAR";
+    if (valor === "__NOVA__") return "ABRIR_NOVA";
+    if (!valor) return imobNovaAberta ? "FECHAR_NOVA" : "NADA";
+    return "GRAVAR";
+  }
+  /* 08/12/2026 (Gustavo): base de corretores — a imobiliária se escolhe (ou cadastra) aqui; grava na venda e no corretor.
+     Mercado = sem imobiliária: no contrato vai só o corretor. */
   function htmlIntermediador(im, u, dis) {
-    if (!im || !im.imobiliaria) return "";
+    if (!im || (!im.corretor && !im.imobiliaria)) return "";
     u = u || {};
-    var d = dis || (u.ocupadoContrato === "intermediador" ? " disabled" : "");
-    var ops = [["CORRETOR", "O corretor" + (im.corretor ? " (" + im.corretor + ")" : "")],
-               ["IMOBILIARIA", "A imobiliária (" + im.imobiliaria + ")"],
-               ["AMBOS", "A imobiliária e o corretor"]];
-    var h = '<div class="dz-linha"><label class="dz-rot" for="dz-interm">Vai como corretor no contrato</label><select id="dz-interm" data-interm' + d + ">" +
-      ops.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === im.modo ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") +
-      "</select></div>";
-    if (u.ocupadoContrato === "intermediador") h += '<div class="dz-linha"><b>salvando…</b></div>';
+    var rasc = u.rascunho || {};
+    var ocupado = u.ocupadoContrato === "intermediador" || u.ocupadoContrato === "imobiliaria";
+    var d = dis || (ocupado ? " disabled" : "");
+    /* a opção marcada é a linha a que a IMOBILIÁRIA da venda se resolve no servidor (imobiliariaId), não um palpite pelo começo do título */
+    var marcado = im.mercado ? "MERCADO" : (im.imobiliaria ? String(im.imobiliariaId || "") : (im.sugerida ? im.sugerida.id : ""));
+    var lista = (im.imobiliarias || []).slice();
+    var achadaNaLista = false;
+    var ops = lista.map(function (i) {
+      var sel = !achadaNaLista && !!marcado && i.id === marcado;
+      if (sel) achadaNaLista = true;
+      return '<option value="' + esc(i.id) + '"' + (sel ? " selected" : "") + ">" + esc(i.nome) + "</option>";
+    });
+    var h = '<div class="dz-linha"><label class="dz-rot" for="dz-imob">Imobiliária</label><select id="dz-imob" data-imob style="font-size:16px;min-height:44px"' + d + ">";
+    if (im.imobiliaria && !im.mercado && !achadaNaLista) h += '<option value="" selected>' + esc(im.imobiliaria) + " (como está na venda)</option>";
+    else if (!im.imobiliaria && !marcado) h += '<option value="" selected>— escolha —</option>';
+    h += ops.join("") + '<option value="MERCADO"' + (marcado === "MERCADO" ? " selected" : "") + ">Mercado (sem imobiliária)</option>" +
+      '<option value="__NOVA__"' + (u.imobNova ? " selected" : "") + ">+ Imobiliária nova…</option></select></div>";
+    if (im.sugerida && !im.imobiliaria)
+      h += '<div class="dz-linha dz-nota">Sugerida pela imobiliária atual do corretor. <button type="button" class="bt bt-mini" data-acao="c-imob-confirmar" style="min-height:44px"' + d + ">Confirmar</button></div>";
+    if (u.imobNova) {
+      h += [["NOME", "Nome (razão social)"], ["CPF/CNPJ", "CNPJ"], ["CRECI", "CRECI PJ"], ["E-MAIL", "E-mail"]].map(function (c) {
+        return '<div class="dz-linha"><label class="dz-rot">' + esc(c[1]) + '</label><input data-campo="imobNova|' + c[0] + '" value="' + esc(rasc["imobNova|" + c[0]] || "") +
+          '" style="font-size:16px;min-height:44px;width:100%;box-sizing:border-box"' + d + "></div>";
+      }).join("") + '<div class="dz-linha"><button type="button" class="bt bt-mini" data-acao="c-imob-nova-salvar" style="min-height:44px"' + d + ">Cadastrar imobiliária</button></div>";
+    }
+    if (ocupado) h += '<div class="dz-linha"><b>salvando…</b></div>';
+    if (im.mercado) return h + '<div class="dz-msg dz-nota">Corretor de Mercado: no contrato vai só o corretor.</div>';
+    if (!im.imobiliaria) return h;
+    var modos = [["CORRETOR", "Só o corretor" + (im.corretor ? " (" + im.corretor + ")" : "")], ["IMOBILIARIA", "Só a imobiliária (" + im.imobiliaria + ")"], ["AMBOS", "A imobiliária e o corretor"]];
+    h += '<div class="dz-linha"><label class="dz-rot" for="dz-interm">Quem vai no contrato</label><select id="dz-interm" data-interm style="font-size:16px;min-height:44px"' + d + ">" +
+      modos.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === im.modo ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select></div>";
     if (im.modo !== "CORRETOR")
       h += '<div class="dz-msg dz-nota">No contrato: ' + esc(im.nome) + (im.pessoa ? ", representada por seu corretor " + esc(im.pessoa) : "") +
         ". Os dados (CRECI, CNPJ, e-mail) vêm do cadastro de " + esc(im.nome) + " em CORRETORES – CONTRATO.</div>";
@@ -2320,7 +2358,7 @@
                    resumo: resumo, escala: escala, tipoAceito: tipoAceito, painelCarregando: painelCarregando,
                    htmlContrato: htmlContrato, htmlPerguntaTipo: htmlPerguntaTipo, resumoCondicoes: resumoCondicoes, htmlCondicoesResumo: htmlCondicoesResumo, htmlContratoLeitura: htmlContratoLeitura, MSG_SO_LEITURA: MSG_SO_LEITURA, htmlReservaContrato: htmlReservaContrato, MSG_RESERVA_VENCIDA: MSG_RESERVA_VENCIDA, etapaContrato: etapaContrato, estadoContrato: estadoContrato, mensagemContrato: mensagemContrato, htmlMC: htmlMC, pedidoParado: pedidoParado, mensagemMC: mensagemMC,
                    topicosMC: topicosMC, htmlComissao: htmlComissao, comPixPreciso: comPixPreciso, parcelasDoForm: parcelasDoForm, comParcelasDaPrevia: comParcelasDaPrevia, comCalculo: comCalculo, novoUiCom: novoUiCom, MC_URL_VENDA: MC_URL_VENDA, htmlTestemunhas: htmlTestemunhas, htmlConjugePR: htmlConjugePR,
-                   htmlCampos: htmlCampos, htmlConta: htmlConta, htmlFluxo: htmlFluxo, htmlFluxoVivo: htmlFluxoVivo, htmlFluxoDesconto: htmlFluxoDesconto, htmlFluxoBem: htmlFluxoBem, aplicarCrlv: aplicarCrlv, permutaSemBem: permutaSemBem, guiarEditor: guiarEditor, fxMexeu: fxMexeu, guardarDataAntes: guardarDataAntes, preMexida: preMexida, fluxoDoPdf: fluxoDoPdf, travarLinha: travarLinha, aplicarSugestao: aplicarSugestao, limparGuia: limparGuia, travasAoApagar: travasAoApagar, faltasDoBem: faltasDoBem, campoBem: campoBem, lerNumBR: lerNumBR, contaDoEstado: contaDoEstado, pedidoCampos: pedidoCampos, temDigitado: temDigitado, entradasMexidas: entradasMexidas,
+                   htmlCampos: htmlCampos, htmlConta: htmlConta, htmlFluxo: htmlFluxo, htmlFluxoVivo: htmlFluxoVivo, htmlFluxoDesconto: htmlFluxoDesconto, htmlFluxoBem: htmlFluxoBem, aplicarCrlv: aplicarCrlv, permutaSemBem: permutaSemBem, guiarEditor: guiarEditor, fxMexeu: fxMexeu, guardarDataAntes: guardarDataAntes, preMexida: preMexida, fluxoDoPdf: fluxoDoPdf, travarLinha: travarLinha, aplicarSugestao: aplicarSugestao, limparGuia: limparGuia, travasAoApagar: travasAoApagar, faltasDoBem: faltasDoBem, campoBem: campoBem, lerNumBR: lerNumBR, contaDoEstado: contaDoEstado, pedidoCampos: pedidoCampos, temDigitado: temDigitado, entradasMexidas: entradasMexidas, htmlIntermediador: htmlIntermediador, decisaoImobiliaria: decisaoImobiliaria, intermediadorDoEstado: intermediadorDoEstado,
                    contaDasEntradas: contaDasEntradas, faltasDaResposta: faltasDaResposta, detalheFluxoGravado: detalheFluxoGravado,
                    htmlFiadores: htmlFiadores, fiadoresDoEstado: fiadoresDoEstado, valoresFiadores: valoresFiadores,
                    rascunhoFia: rascunhoFia, perguntaConjugeFiador2: perguntaConjugeFiador2,
@@ -2372,6 +2410,10 @@
     ".vb-mc .com-p{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.vb-mc .com-p input{min-width:0;max-width:100%}.vb-mc .com-p input[data-com=v]{width:130px}" +
     ".vb-mc .com-pix-c{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.vb-mc .com-pix-c input,.vb-mc .com-pix-c select{min-width:0;max-width:100%;flex:1 1 200px}" +
     "@media (max-width:600px){.vb-mc .com input,.vb-mc .com select{font-size:16px;min-height:44px}.vb-mc .com .bt{min-height:44px}.vb-mc .com-cand,.vb-mc .com-op{min-height:44px}.vb-mc .com-p input{flex:1 1 140px}}" +
+    /* 08/12/2026 (Gustavo): caixas do corretor (CRECI, CPF/CNPJ, E-MAIL, "paga por", Salvar) com 16 px e alvo de 44 px no celular.
+       Só CSS por atributo: o HTML do bloco não muda (ids, data-campo e textos ficam como estão) */
+    emCada(' [data-campo^="corretor"]') + "," + emCada(" [data-com-pagapor]") + "," + emCada(' [data-acao="c-com-rua-salvar"]') +
+    "{font-size:16px;min-height:44px}" +
     /* 01/11 (plano 23 A): Documentos assinados — nome e botões quebram de linha no celular */
     ".vb-ass .ass-docs,.vb-pr-ass .ass-docs{list-style:none;padding-left:0}" +
     /* 18/11/2026 (troca de fiadores): "Já assinado" — um documento por caixa, uma pessoa por linha */
@@ -4573,6 +4615,13 @@
         if (r.ok) { var volta = {}, rAnt = uiC.rascunho; if (r.naoSalvos) Object.keys(rAnt).forEach(function (k) { if (/^corretor(Pessoa)?\|/.test(k)) volta[k] = rAnt[k]; }); limparCaixasCampos(); uiC.rascunho = volta; }
         return tratarGeracao(r, false);
       }
+      /* 08/12/2026: imobiliária da venda — Confirmar a sugerida / cadastrar a nova */
+      if (acao === "c-imob-confirmar") { var elIm = raiz && raiz.querySelector("[data-imob]"); return aoEscolherImobiliaria(elIm ? elIm.value : ""); }
+      if (acao === "c-imob-nova-salvar") {
+        var nv = { NOME: "", "CPF/CNPJ": "", CRECI: "", "E-MAIL": "" };
+        if (raiz) raiz.querySelectorAll('[data-campo^="imobNova|"]').forEach(function (x) { nv[x.getAttribute("data-campo").slice(9)] = String(x.value || "").trim(); });
+        return aoEscolherImobiliaria("", nv);
+      }
       if (acao === "c-corretor-salvar") {
         /* 08/12/2026 (Gustavo): grava no cadastro do corretor/imobiliária na hora, sem gerar — fica para os próximos contratos */
         guardarRascunho();
@@ -5159,6 +5208,33 @@
       } else uiC.msg = mensagemContrato(r);
       pintar();
     }
+    /* 08/12/2026: imobiliária da venda — grava na venda e no corretor (escolherImobiliariaVenda) */
+    async function aoEscolherImobiliaria(valor, nova) {
+      if (!raiz || uiC.ocupadoContrato || !vivo()) return;
+      var dec = decisaoImobiliaria(valor, nova, uiC.imobNova);
+      if (dec === "ABRIR_NOVA") { guardarRascunho(); uiC.imobNova = true; pintar(); return; }
+      if (dec === "FECHAR_NOVA") { uiC.imobNova = false; pintar(); return; }
+      if (dec === "NADA") return;
+      guardarRascunho();   /* o que foi digitado nas caixas da imobiliária nova volta se der erro */
+      uiC.ocupadoContrato = "imobiliaria"; uiC.msg = ""; uiC.msgCorretor = ""; pintar();
+      Object.keys(uiC.rascunho).forEach(function (k) { if (/^corretor(Pessoa)?\|/.test(k)) delete uiC.rascunho[k]; });
+      var seq = ++seqC;
+      var r = await chamarVenda({ action: "escolherImobiliariaVenda", pageId: pageId, imobiliaria: nova ? { nova: nova } : (valor === "MERCADO" ? "MERCADO" : { id: valor }) });
+      if (seq !== seqC || !vivo()) return;
+      uiC.ocupadoContrato = null;
+      if (r.ok) {
+        uiC.imobNova = false;
+        if (estadoC) {
+          var im = intermediadorDoEstado(r.intermediador); if (im) estadoC.intermediador = im;
+          var cc = comissaoDoEstado(r.comissaoCorretor); if (cc) estadoC.comissaoCorretor = cc;
+          if (r.desatualizado && estadoC.pre && etapaContrato(estadoC) === "PRE") estadoC.pre.desatualizado = true;
+        }
+        uiC.msg = "Imobiliária salva na venda" + ((r.avisos || []).length ? ". " + r.avisos.join(" ") : " e no cadastro do corretor.") + " Gere a prévia do contrato de novo.";
+      } else uiC.msg = mensagemContrato(r);
+      pintar();
+      /* o pintar() guarda as caixas que ainda estavam na tela: limpar DEPOIS dele, para "nova" reabrir vazia */
+      if (r.ok) Object.keys(uiC.rascunho).forEach(function (k) { if (/^imobNova\|/.test(k)) delete uiC.rascunho[k]; });
+    }
     async function aoEscolherConta(valor) {
       if (!raiz || uiC.ocupadoContrato || !vivo()) return;
       if (valor === CONTA_DIGITAR) { uiC.contaDigitar = true; pintar(); return; }
@@ -5291,6 +5367,7 @@
           if (ev.target.hasAttribute("data-testemunha")) aoEscolherTestemunha();
           else if (ev.target.hasAttribute("data-conta")) aoEscolherConta(ev.target.value);
           else if (ev.target.hasAttribute("data-interm")) aoEscolherIntermediador(ev.target.value);
+          else if (ev.target.hasAttribute("data-imob")) aoEscolherImobiliaria(ev.target.value);
           else if (ev.target.hasAttribute("data-rec-arq")) {
             var fl = ev.target.files && ev.target.files[0], k = ev.target.getAttribute("data-rec-arq");
             if (fl) uiR.arquivos[k] = fl; else delete uiR.arquivos[k];

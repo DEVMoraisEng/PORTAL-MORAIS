@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Base de corretores e imobiliárias — especificação</title>
+<style>
+body{font:16px/1.55 system-ui,Segoe UI,sans-serif;max-width:860px;margin:0 auto;padding:24px 18px;color:#1d2330;background:#fbfbfa}
+h1{font-size:1.6em;margin:.2em 0}h2{margin-top:1.8em;border-bottom:2px solid #e3e1da;padding-bottom:.2em}
+.sub{color:#5b6170}.caixa{background:#fff;border:1px solid #e3e1da;border-radius:10px;padding:12px 16px;margin:12px 0}
+.ok{border-left:5px solid #2f8a4f}.atn{border-left:5px solid #c98a12}
+table{border-collapse:collapse;width:100%;font-size:.95em}td,th{border:1px solid #e3e1da;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1efe9}
+code{background:#f1efe9;padding:1px 5px;border-radius:4px}
+.tela{font-family:inherit;background:#fff;border:1px dashed #9aa;border-radius:10px;padding:12px;max-width:420px}
+.tela select,.tela input{width:100%;padding:6px;margin:3px 0 8px;border:1px solid #bbb;border-radius:6px;font:inherit;box-sizing:border-box}
+.falta{color:#b3261e;font-weight:600}
+</style></head><body>
+<h1>Base de corretores e imobiliárias</h1>
+<p class="sub">Especificação · 08/12/2026 · Portal de vendas (casa de rua) · aprovada em conversa pelo Gustavo; falta aprovar este documento</p>
+
+<h2>1. O que o Gustavo pediu</h2>
+<div class="caixa ok"><ul>
+<li>Corretor muda de imobiliária, sai e volta: o cadastro tem que aguentar isso <b>sem bagunçar vendas e contratos antigos</b>.</li>
+<li>Guardar CRECI, nome, documento, e-mail e a <b>carteirinha do CRECI</b> de cada corretor; guardar as <b>imobiliárias</b>.</li>
+<li>Corretor <b>"Mercado"</b> = trabalha sem imobiliária (é situação dele, não uma imobiliária).</li>
+<li><b>Sem data de início e fim</b> do vínculo: só a imobiliária atual, e sempre a opção de escolher outra na hora.</li>
+<li>Serve para <b>contrato e comissão</b> (Pix e dados bancários continuam nesse cadastro).</li>
+<li>Quando no contrato vai <b>só a imobiliária</b>, o texto diz <b>CNPJ</b>, não CPF.</li>
+<li>Na tela de gerar contrato, <b>dado que falta se preenche ali mesmo</b>, sem travar o processo.</li>
+</ul></div>
+
+<h2>2. Hoje (medido no Notion em 08/12)</h2>
+<table>
+<tr><th>Base</th><th>O que tem</th></tr>
+<tr><td>CORRETORES – CONTRATO</td><td>149 linhas misturadas: 110 com CPF, 27 com CNPJ, 12 sem documento. Nenhuma ligação corretor ↔ imobiliária. Carteirinha em <code>CRECI - DOCUMENTO</code> (já existe).</td></tr>
+<tr><td>VENDAS (casa de rua)</td><td><code>CORRETOR</code> (lista, 135 nomes) e <code>IMOBILIÁRIA</code> (lista, 32 nomes, inclui "MERCADO"). 14 corretores aparecem em mais de uma imobiliária.</td></tr>
+</table>
+
+<h2>3. Decisão: uma base só</h2>
+<p>Fica a <b>CORRETORES – CONTRATO</b>, com 3 colunas novas. O portal já lê essa base em 25 pontos (contrato, comissão no Mais Controle, Clicksign, salvar dados) — nenhum muda de endereço.</p>
+<table>
+<tr><th>Coluna nova</th><th>Tipo no Notion</th><th>Regra</th></tr>
+<tr><td><code>TIPO</code></td><td>select: CORRETOR · IMOBILIÁRIA</td><td>Toda linha tem. CNPJ → IMOBILIÁRIA; CPF → CORRETOR.</td></tr>
+<tr><td><code>SITUAÇÃO</code></td><td>select: IMOBILIÁRIA · MERCADO</td><td>Só em corretor. MERCADO = sem imobiliária.</td></tr>
+<tr><td><code>IMOBILIÁRIA ATUAL</code></td><td>relação com a própria base</td><td>Só em corretor com SITUAÇÃO = IMOBILIÁRIA; aponta para uma linha TIPO = IMOBILIÁRIA. É "onde ele está hoje" — sem histórico.</td></tr>
+</table>
+<div class="caixa atn"><b>Por que nada antigo bagunça:</b> a venda continua guardando em <code>CORRETOR</code> e <code>IMOBILIÁRIA</code> o que valeu naquele dia. Nenhuma tela deduz a imobiliária de uma venda antiga pela IMOBILIÁRIA ATUAL do corretor. Mudar o corretor de imobiliária só afeta as próximas vendas.</div>
+
+<h2>4. Tela do contrato (casa de rua)</h2>
+<div class="tela">
+<b>Intermediação</b><br>
+Corretor: <b>FULANO DE TAL</b><br>
+<label>Imobiliária</label>
+<select><option>EXEMPLO IMOVEIS LTDA (atual)</option><option>OUTRA IMOB LTDA</option><option>Mercado (sem imobiliária)</option><option>+ Imobiliária nova…</option></select>
+<label>Quem vai no contrato</label>
+<select><option>Só o corretor</option><option>Só a imobiliária</option><option>Imobiliária e corretor</option></select>
+<label>CNPJ da imobiliária <span class="falta">(falta)</span></label><input placeholder="digite aqui">
+<label>E-mail</label><input value="contato@exemplo.com">
+<button>Salvar dados</button> <button>Subir CRECI PJ</button>
+</div>
+<ul>
+<li><b>Imobiliária</b> vem marcada com a IMOBILIÁRIA ATUAL do corretor; a Juliana troca se precisar.</li>
+<li>Trocar grava <b>na venda</b> (<code>IMOBILIÁRIA</code>, vale para sempre naquela venda) e <b>no corretor</b> (<code>IMOBILIÁRIA ATUAL</code>/<code>SITUAÇÃO</code>, para as próximas).</li>
+<li><b>Mercado:</b> as opções "Só a imobiliária" e "Imobiliária e corretor" somem; vai só o corretor. A venda grava <code>IMOBILIÁRIA = MERCADO</code> (como já se faz hoje).</li>
+<li><b>Imobiliária nova:</b> nome, CNPJ, CRECI PJ, e-mail ali mesmo; ou subir o CRECI/cartão CNPJ e a leitura preenche. Cria a linha com TIPO = IMOBILIÁRIA.</li>
+<li><b>Só a imobiliária no contrato:</b> o texto sai "CNPJ nº …". O código já troca CPF por CNPJ quando o documento tem 14 dígitos (desde 27/11); esta entrega <b>prova no TESTE</b> gerando um contrato só com imobiliária e corrige qualquer "CPF" que sobrar no modelo.</li>
+<li><b>Dado que falta:</b> cada campo vazio do corretor/imobiliária que vai no contrato aparece como caixa "(falta)" na mesma tela; salvar grava no cadastro. O pré-contrato nunca trava por isso (regra de 03/12); o final só pede o que falta <b>na própria tela</b>, sem mandar a Juliana para o Notion.</li>
+</ul>
+
+<h2>5. Arrumação inicial dos dados</h2>
+<ol>
+<li>Criar as 3 colunas (primeiro na base de TESTE, depois na de produção).</li>
+<li><code>TIPO</code> pelas 137 linhas com documento (14 dígitos = IMOBILIÁRIA). As <b>12 sem documento</b> vão numa lista para a Juliana dizer o tipo.</li>
+<li>Imobiliária de cada corretor = a da <b>venda mais recente</b> dele (corretor achado pelo título ou APELIDO, como o contrato acha). Venda mais recente com "MERCADO" → SITUAÇÃO = MERCADO.</li>
+<li>Imobiliária que só existe como nome na lista da VENDAS (ex.: uma imobiliária nova digitada só na venda) vira linha TIPO = IMOBILIÁRIA, sem CNPJ.</li>
+<li>Relatório antes/depois em HTML (contagens + casos ambíguos) para o Gustavo olhar antes de gravar na produção.</li>
+</ol>
+
+<h2>6. Quem lê o quê (não muda)</h2>
+<p>Busquei os nomes das colunas no repositório. Leem <code>CORRETOR</code>/<code>IMOBILIÁRIA</code> da VENDAS: <code>fetch_vendas.py</code>, <code>fetch_analise_dados.py</code>, <code>simulacoes.html</code>, <code>Code.gs</code> (lista de opções), <code>ComissaoMC.gs</code>, <code>GerarContrato.gs</code>. Como as colunas da VENDAS não mudam de formato, todos seguem iguais. Lista nova de imobiliária gravada na venda cria a opção sozinha no Notion.</p>
+
+<h2>7. Fora desta entrega</h2>
+<ul><li>Escolher o corretor da venda pela base (substituir as listas soltas da VENDAS).</li>
+<li>Site dos corretores mantendo os próprios dados.</li>
+<li>Condomínio (corretor vem da linha do condomínio; segue como está).</li>
+<li>Histórico com datas.</li></ul>
+
+<h2>8. Como se prova</h2>
+<ul>
+<li>Testes automáticos: escolha de imobiliária grava venda + corretor; Mercado esconde os modos; imobiliária nova cria linha TIPO = IMOBILIÁRIA; venda antiga não muda quando o corretor troca; contrato só-imobiliária sem "CPF" na qualificação.</li>
+<li>TESTE do portal: gerar pré-contrato nos 3 modos + Mercado, conferir o PDF; tela em 360, 375 e 414 px e desktop (scrollWidth ≤ innerWidth, toque ≥ 44 px, input 16 px), com print em 375x812.</li>
+<li>Produção só com o "sobe" do Gustavo; arrumação dos dados de produção só depois do relatório antes/depois aprovado.</li>
+</ul>
+</body></html>
