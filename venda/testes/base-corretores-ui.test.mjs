@@ -81,6 +81,22 @@ test("intermediadorDoEstado carrega o imobiliariaId", () => {
   assert.equal(D.intermediadorDoEstado(Object.assign({}, base, { imobiliariaId: "i2" })).imobiliariaId, "i2");
   assert.equal(D.intermediadorDoEstado(base).imobiliariaId, "");
 });
+/* 08/12/2026 (Gustavo): caixas do corretor no celular — 16 px (sem zoom no iPhone) e 44 px de alvo de toque */
+test("caixas do corretor (modo IMOBILIARIA): 16px e 44px por regra de CSS que alcança cada corretor|", () => {
+  const cc = { corretor: "Corretor Teste", modo: "IMOBILIARIA", pagaPor: "COMPRADOR", campos: [], colunasFaltando: [], duplicado: false,
+    dados: { CRECI: "", "CPF/CNPJ": "11.222.333/0001-81", "E-MAIL": "" }, faltaDados: ["CRECI", "E-MAIL"] };
+  const s = D.htmlComissaoCorretor(cc, {}, "");
+  const campos = s.split("<input").filter((x) => x.includes('data-campo="corretor|'));
+  assert.equal(campos.length, 4, "NOME, CRECI, CPF/CNPJ e E-MAIL");
+  assert.ok(s.includes('<select data-com-pagapor>') && s.includes('data-acao="c-com-rua-salvar"'));
+  /* a regra (só CSS, o HTML do bloco não muda) existe no CSS do dossiê e mira esses atributos */
+  const js = fs.readFileSync(new URL("../../venda-dossie.js", import.meta.url), "utf8");
+  const i = js.indexOf('[data-campo^="corretor"]');
+  assert.ok(i > 0, "seletor dos corretor| no CSS");
+  const regra = js.slice(i, js.indexOf("font-size:16px;min-height:44px", i) + 40);
+  assert.ok(regra.includes('[data-com-pagapor]') && regra.includes('[data-acao="c-com-rua-salvar"]'), "paga por e Salvar");
+  assert.ok(regra.includes("font-size:16px;min-height:44px"));
+});
 test("ligação: sucesso limpa o rascunho imobNova depois do pintar", () => {
   const js = fs.readFileSync(new URL("../../venda-dossie.js", import.meta.url), "utf8");
   const f = js.slice(js.indexOf("async function aoEscolherImobiliaria"), js.indexOf("async function aoEscolherConta"));

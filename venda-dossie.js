@@ -2410,6 +2410,10 @@
     ".vb-mc .com-p{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.vb-mc .com-p input{min-width:0;max-width:100%}.vb-mc .com-p input[data-com=v]{width:130px}" +
     ".vb-mc .com-pix-c{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.vb-mc .com-pix-c input,.vb-mc .com-pix-c select{min-width:0;max-width:100%;flex:1 1 200px}" +
     "@media (max-width:600px){.vb-mc .com input,.vb-mc .com select{font-size:16px;min-height:44px}.vb-mc .com .bt{min-height:44px}.vb-mc .com-cand,.vb-mc .com-op{min-height:44px}.vb-mc .com-p input{flex:1 1 140px}}" +
+    /* 08/12/2026 (Gustavo): caixas do corretor (CRECI, CPF/CNPJ, E-MAIL, "paga por", Salvar) com 16 px e alvo de 44 px no celular.
+       Só CSS por atributo: o HTML do bloco não muda (ids, data-campo e textos ficam como estão) */
+    emCada(' [data-campo^="corretor"]') + "," + emCada(" [data-com-pagapor]") + "," + emCada(' [data-acao="c-com-rua-salvar"]') +
+    "{font-size:16px;min-height:44px}" +
     /* 01/11 (plano 23 A): Documentos assinados — nome e botões quebram de linha no celular */
     ".vb-ass .ass-docs,.vb-pr-ass .ass-docs{list-style:none;padding-left:0}" +
     /* 18/11/2026 (troca de fiadores): "Já assinado" — um documento por caixa, uma pessoa por linha */
