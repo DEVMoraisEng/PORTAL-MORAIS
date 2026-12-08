@@ -1,8 +1,10 @@
 /* 08/12/2026 (Gustavo): base de corretores — TIPO, SITUAÇÃO (IMOBILIÁRIA/MERCADO), IMOBILIÁRIA ATUAL. Só dados inventados. */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { tokenDe, PAGE, cenario, tit, sel, rt, rel, CORRETOR, mescla, colunasVenda, MODELO_OBRA } from "./contrato-cenario.mjs";
 
+const D = createRequire(import.meta.url)("../../venda-dossie.js");
 const ESQ = { NOME: "title", CRECI: "rich_text", "CPF/CNPJ": "rich_text", APELIDO: "rich_text", "E-MAIL": "email",
   "CRECI - DOCUMENTO": "files", TIPO: "select", "SITUAÇÃO": "select", "IMOBILIÁRIA ATUAL": "relation" };
 const IMOB_A = { NOME: tit("EXEMPLO IMOVEIS LTDA"), "CPF/CNPJ": rt("11.222.333/0001-81"), APELIDO: rt("EXEMPLO"), TIPO: sel("IMOBILIÁRIA") };
@@ -145,8 +147,12 @@ test("só a imobiliária no contrato: nenhum 'CPF nº' com o CNPJ dela", () => {
   assert.equal(chamar(c, { action: "escolherCorretorContrato", modo: "IMOBILIARIA" }).ok, true);
   assert.equal(c.acao("gerarPreContrato").ok, true);
   const t = c.d.estado.salvos[c.d.estado.copias.at(-1).id].pars.join("\n");
+  /* nenhum "CPF nº X" pode ter um documento de 14 dígitos (CNPJ), em qualquer formatação */
+  const cpfs = [...t.matchAll(/CPF nº\s*([0-9./-]+)/g)].map((m) => m[1].replace(/\D/g, ""));
+  assert.ok(cpfs.every((d) => d.length !== 14), JSON.stringify(cpfs));
   assert.match(t, /CNPJ nº 11\.222\.333\/0001-81/);
-  assert.doesNotMatch(t, /CPF nº 11\.222\.333/);
+  assert.equal(t.replace(/\D/g, "").includes("11222333000181"), true);
+  assert.doesNotMatch(t, /CPF nº\s*11\D*222\D*333/);
 });
 
 test("contrato final: o que falta da imobiliária aparece em caixa na tela (não manda para o Notion)", () => {
@@ -154,5 +160,10 @@ test("contrato final: o que falta da imobiliária aparece em caixa na tela (não
   chamar(c, { action: "escolherCorretorContrato", modo: "IMOBILIARIA" });
   const cc = c.acao("contratoEstado").comissaoCorretor;
   assert.equal(cc.dados.CRECI, ""); assert.equal(cc.dados["E-MAIL"], "");
-  assert.ok(cc.faltaDados.length >= 2, JSON.stringify(cc.faltaDados));
+  assert.deepEqual(cc.faltaDados, ["CRECI", "E-MAIL"]);
+  /* e a tela desenha as caixas com "(falta)" */
+  const h = D.htmlComissaoCorretor(cc, {}, "");
+  assert.match(h, /\(falta\)<\/span><\/label><input[^>]*data-campo="corretor\|CRECI"/);
+  assert.match(h, /\(falta\)<\/span><\/label><input[^>]*data-campo="corretor\|E-MAIL"/);
+  assert.doesNotMatch(h, /\(falta\)<\/span><\/label><input[^>]*data-campo="corretor\|CPF\/CNPJ"/);
 });
