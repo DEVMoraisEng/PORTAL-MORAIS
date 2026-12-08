@@ -114,7 +114,11 @@ test("exceção do sinal autorizada: não trava, vira aviso, é gravada e lida d
   const lido = F.ler(F.serializar(exc));
   assert.equal(lido.sinalExcecao, "dono, 27/11");
   assert.equal(F.ler(F.serializar(fora)).sinalExcecao, undefined);
-  /* mais de 4 parcelas de sinal continua travando mesmo com a exceção */
-  const cinco = { ...com([s(1000, "2026-11-14"), s(2000, "2026-12-14"), s(2000, "2027-01-13"), s(2000, "2027-02-12"), s(3000, "2027-03-12")]), sinalExcecao: "dono" };
-  assert.ok(F.validar(cinco, P).erros.some((e) => /no máximo 4 parcelas/.test(e)));
+  /* 08/12/2026 (financeiro, un45): com a exceção, a 5ª parcela (120 dias) vira aviso; sem ela, continua travando */
+  const cincoSem = com([s(1000, "2026-11-14"), s(2000, "2026-12-14"), s(2000, "2027-01-13"), s(2000, "2027-02-12"), s(3000, "2027-03-12")]);
+  assert.ok(F.validar(cincoSem, P).erros.some((e) => /no máximo 4 parcelas/.test(e)));
+  const cinco = { ...cincoSem, sinalExcecao: "dono" };
+  const rc = F.validar(cinco, P);
+  assert.deepEqual(rc.erros.filter((e) => /sinal/i.test(e)), []);
+  assert.ok(rc.avisos.some((a) => /passa de 4 parcelas — exceção autorizada: dono/.test(a)));
 });
