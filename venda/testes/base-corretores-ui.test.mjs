@@ -59,7 +59,7 @@ test("ligação: change de [data-imob] e cliques dos 2 botões chamam aoEscolher
   assert.match(js, /acao === "c-imob-confirmar"/); assert.match(js, /acao === "c-imob-nova-salvar"/);
   assert.match(js, /action: "escolherImobiliariaVenda"/);
   for (const f of ["vendas.html", "simulacoes.html"]) assert.match(fs.readFileSync(new URL("../../" + f, import.meta.url), "utf8"), /venda-dossie\.js\?v=112/);
-  assert.match(fs.readFileSync(new URL("../../sw.js", import.meta.url), "utf8"), /CACHE = "portal-morais-v492"/);
+  assert.match(fs.readFileSync(new URL("../../sw.js", import.meta.url), "utf8"), /CACHE = "portal-morais-v495"/);
 });
 test("voltar para o escolha com as caixas abertas fecha as caixas; outras decisões", () => {
   assert.equal(D.decisaoImobiliaria("", null, true), "FECHAR_NOVA");
