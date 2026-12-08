@@ -455,23 +455,34 @@ def achar(campos_norm, *fragmentos):
 
 
 # ============================================================================================================
-# REGRA TRAVADA PELO DONO (Morais, 11/11/2026) — MAPA DE VENDAS DAS CASAS DE RUA (SITE-DE-VENDAS)
-#   VENDIDA   = tem nome do cliente (CLIENTES) E DATA DA VENDA preenchida.
-#   RESERVADA = RESERVADA = SIM marcada no portal, vale 24 h corridas a partir de DATA DA RESERVA
-#               (o vigia verificarReservas do Apps Script devolve para NÃO; o mapa também conta as 24 h).
-#   Nada mais decide: saíram a régua do SINAL (08/10) e a do CONTRATO - GERADO EM / 48 h (05/11).
+# REGRA TRAVADA PELO DONO (Morais) — MAPA DE VENDAS DAS CASAS DE RUA (SITE-DE-VENDAS)
+# Versão de 08/12/2026, confirmada pelo Morais (substitui a de 11/11/2026):
+#   VENDIDA   = ARMAZENOU CONTRATO COMPRA E VENDA? = SIM (ou ÁGIO, que também é contrato armazenado).
+#   RESERVADA = (a) tem cliente (CLIENTES) e o contrato ainda não foi armazenado -> RESERVADA sem prazo
+#                   (motivoReserva = "CLIENTE", sem dataReserva: não vence);
+#               (b) RESERVADA = SIM marcada no portal (reserva manual), vale 24 h corridas a partir de
+#                   DATA DA RESERVA (o vigia verificarReservas do Apps Script volta para NÃO; o mapa conta as 24 h).
+#   Não existem a régua do SINAL nem a do CONTRATO - GERADO EM / 48 h. DATA DA VENDA não decide mais nada no mapa.
 #   Este mapa NÃO é o mapa do condomínio (Reserva dos Ipês, venda/contrato-vendida.js) — lá a régua é outra.
 #   NÃO ALTERAR sem pedido do próprio Morais. Ver REGRAS-TRAVADAS.md e tests/test_mapa_casa_de_rua.py.
 # ============================================================================================================
+ARMAZENOU_VENDIDA = ("SIM", "AGIO")
+
+
 def _tem_data(x) -> bool:
     if isinstance(x, dict):
         x = x.get("start")
     return bool(str(x or "").strip())
 
 
-def situacao_mapa(tem_cliente, reservada, data_reserva, data_venda):
+def situacao_mapa(tem_cliente, reservada, data_reserva, armazenou):
     """Situação de uma casa de rua no mapa_vendas.json (REGRA TRAVADA, ver acima)."""
-    vendida = bool(tem_cliente) and _tem_data(data_venda)
+    if isinstance(armazenou, (list, dict)):
+        armazenou = ""
+    vendida = norm(armazenou or "") in ARMAZENOU_VENDIDA
+    if not vendida and tem_cliente:
+        return {"vendida": False, "reservada": "SIM", "dataReserva": None,
+                "motivoReserva": "CLIENTE", "reservaAte": None}
     return {"vendida": vendida, "reservada": reservada, "dataReserva": data_reserva,
             "motivoReserva": "", "reservaAte": None}
 
@@ -673,8 +684,11 @@ def main():
         vendida = any(norm(k).startswith("CLIENTE") and sens[k] for k in sens)
         reservada = simples(campo_mv(v, "RESERVADA")) or ""
         data_reserva = simples(campo_mv(v, "DATA DA RESERVA", "DATA RESERVA"))
-        # REGRA TRAVADA (11/11/2026): vendida = cliente + DATA DA VENDA; reservada = SIM por 24 h. Ver situacao_mapa.
-        sm = situacao_mapa(vendida, reservada, data_reserva, simples(campo_mv(v, "DATA DA VENDA")))
+        com_cliente = bool(vendida)
+        # REGRA TRAVADA (08/12/2026): vendida = ARMAZENOU CONTRATO COMPRA E VENDA? = SIM/ÁGIO; com cliente e sem
+        # contrato armazenado = RESERVADA (sem prazo); reserva manual = SIM por 24 h. Ver situacao_mapa.
+        sm = situacao_mapa(com_cliente, reservada, data_reserva,
+                           simples(campo_mv(v, "ARMAZENOU CONTRATO COMPRA E VENDA?", "ARMAZENOU CONTRATO")))
         vendida, reservada, data_reserva = sm["vendida"], sm["reservada"], sm["dataReserva"]
         motivo_reserva, reserva_ate = sm["motivoReserva"], sm["reservaAte"]
         ref = simples(campo_mv(v, "REF")) or ""
@@ -689,6 +703,8 @@ def main():
             "modelo": simples(campo_mv(v, "MODELO?", "MODELO")) or "",
             # booleano, nunca o nome — ver comentário acima
             "vendida": bool(vendida),
+            # tem cliente (booleano, nunca o nome) — o portal usa para tirar a casa das listas de "liberadas"
+            "comCliente": com_cliente,
             "avaliacao": simples(campo_mv(v, "AVALIAÇÃO")),
             "valorMao": simples(campo_mv(v, "VALOR NA MÃO")),
             "valorVenda": simples(campo_mv(v, "VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)",
@@ -703,7 +719,8 @@ def main():
             # (verificarReservas), não por gente — é dela que sai a contagem.
             "reservada": reservada,
             "dataReserva": data_reserva,
-            # sempre vazio/None desde 11/11/2026 (regra travada); mantidos para o mapa antigo não quebrar
+            # "CLIENTE" = reservada porque tem cliente e o contrato de compra e venda ainda não foi armazenado
+            # (não vence); vazio = reserva manual de 24 h. reservaAte fica sempre None.
             "motivoReserva": motivo_reserva,
             "reservaAte": reserva_ate,
         })
