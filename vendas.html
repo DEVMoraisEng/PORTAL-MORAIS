@@ -370,7 +370,6 @@ tr.setor-detalhe td{background:var(--bg2);padding:12px 16px}
 .cd-par .b i.p{background:var(--verde)}
 .cd-par.aberta .b i{border-color:#B7791F}.cd-par .t{color:var(--text3);font-weight:600}
 .cd-par.toda .t{color:var(--verde-esc,#1a6b40);font-weight:700}.cd-par.nl{color:#a12d22}
-.cd-cr{font-size:12px}.cd-cr b{font-weight:700;color:var(--text)}.cd-cr span{color:var(--text3)}
 #cd-wrap th.c,#cd-wrap td.c{text-align:center}
 @media (max-width:640px){
   .cd-etapas{grid-template-columns:1fr;gap:6px}
@@ -2122,7 +2121,7 @@ function cdComissaoGerada(l){
 function cdEhColComissao(nome){ return cdNorm(nome)==="COMISSAO"; }
 function condRender(){
   if(!COND) return;
-  const cols=condColunas(), termo=cdNorm(document.getElementById("cd-busca").value), st=document.getElementById("cd-status").value;
+  const cols=condCorretorDepoisDoProponente(condColunas()), termo=cdNorm(document.getElementById("cd-busca").value), st=document.getElementById("cd-status").value;
   const tit=COND.titulo;
   const cf=(document.getElementById("cd-cond")||{}).value||"";
   const linhas=COND.linhas.filter(l=>{
@@ -2137,17 +2136,15 @@ function condRender(){
   if(!COND.linhas.length){ document.getElementById("cd-wrap").innerHTML='<div class="vazio">Nenhuma venda no banco ainda. Marque uma proposta como <b>VENDIDA</b> em Simulações → Propostas para ela aparecer aqui.</div>'; return; }
   /* 08/12/2026 (Gustavo, mockup "situação na planilha"): a ETAPA virou três colunas curtas logo depois da UNIDADE —
      CONTRATO (assinado ou quantas assinaturas faltam), MC (✓/✗ da venda no Mais Controle) e COMISSÃO (uma bolinha por
-     parcela, cheia quando paga) — e, depois do PROPONENTE, CORRETOR · IMOBILIÁRIA. "Comissão gerada?" saiu (a COMISSÃO
-     nova mostra o mesmo); a coluna do valor passa a se chamar VALOR COMISSÃO na tela. */
-  const posProp=cols.findIndex(c=>cdNorm(c.nome)==="PROPONENTE");
+     parcela, cheia quando paga). "Comissão gerada?" saiu (a COMISSÃO nova mostra o mesmo); a coluna do valor passa a se
+     chamar VALOR COMISSÃO na tela. */
   const rot=n=>cdEhColComissao(n)?"VALOR COMISSÃO":cdRotuloTela(n);
   const thSit='<th title="Contrato de compra e venda: assinado por todos ou quantas assinaturas faltam">CONTRATO</th>'+
     '<th class="c" title="Venda lançada no Mais Controle?">MC</th>'+
     '<th title="Comissão do corretor no Mais Controle: uma bolinha por parcela, cheia quando paga">COMISSÃO</th>';
-  const thCor='<th title="Corretor e imobiliária da venda">CORRETOR · IMOBILIÁRIA</th>';
-  let h='<table><thead><tr>'+cols.map((c,i)=>'<th title="'+esc(c.nome)+'">'+esc(rot(c.nome))+'</th>'+(i===0?thSit:'')+(i===posProp?thCor:'')).join("")+'</tr></thead><tbody>';
+  let h='<table><thead><tr>'+cols.map((c,i)=>'<th title="'+esc(c.nome)+'">'+esc(rot(c.nome))+'</th>'+(i===0?thSit:'')).join("")+'</tr></thead><tbody>';
   linhas.forEach(l=>{
-    h+='<tr data-id="'+esc(l.id)+'">'+cols.map((c,i)=>cdCelula(l,c,i)+(i===posProp?'<td>'+condCorretorCelula(l)+'</td>':'')).join("")+'</tr>';
+    h+='<tr data-id="'+esc(l.id)+'">'+cols.map((c,i)=>cdCelula(l,c,i)).join("")+'</tr>';
   });
   document.getElementById("cd-wrap").innerHTML=h+'</tbody></table>';
   function cdCelula(l,c,i){
@@ -2374,11 +2371,14 @@ function condComissaoCelula(l,ass){
   return '<span class="cd-par '+(toda?'toda':'aberta')+'" title="'+esc(t)+'"><span class="b">'+
     Array.from({length:Math.min(q.n,12)},(_,k)=>'<i class="'+(k<q.p?'p':'')+'"></i>').join("")+'</span><span class="t">'+txt+'</span></span>';
 }
-/* corretor em destaque e a imobiliária em cinza ao lado; sem corretor, só a imobiliária */
-function condCorretorCelula(l){
-  const c=String(cdVal(l,"CORRETOR")||"").trim(), i=String(cdVal(l,"IMOBILIÁRIA")||"").trim();
-  if(!c&&!i) return '<span class="cd-mk nd">—</span>';
-  return '<span class="cd-cr" title="'+esc([c,i].filter(Boolean).join(" · "))+'"><b>'+esc(c||i)+'</b>'+(c&&i?' <span>· '+esc(i)+'</span>':'')+'</span>';
+/* 08/12/2026 (Gustavo: "vc só não aproveitou elas?"): as colunas CORRETOR e IMOBILIÁRIA de verdade (editáveis) vão
+   para logo depois do PROPONENTE, no lugar da coluna só de leitura CORRETOR · IMOBILIÁRIA do #385. */
+function condCorretorDepoisDoProponente(cols){
+  const ehMover=c=>c&&(cdNorm(c.nome)==="CORRETOR"||cdNorm(c.nome)==="IMOBILIARIA");
+  const mover=["CORRETOR","IMOBILIARIA"].map(n=>cols.find(c=>c&&cdNorm(c.nome)===n)).filter(Boolean);
+  const resto=cols.filter(c=>!ehMover(c)), pos=resto.findIndex(c=>c&&cdNorm(c.nome)==="PROPONENTE");
+  if(pos<0||!mover.length) return cols;
+  return resto.slice(0,pos+1).concat(mover,resto.slice(pos+1));
 }
 /* 03/11/2026 (dono: "Contrato fica meio avulso"): o selo da coluna ETAPA diz o que falta, com ⚠ quando é pendência
    ("⚠ Pendente contrato", "⚠ Pendente assinatura · 2 de 4"); recusado/cancelado/expirado sai sem ⚠, em vermelho */
