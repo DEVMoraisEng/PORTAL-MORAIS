@@ -28,7 +28,7 @@ test("venda com imobiliária mostra quem vai no contrato com os 3 modos", () => 
 });
 test("nova imobiliária abre as 4 caixas com 16px e botão de 44px", () => {
   const s = h({}, { imobNova: true });
-  ["NOME", "CPF/CNPJ", "CRECI", "E-MAIL"].forEach((k) => assert.match(s, new RegExp('data-campo="imobNova\|' + k.replace("/", "\/") + '"')));
+  ["NOME", "CPF/CNPJ", "CRECI", "E-MAIL"].forEach((k) => assert.ok(s.includes('data-campo="imobNova|' + k + '"'), k));
   assert.match(s, /data-acao="c-imob-nova-salvar"[^>]*min-height:44px/);
   assert.match(s, /font-size:16px[^>]*width:100%;box-sizing:border-box/);
 });
@@ -60,4 +60,21 @@ test("ligação: change de [data-imob] e cliques dos 2 botões chamam aoEscolher
   assert.match(js, /action: "escolherImobiliariaVenda"/);
   for (const f of ["vendas.html", "simulacoes.html"]) assert.match(fs.readFileSync(new URL("../../" + f, import.meta.url), "utf8"), /venda-dossie\.js\?v=112/);
   assert.match(fs.readFileSync(new URL("../../sw.js", import.meta.url), "utf8"), /CACHE = "portal-morais-v492"/);
+});
+test("voltar para o escolha com as caixas abertas fecha as caixas; outras decisões", () => {
+  assert.equal(D.decisaoImobiliaria("", null, true), "FECHAR_NOVA");
+  assert.equal(D.decisaoImobiliaria("", null, false), "NADA");
+  assert.equal(D.decisaoImobiliaria("__NOVA__", null, false), "ABRIR_NOVA");
+  assert.equal(D.decisaoImobiliaria("i1", null, true), "GRAVAR");
+  assert.equal(D.decisaoImobiliaria("", { NOME: "X" }, true), "GRAVAR");
+});
+test("duas imobiliárias que começam com o nome da venda: só a primeira vem marcada", () => {
+  const s = h({ imobiliaria: "EXEMPLO", imobiliarias: [{ id: "a", nome: "EXEMPLO UM" }, { id: "b", nome: "EXEMPLO DOIS" }] });
+  assert.equal((s.match(/ selected/g) || []).length, 2, "uma opção da imobiliária + o quem-vai-no-contrato");
+  assert.ok(s.includes('<option value="a" selected')); assert.ok(!s.includes('<option value="b" selected'));
+});
+test("ligação: sucesso limpa o rascunho imobNova depois do pintar", () => {
+  const js = fs.readFileSync(new URL("../../venda-dossie.js", import.meta.url), "utf8");
+  const f = js.slice(js.indexOf("async function aoEscolherImobiliaria"), js.indexOf("async function aoEscolherConta"));
+  assert.ok(f.indexOf("if (r.ok) Object.keys(uiC.rascunho)") > f.lastIndexOf("      pintar();"), "a limpeza vem depois do último pintar");
 });

@@ -735,6 +735,14 @@
              imobiliariaAtual: io(x.imobiliariaAtual), sugerida: io(x.sugerida),
              imobiliarias: (Array.isArray(x.imobiliarias) ? x.imobiliarias : []).map(io).filter(Boolean) };
   }
+  /* 08/12/2026: o que fazer com a escolha do seletor da imobiliária: ABRIR_NOVA | FECHAR_NOVA (voltou para "— escolha —" com as
+     caixas abertas) | NADA | GRAVAR */
+  function decisaoImobiliaria(valor, nova, imobNovaAberta) {
+    if (nova) return "GRAVAR";
+    if (valor === "__NOVA__") return "ABRIR_NOVA";
+    if (!valor) return imobNovaAberta ? "FECHAR_NOVA" : "NADA";
+    return "GRAVAR";
+  }
   /* 08/12/2026 (Gustavo): base de corretores — a imobiliária se escolhe (ou cadastra) aqui; grava na venda e no corretor.
      Mercado = sem imobiliária: no contrato vai só o corretor. */
   function htmlIntermediador(im, u, dis) {
@@ -748,7 +756,7 @@
     var lista = (im.imobiliarias || []).slice();
     var achadaNaLista = false;
     var ops = lista.map(function (i) {
-      var sel = i.id === marcado || (!marcado && chaveVenda && i.nome.toUpperCase().indexOf(chaveVenda) === 0);
+      var sel = !achadaNaLista && (i.id === marcado || (!marcado && chaveVenda && i.nome.toUpperCase().indexOf(chaveVenda) === 0));   /* só a primeira que casa */
       if (sel) achadaNaLista = true;
       return '<option value="' + esc(i.id) + '"' + (sel ? " selected" : "") + ">" + esc(i.nome) + "</option>";
     });
@@ -2350,7 +2358,7 @@
                    resumo: resumo, escala: escala, tipoAceito: tipoAceito, painelCarregando: painelCarregando,
                    htmlContrato: htmlContrato, htmlPerguntaTipo: htmlPerguntaTipo, resumoCondicoes: resumoCondicoes, htmlCondicoesResumo: htmlCondicoesResumo, htmlContratoLeitura: htmlContratoLeitura, MSG_SO_LEITURA: MSG_SO_LEITURA, htmlReservaContrato: htmlReservaContrato, MSG_RESERVA_VENCIDA: MSG_RESERVA_VENCIDA, etapaContrato: etapaContrato, estadoContrato: estadoContrato, mensagemContrato: mensagemContrato, htmlMC: htmlMC, pedidoParado: pedidoParado, mensagemMC: mensagemMC,
                    topicosMC: topicosMC, htmlComissao: htmlComissao, comPixPreciso: comPixPreciso, parcelasDoForm: parcelasDoForm, comParcelasDaPrevia: comParcelasDaPrevia, comCalculo: comCalculo, novoUiCom: novoUiCom, MC_URL_VENDA: MC_URL_VENDA, htmlTestemunhas: htmlTestemunhas, htmlConjugePR: htmlConjugePR,
-                   htmlCampos: htmlCampos, htmlConta: htmlConta, htmlFluxo: htmlFluxo, htmlFluxoVivo: htmlFluxoVivo, htmlFluxoDesconto: htmlFluxoDesconto, htmlFluxoBem: htmlFluxoBem, aplicarCrlv: aplicarCrlv, permutaSemBem: permutaSemBem, guiarEditor: guiarEditor, fxMexeu: fxMexeu, guardarDataAntes: guardarDataAntes, preMexida: preMexida, fluxoDoPdf: fluxoDoPdf, travarLinha: travarLinha, aplicarSugestao: aplicarSugestao, limparGuia: limparGuia, travasAoApagar: travasAoApagar, faltasDoBem: faltasDoBem, campoBem: campoBem, lerNumBR: lerNumBR, contaDoEstado: contaDoEstado, pedidoCampos: pedidoCampos, temDigitado: temDigitado, entradasMexidas: entradasMexidas, htmlIntermediador: htmlIntermediador, intermediadorDoEstado: intermediadorDoEstado,
+                   htmlCampos: htmlCampos, htmlConta: htmlConta, htmlFluxo: htmlFluxo, htmlFluxoVivo: htmlFluxoVivo, htmlFluxoDesconto: htmlFluxoDesconto, htmlFluxoBem: htmlFluxoBem, aplicarCrlv: aplicarCrlv, permutaSemBem: permutaSemBem, guiarEditor: guiarEditor, fxMexeu: fxMexeu, guardarDataAntes: guardarDataAntes, preMexida: preMexida, fluxoDoPdf: fluxoDoPdf, travarLinha: travarLinha, aplicarSugestao: aplicarSugestao, limparGuia: limparGuia, travasAoApagar: travasAoApagar, faltasDoBem: faltasDoBem, campoBem: campoBem, lerNumBR: lerNumBR, contaDoEstado: contaDoEstado, pedidoCampos: pedidoCampos, temDigitado: temDigitado, entradasMexidas: entradasMexidas, htmlIntermediador: htmlIntermediador, decisaoImobiliaria: decisaoImobiliaria, intermediadorDoEstado: intermediadorDoEstado,
                    contaDasEntradas: contaDasEntradas, faltasDaResposta: faltasDaResposta, detalheFluxoGravado: detalheFluxoGravado,
                    htmlFiadores: htmlFiadores, fiadoresDoEstado: fiadoresDoEstado, valoresFiadores: valoresFiadores,
                    rascunhoFia: rascunhoFia, perguntaConjugeFiador2: perguntaConjugeFiador2,
@@ -5199,8 +5207,10 @@
     /* 08/12/2026: imobiliária da venda — grava na venda e no corretor (escolherImobiliariaVenda) */
     async function aoEscolherImobiliaria(valor, nova) {
       if (!raiz || uiC.ocupadoContrato || !vivo()) return;
-      if (valor === "__NOVA__" && !nova) { guardarRascunho(); uiC.imobNova = true; pintar(); return; }
-      if (!valor && !nova) return;
+      var dec = decisaoImobiliaria(valor, nova, uiC.imobNova);
+      if (dec === "ABRIR_NOVA") { guardarRascunho(); uiC.imobNova = true; pintar(); return; }
+      if (dec === "FECHAR_NOVA") { uiC.imobNova = false; pintar(); return; }
+      if (dec === "NADA") return;
       guardarRascunho();   /* o que foi digitado nas caixas da imobiliária nova volta se der erro */
       uiC.ocupadoContrato = "imobiliaria"; uiC.msg = ""; uiC.msgCorretor = ""; pintar();
       Object.keys(uiC.rascunho).forEach(function (k) { if (/^corretor(Pessoa)?\|/.test(k)) delete uiC.rascunho[k]; });
@@ -5210,7 +5220,6 @@
       uiC.ocupadoContrato = null;
       if (r.ok) {
         uiC.imobNova = false;
-        Object.keys(uiC.rascunho).forEach(function (k) { if (/^imobNova\|/.test(k)) delete uiC.rascunho[k]; });
         if (estadoC) {
           var im = intermediadorDoEstado(r.intermediador); if (im) estadoC.intermediador = im;
           var cc = comissaoDoEstado(r.comissaoCorretor); if (cc) estadoC.comissaoCorretor = cc;
@@ -5219,6 +5228,8 @@
         uiC.msg = "Imobiliária salva na venda" + ((r.avisos || []).length ? ". " + r.avisos.join(" ") : " e no cadastro do corretor.") + " Gere a prévia do contrato de novo.";
       } else uiC.msg = mensagemContrato(r);
       pintar();
+      /* o pintar() guarda as caixas que ainda estavam na tela: limpar DEPOIS dele, para "nova" reabrir vazia */
+      if (r.ok) Object.keys(uiC.rascunho).forEach(function (k) { if (/^imobNova\|/.test(k)) delete uiC.rascunho[k]; });
     }
     async function aoEscolherConta(valor) {
       if (!raiz || uiC.ocupadoContrato || !vivo()) return;
