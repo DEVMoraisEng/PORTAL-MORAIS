@@ -487,6 +487,23 @@ def situacao_mapa(tem_cliente, reservada, data_reserva, armazenou):
             "motivoReserva": "", "reservaAte": None}
 
 
+# 08/12/2026 (Gustavo, financeiro): nas ESTATÍSTICAS do Gestor de Vendas (data_vendas.json) só conta venda
+# REALIZADA = contrato feito OU sinal recebido. Casa com comprador e data da venda, mas sem contrato e sem
+# sinal, fica de fora do "Total Casas Vendidas", da Tabela por mês, do VGV e dos rankings.
+# Não mexe no mapa de vendas (situacao_mapa, REGRA TRAVADA acima, que tem régua própria).
+#   contrato feito = ARMAZENOU CONTRATO COMPRA E VENDA? diferente de NÃO (SIM, ÁGIO) ou ASSINATURA - SITUAÇÃO = ASSINADO
+#   sinal recebido = RECEBIMENTO - SINAL DATA preenchida
+def venda_realizada(armazenou, sinal_data, assinatura) -> bool:
+    if _tem_data(sinal_data):
+        return True
+    if norm(str(assinatura or "")) == "ASSINADO":
+        return True
+    if isinstance(armazenou, (list, dict)):
+        armazenou = ""
+    a = norm(str(armazenou or ""))
+    return bool(a) and a not in ("NAO", "NÃO")
+
+
 def gravar(nome, obj):
     caminho = os.path.join(SAIDA, nome)
     with open(caminho, "w", encoding="utf-8") as f:
@@ -1230,6 +1247,9 @@ def main():
             "setor": campo(v, "SETOR"),
             "clientes": bool(vendida),
             "data_venda": campo(v, "DATA DA VENDA"),
+            "realizada": venda_realizada(campo(v, "ARMAZENOU CONTRATO COMPRA E VENDA?"),
+                                         campo(v, "RECEBIMENTO - SINAL DATA"),
+                                         campo(v, "ASSINATURA - SITUAÇÃO")),
             "valor_na_mao": campo(v, "VALOR NA MÃO"),
             "valor_venda_contrato": campo(v, "VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)", "VALOR DE COMPRA E VENDA"),
             "comissao": campo(v, "COMISSÃO"),

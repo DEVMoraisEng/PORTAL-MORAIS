@@ -6082,7 +6082,9 @@ function buildVendas(){
   const rotulo = k => diario ? (k.slice(8,10)+'/'+k.slice(5,7))
                              : (semanal ? fmtSem(k) : fmtM(k));
 
-  let v=vendas.filter(x=>x.clientes&&x.data_venda&&ms.includes(balde(x)));
+  /* 08/12/2026 (Gustavo): só venda realizada (contrato feito ou sinal recebido) entra na estatística.
+     realizada vem do fetch_vendas.py; JSON antigo sem o campo conta como antes. */
+  let v=vendas.filter(x=>x.clientes&&x.data_venda&&x.realizada!==false&&ms.includes(balde(x)));
   if(cid)v=v.filter(x=>x.cidade===cid);
   if(set)v=v.filter(x=>x.setor===set);
   const pm={};
