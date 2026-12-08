@@ -667,6 +667,13 @@
     h += '<div class="dz-linha"><button type="button" class="bt bt-mini" data-acao="c-salvar-campos"' + dis + ">Salvar dados e gerar pré-contrato</button></div>";
     return h;
   }
+  /* 08/12/2026: caixa que já veio preenchida do cadastro (orig) e não foi mexida sai da lista — não regrava o cadastro
+     nem faz o "Gerar pré-contrato" achar que há algo digitado */
+  function entradasMexidas(l) {
+    return (l || []).filter(function (x) {
+      return x.orig === null || x.orig === undefined || String(x.valor === null || x.valor === undefined ? "" : x.valor).trim() !== String(x.orig).trim();
+    }).map(function (x) { return { chave: x.chave, valor: x.valor }; });
+  }
   /* entradas da tela [{chave: "grupo|COLUNA", valor}] + conta digitada (ou null) -> pedido do salvarCamposContrato */
   function pedidoCampos(entradas, contaDigitada) {
     var campos = {}, n = 0;
@@ -704,6 +711,12 @@
     return { pagaPor: x.pagaPor === "VENDEDOR" ? "VENDEDOR" : "COMPRADOR", corretor: String(x.corretor || ""),
              temCadastro: !!x.temCadastro, duplicado: !!x.duplicado,
              faltaDados: Array.isArray(x.faltaDados) ? x.faltaDados.map(String) : [],   /* 03/12 */
+             /* 08/12: o que vai no contrato, preenchido ou não (dados = null quando o servidor é anterior) */
+             modo: ["IMOBILIARIA", "AMBOS"].indexOf(x.modo) >= 0 ? x.modo : "CORRETOR",
+             dados: x.dados && typeof x.dados === "object" ? { "CRECI": String(x.dados.CRECI || ""), "CPF/CNPJ": String(x.dados["CPF/CNPJ"] || ""),
+                                                              "E-MAIL": String(x.dados["E-MAIL"] || "") } : null,
+             pessoa: x.pessoa && typeof x.pessoa === "object" ? { nome: String(x.pessoa.nome || ""), temCadastro: !!x.pessoa.temCadastro,
+                       duplicado: !!x.pessoa.duplicado, creci: String(x.pessoa.creci || ""), cpfCnpj: String(x.pessoa.cpfCnpj || "") } : null,
              forma: String(x.forma || ""), formaLegada: !!x.formaLegada,
              colunasFaltando: Array.isArray(x.colunasFaltando) ? x.colunasFaltando.map(String) : [],
              campos: (Array.isArray(x.campos) ? x.campos : []).map(function (c) {
@@ -757,8 +770,41 @@
   /* 03/12/2026 (Gustavo: "deixa ela digitar e gerar o pré-contrato"): CRECI, CPF/CNPJ e e-mail que faltam no cadastro já
      aparecem abertos no bloco do corretor. O Gerar pré-contrato grava o que estiver digitado; em branco não segura. */
   var ROT_CORRETOR = { "CRECI": "CRECI", "CPF/CNPJ": "CPF ou CNPJ", "E-MAIL": "E-mail (recebe a assinatura)" };
+  /* 08/12/2026 (Gustavo): "SEMPRE que selecionar o corretor ou imobiliária ou corretor/imobiliária, traz os campos de dados
+     que irão para contrato (cpf e/ou cnpj; email) para ela confirmar e/ou preencher". As três caixas aparecem sempre, já
+     com o que está no cadastro de quem vai no contrato; o rótulo diz CNPJ quando é a imobiliária. Só o que ela mudar é
+     gravado (data-orig) — o Gerar pré-contrato não regrava o que já estava lá. */
+  function rotulosCorretor(modo) {
+    return { "CRECI": modo === "CORRETOR" ? "CRECI do corretor" : "CRECI da imobiliária",
+             "CPF/CNPJ": modo === "CORRETOR" ? "CPF do corretor (ou CNPJ, se for empresa)" : "CNPJ da imobiliária",
+             "E-MAIL": modo === "CORRETOR" ? "E-mail do corretor (recebe a assinatura)" : "E-mail da imobiliária (recebe a assinatura)" };
+  }
+  function htmlPessoaAmbos(p) {
+    if (!p || !p.nome) return "";
+    var falta = [];
+    if (!p.creci) falta.push("CRECI");
+    if (!p.cpfCnpj) falta.push("CPF");
+    var h = '<div class="dz-msg dz-nota" data-pessoa-ambos>Corretor que vai junto e assina pela imobiliária: <b>' + esc(p.nome) + "</b>" +
+      (p.creci ? " — CRECI " + esc(p.creci) : "") + (p.cpfCnpj ? " — CPF " + esc(p.cpfCnpj) : "") + "</div>";
+    if (p.duplicado) h += '<div class="dz-aviso">' + esc(p.nome) + " tem cadastro duplicado em CORRETORES – CONTRATO — deixe uma linha só.</div>";
+    else if (falta.length) h += '<div class="dz-aviso">Falta ' + falta.join(" e ") + " de " + esc(p.nome) + " no cadastro de corretores" +
+      (p.temCadastro ? "" : " (não tem cadastro)") + ' — escolha "O corretor" acima, preencha e volte para "A imobiliária e o corretor".</div>';
+    return h;
+  }
   function htmlDadosCorretor(cc, u, dis) {
     var rasc = (u && u.rascunho) || {}, f = cc.faltaDados || [];
+    if (cc.dados) {
+      var rot = rotulosCorretor(cc.modo);
+      return '<div class="dz-linha dz-grupo"><b>Dados que vão no contrato</b></div>' +
+        ["CRECI", "CPF/CNPJ", "E-MAIL"].map(function (c) {
+          var k = "corretor|" + c, orig = cc.dados[c] || "", v = k in rasc ? rasc[k] : orig;
+          return '<div class="dz-linha"><label class="dz-rot">' + esc(rot[c]) + (f.indexOf(c) >= 0 ? ' <span class="dz-falta">(falta)</span>' : "") +
+            '</label><input type="' + (c === "E-MAIL" ? "email" : "text") + '" maxlength="300" data-campo="' + esc(k) + '" data-orig="' + esc(orig) + '"' + dis +
+            ' value="' + esc(v) + '"></div>';
+        }).join("") + (cc.modo === "AMBOS" ? htmlPessoaAmbos(cc.pessoa) : "") +
+        '<div class="dz-msg dz-nota">Confira. Se mudar ou completar algo, o "Gerar pré-contrato" salva no cadastro de ' + esc(cc.corretor || "quem vai no contrato") +
+        ". O que ficar em branco só é exigido no contrato final.</div>";
+    }
     if (!f.length) return "";
     return f.map(function (c) {
       var k = "corretor|" + c;
@@ -768,7 +814,7 @@
   }
   /* o grupo do corretor sai do "Faltam dados" quando as caixas dele já estão no bloco do corretor (não repete) */
   function camposSemCorretor(campos, cc) {
-    if (!campos || !cc || cc.duplicado || !(cc.faltaDados || []).length) return campos;
+    if (!campos || !cc || cc.duplicado || (!cc.dados && !(cc.faltaDados || []).length)) return campos;   /* 08/12: com dados, sempre no bloco */
     return Object.assign({}, campos, { grupos: (campos.grupos || []).filter(function (g) { return g.grupo !== "corretor"; }) });
   }
   function htmlComissaoCorretor(cc, u, dis) {
@@ -2257,7 +2303,7 @@
                    resumo: resumo, escala: escala, tipoAceito: tipoAceito, painelCarregando: painelCarregando,
                    htmlContrato: htmlContrato, htmlPerguntaTipo: htmlPerguntaTipo, resumoCondicoes: resumoCondicoes, htmlCondicoesResumo: htmlCondicoesResumo, htmlContratoLeitura: htmlContratoLeitura, MSG_SO_LEITURA: MSG_SO_LEITURA, htmlReservaContrato: htmlReservaContrato, MSG_RESERVA_VENCIDA: MSG_RESERVA_VENCIDA, etapaContrato: etapaContrato, estadoContrato: estadoContrato, mensagemContrato: mensagemContrato, htmlMC: htmlMC, pedidoParado: pedidoParado, mensagemMC: mensagemMC,
                    topicosMC: topicosMC, htmlComissao: htmlComissao, comPixPreciso: comPixPreciso, parcelasDoForm: parcelasDoForm, comParcelasDaPrevia: comParcelasDaPrevia, comCalculo: comCalculo, novoUiCom: novoUiCom, MC_URL_VENDA: MC_URL_VENDA, htmlTestemunhas: htmlTestemunhas, htmlConjugePR: htmlConjugePR,
-                   htmlCampos: htmlCampos, htmlConta: htmlConta, htmlFluxo: htmlFluxo, htmlFluxoVivo: htmlFluxoVivo, htmlFluxoDesconto: htmlFluxoDesconto, htmlFluxoBem: htmlFluxoBem, aplicarCrlv: aplicarCrlv, permutaSemBem: permutaSemBem, guiarEditor: guiarEditor, fxMexeu: fxMexeu, guardarDataAntes: guardarDataAntes, preMexida: preMexida, fluxoDoPdf: fluxoDoPdf, travarLinha: travarLinha, aplicarSugestao: aplicarSugestao, limparGuia: limparGuia, travasAoApagar: travasAoApagar, faltasDoBem: faltasDoBem, campoBem: campoBem, lerNumBR: lerNumBR, contaDoEstado: contaDoEstado, pedidoCampos: pedidoCampos, temDigitado: temDigitado,
+                   htmlCampos: htmlCampos, htmlConta: htmlConta, htmlFluxo: htmlFluxo, htmlFluxoVivo: htmlFluxoVivo, htmlFluxoDesconto: htmlFluxoDesconto, htmlFluxoBem: htmlFluxoBem, aplicarCrlv: aplicarCrlv, permutaSemBem: permutaSemBem, guiarEditor: guiarEditor, fxMexeu: fxMexeu, guardarDataAntes: guardarDataAntes, preMexida: preMexida, fluxoDoPdf: fluxoDoPdf, travarLinha: travarLinha, aplicarSugestao: aplicarSugestao, limparGuia: limparGuia, travasAoApagar: travasAoApagar, faltasDoBem: faltasDoBem, campoBem: campoBem, lerNumBR: lerNumBR, contaDoEstado: contaDoEstado, pedidoCampos: pedidoCampos, temDigitado: temDigitado, entradasMexidas: entradasMexidas,
                    contaDasEntradas: contaDasEntradas, faltasDaResposta: faltasDaResposta, detalheFluxoGravado: detalheFluxoGravado,
                    htmlFiadores: htmlFiadores, fiadoresDoEstado: fiadoresDoEstado, valoresFiadores: valoresFiadores,
                    rascunhoFia: rascunhoFia, perguntaConjugeFiador2: perguntaConjugeFiador2,
@@ -2373,7 +2419,8 @@
     "#dossie-wrap .dz-arq-nome{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}" +
     "#dossie-wrap .dz-arq-conf{color:#a12a22}#dossie-wrap .bt.dz-perigo{background:#c0392b;border-color:#c0392b;color:#fff}" +
     /* 04/11: o que falta para gerar o contrato da casa, com a caixa do campo ali mesmo */
-    ".vb-blocos .dz-faltas-venda{margin:8px 22px 4px;padding:10px 0 4px;border:1.5px solid #E67E22;border-radius:10px;background:rgba(230,126,34,.05)}" +
+    ".vb-blocos .dz-falta{color:#C0392B;font-weight:600}" +
+      ".vb-blocos .dz-faltas-venda{margin:8px 22px 4px;padding:10px 0 4px;border:1.5px solid #E67E22;border-radius:10px;background:rgba(230,126,34,.05)}" +
     ".vb-blocos .dz-faltas-venda>.dz-aviso{margin:0 14px 6px;font-weight:700}" +
     "#dossie-wrap .dz-selo{display:inline-block;padding:2px 9px;border-radius:9px;font-size:12px;font-weight:800;letter-spacing:.2px;background:#eef2f4;color:#5a8099}" +
     "#dossie-wrap .dz-selo-ok{background:#dff5e6;color:#1a6b40}#dossie-wrap .dz-selo-novo{background:#fff1d6;color:#8a5a00}#dossie-wrap .dz-selo-falta{background:#fde2e1;color:#a12a22}" +
@@ -3471,8 +3518,10 @@
     var PERGUNTA_GERAR_DE_NOVO = "Gerar de novo? Primeiro sai um pré-contrato para conferir; o contrato atual só é substituído quando você conferir.";
     function entradasCampos() {
       var l = [];
-      if (raiz) raiz.querySelectorAll("[data-campo]").forEach(function (x) { l.push({ chave: x.getAttribute("data-campo"), valor: x.value }); });
-      return l;
+      if (raiz) raiz.querySelectorAll("[data-campo]").forEach(function (x) {
+        l.push({ chave: x.getAttribute("data-campo"), valor: x.value, orig: x.hasAttribute("data-orig") ? x.getAttribute("data-orig") : null });
+      });
+      return entradasMexidas(l);
     }
     /* pintar() guarda o que está nas caixas antes de redesenhar: sem isto o já salvo voltaria ao rascunho */
     function limparCaixasCampos() { if (raiz) raiz.querySelectorAll("[data-campo]").forEach(function (x) { x.removeAttribute("data-campo"); }); }
@@ -5055,6 +5104,8 @@
     async function aoEscolherIntermediador(modo) {
       if (!raiz || uiC.ocupadoContrato || !vivo()) return;
       uiC.ocupadoContrato = "intermediador"; uiC.msg = ""; pintar();
+      /* 08/12: as caixas eram de quem estava escolhido antes — o rascunho delas não pode ir para o cadastro do novo */
+      Object.keys(uiC.rascunho).forEach(function (k) { if (/^corretor\|/.test(k)) delete uiC.rascunho[k]; });
       var seq = ++seqC;
       var r = await chamarVenda({ action: "escolherCorretorContrato", pageId: pageId, modo: modo });
       if (seq !== seqC || !vivo()) return;

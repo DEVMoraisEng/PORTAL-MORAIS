@@ -1477,13 +1477,13 @@ function redigirCondicoesEspeciais_(col, sess, p) {
  * null = cadastro não configurado. duplicado = { duplicado: true }. */
 function ctrComissaoCorretorEstado_(pg) {
   if (!prop_("DB_CORRETORES")) return null;
-  var v = ctrPorChave_(pg.properties), nome = ctrIntermediador_(pg.id, v).nome;   /* 27/11: corretor ou imobiliária */
+  var v = ctrPorChave_(pg.properties), interm = ctrIntermediador_(pg.id, v), nome = interm.nome;   /* 27/11: corretor ou imobiliária */
   var formaAntiga = ctrTxt_(ctrCampo_(v, ContratoVenda.COL.COMISSAO_FORMA));
   /* 19/11/2026 (dono): pagaPor é da própria venda (seletor no Gerar pré-contrato); o e-mail do corretor
      continua sendo a coluna E-MAIL do cadastro em CORRETORES – CONTRATO (CRECI/CPF/CNPJ/E-MAIL, "Faltam dados") */
   var pagaPor = ctrTxt_(ctrCampo_(v, ContratoVenda.COL.COMISSAO_PAGA_POR));
   if (!nome) return ContratoVenda.estadoComissaoCorretor("", null, null, formaAntiga, pagaPor);
-  var lc = ctrAcharCorretor_(ctrLinhasBase_(prop_("DB_CORRETORES")), nome);
+  var linhasC = ctrLinhasBase_(prop_("DB_CORRETORES")), lc = ctrAcharCorretor_(linhasC, nome);
   if (lc && lc.duplicado) return { pagaPor: pagaPor === "VENDEDOR" ? "VENDEDOR" : "COMPRADOR", corretor: nome, duplicado: true,
                                    campos: [], colunasFaltando: [], forma: "" };
   var linha = null, colunas, falta = ContratoVenda.faltaNoCorretor(null);
@@ -1499,6 +1499,17 @@ function ctrComissaoCorretorEstado_(pg) {
   }
   var est = ContratoVenda.estadoComissaoCorretor(lc ? lc.titulo : nome, linha, colunas, formaAntiga, pagaPor);
   est.faltaDados = falta;   /* 03/12/2026: as caixas CRECI, CPF/CNPJ e e-mail já abertas no bloco do corretor (só as vazias) */
+  /* 08/12/2026 (Gustavo: "SEMPRE que selecionar o corretor ou imobiliária ou corretor/imobiliária, traz os campos de dados
+     que irão para contrato (cpf e/ou cnpj; email) para ela confirmar e/ou preencher"): o que está no cadastro de quem vai
+     no contrato, preenchido ou não. Com "a imobiliária e o corretor", também o CRECI/CPF do corretor que vai junto. */
+  est.modo = interm.modo;
+  est.dados = { "CRECI": lc ? ctrTxt_(ctrCampo_(lc.c, "CRECI")) : "", "CPF/CNPJ": lc ? ctrTxt_(ctrCampo_(lc.c, "CPF/CNPJ")) : "",
+                "E-MAIL": lc ? ctrTxt_(ctrCampo_(lc.c, "E-MAIL")) : "" };
+  if (interm.modo === "AMBOS" && interm.pessoa) {
+    var lp = ctrAcharCorretor_(linhasC, interm.pessoa), okP = lp && !lp.duplicado;
+    est.pessoa = { nome: okP ? lp.titulo : interm.pessoa, temCadastro: !!okP, duplicado: !!(lp && lp.duplicado),
+                   creci: okP ? ctrTxt_(ctrCampo_(lp.c, "CRECI")) : "", cpfCnpj: okP ? ctrTxt_(ctrCampo_(lp.c, "CPF/CNPJ")) : "" };
+  }
   return est;
 }
 /* "Salvar no cadastro do corretor" (p.soSalvar): grava só o grupo corretor, só as colunas de pagamento, na linha do corretor
