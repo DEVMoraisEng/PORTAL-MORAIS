@@ -731,7 +731,7 @@
     var io = function (i) { return i && typeof i === "object" && i.id ? { id: String(i.id), nome: String(i.nome || "") } : null; };
     return { modo: ["IMOBILIARIA", "AMBOS"].indexOf(x.modo) >= 0 ? x.modo : "CORRETOR", corretor: String(x.corretor || ""),
              imobiliaria: String(x.imobiliaria || ""), nome: String(x.nome || ""), pessoa: String(x.pessoa || ""),
-             mercado: x.mercado === true, situacao: String(x.situacao || ""), duplicado: x.duplicado === true,
+             mercado: x.mercado === true, imobiliariaId: String(x.imobiliariaId || ""), situacao: String(x.situacao || ""), duplicado: x.duplicado === true,
              imobiliariaAtual: io(x.imobiliariaAtual), sugerida: io(x.sugerida),
              imobiliarias: (Array.isArray(x.imobiliarias) ? x.imobiliarias : []).map(io).filter(Boolean) };
   }
@@ -751,12 +751,12 @@
     var rasc = u.rascunho || {};
     var ocupado = u.ocupadoContrato === "intermediador" || u.ocupadoContrato === "imobiliaria";
     var d = dis || (ocupado ? " disabled" : "");
-    var chaveVenda = String(im.imobiliaria || "").toUpperCase();
-    var marcado = im.mercado ? "MERCADO" : (im.sugerida && !im.imobiliaria ? im.sugerida.id : "");
+    /* a opção marcada é a linha a que a IMOBILIÁRIA da venda se resolve no servidor (imobiliariaId), não um palpite pelo começo do título */
+    var marcado = im.mercado ? "MERCADO" : (im.imobiliaria ? String(im.imobiliariaId || "") : (im.sugerida ? im.sugerida.id : ""));
     var lista = (im.imobiliarias || []).slice();
     var achadaNaLista = false;
     var ops = lista.map(function (i) {
-      var sel = !achadaNaLista && (i.id === marcado || (!marcado && chaveVenda && i.nome.toUpperCase().indexOf(chaveVenda) === 0));   /* só a primeira que casa */
+      var sel = !achadaNaLista && !!marcado && i.id === marcado;
       if (sel) achadaNaLista = true;
       return '<option value="' + esc(i.id) + '"' + (sel ? " selected" : "") + ">" + esc(i.nome) + "</option>";
     });

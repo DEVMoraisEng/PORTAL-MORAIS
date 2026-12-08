@@ -1317,17 +1317,26 @@ function ctrIntermediador_(pageId, vPorChave) {
   if (modo === "AMBOS" && RegrasVenda.chave(corretor) !== RegrasVenda.chave(r.nome)) r.pessoa = corretor;
   return r;
 }
+/* 08/12/2026: a linha a que o nome da IMOBILIÁRIA da venda se resolve — título igual, depois APELIDO (se único), depois o
+ * ÚNICO título que começa pelo nome. { id, titulo } ou null. É a MESMA regra do contrato e da comissão (ctrNomeImobiliaria_). */
+function ctrAcharImobiliaria_(linhas, imob) {
+  var k = RegrasVenda.chave(imob);
+  if (!k) return null;
+  var titulos = linhas.map(function (l) { return ctrTitulo_(l); }), i;
+  for (i = 0; i < titulos.length; i++) if (RegrasVenda.chave(titulos[i]) === k) return { id: String(linhas[i].__id || ""), titulo: titulos[i] };
+  /* 27/11/2026: o APELIDO ("IVAN IMÓVEIS") vale antes da regra "único título que começa pelo nome" */
+  var ap = ctrAcharCorretor_(linhas, imob);
+  if (ap && !ap.duplicado && ap.titulo) return { id: String(ap.id || ""), titulo: ap.titulo };
+  var achadas = [];
+  for (i = 0; i < titulos.length; i++) if (RegrasVenda.chave(titulos[i]).indexOf(k + " ") === 0) achadas.push({ id: String(linhas[i].__id || ""), titulo: titulos[i] });
+  return achadas.length === 1 ? achadas[0] : null;
+}
 function ctrNomeImobiliaria_(imob) {
-  var db = prop_("DB_CORRETORES"), k = RegrasVenda.chave(imob);
-  if (!db || !k) return imob;
+  var db = prop_("DB_CORRETORES");
+  if (!db || !RegrasVenda.chave(imob)) return imob;
   try {
-    var linhas = ctrLinhasBase_(db), titulos = linhas.map(function (l) { return ctrTitulo_(l); });
-    for (var i = 0; i < titulos.length; i++) if (RegrasVenda.chave(titulos[i]) === k) return titulos[i];
-    /* 27/11/2026: o APELIDO ("IVAN IMÓVEIS") vale antes da regra "único título que começa pelo nome" */
-    var ap = ctrAcharCorretor_(linhas, imob);
-    if (ap && !ap.duplicado && ap.titulo) return ap.titulo;
-    var comeca = titulos.filter(function (x) { return RegrasVenda.chave(x).indexOf(k + " ") === 0; });
-    return comeca.length === 1 ? comeca[0] : imob;
+    var a = ctrAcharImobiliaria_(ctrLinhasBase_(db), imob);
+    return a ? a.titulo : imob;
   } catch (e) { ctrErro_("contrato: imobiliaria pelo nome", e); return imob; }
 }
 
@@ -1358,11 +1367,13 @@ function ctrIntermediadorEstado_(pageId, pg) {
   var x = ctrIntermediador_(pageId, ctrPorChave_(pg.properties));
   var gravado = String(prop_(CTR_CORRETOR_MODO + ctrIdLimpo_(pageId)) || "");
   var r = { modo: x.modo, escolhido: gravado || "CORRETOR", corretor: x.corretor, imobiliaria: x.imobiliaria, nome: x.nome, pessoa: x.pessoa,
-            mercado: ctrEhMercado_(x.imobiliaria), situacao: "", imobiliariaAtual: null, imobiliarias: [], sugerida: null, duplicado: false };
+            mercado: ctrEhMercado_(x.imobiliaria), imobiliariaId: "", situacao: "", imobiliariaAtual: null, imobiliarias: [], sugerida: null, duplicado: false };
   if (!prop_("DB_CORRETORES")) return r;
   try {
     var linhas = ctrLinhasBase_(prop_("DB_CORRETORES"));
     r.imobiliarias = ctrImobiliariasDaBase_(linhas);
+    /* 08/12/2026: a linha que a IMOBILIÁRIA da venda resolve (a mesma regra do contrato) — a tela marca a opção por este id */
+    if (x.imobiliaria && !r.mercado) { var ai = ctrAcharImobiliaria_(linhas, x.imobiliaria); r.imobiliariaId = ai ? ai.id : ""; }
     var lc = ctrAcharCorretor_(linhas, x.corretor);
     if (lc && lc.duplicado) { r.duplicado = true; return r; }
     if (!lc) return r;
@@ -1405,16 +1416,26 @@ function escolherImobiliariaVenda_(col, sess, p) {
   var esc = p.imobiliaria, avisos = [], dbc = String(prop_("DB_CORRETORES")).split(",")[0].trim();
   var bc = ctrTiposDaBase_(dbc), tipos = bc.tipos, linhas = ctrLinhasBase_(dbc);
   var mercado = esc === "MERCADO", alvo = null, nomeVenda = "";
+  /* a coluna da venda se confere ANTES de criar qualquer linha (senão sobra imobiliária órfã na base) */
+  var colImob = null; for (var n in pg.properties) if (RegrasVenda.chave(n) === RegrasVenda.chave("IMOBILIÁRIA")) colImob = n;
+  if (!colImob) return { ok: false, erro: "COLUNA_FALTANDO", coluna: "IMOBILIÁRIA" };
   if (mercado) nomeVenda = "MERCADO";
   else if (esc && typeof esc === "object" && esc.id) {
     alvo = ctrImobiliariasDaBase_(linhas).filter(function (i) { return i.id === String(esc.id); })[0];
     if (!alvo) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["Imobiliária: escolha uma da lista"] };
     var lAlvo = linhas.filter(function (l) { return String(l.__id) === alvo.id; })[0];
     var apTxt = ctrTxt_(ctrCampo_(ctrPorChave_(lAlvo), "APELIDO")).split(/[;,]/)[0].trim();
-    nomeVenda = apTxt || alvo.nome;
+    /* o contrato e a comissão acham a linha PELO NOME: só vale gravar o nome que volta a esta mesma linha */
+    var cands = [apTxt, alvo.nome].filter(function (x) { return x && x.indexOf(",") < 0; });
+    for (var ci = 0; ci < cands.length && !nomeVenda; ci++) {
+      var rz = ctrAcharImobiliaria_(linhas, cands[ci]);
+      if (rz && rz.id === alvo.id) nomeVenda = cands[ci];
+    }
+    if (!nomeVenda) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["Imobiliária: o nome \"" + (apTxt || alvo.nome) + "\" casa com outro cadastro; corrija o apelido/título"] };
   } else if (esc && typeof esc === "object" && esc.nova && typeof esc.nova === "object") {
     var nome = String(esc.nova.NOME || "").trim().toUpperCase();
     if (!nome) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["Imobiliária nova: nome"] };
+    if (nome.indexOf(",") >= 0) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["Imobiliária nova: o nome não pode ter vírgula (a lista da venda não aceita) — tire a vírgula"] };
     if (ctrAcharCorretor_(linhas, nome)) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["Imobiliária nova: já existe no cadastro — escolha na lista"] };
     var val = ContratoVenda.validarCampos({ corretor: { "CPF/CNPJ": esc.nova["CPF/CNPJ"] || "", CRECI: esc.nova.CRECI || "", "E-MAIL": esc.nova["E-MAIL"] || "" } });
     if (!val.ok) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: val.erros };
@@ -1431,8 +1452,6 @@ function escolherImobiliariaVenda_(col, sess, p) {
   } else return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["Imobiliária: escolha uma opção"] };
 
   /* 1) a venda */
-  var colImob = null; for (var n in pg.properties) if (RegrasVenda.chave(n) === RegrasVenda.chave("IMOBILIÁRIA")) colImob = n;
-  if (!colImob) return { ok: false, erro: "COLUNA_FALTANDO", coluna: "IMOBILIÁRIA" };
   var pv = {}; pv[colImob] = { select: { name: nomeVenda.slice(0, 100) } };
   notion_("PATCH", "/pages/" + p.pageId, { properties: pv });
   if (mercado) PropertiesService.getScriptProperties().deleteProperty(CTR_CORRETOR_MODO + ctrIdLimpo_(p.pageId));

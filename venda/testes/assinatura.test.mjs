@@ -1195,12 +1195,18 @@ test("plano 23 A: documentosAssinados lista o envelope assinado; verDocumentoAss
 
 test("plano 23 A: contrato ASSINADO — o servidor recusa as ações de gravar do contrato (CONTRATO_ASSINADO); Atualizar situação segue", () => {
   const c = assinadoPorTodos();
-  for (const a of ["gerarPreContrato", "aprovarPreContrato", "gerarContrato", "escolherTestemunhas", "salvarCamposContrato", "escolherContaRecebimento",
+  for (const a of ["gerarPreContrato", "aprovarPreContrato", "gerarContrato", "escolherTestemunhas", "salvarCamposContrato", "escolherContaRecebimento", "escolherCorretorContrato", "escolherImobiliariaVenda" /* 08/12 */,
                    "salvarCondicoesEspeciais", "redigirCondicoesEspeciais", "salvarFiadores", "conjugeEhFiador2",
                    "excluirArquivoEspaco" /* 05/11 */, "assinaturaEnviar", "assinaturaReenviar", "assinaturaCancelar"])
     assert.deepEqual(c.acao(a), { ok: false, erro: "CONTRATO_ASSINADO" }, a);
   assert.equal(c.estado().ok, true);
   assert.equal(c.acao("contratoEstado").erro, undefined, "leitura segue");
+});
+
+test("08/12: escolherImobiliariaVenda com envelope aberto: ENVELOPE_ABERTO, como escolherCorretorContrato", () => {
+  const aberto = cenario({ venda: { "ASSINATURA - ENVELOPE ID": rt("env-velho"), "ASSINATURA - SITUAÇÃO": rt("ENVIADO") } });
+  for (const a of ["escolherCorretorContrato", "escolherImobiliariaVenda"])
+    assert.equal(aberto.g.chamar({ action: a, token: tokenDe(), pageId: PAGE, imobiliaria: "MERCADO" }).erro, "ENVELOPE_ABERTO", a);
 });
 
 test("plano 23 A: com o contrato ainda em assinatura, a trava CONTRATO_ASSINADO não aparece", () => {

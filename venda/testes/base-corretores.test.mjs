@@ -167,3 +167,47 @@ test("contrato final: o que falta da imobiliária aparece em caixa na tela (não
   assert.match(h, /\(falta\)<\/span><\/label><input[^>]*data-campo="corretor\|E-MAIL"/);
   assert.doesNotMatch(h, /\(falta\)<\/span><\/label><input[^>]*data-campo="corretor\|CPF\/CNPJ"/);
 });
+
+/* ---- revisão final (08/12/2026): o nome gravado na venda tem que voltar à MESMA linha ---- */
+test("apelido de A é título de B: escolher A grava o título de A (o apelido levaria ao cadastro errado)", () => {
+  const A = mescla(IMOB_A, { NOME: tit("AAA IMOB LTDA"), APELIDO: rt("XYZ") });
+  const B = mescla(IMOB_B, { NOME: tit("XYZ") });
+  const c = cen({}, [PESSOA(), A, B]);
+  const r = escolher(c, { id: "db-corr-linha-1" });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(c.n.patches.at(-1)["IMOBILIÁRIA"].select.name, "AAA IMOB LTDA");
+  assert.equal(r.intermediador.imobiliariaId, "db-corr-linha-1");
+});
+
+test("nem apelido nem título voltam à linha escolhida: recusa com CAMPOS_INVALIDOS e não grava nada", () => {
+  const D1 = mescla(IMOB_B, { NOME: tit("REPETIDA IMOB") });
+  const D2 = mescla(IMOB_A, { NOME: tit("REPETIDA IMOB"), APELIDO: rt("XYZ") });
+  const B = mescla(IMOB_B, { NOME: tit("XYZ") });
+  const c = cen({}, [PESSOA(), D1, D2, B]);
+  const r = escolher(c, { id: "db-corr-linha-2" });
+  assert.equal(r.ok, false); assert.equal(r.erro, "CAMPOS_INVALIDOS");
+  assert.match(r.erros[0], /casa com outro cadastro; corrija o apelido\/título/);
+  assert.equal(c.n.patches.length, 0); assert.equal(c.n.escritas.length, 0);
+});
+
+test("imobiliária nova com vírgula no nome: recusa antes de criar a linha", () => {
+  const c = cen({}, [PESSOA()]);
+  const r = escolher(c, { nova: { NOME: "Imob, Nova Ltda", "CPF/CNPJ": "11.444.777/0001-61", "E-MAIL": "a@exemplo.com" } });
+  assert.equal(r.ok, false); assert.equal(r.erro, "CAMPOS_INVALIDOS");
+  assert.match(r.erros[0], /vírgula/);
+  assert.equal(c.n.escritas.length, 0);
+});
+
+test("venda sem a coluna IMOBILIÁRIA: imobiliária nova não cria linha órfã na base", () => {
+  const c = cenario({ colunas: colunasVenda(), venda: { CORRETOR: sel("Corretor Teste") },
+    bases: { "db-corr": structuredClone([PESSOA()]) }, esquemas: { "db-corr": ESQ } });
+  const r = escolher(c, { nova: { NOME: "Imob Nova Ltda", "CPF/CNPJ": "11.444.777/0001-61", "E-MAIL": "a@exemplo.com" } });
+  assert.equal(r.ok, false); assert.equal(r.erro, "COLUNA_FALTANDO");
+  assert.equal(c.n.escritas.length, 0);
+});
+
+test("estado: imobiliariaId = a linha a que a IMOBILIÁRIA da venda se resolve (apelido ou título)", () => {
+  const c = cen({ "IMOBILIÁRIA": sel("EXEMPLO") }, [PESSOA(), IMOB_A, IMOB_B]);
+  assert.equal(interm(c).imobiliariaId, "db-corr-linha-1");
+  assert.equal(interm(cen({}, [PESSOA(), IMOB_A])).imobiliariaId, "");
+});

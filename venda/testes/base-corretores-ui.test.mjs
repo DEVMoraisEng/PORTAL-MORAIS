@@ -68,10 +68,18 @@ test("voltar para o escolha com as caixas abertas fecha as caixas; outras decis�
   assert.equal(D.decisaoImobiliaria("i1", null, true), "GRAVAR");
   assert.equal(D.decisaoImobiliaria("", { NOME: "X" }, true), "GRAVAR");
 });
-test("duas imobiliárias que começam com o nome da venda: só a primeira vem marcada", () => {
-  const s = h({ imobiliaria: "EXEMPLO", imobiliarias: [{ id: "a", nome: "EXEMPLO UM" }, { id: "b", nome: "EXEMPLO DOIS" }] });
+test("a opção marcada é a do imobiliariaId (não o começo do título)", () => {
+  const s = h({ imobiliaria: "EXEMPLO", imobiliariaId: "b", imobiliarias: [{ id: "a", nome: "EXEMPLO UM" }, { id: "b", nome: "EXEMPLO DOIS" }] });
   assert.equal((s.match(/ selected/g) || []).length, 2, "uma opção da imobiliária + o quem-vai-no-contrato");
-  assert.ok(s.includes('<option value="a" selected')); assert.ok(!s.includes('<option value="b" selected'));
+  assert.ok(s.includes('<option value="b" selected')); assert.ok(!s.includes('<option value="a" selected'));
+});
+test("sem imobiliariaId (nome não resolve): '(como está na venda)', nenhuma da lista marcada", () => {
+  const s = h({ imobiliaria: "EXEMPLO", imobiliarias: [{ id: "a", nome: "EXEMPLO UM" }] });
+  assert.match(s, /EXEMPLO \(como está na venda\)/); assert.ok(!s.includes('<option value="a" selected'));
+});
+test("intermediadorDoEstado carrega o imobiliariaId", () => {
+  assert.equal(D.intermediadorDoEstado(Object.assign({}, base, { imobiliariaId: "i2" })).imobiliariaId, "i2");
+  assert.equal(D.intermediadorDoEstado(base).imobiliariaId, "");
 });
 test("ligação: sucesso limpa o rascunho imobNova depois do pintar", () => {
   const js = fs.readFileSync(new URL("../../venda-dossie.js", import.meta.url), "utf8");
