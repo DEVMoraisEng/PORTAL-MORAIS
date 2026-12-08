@@ -1374,7 +1374,7 @@ function ctrValorCadastro_(tipo, v) {
 /* Propriedades a gravar de um grupo; problemas vão para `erros` (só nomes de campo).
    tipos = { chave da coluna: { real, tipo } } (da própria linha ou do esquema da base). */
 function ctrPropsCadastro_(grupo, valores, tipos, erros) {
-  var props = {}, NOME = { vendedor: "Vendedor", corretor: "Corretor", loteamento: "Loteamento" }[grupo];
+  var props = {}, NOME = { vendedor: "Vendedor", corretor: "Corretor", loteamento: "Loteamento", corretorPessoa: "Corretor que vai junto" }[grupo];
   Object.keys(valores).forEach(function (coluna) {
     var def = null;
     (ContratoVenda.CAMPOS_CADASTRO[grupo] || []).forEach(function (d) { if (d.coluna === coluna) def = d; });
@@ -1477,13 +1477,13 @@ function redigirCondicoesEspeciais_(col, sess, p) {
  * null = cadastro não configurado. duplicado = { duplicado: true }. */
 function ctrComissaoCorretorEstado_(pg) {
   if (!prop_("DB_CORRETORES")) return null;
-  var v = ctrPorChave_(pg.properties), nome = ctrIntermediador_(pg.id, v).nome;   /* 27/11: corretor ou imobiliária */
+  var v = ctrPorChave_(pg.properties), interm = ctrIntermediador_(pg.id, v), nome = interm.nome;   /* 27/11: corretor ou imobiliária */
   var formaAntiga = ctrTxt_(ctrCampo_(v, ContratoVenda.COL.COMISSAO_FORMA));
   /* 19/11/2026 (dono): pagaPor é da própria venda (seletor no Gerar pré-contrato); o e-mail do corretor
      continua sendo a coluna E-MAIL do cadastro em CORRETORES – CONTRATO (CRECI/CPF/CNPJ/E-MAIL, "Faltam dados") */
   var pagaPor = ctrTxt_(ctrCampo_(v, ContratoVenda.COL.COMISSAO_PAGA_POR));
   if (!nome) return ContratoVenda.estadoComissaoCorretor("", null, null, formaAntiga, pagaPor);
-  var lc = ctrAcharCorretor_(ctrLinhasBase_(prop_("DB_CORRETORES")), nome);
+  var linhasC = ctrLinhasBase_(prop_("DB_CORRETORES")), lc = ctrAcharCorretor_(linhasC, nome);
   if (lc && lc.duplicado) return { pagaPor: pagaPor === "VENDEDOR" ? "VENDEDOR" : "COMPRADOR", corretor: nome, duplicado: true,
                                    campos: [], colunasFaltando: [], forma: "" };
   var linha = null, colunas, falta = ContratoVenda.faltaNoCorretor(null);
@@ -1499,6 +1499,17 @@ function ctrComissaoCorretorEstado_(pg) {
   }
   var est = ContratoVenda.estadoComissaoCorretor(lc ? lc.titulo : nome, linha, colunas, formaAntiga, pagaPor);
   est.faltaDados = falta;   /* 03/12/2026: as caixas CRECI, CPF/CNPJ e e-mail já abertas no bloco do corretor (só as vazias) */
+  /* 08/12/2026 (Gustavo: "SEMPRE que selecionar o corretor ou imobiliária ou corretor/imobiliária, traz os campos de dados
+     que irão para contrato (cpf e/ou cnpj; email) para ela confirmar e/ou preencher"): o que está no cadastro de quem vai
+     no contrato, preenchido ou não. Com "a imobiliária e o corretor", também o CRECI/CPF do corretor que vai junto. */
+  est.modo = interm.modo;
+  est.dados = { "CRECI": lc ? ctrTxt_(ctrCampo_(lc.c, "CRECI")) : "", "CPF/CNPJ": lc ? ctrTxt_(ctrCampo_(lc.c, "CPF/CNPJ")) : "",
+                "E-MAIL": lc ? ctrTxt_(ctrCampo_(lc.c, "E-MAIL")) : "" };
+  if (interm.modo === "AMBOS" && interm.pessoa) {
+    var lp = ctrAcharCorretor_(linhasC, interm.pessoa), okP = lp && !lp.duplicado;
+    est.pessoa = { nome: okP ? lp.titulo : interm.pessoa, temCadastro: !!okP, duplicado: !!(lp && lp.duplicado),
+                   creci: okP ? ctrTxt_(ctrCampo_(lp.c, "CRECI")) : "", cpfCnpj: okP ? ctrTxt_(ctrCampo_(lp.c, "CPF/CNPJ")) : "" };
+  }
   return est;
 }
 /* "Salvar no cadastro do corretor" (p.soSalvar): grava só o grupo corretor, só as colunas de pagamento, na linha do corretor
@@ -1701,13 +1712,18 @@ function salvarCamposContrato_(col, sess, p) {
   var temCampos = Object.keys(campos).length > 0;
   var temConta = p.conta !== undefined && p.conta !== null;
   if (!temCampos && !temConta) return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["Nenhum campo preenchido"] };
+  /* 08/12/2026 (Gustavo: "SALVAR OS DADOS PARA POSSÍVEIS PRÓXIMOS CONTRATOS"): p.soCadastro grava os dados do corretor /
+     imobiliária / corretor que vai junto no cadastro (vale para todo contrato futuro com eles) sem gerar o pré-contrato */
+  var soCadastro = p.soCadastro === true;
+  if (soCadastro && (temConta || Object.keys(campos).some(function (g) { return g !== "corretor" && g !== "corretorPessoa"; })))
+    return { ok: false, erro: "CAMPOS_INVALIDOS", erros: ["Só os dados do corretor"] };
   var val = { valores: {}, total: 0 }, naoSalvos = [];
   if (temCampos) {
     val = ContratoVenda.validarCampos(campos);
     if (!val.ok && temConta && !val.total && val.erros.length === 1 && val.erros[0] === "Nenhum campo preenchido") val = { ok: true, valores: {}, total: 0 };
     /* 03/12/2026 (Gustavo): um CPF ou e-mail do corretor digitado errado não segura o pré-contrato — grava o que está certo,
        devolve o resto em naoSalvos e gera. Erro dos outros cadastros continua parando aqui. */
-    if (!val.ok && !ctrEhCondominio_(p.pageId) && val.erros.length && val.erros.every(function (e) { return /^Corretor — /.test(e); })) {
+    if (!val.ok && !ctrEhCondominio_(p.pageId) && val.erros.length && val.erros.every(function (e) { return /^Corretor( que vai junto)? — /.test(e); })) {
       naoSalvos = val.erros; val = { ok: true, valores: val.valores, total: val.total };
     }
     if (!val.ok) { ctrLog_(rot + " " + pid + " invalidos " + val.erros.length); return { ok: false, erro: "CAMPOS_INVALIDOS", erros: val.erros }; }
@@ -1750,6 +1766,23 @@ function salvarCamposContrato_(col, sess, p) {
         plano.push({ grupo: "corretor", criarEm: dbc, props: pc });
       }
     }
+    /* 08/12/2026: o corretor que vai junto com a imobiliária ("a imobiliária e o corretor") — linha DELE no cadastro */
+    if (V.corretorPessoa) {
+      var itP = ctrIntermediador_(p.pageId, ctrPorChave_(ctrLerPaginaVenda_(p.pageId).properties));
+      if (itP.modo !== "AMBOS" || !itP.pessoa) naoSalvos.push("Corretor que vai junto — só com \"A imobiliária e o corretor\" escolhido");
+      else {
+        var lpP = ctrAcharCorretor_(ctrLinhasBase_(prop_("DB_CORRETORES")), itP.pessoa);
+        if (lpP && lpP.duplicado) naoSalvos.push("Corretor que vai junto — cadastro duplicado em CORRETORES – CONTRATO: deixe uma linha só");
+        else if (lpP && lpP.id) plano.push({ grupo: "corretorPessoa", id: lpP.id, props: ctrPropsCadastro_("corretorPessoa", V.corretorPessoa, ctrTiposDaLinha_(lpP.props), erros) });
+        else {
+          var dbp = String(prop_("DB_CORRETORES")).split(",")[0].trim(), bp = ctrTiposDaBase_(dbp);
+          var pp = ctrPropsCadastro_("corretorPessoa", V.corretorPessoa, bp.tipos, erros);
+          if (!bp.titulo) erros.push("Corretor que vai junto: a base CORRETORES não tem coluna de título");
+          else pp[bp.titulo] = ctrValorCadastro_("title", itP.pessoa);
+          plano.push({ grupo: "corretorPessoa", criarEm: dbp, props: pp });
+        }
+      }
+    }
     if (V.loteamento) {
       if (A.loteamento && A.loteamento.id) {
         plano.push({ grupo: "loteamento", id: A.loteamento.id, props: ctrPropsCadastro_("loteamento", V.loteamento, ctrTiposDaLinha_(A.loteamento.props), erros) });
@@ -1780,12 +1813,12 @@ function salvarCamposContrato_(col, sess, p) {
   }
   if (conta) { ctrGravarContaReceb_(p.pageId, conta.valor); salvos.push("conta"); }
   ctrLog_(rot + " " + pid + " salvos " + salvos.join(",") + (plano.some(function (x) { return x.criarEm; }) ? " (com linha nova)" : ""));
-  var r = gerarPreContrato_(col, sess, p);
+  var r = soCadastro ? { ok: true } : gerarPreContrato_(col, sess, p);
   r.salvos = salvos;
   if (naoSalvos.length) r.naoSalvos = naoSalvos;
   if (conta) { try { r.conta = contaRecebEstado_(p.pageId); } catch (e) { ctrErro_(rot + " conta", e); } }
   /* 27/11/2026 (Juliana): o bloco "Pagamento da comissão" seguia dizendo "ainda não tem cadastro" depois de salvar —
      parecia que não tinha salvo. Volta o estado novo do corretor junto. */
-  if (salvos.indexOf("corretor") >= 0) { try { var ccS = ctrComissaoCorretorEstado_(ctrLerPaginaVenda_(p.pageId)); if (ccS) r.comissaoCorretor = ccS; } catch (e) { ctrErro_(rot + " comissao", e); } }
+  if (salvos.indexOf("corretor") >= 0 || salvos.indexOf("corretorPessoa") >= 0) { try { var ccS = ctrComissaoCorretorEstado_(ctrLerPaginaVenda_(p.pageId)); if (ccS) r.comissaoCorretor = ccS; } catch (e) { ctrErro_(rot + " comissao", e); } }
   return r;
 }

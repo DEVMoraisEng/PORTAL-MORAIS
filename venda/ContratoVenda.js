@@ -1542,6 +1542,12 @@ var ContratoVenda = (function () {
       { coluna: "RG", rotulo: "RG", tipo: "texto" },
       { coluna: "E-MAIL", rotulo: "E-mail", tipo: "email" }
     ],
+    /* 08/12/2026 (Gustavo): "tem que abrir os dados do corretor tb" — com "a imobiliária e o corretor", o CRECI e o CPF
+       do corretor que vai junto também abrem para conferir; gravam na linha DELE em CORRETORES – CONTRATO */
+    corretorPessoa: [
+      { coluna: "CRECI", rotulo: "CRECI", tipo: "texto" },
+      { coluna: "CPF/CNPJ", rotulo: "CPF", tipo: "cpfcnpj" }
+    ],
     corretor: [
       { coluna: "CRECI", rotulo: "CRECI", tipo: "texto" },
       { coluna: "CPF/CNPJ", rotulo: "CPF/CNPJ", tipo: "cpfcnpj" },
@@ -1561,7 +1567,7 @@ var ContratoVenda = (function () {
       { coluna: "PRAZO CHAVES (DIAS ÚTEIS)", rotulo: "Prazo de entrega das chaves (dias úteis)", tipo: "inteiro" }
     ]
   };
-  var GRUPOS_CADASTRO = ["vendedor", "corretor", "loteamento"];
+  var GRUPOS_CADASTRO = ["vendedor", "corretor", "loteamento", "corretorPessoa"];   /* 08/12: corretorPessoa = o corretor que vai junto com a imobiliária */
   function campoDe(grupo, coluna) {
     var lista = CAMPOS_CADASTRO[grupo] || [];
     for (var i = 0; i < lista.length; i++) if (lista[i].coluna === coluna) return lista[i];
@@ -1590,7 +1596,7 @@ var ContratoVenda = (function () {
    * Só nomes de campo — nenhum valor de ninguém. */
   function camposAbertos(faltas, opts) {
     opts = opts || {};
-    var por = { vendedor: [], corretor: [], loteamento: [] }, criar = { corretor: false, loteamento: false };
+    var por = { vendedor: [], corretor: [], loteamento: [], corretorPessoa: [] }, criar = { corretor: false, loteamento: false };
     var outras = [], conta = false, tituloLot = "Loteamento";
     function poe(grupo, colunas) {
       colunas.forEach(function (c) { if (por[grupo].indexOf(c) < 0) por[grupo].push(c); });
@@ -1735,7 +1741,7 @@ var ContratoVenda = (function () {
     return d.slice(0, 2) + "." + d.slice(2, 5) + "." + d.slice(5, 8) + "/" + d.slice(8, 12) + "-" + d.slice(12);
   }
   function emailValido(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(txt(v)); }
-  var NOMES_GRUPO = { vendedor: "Vendedor", corretor: "Corretor", loteamento: "Loteamento" };
+  var NOMES_GRUPO = { vendedor: "Vendedor", corretor: "Corretor", loteamento: "Loteamento", corretorPessoa: "Corretor que vai junto" };
 
   /* Confere o que veio da tela: { ok, valores: {grupo: {coluna: valor normalizado}}, erros: ["Grupo — rótulo: motivo"] }.
    * Coluna fora da lista branca, grupo desconhecido ou valor não texto = erro. Valor vazio é ignorado (não apaga nada).
