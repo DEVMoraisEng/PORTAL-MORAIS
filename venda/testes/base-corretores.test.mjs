@@ -1,7 +1,7 @@
 /* 08/12/2026 (Gustavo): base de corretores — TIPO, SITUAÇÃO (IMOBILIÁRIA/MERCADO), IMOBILIÁRIA ATUAL. Só dados inventados. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { tokenDe, PAGE, cenario, tit, sel, rt, rel, CORRETOR, mescla, colunasVenda } from "./contrato-cenario.mjs";
+import { tokenDe, PAGE, cenario, tit, sel, rt, rel, CORRETOR, mescla, colunasVenda, MODELO_OBRA } from "./contrato-cenario.mjs";
 
 const ESQ = { NOME: "title", CRECI: "rich_text", "CPF/CNPJ": "rich_text", APELIDO: "rich_text", "E-MAIL": "email",
   "CRECI - DOCUMENTO": "files", TIPO: "select", "SITUAÇÃO": "select", "IMOBILIÁRIA ATUAL": "relation" };
@@ -133,4 +133,26 @@ test("corretor com cadastro duplicado: duplicado = true e sem sugerida", () => {
   const im = interm(c);
   assert.equal(im.duplicado, true);
   assert.equal(im.sugerida, null);
+});
+
+/* ---- Task 5: contrato só com a imobiliária ---- */
+const MODELO_CNPJ = [...MODELO_OBRA, "c) Corretor: {{CORRETOR_NOME}}, CRECI nº {{CORRETOR_CRECI}}, CPF nº {{CORRETOR_DOC}}", "Assina: {{CORRETOR_NOME}} CPF nº {{CORRETOR_DOC}}"];
+test("só a imobiliária no contrato: nenhum 'CPF nº' com o CNPJ dela", () => {
+  const colunas = Object.assign(colunasVenda(), { "IMOBILIÁRIA": { tipo: "select", opcoes: ["EXEMPLO"] } });
+  const c = cenario({ colunas, drive: { modelos: { "modelo-obra": MODELO_CNPJ, "modelo-pronto": ["MODELO PRONTO", ...MODELO_CNPJ] } },
+    venda: { CORRETOR: sel("Corretor Teste"), "IMOBILIÁRIA": sel("EXEMPLO") },
+    bases: { "db-corr": structuredClone([PESSOA(), mescla(IMOB_A, { CRECI: rt("CRECI-J 1"), "E-MAIL": { email: "i@exemplo.com" } })]) }, esquemas: { "db-corr": ESQ } });
+  assert.equal(chamar(c, { action: "escolherCorretorContrato", modo: "IMOBILIARIA" }).ok, true);
+  assert.equal(c.acao("gerarPreContrato").ok, true);
+  const t = c.d.estado.salvos[c.d.estado.copias.at(-1).id].pars.join("\n");
+  assert.match(t, /CNPJ nº 11\.222\.333\/0001-81/);
+  assert.doesNotMatch(t, /CPF nº 11\.222\.333/);
+});
+
+test("contrato final: o que falta da imobiliária aparece em caixa na tela (não manda para o Notion)", () => {
+  const c = cen({ "IMOBILIÁRIA": sel("EXEMPLO") }, [PESSOA(), IMOB_A]);   /* IMOB_A sem CRECI e sem e-mail */
+  chamar(c, { action: "escolherCorretorContrato", modo: "IMOBILIARIA" });
+  const cc = c.acao("contratoEstado").comissaoCorretor;
+  assert.equal(cc.dados.CRECI, ""); assert.equal(cc.dados["E-MAIL"], "");
+  assert.ok(cc.faltaDados.length >= 2, JSON.stringify(cc.faltaDados));
 });
