@@ -463,8 +463,11 @@
     var f = { valor: ed.valor, entrega: ed.entrega, linhas: ed.linhas };
     if (ed.semComissao) f.semComissao = true;
     if (ed.sinalExcecao) f.sinalExcecao = ed.sinalExcecao;
+    if (ed.fgtsNoSinal && temFgts(ed)) f.fgtsNoSinal = true;
     return { pageId: pageId, gravados: { "FLUXO PERSONALIZADO": voltar ? "" : FL().serializar(f) } };
   }
+  /* 09/12/2026 (Gustavo): a marca "Usar FGTS para abater o sinal" só vale com FGTS no fluxo */
+  function temFgts(ed) { return (ed.linhas || []).some(function (l) { return l.t === "fgts"; }); }
   /* espaço IMOVEL_* = seção do imóvel (a mensagem aparece lá) */
   function grupoDoEspaco(id) { return /^IMOVEL_/.test(String(id || "")) ? "imovel" : "comprador"; }
 
@@ -1412,6 +1415,11 @@
       return '<button type="button" class="bt bt-mini' + (p === prazoAgora ? "" : " ghost") + '" data-acao="c-fluxo-prazo" data-p="' + p + '" aria-pressed="' +
         (p === prazoAgora) + '"' + dis + ">" + p + "x</button>";
     }).join(" ") + ' <span class="dz-nota">refaz pré-chaves, balões e pós-chaves pela conta do simulador; sinal, financiamento e FGTS ficam</span></div>';
+    /* 09/12/2026 (Gustavo): "Usar FGTS para abater sinal" — marcado, o FGTS conta no valor do sinal (o mínimo) */
+    if (temFgts(ed))
+      h += '<div class="dz-linha vb-fx-fgts"><label class="vb-fx-chk"><input type="checkbox" data-fx="fgtsNoSinal"' + (ed.fgtsNoSinal ? " checked" : "") + dis + "> " +
+        "<b>Usar FGTS para abater o sinal</b></label>" +
+        ' <span class="dz-nota">marcado, o FGTS entra no valor do sinal (conta para o mínimo)</span></div>';
     h += '<div class="vb-fx-tab" style="overflow-x:auto"><table class="tbl-fx" style="border-collapse:collapse;width:100%;font-size:.9em">' +
       "<thead><tr><th>Tipo</th><th>↻</th><th>Valor de cada (R$)</th><th>Qtde</th><th>1ª data</th><th title='A cada quantos meses vence a próxima parcela'>A cada<br><span class='vb-fx-th-un'>(meses)</span></th><th>Última</th><th>Descrição</th><th>Total</th><th></th></tr></thead><tbody>";
     ed.linhas.forEach(function (l, k) {
@@ -1428,7 +1436,7 @@
         return;
       }
       if (tp.fixo) {
-        h += '<tr data-fx-linha="' + k + '"><td><b>' + esc(tp.nome) + '</b><div class="dz-nota">' + (l.t === "prereserva" ? "já recebida — abate o sinal" : "fixo — vem da proposta") + '</div></td><td></td>' +
+        h += '<tr data-fx-linha="' + k + '"><td><b>' + esc(tp.nome) + '</b><div class="dz-nota">' + (l.t === "prereserva" ? "já recebida — abate o sinal" : l.t === "fgts" && ed.fgtsNoSinal ? "vem da proposta — abate o sinal" : "fixo — vem da proposta") + '</div></td><td></td>' +
           '<td style="text-align:right">' + esc(numBR(l.v)) + "</td><td>" + esc(l.n) + "</td><td>" + esc(l.d ? F.dataBR(l.d) : "—") + "</td><td></td><td></td><td></td>" +
           '<td class="vb-fx-tot" data-k="' + k + '" style="white-space:nowrap;text-align:right">' + esc(F.moeda(F.totalLinha(l))) + "</td>" +
           /* 26/11/2026 (financeiro): reserva gerada e não paga — o ✕ apaga a data do pagamento e devolve o valor ao sinal */
@@ -1659,7 +1667,7 @@
   }
   /* primeira linha de permuta sem os dados do bem completos (o que o Salvar pede), ou -1 */
   function permutaSemBem(ed) {
-    var r = FL().validar({ valor: ed.valor, entrega: ed.entrega, hoje: hojeFluxo(), linhas: ed.linhas, sinalExcecao: ed.sinalExcecao }, ed.padrao, ed.anterior || null);
+    var r = FL().validar({ valor: ed.valor, entrega: ed.entrega, hoje: hojeFluxo(), linhas: ed.linhas, sinalExcecao: ed.sinalExcecao, fgtsNoSinal: !!ed.fgtsNoSinal }, ed.padrao, ed.anterior || null);
     var ks = Object.keys(r.porBem || {}).map(Number).sort(function (a, b) { return a - b; });
     return ks.length ? ks[0] : -1;
   }
@@ -1797,7 +1805,7 @@
   }
   /* placar + o que falta + Salvar: redesenhado a cada tecla sem mexer na tabela (não perde o foco) */
   function htmlFluxoVivo(ed, dis) {
-    var F = FL(), r = F.validar({ valor: ed.valor, entrega: ed.entrega, hoje: hojeFluxo(), linhas: ed.linhas, sinalExcecao: ed.sinalExcecao }, ed.padrao, ed.anterior || null), soma = F.soma(ed.linhas), dif = r.diferenca;
+    var F = FL(), r = F.validar({ valor: ed.valor, entrega: ed.entrega, hoje: hojeFluxo(), linhas: ed.linhas, sinalExcecao: ed.sinalExcecao, fgtsNoSinal: !!ed.fgtsNoSinal }, ed.padrao, ed.anterior || null), soma = F.soma(ed.linhas), dif = r.diferenca;
     /* 03/11: o que falta no bem da permuta não trava o botão — o Salvar abre o formulário do bem */
     var errosBem = r.errosBem || [];
     var mudouPreco = Math.round(ed.valor * 100) !== Math.round(ed.valorOriginal * 100);
@@ -1811,7 +1819,8 @@
       (ed.semComissao ? "<span>Comissão: <b>sem comissão (venda direta)</b></span>"
         : mudouPreco && ed.desconto && ed.desconto.comissao && ed.desconto.comissao.pct
           ? "<span>Comissão pela regra: <b>" + esc(F.moeda(Math.round(ed.valor * ed.desconto.comissao.pct * 100) / 100)) + "</b></span>" : "") +
-      htmlPrazoPlacar(ed) + "</div>";
+      htmlPrazoPlacar(ed) +
+      (ed.fgtsNoSinal && temFgts(ed) ? "<span>Sinal com FGTS: <b>" + esc(F.moeda(F.sinalCom({ valor: ed.valor, linhas: ed.linhas, fgtsNoSinal: true }))) + "</b></span>" : "") + "</div>";
     /* 31/10: sugestão para fechar a conta sem fazer na mão */
     /* 04/11: as travas não deixam fechar — a sugestão aparece em cada linha; um clique aplica (abre os cadeados) */
     if (!bate && ed.sugestao && Object.keys(ed.sugestao).length)
@@ -2397,6 +2406,13 @@
     /* 04/11: Alterar fluxo guiado — translúcido serve no tema claro e no escuro; o texto usa as cores do tema */
     ".vb-blocos tr[data-fx-ajustada]{background:rgba(255,193,7,.14);transition:background .8s}.vb-blocos tr.vb-fx-pisca{background:rgba(255,193,7,.34)}" +
     ".vb-blocos .dz-nota.vb-fx-ok{color:var(--verde,#2a9d5c);font-weight:700}.vb-blocos .dz-nota.vb-fx-sug{font-style:italic}" +
+    /* 09/12/2026 (Gustavo: "cabem 23", "fixo — vem da prop", "25/10/20…" cortados): a regra das tabelas da página
+       (td sem quebra, corta com reticências) pegava o editor fora do #cd-wrap. Aqui o texto quebra e nada é cortado;
+       data e total não partem no meio */
+    ".vb-blocos .tbl-fx td{white-space:normal;max-width:none;overflow:visible;text-overflow:clip;vertical-align:top}" +
+    ".vb-blocos .tbl-fx td.vb-fx-fim,.vb-blocos .tbl-fx td.vb-fx-tot{white-space:nowrap!important;font-variant-numeric:tabular-nums}" +
+    ".vb-blocos .tbl-fx .dz-nota{font-size:12px;line-height:1.25;margin-top:2px}" +
+    ".vb-blocos .vb-fx-chk{display:inline-flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}.vb-blocos .vb-fx-chk input{width:20px;height:20px;margin:0}" +
     emCada(">.dz-linha") + "{margin:6px 22px}" + emCada(">.dz-aviso") + "{margin:6px 22px}" +
     emCada(">.dz-msg") + "{margin:8px 22px 0}" + emCada(">pre") + "{margin:4px 22px}" +
     emCada(">ul") + "{margin:4px 22px;padding-left:18px}" +
@@ -4857,7 +4873,7 @@
         if (r.ok) uiC.fluxoEd = { valor: r.atual.valor, valorOriginal: r.padrao.valor, entrega: r.atual.entrega || r.padrao.entrega,
                                   linhas: copiaLinhas(r.atual.linhas), padrao: r.padrao, historico: r.historico || [], alterado: !!r.alterado,
                                   podePreco: !!r.podePreco, quemMudaPreco: Array.isArray(r.quemMudaPreco) ? r.quemMudaPreco.map(String) : [], desconto: r.desconto || null, semComissao: !!r.atual.semComissao,
-                                  sinalExcecao: String(r.atual.sinalExcecao || ""),
+                                  sinalExcecao: String(r.atual.sinalExcecao || ""), fgtsNoSinal: !!r.atual.fgtsNoSinal,
                                   dsc: { modo: "rs", valor: "", de: "entrada" }, descontos: [],
                                   motivo: "", motivoPreco: "",
                                   /* 03/11: o fluxo gravado (permuta antiga só com a descrição continua valendo, como no servidor) */
@@ -4971,7 +4987,7 @@
         return;
       }
       if (acao === "c-fluxo-alinhar") {
-        var al = FL().alinharComProposta({ valor: ed.valor, entrega: ed.entrega, linhas: ed.linhas }, ed.padrao);
+        var al = FL().alinharComProposta({ valor: ed.valor, entrega: ed.entrega, linhas: ed.linhas, fgtsNoSinal: !!ed.fgtsNoSinal }, ed.padrao);
         if (al.erro) uiC.msg = al.erro;
         else { ed.linhas = al.linhas; ed.ajustadas = {}; ed.sugestao = null; ed.guiaErro = "";
                uiC.msg = al.mudou.length ? "Trouxe da proposta: " + al.mudou.join(", ") + " (a diferença foi para as pré-chaves e os balões) — confira e salve." : "Já está igual à proposta."; }
@@ -5020,6 +5036,7 @@
               var fx = { valor: ed.valor, linhas: ed.linhas };
               if (ed.semComissao) fx.semComissao = true;
               if (String(ed.sinalExcecao || "").trim()) fx.sinalExcecao = String(ed.sinalExcecao).trim();   /* 27/11 (dono) */
+              if (ed.fgtsNoSinal && temFgts(ed)) fx.fgtsNoSinal = true;   /* 09/12/2026 (Gustavo) */
               return fx;
             })(),
             motivo: ed.motivo, motivoPreco: ed.motivoPreco || "", desconto: (ed.descontos || []).join("; ") });
@@ -5074,6 +5091,7 @@
       if (!ed || !campo) return;
       if (campo === "valor") ed.valor = lerNumBR(alvo.value);
       else if (campo === "motivo" || campo === "motivoPreco" || campo === "sinalExcecao") ed[campo] = alvo.value;
+      else if (campo === "fgtsNoSinal") ed.fgtsNoSinal = !!alvo.checked;
       else if (campo === "dmodo" || campo === "dvalor" || campo === "dde") { ed.dsc = ed.dsc || {}; ed.dsc[{ dmodo: "modo", dvalor: "valor", dde: "de" }[campo]] = alvo.value; return; }
       else {
         var l = ed.linhas[Number(alvo.getAttribute("data-k"))];
@@ -5346,7 +5364,7 @@
           var fxb = ev.target.getAttribute("data-fxb");
           if (fxb === "tipo" || fxb === "situacao") { aoDigitarBem(ev.target); if (uiC.fluxoEd) pintar(); return; }   /* 03/11: muda os campos do formulário */
           var fx = ev.target.getAttribute("data-fx");
-          if (fx === "t" || fx === "dmodo") { aoDigitarFluxo(ev.target); if (uiC.fluxoEd) pintar(); return; }
+          if (fx === "t" || fx === "dmodo" || fx === "fgtsNoSinal") { aoDigitarFluxo(ev.target); if (uiC.fluxoEd) pintar(); return; }
           if (fx === "n" || fx === "d") {
             aoDigitarFluxo(ev.target);
             /* 07/11 (dono): "se eu tenho 2 pré-chaves de 12, não pode deixar eu aumentar uma para 13" — a parte mexida fica,

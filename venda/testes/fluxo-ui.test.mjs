@@ -479,3 +479,19 @@ test("editor: só a reserva paga tem o ✕ entre as linhas fixas", () => {
   assert.match(linhaTr(h, 0), /aria-label="Reserva não paga: tirar a linha"/);
   assert.doesNotMatch(linhaTr(h, 2), /<button/);
 });
+
+/* 09/12/2026 (Gustavo): caixa "Usar FGTS para abater o sinal" — só com FGTS no fluxo; marcada, a nota e o placar mudam */
+test("editor: Usar FGTS para abater o sinal", () => {
+  const comFgts = [...linhas.slice(0, 2), { t: "fin", v: 60000, n: 1, d: "", i: 1, x: "" }, { t: "fgts", v: 10000, n: 1, d: "", i: 1, x: "" }];
+  const sem = D.htmlContrato(estado(fechado), { fluxoEd: editor() });
+  assert.doesNotMatch(sem, /Usar FGTS para abater o sinal/, "sem FGTS no fluxo, sem a caixa");
+  const ed = editor({ linhas: comFgts.map((l) => ({ ...l })), padrao: { valor: 100000, linhas: comFgts } });
+  const des = D.htmlContrato(estado(fechado), { fluxoEd: ed });
+  assert.match(des, /<input type="checkbox" data-fx="fgtsNoSinal">/);
+  assert.match(des, /FGTS<\/b><div class="dz-nota">fixo — vem da proposta/);
+  const mar = D.htmlContrato(estado(fechado), { fluxoEd: { ...ed, fgtsNoSinal: true } });
+  assert.match(mar, /data-fx="fgtsNoSinal" checked/);
+  assert.match(mar, /FGTS<\/b><div class="dz-nota">vem da proposta — abate o sinal/);
+  assert.match(mar, /Sinal com FGTS: <b>R\$ 20\.000,00<\/b>/);
+  assert.equal(JSON.parse(D.detalheFluxoGravado("p1", { ...ed, fgtsNoSinal: true }).gravados["FLUXO PERSONALIZADO"]).fgtsNoSinal, true);
+});
