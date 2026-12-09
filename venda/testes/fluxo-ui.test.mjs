@@ -89,11 +89,11 @@ test("editor: valor da casa mudou mostra o campo do segundo motivo e pede ele (q
 test("FGTS só aparece (sem campos nem botões); financiamento só o valor, até a carta (05/11); o tipo não oferece eles para linha nova", () => {
   const ed = editor(); ed.linhas.push({ t: "fgts", v: 1, n: 1, d: "", i: 1, x: "" }); ed.padrao = { ...ed.padrao, linhas: [...ed.padrao.linhas, ed.linhas[3]] };
   const h = D.htmlFluxo(fechado, { fluxoEd: ed }, "");
-  const linhaFgts = h.match(/<tr data-fx-linha="3">.*?<\/tr>/s)[0];
+  const linhaFgts = h.match(/<tr data-fx-linha="3"[^>]*>.*?<\/tr>/s)[0];
   assert.match(linhaFgts, /FGTS.*fixo — vem da proposta/s);
   assert.doesNotMatch(linhaFgts, /não muda/);
   assert.doesNotMatch(linhaFgts, /<input|<select|data-acao/);
-  const linhaFin = h.match(/<tr data-fx-linha="2">.*?<\/tr>/s)[0];
+  const linhaFin = h.match(/<tr data-fx-linha="2"[^>]*>.*?<\/tr>/s)[0];
   assert.match(linhaFin, /Financiamento.*até R\$ 70\.000,00 \(carta de aprovação\)/s);
   assert.equal((linhaFin.match(/<input/g) || []).length, 1);
   assert.doesNotMatch(linhaFin, /<select|data-acao/);
@@ -132,7 +132,7 @@ test("↻ fica na coluna entre Tipo e Valor de cada, por linha; o botão Redistr
   const linhaPre = h.match(/<tr data-fx-linha="1">.*?<\/tr>/s)[0];
   assert.match(linhaPre, /<\/select>.*?<\/td><td><button[^>]*data-acao="c-fluxo-red"[^>]*>↻<\/button><\/td><td><input[^>]*data-fx="v"/s);
   assert.doesNotMatch(h, />Redistribuir<\/button>/);
-  const linhaFin = h.match(/<tr data-fx-linha="2">.*?<\/tr>/s)[0];
+  const linhaFin = h.match(/<tr data-fx-linha="2"[^>]*>.*?<\/tr>/s)[0];
   assert.equal((linhaFin.match(/<td/g) || []).length, (linhaPre.match(/<td/g) || []).length, "linha fixa com o mesmo nº de colunas");
 });
 
@@ -234,7 +234,7 @@ test("formulário do bem: abre no próprio cartão, campos do veículo, cabe no 
 
 test("linha de permuta com o bem: a descrição é o resumo (sem campo de texto) e tem o botão Dados do bem", () => {
   const h = D.htmlFluxo(fechado, { fluxoEd: comPermutaUI(carroUI) }, "");
-  const tr = h.match(/<tr data-fx-linha="3">.*?<\/tr>/s)[0];
+  const tr = h.match(/<tr data-fx-linha="3"[^>]*>.*?<\/tr>/s)[0];
   assert.match(tr, /Hyundai HB20 2019\/2020 placa ABC1D23/);
   assert.doesNotMatch(tr, /data-fx="x"/);
   assert.match(botao(tr, "c-fluxo-bem"), /Dados do bem/);
