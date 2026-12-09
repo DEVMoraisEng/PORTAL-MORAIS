@@ -218,6 +218,20 @@ details.lista>summary::-webkit-details-marker{display:none}
 .fg-t{margin:14px 0 8px;padding-bottom:3px;border-bottom:1px solid var(--border2);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text3)}
 .fg-t small{font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;margin-left:6px}
 .dest.custo{border-left:4px solid var(--azul)}
+/* v6.8 link para terceiro */
+.aviso.pub{background:var(--bg2);border:1px solid var(--border2);border-left:4px solid var(--azul);color:var(--text2);margin-bottom:12px;font-weight:500}
+.sh-form{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:12px}
+.sh-form label{flex:1 0 100%;font-size:12.5px;font-weight:700;color:var(--text3)}
+.sh-form input{flex:1 1 220px;min-width:0;font-size:16px;min-height:44px;padding:0 12px;border:1px solid var(--border2);border-radius:9px;background:var(--bg);color:var(--text)}
+.sh-form .btn,.sh-bt .btn{min-height:44px}
+.sh-novo{margin-top:10px}.sh-novo input{width:100%;font-size:16px;min-height:44px;padding:0 12px;border:1px solid var(--verde);border-radius:9px;background:var(--bg);color:var(--text)}
+.sh-lista{list-style:none;margin:0;padding:0}
+.sh-lista li{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--border2)}
+.sh-lista li.novo{background:var(--bg2)}
+.sh-lista .muted{font-size:12.5px}
+.sh-bt{display:flex;gap:6px;flex-wrap:wrap}
+.btn.perigo{border-color:var(--div);color:var(--div)}
+
 /* v6.6 propostas e vendas × campanhas */
 button.dest{font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:44px;border-left:4px solid var(--verde)}
 button.dest:hover{border-color:var(--verde)}
@@ -254,16 +268,18 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
     <span class="logo"><img src="img/logo.png" alt="Morais" onerror="this.parentNode.style.display='none'"></span>
     <div style="min-width:0">
       <div class="htitle">Análise de Marketing</div>
-      <div class="hsub">Campanhas da Meta · redirecionamento de leads</div>
+      <div class="hsub" id="hsub">Campanhas da Meta · redirecionamento de leads</div>
     </div>
     <div class="hspace"></div>
-    <a class="hbtn" href="index.html" title="Voltar para o portal">← Portal</a>
+    <button class="hbtn hide" id="btn-compartilhar" onclick="abrirCompartilhar()" title="Gerar link desta página para alguém de fora">🔗 Compartilhar</button>
+    <a class="hbtn" id="btn-portal" href="index.html" title="Voltar para o portal">← Portal</a>
     <button class="hbtn" onclick="(function(){var e=document.documentElement,t=e.dataset.tema==='escuro'?'claro':'escuro';e.dataset.tema=t;try{localStorage.setItem('morais_tema',t)}catch(x){}})()" title="Alternar claro/escuro" aria-label="Alternar claro/escuro">◐</button>
   </div>
 </header>
 
 <main id="app">
-  <div class="abas grandes" role="tablist">
+  <div class="aviso pub hide" id="aviso-pub"></div>
+  <div class="abas grandes" id="abas-sec" role="tablist">
     <button class="aba" role="tab" id="aba-camp" aria-selected="true" onclick="irPara('camp')">Campanhas</button>
     <button class="aba" role="tab" id="aba-red" aria-selected="false" onclick="irPara('red')">Redirecionamento de leads</button>
   </div>
@@ -294,8 +310,11 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
  * Servidor: apps-script/MarketingLeads.gs (PORTAL-LEITURA). Acesso:
  * "ANÁLISE DE MARKETING" na coluna ACESSOS do LOGINS (ADM/MASTER sempre).
  * ============================================================================ */
-const PAGINA_VERSAO = "v6.7.1";
-const SESS = exigirSessao();
+const PAGINA_VERSAO = "v6.8";
+/* v6.8 (09/12/26): ?link=<chave> abre a página SEM LOGIN, só com números (mk11 mkPublico) — link do ADM para terceiro */
+const LINK = (new URLSearchParams(location.search).get("link")||"").replace(/[^a-f0-9]/gi,"");
+const PUB = !!LINK;
+const SESS = PUB ? null : exigirSessao();
 const $ = s => document.querySelector(s);
 const escA = s => String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ERROS = {
@@ -303,6 +322,8 @@ const ERROS = {
   SEM_PERMISSAO:"Seu login não tem o acesso ANÁLISE DE MARKETING (peça ao ADM).",
   MODO_TESTE:"Login de TESTES não grava nada.",
   APENAS_ADM:"Só ADM/MASTER pode fazer isso.",
+  LINK_INVALIDO:"Este link venceu ou foi cancelado. Peça um link novo à Morais Engenharia.",
+  PUBLICO:"Não disponível no link compartilhado.",
   ACAO_DESCONHECIDA:"O servidor ainda não tem a Análise de Marketing (Apps Script sem o MarketingLeads.gs ou sem publicar nova versão).",
   JA_ENVIADO:"Esse lead já foi enviado",
   JA_ESTA_NA_PLANILHA:"Esse telefone já está na planilha",
@@ -317,6 +338,11 @@ function toast(msg, erro){
   clearTimeout(_toastT); _toastT=setTimeout(()=>t.classList.add("hide"), erro?6500:2800);
 }
 async function api(payload){
+  if(PUB){   /* modo link: só a leitura das campanhas e os totais do cruzamento, pela chave do link */
+    const op = payload.action==="mkCampanhas"? "campanhas" : payload.action==="mkCruzPub"? "cruz" : "";
+    if(!op) return { ok:false, erro:"PUBLICO" };
+    payload = { action:"mkPublico", link:LINK, op };
+  }
   let r;
   try{ r = await chamar(payload, 120000, true); }
   catch(e){ return { ok:false, erro:"Sem conexão com o servidor — tente de novo." }; }
@@ -342,6 +368,7 @@ function clsDe(l){ return CLS_OK.includes(l.cls) ? l.cls : "INV"; }
 const ST = { sec:"camp", C:null, aba:"__dec", periodo:"tudo", L:null, fEnv:"nao", fOri:"todos", busca:"", conf:null, enviando:false, copiouHudson:false, ordem:{} };
 
 function irPara(s){
+  if(PUB) s="camp";
   ST.sec=s;
   $("#aba-camp").setAttribute("aria-selected", s==="camp"); $("#aba-red").setAttribute("aria-selected", s==="red");
   $("#sec-camp").classList.toggle("hide", s!=="camp"); $("#sec-red").classList.toggle("hide", s!=="red");
@@ -356,6 +383,8 @@ async function carregarCampanhas(forcar){
   const r = await api({ action:"mkCampanhas", forcar: !!forcar });
   if(!r.ok){ $("#sec-camp").innerHTML='<div class="aviso erro">'+escA(msgErro(r.erro))+'</div>'; return; }
   ST.C=r; rotularCampanhas(r); prepMeta(r.meta);
+  if(PUB && r.publico){ const a=$("#aviso-pub"); a.classList.remove("hide");
+    a.innerHTML='Visualização compartilhada pela Morais Engenharia'+(r.publico.para?' para <b>'+escA(r.publico.para)+'</b>':'')+' — só números, sem dados pessoais dos leads. Link válido até <b>'+new Date(r.publico.exp).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+'</b>.'; }
   if(!/^__/.test(ST.aba) && !r.abas.some(a=>a.nome===ST.aba)) ST.aba="__dec";
   rodape(r);
   desenharCampanhas();
@@ -453,8 +482,8 @@ function abrirParadas(i){
     '<div class="modal-cab"><div style="min-width:0"><div class="r-tipo">Clientes que pararam no meio do fluxo</div><div class="cond" style="font-size:22px;font-weight:800;line-height:1.1;overflow-wrap:anywhere">'+escA(reg.nome)+'</div>'+
     '<div class="dica">'+tot+' leads · '+txtPeriodo()+' · % sobre os que pararam</div></div><button class="btn" onclick="fecharCard()" aria-label="Fechar">✕</button></div>'+
     '<div class="paradas">'+linhas.map(e=>'<details><summary><span class="pe">'+escA(e)+'</span><span class="pb"><i style="width:'+(g[e].length*100/max)+'%"></i></span><b>'+pct1(g[e].length/tot)+'</b><span class="muted">'+g[e].length+'</span></summary>'+
-      '<ul>'+g[e].sort((a,b)=>(b.t||"").localeCompare(a.t||"")).map(l=>'<li>'+escA(l.nome||"—")+' <span class="muted">· '+escA(l.tel||"")+' · '+fmtDH(l.t)+'</span></li>').join("")+'</ul></details>').join("")+'</div>'+
-    '<p class="dica" style="margin-top:10px">Clique na etapa para ver os nomes. "Sem detalhe (leitura antiga)" são leads lidos antes de 01/12, pela leitura das Oportunidades.</p>'+
+      (PUB? '' : '<ul>'+g[e].sort((a,b)=>(b.t||"").localeCompare(a.t||"")).map(l=>'<li>'+escA(l.nome||"—")+' <span class="muted">· '+escA(l.tel||"")+' · '+fmtDH(l.t)+'</span></li>').join("")+'</ul>')+'</details>').join("")+'</div>'+
+    '<p class="dica" style="margin-top:10px">'+(PUB?'':'Clique na etapa para ver os nomes. ')+'"Sem detalhe (leitura antiga)" são leads lidos antes de 01/12, pela leitura das Oportunidades.</p>'+
   '</div></div>';
   let el=document.getElementById("card-anuncio"); if(!el){ el=document.createElement("div"); el.id="card-anuncio"; document.body.appendChild(el); }
   el.innerHTML=h; document.body.style.overflow="hidden"; const b=el.querySelector(".modal .btn"); b&&b.focus();
@@ -487,6 +516,11 @@ function xRotAba(a){ return a==="Site"? "Site" : a==="LEADS CLIENTES"? "Repassad
 async function carregarCruz(forcar){
   if(X.st==="carregando") return;
   X.st="carregando"; pintarCruz();
+  if(PUB){   /* link: só os totais que a última pessoa com login calculou (mkCruzGravar) */
+    const r=await api({action:"mkCruzPub"});
+    if(!r.ok){ X.st="erro"; X.erro=msgErro(r.erro); pintarCruz(); return; }
+    X.pub=r.resumo||null; X.st="ok"; pintarCruz(); return;
+  }
   let [c,p,v]=await Promise.all([api({action:"mkContatos",forcar:!!forcar}), api({action:"simsPropostas"}), api({action:"simsVendasCond"})]);
   /* v6.7: as 3 leituras juntas às vezes falham (Notion/Google intermitente) — quem falhou é refeito 1 vez, em sequência */
   const semPerm=r=>/SEM_PERMISSAO|NAO_AUTORIZADO|ACESSO/i.test(String(r&&r.erro||""));
@@ -499,6 +533,9 @@ async function carregarCruz(forcar){
   X.r=cruzar((c.contatos||[]).filter(x=>!X_ABAS_FORA.includes(x.aba)), p&&p.propostas? p.propostas : null, v&&v.ok&&Array.isArray(v.linhas)? v.linhas : null);
   X.r.semProp=!(p&&p.propostas); X.r.semVend=!(v&&v.ok);
   X.st="ok"; pintarCruz();
+  /* v6.8: guarda só os totais (sem nomes) para quem abre pelo link */
+  const conta=L=>({ n:L.length, ok:L.filter(g=>g.ok).length, duv:L.filter(g=>!g.ok&&g.duvs.length).length });
+  if(!X.r.semProp || !X.r.semVend) api({ action:"mkCruzGravar", P:conta(X.r.P), V:conta(X.r.V), semProp:X.r.semProp, semVend:X.r.semVend }).catch(()=>{});
 }
 function cruzar(contatos, propostas, vendas){
   const porTel={}, porMail={}, porNome={};
@@ -548,12 +585,17 @@ function cruzar(contatos, propostas, vendas){
 }
 function xInvestido(){ if(!metaOk()) return null; let g=0; ST.C.meta.dias.forEach(x=>{ if(!X_CONJ_FORA.test(x.sn||"")) g+=+x.g||0; }); return g; }
 function htmlCruz(){
-  const tit='<div class="tit"><span class="cond">Propostas e vendas que passaram pelas campanhas</span><em>campanhas para clientes e o site (sem a campanha de corretores) · sem repetir pessoas · clique para ver quem</em></div>';
+  const tit='<div class="tit"><span class="cond">Propostas e vendas que passaram pelas campanhas</span><em>campanhas para clientes e o site (sem a campanha de corretores) · sem repetir pessoas'+
+    (PUB? (X.pub&&X.pub.em? ' · totais de '+fmtDH(X.pub.em) : '') : ' · clique para ver quem')+'</em></div>';
   if(X.st!=="ok") return tit+(X.st==="erro"? '<div class="aviso erro">'+escA(X.erro)+' <button class="lnk" onclick="carregarCruz(true)">tentar de novo</button></div>' : '<div class="carregando">Cruzando as propostas e as vendas com os leads das campanhas…</div>');
-  const R=X.r, inv=xInvestido();
+  const inv=xInvestido(), vazio={n:0,ok:0,duv:0};
   const conta=L=>({ n:L.length, ok:L.filter(g=>g.ok).length, duv:L.filter(g=>!g.ok&&g.duvs.length).length });
-  const p=conta(R.P), v=conta(R.V);
-  const card=(tipo,rot,c,sub)=>'<button type="button" class="dest clic" onclick="abrirCruz(\''+tipo+'\')"><div class="r">'+rot+' ›</div><div class="n">'+c.ok+' de '+c.n+'</div><div class="p">'+sub+' · '+pctT(c.n? c.ok/c.n : 0)+(c.duv? ' · '+c.duv+' a conferir' : '')+'</div></button>';
+  let R, p, v;
+  if(PUB){ const z=X.pub||{}; R={ semProp:!z.P, semVend:!z.V }; p=z.P||vazio; v=z.V||vazio;
+    if(!z.P) X.erroProp="ainda sem leitura"; if(!z.V) X.erroVend="ainda sem leitura"; }
+  else { R=X.r; p=conta(R.P); v=conta(R.V); }
+  const card=(tipo,rot,c,sub)=>{ const dentro='<div class="r">'+rot+(PUB?'':' ›')+'</div><div class="n">'+c.ok+' de '+c.n+'</div><div class="p">'+sub+' · '+pctT(c.n? c.ok/c.n : 0)+(c.duv&&!PUB? ' · '+c.duv+' a conferir' : '')+'</div>';
+    return PUB? '<div class="dest" style="border-left:4px solid var(--verde)">'+dentro+'</div>' : '<button type="button" class="dest clic" onclick="abrirCruz(\''+tipo+'\')">'+dentro+'</button>'; };
   return tit+'<div class="destaques">'+
     (R.semProp? '<div class="dest"><div class="r">Propostas</div><div class="n">—</div><div class="p">'+escA(X.erroProp)+(/consegui/.test(X.erroProp)?' · <button class="lnk" onclick="X.st=\'\';carregarCruz(false)">tentar de novo</button>':'')+'</div></div>' : card("P","Propostas recebidas",p,"pessoas já tinham interagido"))+
     (R.semVend? '<div class="dest"><div class="r">Vendas</div><div class="n">—</div><div class="p">'+escA(X.erroVend)+(/consegui/.test(X.erroVend)?' · <button class="lnk" onclick="X.st=\'\';carregarCruz(false)">tentar de novo</button>':'')+'</div></div>' : card("V","Vendas do condomínio",v,"compradores já tinham interagido"))+
@@ -579,6 +621,56 @@ function abrirCruz(tipo){
   '</div></div>';
   let el=document.getElementById("card-anuncio"); if(!el){ el=document.createElement("div"); el.id="card-anuncio"; document.body.appendChild(el); }
   el.innerHTML=h; document.body.style.overflow="hidden"; const b=el.querySelector(".modal .btn"); b&&b.focus();
+}
+
+/* ===================== v6.8 (09/12/26) — COMPARTILHAR COM TERCEIRO =====================
+   ADM/MASTER gera um link desta página que abre sem login, vale 7 dias e mostra só números (mk11). */
+const SH={ links:null, novo:"", cancelando:"", gerando:false, erro:"" };
+function urlLink(chave){ return location.origin+location.pathname+"?link="+chave; }
+async function abrirCompartilhar(){ SH.novo=""; SH.erro=""; SH.cancelando=""; pintarCompartilhar(); await listarLinks(); }
+async function listarLinks(){ const r=await api({action:"mkLinkListar"}); if(!r.ok){ SH.erro=msgErro(r.erro); SH.links=[]; } else SH.links=r.links||[]; pintarCompartilhar(); }
+async function gerarLink(){
+  if(SH.gerando) return; SH.gerando=true; pintarCompartilhar();
+  const para=($("#sh-para")||{}).value||"";
+  const r=await api({action:"mkLinkCriar", para});
+  SH.gerando=false;
+  if(!r.ok){ SH.erro=msgErro(r.erro); pintarCompartilhar(); return; }
+  SH.novo=r.chave; SH.erro=""; await listarLinks(); copiarLink(r.chave);
+}
+async function copiarLink(chave){
+  const txt=urlLink(chave);
+  try{ await navigator.clipboard.writeText(txt); toast("Link copiado."); }
+  catch(e){ const ta=document.createElement("textarea"); ta.value=txt; document.body.appendChild(ta); ta.select(); try{document.execCommand("copy");}catch(x){} ta.remove(); toast("Link copiado."); }
+}
+async function cancelarLink(chave){
+  if(SH.cancelando!==chave){ SH.cancelando=chave; pintarCompartilhar(); return; }   // 1º clique pede confirmação
+  const r=await api({action:"mkLinkCancelar", chave});
+  SH.cancelando="";
+  if(!r.ok){ toast(msgErro(r.erro), true); return; }
+  if(SH.novo===chave) SH.novo="";
+  toast("Link cancelado — quem tinha não abre mais."); await listarLinks();
+}
+function pintarCompartilhar(){
+  const dt=ms=>new Date(ms).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+  const lista=SH.links==null? '<div class="carregando">Lendo os links…</div>' : !SH.links.length? '<p class="dica">Nenhum link ativo.</p>' :
+    '<ul class="sh-lista">'+SH.links.map(l=>'<li'+(l.chave===SH.novo?' class="novo"':'')+'><div style="min-width:0"><b>'+escA(l.para||"(sem nome)")+'</b>'+
+      '<div class="muted">criado por '+escA(l.por||"?")+' em '+fmtDH(l.em)+' · vence '+dt(l.exp)+'</div></div>'+
+      '<div class="sh-bt"><button class="btn" onclick="copiarLink(\''+l.chave+'\')">Copiar</button>'+
+      '<button class="btn'+(SH.cancelando===l.chave?' perigo':'')+'" onclick="cancelarLink(\''+l.chave+'\')">'+(SH.cancelando===l.chave?'Confirmar cancelamento':'Cancelar')+'</button></div></li>').join("")+'</ul>';
+  const h='<div class="modal-fundo" onclick="if(event.target===this)fecharCard()"><div class="modal" role="dialog" aria-modal="true" aria-label="Compartilhar">'+
+    '<div class="modal-cab"><div style="min-width:0"><div class="r-tipo">Link para alguém de fora</div><div class="cond" style="font-size:22px;font-weight:800;line-height:1.1">Compartilhar a Análise de Marketing</div>'+
+    '<div class="dica">Quem abrir vê só os números — campanhas, anúncios, conjuntos, funil, custos e os totais de propostas e vendas. Sem nome, telefone ou e-mail dos leads e sem a aba Redirecionamento. Abre sem login e vale 7 dias.</div></div>'+
+    '<button class="btn" onclick="fecharCard()" aria-label="Fechar">✕</button></div>'+
+    '<div class="sh-form"><label for="sh-para">Para quem (aparece no topo da página)</label><input id="sh-para" type="text" maxlength="80" placeholder="ex.: Grifo Propaganda">'+
+    '<button class="btn pri" onclick="gerarLink()"'+(SH.gerando?' disabled':'')+'>'+(SH.gerando?'Gerando…':'Gerar link de 7 dias')+'</button></div>'+
+    (SH.erro? '<div class="aviso erro" style="margin-top:10px">'+escA(SH.erro)+'</div>' : '')+
+    (SH.novo? '<div class="sh-novo"><div class="muted">Link novo (já copiado):</div><input type="text" readonly value="'+escA(urlLink(SH.novo))+'" onclick="this.select()" aria-label="Link novo"></div>' : '')+
+    '<h4 class="xh">Links ativos</h4>'+lista+
+  '</div></div>';
+  let el=document.getElementById("card-anuncio"); if(!el){ el=document.createElement("div"); el.id="card-anuncio"; document.body.appendChild(el); }
+  const para=($("#sh-para")||{}).value||"";
+  el.innerHTML=h; document.body.style.overflow="hidden";
+  const i=$("#sh-para"); if(i){ i.value=SH.gerando? para : (SH.novo? "" : para); }
 }
 
 /* ===================== META (v6) ===================== */
@@ -752,7 +844,7 @@ async function classificar(k, tipo, nome, el){
 function filtroPeriodo(){
   const op=[["tudo","Tudo"],["30","30 dias"],["15","15 dias"],["7","7 dias"]];
   return '<div class="filtros"><div class="sub" role="group" aria-label="Período">'+op.map(([v,r])=>'<button class="chipb" aria-pressed="'+(ST.periodo===v)+'" onclick="ST.periodo=\''+v+'\';desenharCampanhas()">'+r+'</button>').join("")+'</div>'+
-    '<span class="hspace"></span><a class="btn peq" href="'+escA(ST.C.planilha)+'" target="_blank" rel="noopener">Abrir planilha ↗</a><button class="btn peq" onclick="carregarCampanhas(true)">↻ Atualizar</button></div>';
+    '<span class="hspace"></span>'+(PUB? '' : '<a class="btn peq" href="'+escA(ST.C.planilha)+'" target="_blank" rel="noopener">Abrir planilha ↗</a>')+'<button class="btn peq" onclick="carregarCampanhas(true)">↻ Atualizar</button></div>';
 }
 function desenharCampanhas(listaAberta){
   const C=ST.C; if(!C) return; ST._cards=[]; ST._paradas=[];
@@ -770,7 +862,7 @@ function desenharCampanhas(listaAberta){
     h+='<div class="painel"><div class="tit"><span class="cond">Desempenho dos anúncios</span><em>clique no anúncio para ver a capa, o custo e a captação dia a dia</em></div>'+legenda()+tabelaGrupo("ad",soMeta(grupos(leads,"ad",F),F,"ad"),"Anúncio")+'</div>';
     h+='<div class="painel"><div class="tit"><span class="cond">Desempenho dos conjuntos</span><em>clique no conjunto para ver os anúncios dele</em></div>'+tabelaGrupo("set",soMeta(grupos(leads,"adset",F),F,"adset"),"Conjunto")+'</div>';
     h+='<div class="painel"><div class="tit"><span class="cond">Leads por dia</span></div>'+legenda()+graficoDias(leads)+'</div>';
-    h+='<div class="painel">'+listaLeads(leads)+'</div>';
+    if(!PUB) h+='<div class="painel">'+listaLeads(leads)+'</div>';   // v6.8: o link não mostra a lista de leads
   }
   $("#sec-camp").innerHTML=h;
   if(listaAberta){ const d=$("#sec-camp details.lista"); if(d) d.open=true; }
@@ -778,6 +870,7 @@ function desenharCampanhas(listaAberta){
 }
 function infoHyper(){
   const C=ST.C, r=C.robo, M=C.meta;
+  if(PUB) return '<p class="dica" style="margin-top:10px">Classificação dos leads (HyperFlow) de '+fmtDH(C.hyperAtualizado)+' · Meta: gastos lidos em '+fmtDH(M&&M.lidoEm)+'</p>';   // v6.8: link sem detalhes internos
   let t='Classificação da HyperFlow atualizada em <b>'+fmtDH(C.hyperAtualizado)+'</b>';
   if(r) t+=' · robô do servidor: '+(r.ok?'última rodada ':'<b style="color:var(--div)">falhou</b> ')+fmtDH(r.em)+(r.ok?'':' — '+escA(r.msg));
   const h=horas(C.hyperAtualizado);
@@ -1127,7 +1220,10 @@ async function desfazer(i){
 }
 
 /* ===================== início ===================== */
-irPara(location.hash==="#red"?"red":"camp");
+/* v6.8: modo link (sem login) × compartilhar (ADM/MASTER) */
+if(PUB){ $("#abas-sec").classList.add("hide"); $("#btn-portal").classList.add("hide"); $("#hsub").textContent="Campanhas da Meta · visualização compartilhada"; }
+else if(ehAdmTela()) $("#btn-compartilhar").classList.remove("hide");
+irPara(!PUB && location.hash==="#red"?"red":"camp");
 </script>
 <script src="natal.js?v=4" defer></script>
 </body>
