@@ -294,7 +294,7 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
  * Servidor: apps-script/MarketingLeads.gs (PORTAL-LEITURA). Acesso:
  * "ANÁLISE DE MARKETING" na coluna ACESSOS do LOGINS (ADM/MASTER sempre).
  * ============================================================================ */
-const PAGINA_VERSAO = "v6.6";
+const PAGINA_VERSAO = "v6.7";
 const SESS = exigirSessao();
 const $ = s => document.querySelector(s);
 const escA = s => String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -470,6 +470,9 @@ function abrirParadas(i){
    Telefone igual com 1º nome diferente, ou só nome parecido, vai para "a conferir" e não entra na conta.
    Custo: investido em TODAS as campanhas da conta na Meta ÷ propostas / vendas que passaram pelas campanhas. */
 const X={ st:"", r:null, erro:"" };
+/* v6.7 (09/12, Morais): a 1ª campanha (aba Página1, conjunto "CORRETORES - Canedo 17km") foi para CORRETORES — não entra
+   nem no cruzamento nem no investido do custo por proposta/venda. */
+const X_ABAS_FORA=["Página1"], X_CONJ_FORA=/CORRETOR/i;
 const xNome=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().replace(/[^A-Z ]/g," ").replace(/\s+/g," ").trim();
 const X_STOP=new Set(["DE","DA","DO","DOS","DAS","E"]);
 const xTok=s=>xNome(s).split(" ").filter(t=>t&&!X_STOP.has(t));
@@ -486,7 +489,7 @@ async function carregarCruz(forcar){
   X.st="carregando"; pintarCruz();
   const [c,p,v]=await Promise.all([api({action:"mkContatos",forcar:!!forcar}), api({action:"simsPropostas"}), api({action:"simsVendasCond"})]);
   if(!c.ok){ X.st="erro"; X.erro= c.erro==="ACAO_DESCONHECIDA"? "Falta publicar a versão nova do Apps Script (mk9)." : msgErro(c.erro); pintarCruz(); return; }
-  X.r=cruzar(c.contatos||[], p&&p.propostas? p.propostas : null, v&&v.ok&&Array.isArray(v.linhas)? v.linhas : null);
+  X.r=cruzar((c.contatos||[]).filter(x=>!X_ABAS_FORA.includes(x.aba)), p&&p.propostas? p.propostas : null, v&&v.ok&&Array.isArray(v.linhas)? v.linhas : null);
   X.r.semProp=!(p&&p.propostas); X.r.semVend=!(v&&v.ok);
   X.st="ok"; pintarCruz();
 }
@@ -536,9 +539,9 @@ function cruzar(contatos, propostas, vendas){
         info: "Unid. "+(xVal(l,"UNIDADE")||"?")+" · venda "+fmtD(dv), pessoas: pes }; })) : [];
   return { P, V, contatos: contatos.length };
 }
-function xInvestido(){ if(!metaOk()) return null; let g=0; ST.C.meta.dias.forEach(x=>{ g+=+x.g||0; }); return g; }
+function xInvestido(){ if(!metaOk()) return null; let g=0; ST.C.meta.dias.forEach(x=>{ if(!X_CONJ_FORA.test(x.sn||"")) g+=+x.g||0; }); return g; }
 function htmlCruz(){
-  const tit='<div class="tit"><span class="cond">Propostas e vendas que passaram pelas campanhas</span><em>todas as campanhas e o site · sem repetir pessoas · clique para ver quem</em></div>';
+  const tit='<div class="tit"><span class="cond">Propostas e vendas que passaram pelas campanhas</span><em>campanhas para clientes e o site (sem a campanha de corretores) · sem repetir pessoas · clique para ver quem</em></div>';
   if(X.st!=="ok") return tit+(X.st==="erro"? '<div class="aviso erro">'+escA(X.erro)+' <button class="lnk" onclick="carregarCruz(true)">tentar de novo</button></div>' : '<div class="carregando">Cruzando as propostas e as vendas com os leads das campanhas…</div>');
   const R=X.r, inv=xInvestido();
   const conta=L=>({ n:L.length, ok:L.filter(g=>g.ok).length, duv:L.filter(g=>!g.ok&&g.duvs.length).length });
@@ -547,8 +550,8 @@ function htmlCruz(){
   return tit+'<div class="destaques">'+
     (R.semProp? '<div class="dest"><div class="r">Propostas</div><div class="n">—</div><div class="p">sem acesso às propostas</div></div>' : card("P","Propostas recebidas",p,"pessoas já tinham interagido"))+
     (R.semVend? '<div class="dest"><div class="r">Vendas</div><div class="n">—</div><div class="p">sem acesso às vendas</div></div>' : card("V","Vendas do condomínio",v,"compradores já tinham interagido"))+
-    (inv!=null? '<div class="dest custo"><div class="r">Custo por proposta das campanhas</div><div class="n">'+fmtR(p.ok? inv/p.ok : null)+'</div><div class="p">'+fmtR(inv)+' investidos em todas as campanhas ÷ '+p.ok+'</div></div>'+
-                '<div class="dest custo"><div class="r">Custo por venda das campanhas</div><div class="n">'+fmtR(v.ok? inv/v.ok : null)+'</div><div class="p">'+fmtR(inv)+' investidos em todas as campanhas ÷ '+v.ok+'</div></div>' : '')+
+    (inv!=null? '<div class="dest custo"><div class="r">Custo por proposta das campanhas</div><div class="n">'+fmtR(p.ok? inv/p.ok : null)+'</div><div class="p">'+fmtR(inv)+' investidos nas campanhas para clientes ÷ '+p.ok+'</div></div>'+
+                '<div class="dest custo"><div class="r">Custo por venda das campanhas</div><div class="n">'+fmtR(v.ok? inv/v.ok : null)+'</div><div class="p">'+fmtR(inv)+' investidos nas campanhas para clientes ÷ '+v.ok+'</div></div>' : '')+
   '</div>';
 }
 function pintarCruz(){ const el=document.getElementById("cruz"); if(el) el.innerHTML=htmlCruz(); }
@@ -561,11 +564,11 @@ function abrirCruz(tipo){
   const tab=(gs,lista)=>'<div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th>'+(tipo==="P"?"Propostas":"Venda")+'</th><th>Onde interagiu</th><th>Antes da '+(tipo==="P"?"1ª proposta":"venda")+'?</th></tr></thead><tbody>'+gs.map(g=>linha(g,lista(g))).join("")+'</tbody></table></div>';
   const h='<div class="modal-fundo" onclick="if(event.target===this)fecharCard()"><div class="modal" role="dialog" aria-modal="true" aria-label="'+nome+' × campanhas">'+
     '<div class="modal-cab"><div style="min-width:0"><div class="r-tipo">Passaram pelas campanhas</div><div class="cond" style="font-size:22px;font-weight:800;line-height:1.1">'+nome+'</div>'+
-    '<div class="dica">'+sim.length+' de '+L.length+' pessoas · '+X.r.contatos+' contatos lidos em todas as abas da planilha de leads</div></div><button class="btn" onclick="fecharCard()" aria-label="Fechar">✕</button></div>'+
+    '<div class="dica">'+sim.length+' de '+L.length+' pessoas · '+X.r.contatos+' contatos das campanhas para clientes, do site e dos repassados às imobiliárias</div></div><button class="btn" onclick="fecharCard()" aria-label="Fechar">✕</button></div>'+
     (sim.length? tab(sim,g=>g.bates) : '<p class="dica">Ninguém bateu com os leads das campanhas.</p>')+
     (duv.length? '<h4 class="xh">A conferir ('+duv.length+') — não entram na conta</h4>'+tab(duv,g=>g.duvs) : '')+
     (nao.length? '<details class="lista" style="margin-top:12px"><summary>▸ Sem interação com as campanhas ('+nao.length+')</summary><p class="dica" style="margin-top:8px">'+nao.map(g=>escA(g.nome)).join(" · ")+'</p></details>' : '')+
-    '<p class="dica" style="margin-top:10px">Bate por telefone, e-mail ou nome completo do proponente, cônjuge e 2º/3º comprador. Telefone e e-mail de corretor não contam. "Antes" = o 1º contato com a campanha foi até o dia da '+(tipo==="P"?"1ª proposta":"venda")+'.</p>'+
+    '<p class="dica" style="margin-top:10px">Não entra a 1ª campanha (Página1), que foi para corretores — nem os contatos, nem o investido. Bate por telefone, e-mail ou nome completo do proponente, cônjuge e 2º/3º comprador. Telefone e e-mail de corretor não contam. "Antes" = o 1º contato com a campanha foi até o dia da '+(tipo==="P"?"1ª proposta":"venda")+'.</p>'+
   '</div></div>';
   let el=document.getElementById("card-anuncio"); if(!el){ el=document.createElement("div"); el.id="card-anuncio"; document.body.appendChild(el); }
   el.innerHTML=h; document.body.style.overflow="hidden"; const b=el.querySelector(".modal .btn"); b&&b.focus();

@@ -104,7 +104,7 @@
  *      ACESSOS e marcar em quem usa (Hudson, marketing).
  *************************************************************************/
 
-var MK_VERSAO = "mk9";
+var MK_VERSAO = "mk10";
 var MK_ACESSO = "ANÁLISE DE MARKETING";
 var MK_FUSO = "America/Sao_Paulo";
 
@@ -957,7 +957,7 @@ function mkEventoTestar() {
    Para cruzar as propostas e as vendas do condomínio com quem já tinha interagido com as campanhas.
    Lê todas as abas da planilha de marketing (menos HYPERFLOW e ENVIOS PORTAL), acha a linha de cabeçalho
    (nas 10 primeiras) e devolve { aba, t, nome, k (DDD + 8 dígitos), e (e-mail), ad }. Cache de 10 min. */
-var MK_CACHE_CONTATOS = "mk_contatos_v1";
+var MK_CACHE_CONTATOS = "mk_contatos_v2";
 function mkContatos_(forcar) {
   var cache = CacheService.getScriptCache();
   if (!forcar) { var c = mkCacheLer_(cache, MK_CACHE_CONTATOS); if (c) return c; }
@@ -971,6 +971,7 @@ function mkContatos_(forcar) {
     for (var r = 0; r < Math.min(10, v.length); r++) {
       var cab = v[r].map(String);
       var n = mkCol_(cab, ["nome", "full_name", "cliente"]), t = mkCol_(cab, ["telefone", "phone_number", "whatsapp", "celular"]);
+      if (n >= 0 && t < 0) t = mkColTelefone_(v.slice(r));   // mk10: aba Site (coluna do WhatsApp achada pelos números)
       if (n >= 0 && t >= 0) { h = r; iN = n; iT = t; iE = mkCol_(cab, ["email", "e-mail"]); iD = mkCol_(cab, ["created_time", "data/hora", "data"]); iAd = mkCol_(cab, ["ad_name"]); break; }
     }
     if (h < 0) return;
