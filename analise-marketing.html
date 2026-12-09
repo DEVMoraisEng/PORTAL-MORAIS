@@ -294,7 +294,7 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
  * Servidor: apps-script/MarketingLeads.gs (PORTAL-LEITURA). Acesso:
  * "ANÁLISE DE MARKETING" na coluna ACESSOS do LOGINS (ADM/MASTER sempre).
  * ============================================================================ */
-const PAGINA_VERSAO = "v6.7";
+const PAGINA_VERSAO = "v6.7.1";
 const SESS = exigirSessao();
 const $ = s => document.querySelector(s);
 const escA = s => String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -487,7 +487,14 @@ function xRotAba(a){ return a==="Site"? "Site" : a==="LEADS CLIENTES"? "Repassad
 async function carregarCruz(forcar){
   if(X.st==="carregando") return;
   X.st="carregando"; pintarCruz();
-  const [c,p,v]=await Promise.all([api({action:"mkContatos",forcar:!!forcar}), api({action:"simsPropostas"}), api({action:"simsVendasCond"})]);
+  let [c,p,v]=await Promise.all([api({action:"mkContatos",forcar:!!forcar}), api({action:"simsPropostas"}), api({action:"simsVendasCond"})]);
+  /* v6.7: as 3 leituras juntas às vezes falham (Notion/Google intermitente) — quem falhou é refeito 1 vez, em sequência */
+  const semPerm=r=>/SEM_PERMISSAO|NAO_AUTORIZADO|ACESSO/i.test(String(r&&r.erro||""));
+  if(!c.ok && !semPerm(c)) c=await api({action:"mkContatos",forcar:!!forcar});
+  if(!(p&&p.propostas) && !semPerm(p)) p=await api({action:"simsPropostas"});
+  if(!(v&&v.ok) && !semPerm(v)) v=await api({action:"simsVendasCond"});
+  X.erroProp= p&&p.propostas? "" : semPerm(p)? "sem acesso às propostas" : "não consegui ler as propostas";
+  X.erroVend= v&&v.ok? "" : semPerm(v)? "sem acesso às vendas" : "não consegui ler as vendas";
   if(!c.ok){ X.st="erro"; X.erro= c.erro==="ACAO_DESCONHECIDA"? "Falta publicar a versão nova do Apps Script (mk9)." : msgErro(c.erro); pintarCruz(); return; }
   X.r=cruzar((c.contatos||[]).filter(x=>!X_ABAS_FORA.includes(x.aba)), p&&p.propostas? p.propostas : null, v&&v.ok&&Array.isArray(v.linhas)? v.linhas : null);
   X.r.semProp=!(p&&p.propostas); X.r.semVend=!(v&&v.ok);
@@ -548,10 +555,10 @@ function htmlCruz(){
   const p=conta(R.P), v=conta(R.V);
   const card=(tipo,rot,c,sub)=>'<button type="button" class="dest clic" onclick="abrirCruz(\''+tipo+'\')"><div class="r">'+rot+' ›</div><div class="n">'+c.ok+' de '+c.n+'</div><div class="p">'+sub+' · '+pctT(c.n? c.ok/c.n : 0)+(c.duv? ' · '+c.duv+' a conferir' : '')+'</div></button>';
   return tit+'<div class="destaques">'+
-    (R.semProp? '<div class="dest"><div class="r">Propostas</div><div class="n">—</div><div class="p">sem acesso às propostas</div></div>' : card("P","Propostas recebidas",p,"pessoas já tinham interagido"))+
-    (R.semVend? '<div class="dest"><div class="r">Vendas</div><div class="n">—</div><div class="p">sem acesso às vendas</div></div>' : card("V","Vendas do condomínio",v,"compradores já tinham interagido"))+
-    (inv!=null? '<div class="dest custo"><div class="r">Custo por proposta das campanhas</div><div class="n">'+fmtR(p.ok? inv/p.ok : null)+'</div><div class="p">'+fmtR(inv)+' investidos nas campanhas para clientes ÷ '+p.ok+'</div></div>'+
-                '<div class="dest custo"><div class="r">Custo por venda das campanhas</div><div class="n">'+fmtR(v.ok? inv/v.ok : null)+'</div><div class="p">'+fmtR(inv)+' investidos nas campanhas para clientes ÷ '+v.ok+'</div></div>' : '')+
+    (R.semProp? '<div class="dest"><div class="r">Propostas</div><div class="n">—</div><div class="p">'+escA(X.erroProp)+(/consegui/.test(X.erroProp)?' · <button class="lnk" onclick="X.st=\'\';carregarCruz(false)">tentar de novo</button>':'')+'</div></div>' : card("P","Propostas recebidas",p,"pessoas já tinham interagido"))+
+    (R.semVend? '<div class="dest"><div class="r">Vendas</div><div class="n">—</div><div class="p">'+escA(X.erroVend)+(/consegui/.test(X.erroVend)?' · <button class="lnk" onclick="X.st=\'\';carregarCruz(false)">tentar de novo</button>':'')+'</div></div>' : card("V","Vendas do condomínio",v,"compradores já tinham interagido"))+
+    (inv!=null? '<div class="dest custo"><div class="r">Custo por proposta das campanhas</div><div class="n">'+fmtR(p.ok? inv/p.ok : null)+'</div><div class="p">'+fmtR(inv)+' investidos nas campanhas para clientes'+(R.semProp?'':' ÷ '+p.ok)+'</div></div>'+
+                '<div class="dest custo"><div class="r">Custo por venda das campanhas</div><div class="n">'+fmtR(v.ok? inv/v.ok : null)+'</div><div class="p">'+fmtR(inv)+' investidos nas campanhas para clientes'+(R.semVend?'':' ÷ '+v.ok)+'</div></div>' : '')+
   '</div>';
 }
 function pintarCruz(){ const el=document.getElementById("cruz"); if(el) el.innerHTML=htmlCruz(); }
