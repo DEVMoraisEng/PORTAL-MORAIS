@@ -600,3 +600,21 @@ test("lerCodigoFluxo: PDF sem código, cortado ou estragado diz o que fazer", ()
   assert.match(F.lerCodigoFluxo("[[FXP1:abc").erro, /cortado/);
   assert.match(F.lerCodigoFluxo("[[FXP1:%%%:FXP1]]").erro, /Não consegui ler/);
 });
+
+/* 09/12/2026 (Gustavo): "Usar FGTS para abater sinal" — marcado, o FGTS conta no valor do sinal (o mínimo) */
+test("FGTS abate o sinal: sem a marca trava no mínimo; com a marca o FGTS conta e a marca fica gravada", () => {
+  const p = F.doPadrao(gavetas, 0, null);
+  const pre = p.linhas.find((l) => l.t === "pre");
+  /* sinal de 1.000 só no ato; os 9.000 vão para a última pré-chaves (FGTS de 15.000 da proposta) */
+  const linhas = p.linhas.filter((l) => l.t !== "sinal" || l.d === "2026-10-30")
+    .map((l) => l.t === "sinal" ? Object.assign({}, l, { v: 1000 }) : l === pre ? Object.assign({}, l, { u: l.v + 9000 }) : l);
+  const sem = Object.assign({}, p, { linhas });
+  const e1 = F.validar(sem, p).erros.join(";");
+  assert.match(e1, /O sinal \(com a reserva e a permuta\) não pode ficar abaixo do mínimo: R\$ 10\.000,00 — ou marque Usar FGTS para abater o sinal/);
+  const com = Object.assign({}, sem, { fgtsNoSinal: true });
+  assert.doesNotMatch(F.validar(com, p).erros.join(";"), /abaixo do mínimo/);
+  assert.equal(F.sinalCom(com), 16000);
+  assert.equal(F.sinalCom(sem), 1000);
+  assert.equal(F.ler(F.serializar(com)).fgtsNoSinal, true);
+  assert.equal(F.ler(F.serializar(sem)).fgtsNoSinal, undefined);
+});

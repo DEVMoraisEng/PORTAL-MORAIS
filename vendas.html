@@ -640,27 +640,46 @@ html[data-tema="escuro"] .pn-alerta.vermelho{color:#ff8a7a}html[data-tema="escur
   .cd-cardbox .vb-conf .dz-corr .dz-rot{flex:0 0 auto!important}
   .cd-cardbox .vb-conf .dz-corr input,.cd-cardbox .vb-conf .dz-corr select{width:100%;flex:1 1 auto!important}
   .cd-cardbox .vb-conf div[style*="overflow-x"],.cd-cardbox .vb-fin div[style*="overflow-x"]{overflow-x:visible!important}
-  /* 31/10/2026 (PR do prazo 24/36/48): o editor do Alterar fluxo também vira blocos — cada linha em duas colunas, o
-     nome do campo em cima (pela posição da coluna: tipo, ↻, valor, qtde, 1ª data, a cada, última, descrição, total, ✕;
-     14/11: entrou a coluna Última) */
+  /* 09/12/2026 (Gustavo: "melhore essa visualização, ta horrível"): no celular cada parcela é um cartão compacto —
+     tipo + botões (só ícone) no topo; valor e quantidade; 1ª data e intervalo; descrição; rodapé "última parcela · total".
+     Financiamento, FGTS, subsídio e reserva (tr.vb-fx-fixo) viram uma linha só: nome e total (o financiamento mostra o
+     campo do valor). Colunas: tipo, ↻, valor, qtde, 1ª data, a cada, última, descrição, total, ações. */
   .cd-cardbox .vb-fx-tab{overflow-x:visible!important}
   .cd-cardbox .tbl-fx thead{display:none}
   .cd-cardbox .tbl-fx,.cd-cardbox .tbl-fx tbody{display:block;width:100%}
-  .cd-cardbox .tbl-fx tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;border:1.5px solid var(--border2);border-radius:10px;padding:8px 10px;margin:0 0 8px;background:var(--sup)}
-  .cd-cardbox .tbl-fx td{display:block;padding:0!important;border:0!important;text-align:left!important;min-width:0;background:transparent!important}
+  /* flex com quebra: 1ª linha tipo + ↻ + 🔒/✕ no tamanho natural; o tr::before (order 2) força a quebra; depois os
+     campos dois a dois, a descrição inteira e o rodapé */
+  .cd-cardbox .tbl-fx tr{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;border:1px solid var(--border2);border-radius:12px;padding:10px;margin:0 0 10px;background:var(--sup)}
+  .cd-cardbox .tbl-fx tr::before{content:"";order:2;flex:0 0 100%;height:0}
+  .cd-cardbox .tbl-fx td{display:block;padding:0!important;border:0!important;text-align:left!important;min-width:0;background:transparent!important;order:3;flex:1 1 calc(50% - 4px)}
   .cd-cardbox .tbl-fx td:empty{display:none}
-  .cd-cardbox .tbl-fx td:nth-child(1),.cd-cardbox .tbl-fx td:nth-child(8){grid-column:1/-1}
-  .cd-cardbox .tbl-fx td:nth-child(n+3):nth-child(-n+9)::before{display:block;font-size:10.5px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.04em}
-  .cd-cardbox .tbl-fx td:nth-child(3)::before{content:"Valor de cada (R$)"}
-  .cd-cardbox .tbl-fx td:nth-child(4)::before{content:"Qtde"}
+  .cd-cardbox .tbl-fx td:nth-child(1){order:1;flex:1 1 0}
+  .cd-cardbox .tbl-fx td:nth-child(2){order:1;flex:0 0 auto}
+  .cd-cardbox .tbl-fx td:nth-child(10){order:1;flex:0 0 auto;display:flex;gap:6px}
+  .cd-cardbox .tbl-fx td:nth-child(8){order:4;flex-basis:100%}
+  .cd-cardbox .tbl-fx td:nth-child(7),.cd-cardbox .tbl-fx td:nth-child(9){order:5;padding-top:8px!important;border-top:1px dashed var(--border2)!important}
+  .cd-cardbox .tbl-fx td:nth-child(9){text-align:right!important;font-weight:700;font-size:15px}
+  .cd-cardbox .tbl-fx td:nth-child(7){font-weight:600}
+  .cd-cardbox .tbl-fx td:nth-child(n+3):nth-child(-n+9)::before{display:block;font-size:12px;font-weight:600;color:var(--text3);margin-bottom:3px}
+  .cd-cardbox .tbl-fx td:nth-child(3)::before{content:"Valor de cada"}
+  .cd-cardbox .tbl-fx td:nth-child(4)::before{content:"Quantidade"}
   .cd-cardbox .tbl-fx td:nth-child(5)::before{content:"1ª data"}
   .cd-cardbox .tbl-fx td:nth-child(6)::before{content:"A cada (meses)"}
-  .cd-cardbox .tbl-fx td:nth-child(7)::before{content:"Última"}
+  .cd-cardbox .tbl-fx td:nth-child(7)::before{content:"Última parcela"}
   .cd-cardbox .tbl-fx td:nth-child(8)::before{content:"Descrição"}
   .cd-cardbox .tbl-fx td:nth-child(9)::before{content:"Total"}
-  .cd-cardbox .tbl-fx td input,.cd-cardbox .tbl-fx td select{width:100%!important;min-width:0!important;box-sizing:border-box}
-  /* 26/11/2026: 🔒 e ✕ da linha com alvo de toque de 44 px no celular (eram 29x34) */
-  .cd-cardbox .tbl-fx td.vb-fx-acoes .bt{min-width:44px;min-height:44px}
+  .cd-cardbox .tbl-fx td input,.cd-cardbox .tbl-fx td select{width:100%!important;min-width:0!important;box-sizing:border-box;font-size:16px;min-height:44px}
+  .cd-cardbox .tbl-fx td.vb-fx-acoes .bt,.cd-cardbox .tbl-fx td:nth-child(2) .bt{min-width:44px!important;min-height:44px;padding:0 8px!important;margin:0}
+  .cd-cardbox .tbl-fx .bt-txt{display:none!important}
+  /* linhas fixas: nome à esquerda, total à direita, sem os campos vazios (o financiamento mostra o campo do valor) */
+  .cd-cardbox .tbl-fx tr.vb-fx-fixo{align-items:center;padding:8px 10px;background:var(--bg2)}
+  .cd-cardbox .tbl-fx tr.vb-fx-fixo td{display:none}
+  .cd-cardbox .tbl-fx tr.vb-fx-fixo td:nth-child(1){display:block}
+  .cd-cardbox .tbl-fx tr.vb-fx-fixo td:nth-child(9){display:block;order:1;flex:0 0 auto;padding-top:0!important;border-top:0!important}
+  .cd-cardbox .tbl-fx tr.vb-fx-fixo td:nth-child(9)::before{content:none}
+  .cd-cardbox .tbl-fx tr.vb-fx-fixo td.vb-fx-fin{display:block;flex-basis:100%}
+  .cd-cardbox .tbl-fx tr.vb-fx-fixo td.vb-fx-fin::before{content:"Valor do financiamento"}
+  .cd-cardbox .tbl-fx tr.vb-fx-fixo td:nth-child(10):not(:empty){display:flex}
 }
 /* 31/10/2026 (dono): no cartão do condomínio o contrato aparece só como "Contrato gerado", sem o nome do arquivo */
 .cd-cardbox .vb-ct .dz-arq-nome{display:none}
@@ -670,11 +689,15 @@ html[data-tema="escuro"] .pn-alerta.vermelho{color:#ff8a7a}html[data-tema="escur
 .cd-cardbox .tbl-fx{table-layout:fixed;width:100%}
 .cd-cardbox .tbl-fx th,.cd-cardbox .tbl-fx td{padding:4px 3px;vertical-align:top;overflow-wrap:anywhere}
 /* 04/11: a última coluna leva 🔒 + ✕ lado a lado (fluxo guiado) — 11%, tirados do tipo, da descrição e do total */
-.cd-cardbox .tbl-fx th:nth-child(1){width:14%}.cd-cardbox .tbl-fx th:nth-child(2){width:5%}.cd-cardbox .tbl-fx th:nth-child(3){width:12%}
+.cd-cardbox .tbl-fx th:nth-child(1){width:14%}.cd-cardbox .tbl-fx th:nth-child(2){width:4%}.cd-cardbox .tbl-fx th:nth-child(3){width:12%}
 /* 26/11/2026 (financeiro: o ✕ aparecia como "…" e o "(meses)" deixava o ")" sozinho): a última coluna passa a 13% (🔒 + ✕
    de 32 px cada), tirados da 1ª data, da última e do total; o título "A cada" quebra antes de "(meses)" */
-.cd-cardbox .tbl-fx th:nth-child(4){width:7%}.cd-cardbox .tbl-fx th:nth-child(5){width:14%}.cd-cardbox .tbl-fx th:nth-child(6){width:6%}
-.cd-cardbox .tbl-fx th:nth-child(7){width:9%}.cd-cardbox .tbl-fx th:nth-child(8){width:9%}.cd-cardbox .tbl-fx th:nth-child(9){width:11%}.cd-cardbox .tbl-fx th:nth-child(10){width:13%}
+/* 09/12/2026 (Gustavo: "cabem 23" e "25/10/20…" cortados, "R$ / 244.800,00" partido): Qtde, Última e Total ganham,
+   tirados do ↻ e da última coluna; título só quebra entre palavras */
+.cd-cardbox .tbl-fx th:nth-child(4){width:8%}.cd-cardbox .tbl-fx th:nth-child(5){width:14%}.cd-cardbox .tbl-fx th:nth-child(6){width:7%}
+.cd-cardbox .tbl-fx th:nth-child(7){width:10%}.cd-cardbox .tbl-fx th:nth-child(8){width:9%}.cd-cardbox .tbl-fx th:nth-child(9){width:12%}.cd-cardbox .tbl-fx th:nth-child(10){width:10%}
+.cd-cardbox .tbl-fx th{overflow-wrap:normal;word-break:normal}
+.cd-cardbox .tbl-fx td:nth-child(2) .bt{padding-left:4px;padding-right:4px;min-width:0}
 /* sem nowrap: se a coluna apertar, o ✕ desce para baixo do 🔒 em vez de ser cortado */
 .tbl-fx .vb-fx-th-un{white-space:nowrap;font-weight:600}
 .cd-cardbox .tbl-fx td input,.cd-cardbox .tbl-fx td select{width:100%!important;min-width:0!important;box-sizing:border-box}
@@ -1467,10 +1490,10 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 <script src="app.js?v=47"></script>
 <script src="atv-contadores.js?v=1"></script>
 <script src="venda/painel-casa.js?v=13"></script>
-<script src="venda/FluxoLivre.js?v=30"></script><!-- 29/10: Alterar fluxo -->
+<script src="venda/FluxoLivre.js?v=31"></script><!-- 29/10: Alterar fluxo -->
 <script src="venda/quadro-fluxo.js?v=1"></script><!-- 31/10: quadro do pro soluto segue o fluxo alterado -->
 <script src="venda/Antecipacao.js?v=1"></script><!-- 31/10: Antecipação — a conta roda no navegador -->
-<script src="venda-dossie.js?v=112"></script>
+<script src="venda-dossie.js?v=113"></script>
 <script src="venda/contrato-vendida.js?v=4"></script>
 <script src="venda/atualizar-venda.js?v=1"></script><!-- 07/11: Atualizar venda pela proposta -->
 <script src="venda/reserva-prazo-ui.js?v=1"></script><!-- 12/11: faixa "a reserva cai amanhã" -->

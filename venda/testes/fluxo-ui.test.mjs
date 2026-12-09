@@ -89,11 +89,11 @@ test("editor: valor da casa mudou mostra o campo do segundo motivo e pede ele (q
 test("FGTS só aparece (sem campos nem botões); financiamento só o valor, até a carta (05/11); o tipo não oferece eles para linha nova", () => {
   const ed = editor(); ed.linhas.push({ t: "fgts", v: 1, n: 1, d: "", i: 1, x: "" }); ed.padrao = { ...ed.padrao, linhas: [...ed.padrao.linhas, ed.linhas[3]] };
   const h = D.htmlFluxo(fechado, { fluxoEd: ed }, "");
-  const linhaFgts = h.match(/<tr data-fx-linha="3">.*?<\/tr>/s)[0];
+  const linhaFgts = h.match(/<tr data-fx-linha="3"[^>]*>.*?<\/tr>/s)[0];
   assert.match(linhaFgts, /FGTS.*fixo — vem da proposta/s);
   assert.doesNotMatch(linhaFgts, /não muda/);
   assert.doesNotMatch(linhaFgts, /<input|<select|data-acao/);
-  const linhaFin = h.match(/<tr data-fx-linha="2">.*?<\/tr>/s)[0];
+  const linhaFin = h.match(/<tr data-fx-linha="2"[^>]*>.*?<\/tr>/s)[0];
   assert.match(linhaFin, /Financiamento.*até R\$ 70\.000,00 \(carta de aprovação\)/s);
   assert.equal((linhaFin.match(/<input/g) || []).length, 1);
   assert.doesNotMatch(linhaFin, /<select|data-acao/);
@@ -132,7 +132,7 @@ test("↻ fica na coluna entre Tipo e Valor de cada, por linha; o botão Redistr
   const linhaPre = h.match(/<tr data-fx-linha="1">.*?<\/tr>/s)[0];
   assert.match(linhaPre, /<\/select>.*?<\/td><td><button[^>]*data-acao="c-fluxo-red"[^>]*>↻<\/button><\/td><td><input[^>]*data-fx="v"/s);
   assert.doesNotMatch(h, />Redistribuir<\/button>/);
-  const linhaFin = h.match(/<tr data-fx-linha="2">.*?<\/tr>/s)[0];
+  const linhaFin = h.match(/<tr data-fx-linha="2"[^>]*>.*?<\/tr>/s)[0];
   assert.equal((linhaFin.match(/<td/g) || []).length, (linhaPre.match(/<td/g) || []).length, "linha fixa com o mesmo nº de colunas");
 });
 
@@ -234,7 +234,7 @@ test("formulário do bem: abre no próprio cartão, campos do veículo, cabe no 
 
 test("linha de permuta com o bem: a descrição é o resumo (sem campo de texto) e tem o botão Dados do bem", () => {
   const h = D.htmlFluxo(fechado, { fluxoEd: comPermutaUI(carroUI) }, "");
-  const tr = h.match(/<tr data-fx-linha="3">.*?<\/tr>/s)[0];
+  const tr = h.match(/<tr data-fx-linha="3"[^>]*>.*?<\/tr>/s)[0];
   assert.match(tr, /Hyundai HB20 2019\/2020 placa ABC1D23/);
   assert.doesNotMatch(tr, /data-fx="x"/);
   assert.match(botao(tr, "c-fluxo-bem"), /Dados do bem/);
@@ -478,4 +478,20 @@ test("editor: só a reserva paga tem o ✕ entre as linhas fixas", () => {
   assert.equal((h.match(/data-acao="c-fluxo-reserva-nao"/g) || []).length, 1);
   assert.match(linhaTr(h, 0), /aria-label="Reserva não paga: tirar a linha"/);
   assert.doesNotMatch(linhaTr(h, 2), /<button/);
+});
+
+/* 09/12/2026 (Gustavo): caixa "Usar FGTS para abater o sinal" — só com FGTS no fluxo; marcada, a nota e o placar mudam */
+test("editor: Usar FGTS para abater o sinal", () => {
+  const comFgts = [...linhas.slice(0, 2), { t: "fin", v: 60000, n: 1, d: "", i: 1, x: "" }, { t: "fgts", v: 10000, n: 1, d: "", i: 1, x: "" }];
+  const sem = D.htmlContrato(estado(fechado), { fluxoEd: editor() });
+  assert.doesNotMatch(sem, /Usar FGTS para abater o sinal/, "sem FGTS no fluxo, sem a caixa");
+  const ed = editor({ linhas: comFgts.map((l) => ({ ...l })), padrao: { valor: 100000, linhas: comFgts } });
+  const des = D.htmlContrato(estado(fechado), { fluxoEd: ed });
+  assert.match(des, /<input type="checkbox" data-fx="fgtsNoSinal">/);
+  assert.match(des, /FGTS<\/b><div class="dz-nota">fixo — vem da proposta/);
+  const mar = D.htmlContrato(estado(fechado), { fluxoEd: { ...ed, fgtsNoSinal: true } });
+  assert.match(mar, /data-fx="fgtsNoSinal" checked/);
+  assert.match(mar, /FGTS<\/b><div class="dz-nota">vem da proposta — abate o sinal/);
+  assert.match(mar, /Sinal com FGTS: <b>R\$ 20\.000,00<\/b>/);
+  assert.equal(JSON.parse(D.detalheFluxoGravado("p1", { ...ed, fgtsNoSinal: true }).gravados["FLUXO PERSONALIZADO"]).fgtsNoSinal, true);
 });

@@ -370,6 +370,7 @@ var FluxoLivre = (function () {
     /* 27/11/2026 (dono): exceção à regra do sinal (ato/30/60/90) autorizada para ESTA venda — quem autorizou; gravado */
     var sx = String(o.sinalExcecao || "").replace(/\s+/g, " ").trim().slice(0, 120);
     if (sx) out.sinalExcecao = sx;
+    if (o.fgtsNoSinal === true) out.fgtsNoSinal = true;   /* 09/12/2026 (Gustavo): "Usar FGTS para abater sinal" — o FGTS conta no mínimo do sinal; gravado */
     /* 14/11/2026 (dono): sinal mínimo autorizado para ESTA venda (coluna SINAL MÍNIMO AUTORIZADO; só vem na proposta, não é gravado) */
     if (Number(o.sinalMinimo) > 0) out.sinalMinimo = Math.round(Number(o.sinalMinimo) * 100) / 100;
     return out;
@@ -720,9 +721,10 @@ var FluxoLivre = (function () {
       /* 08/11/2026 (dono): "o sinal sempre tem que ser >= que o mínimo" — o mínimo é o da casa de agora (unidade 13, que veio
          da 11, mais cara: 10 mil), com ou sem reserva paga; o sinal da proposta não entra na conta */
       var pisoSinal = c(sinalMinimoCasa(f, padrao));
-      var sinalAgora = f.linhas.reduce(function (s, l) { return s + (l.t === "sinal" || l.t === "prereserva" || l.t === "permuta" ? totalLinhaC(l) : 0); }, 0);
-      if (sinalAgora < pisoSinal)
-        erros.push("O sinal (com a reserva e a permuta) não pode ficar abaixo do mínimo: " + moeda(pisoSinal / 100));
+      var sinalAgora = sinalComC(f, false), comFgts = sinalComC(f, true);
+      if ((f.fgtsNoSinal ? comFgts : sinalAgora) < pisoSinal)
+        erros.push("O sinal (com a reserva e a permuta" + (f.fgtsNoSinal ? " e o FGTS" : "") + ") não pode ficar abaixo do mínimo: " + moeda(pisoSinal / 100) +
+          (!f.fgtsNoSinal && comFgts > sinalAgora && comFgts >= pisoSinal ? " — ou marque Usar FGTS para abater o sinal" : ""));
       var qtd = function (ls) { return ls.reduce(function (s, l) { return s + (l.t === "pos" ? Math.max(0, l.n) : 0); }, 0); };
       /* 31/10/2026 (dono): o prazo pode mudar no Alterar fluxo (cliente de 24x para 36x) — pós-chaves só 0, 12 ou 24
          parcelas; a comissão e o fiador seguem o prazo novo (ContratoVenda.planoDoFluxo / comPosChaves, PR #35) */
@@ -746,6 +748,15 @@ var FluxoLivre = (function () {
     if (dif !== 0) erros.unshift((dif > 0 ? "Faltam " : "Sobram ") + moeda(Math.abs(dif) / 100) + " para fechar com o valor da casa");
     return { ok: !erros.length, diferenca: dif / 100, erros: erros, porLinha: porLinha, avisos: avisos, porBem: porBem, errosBem: errosBem };
   }
+
+  /* 09/12/2026 (Gustavo): o que conta como sinal no mínimo — sinal, reserva paga e permuta; com fgts = true, também o
+     FGTS (só vale quando a venda marca "Usar FGTS para abater o sinal", f.fgtsNoSinal). Em centavos. */
+  function sinalComC(f, fgts) {
+    return f.linhas.reduce(function (s, l) {
+      return s + (l.t === "sinal" || l.t === "prereserva" || l.t === "permuta" || (fgts && l.t === "fgts") ? totalLinhaC(l) : 0);
+    }, 0);
+  }
+  function sinalCom(f) { f = normalizar(f); return sinalComC(f, !!f.fgtsNoSinal) / 100; }
 
   /* 05/11/2026: o financiamento aprovado na carta = o da proposta (gavetas: VALOR DO CRÉDITO); 0 sem financiamento */
   function tetoFinanciamento(padrao) {
@@ -878,7 +889,7 @@ var FluxoLivre = (function () {
       if (a !== b) trocar([t], { prereserva: "reserva paga", fgts: "FGTS", subsidio: "subsídio" }[t]);
     });
     if (de(L, ["fin"]).length !== de(P, ["fin"]).length || tot(L, ["fin"]) > tot(P, ["fin"])) trocar(["fin"], "financiamento");
-    var sinaisAgora = tot(L, ["sinal", "prereserva", "permuta"]),
+    var sinaisAgora = tot(L, f.fgtsNoSinal ? ["sinal", "prereserva", "permuta", "fgts"] : ["sinal", "prereserva", "permuta"]),
         sinaisProp = c(sinalMinimoCasa({ valor: f.valor, entrega: f.entrega, linhas: L }, padrao));   /* 08/11 (dono): o mínimo da casa de agora */
     if (sinaisAgora < sinaisProp) {
       /* o sinal da proposta, menos a reserva paga (que já entrou acima); a permuta de agora fica e abate */
@@ -1205,6 +1216,7 @@ var FluxoLivre = (function () {
     var o = { v: 1, valor: f.valor, entrega: f.entrega, linhas: f.linhas };
     if (f.semComissao) o.semComissao = true;
     if (f.sinalExcecao) o.sinalExcecao = f.sinalExcecao;
+    if (f.fgtsNoSinal) o.fgtsNoSinal = true;
     return JSON.stringify(o);
   }
   function ler(s) {
@@ -1223,7 +1235,7 @@ var FluxoLivre = (function () {
            PRAZOS: PRAZOS, TIPOS_BEM: TIPOS_BEM, QUITA_PADRAO: QUITA_PADRAO, normalizarBem: normalizarBem, faltasBem: faltasBem, semDadosDoBem: semDadosDoBem, resumoBem: resumoBem,
            crlvDaLeitura: crlvDaLeitura, preencherBemCrlv: preencherBemCrlv,
            docValido: docValido, docFormatado: docFormatado, renavamValido: renavamValido, placaValida: placaValida, chassiValido: chassiValido, prazoDasLinhas: prazoDasLinhas, mudarPrazo: mudarPrazo, distribuir: distribuir, guiar: guiar, tetoFinanciamento: tetoFinanciamento,
-           normalizar: normalizar, validar: validar, corrigirDatas: corrigirDatas, refVencimento: refVencimento, encaixarPre: encaixarPre, novaDataPre: novaDataPre, codigoFluxo: codigoFluxo, lerCodigoFluxo: lerCodigoFluxo, reservaNoFluxo: reservaNoFluxo, alinharComProposta: alinharComProposta, sinalMinimoCasa: sinalMinimoCasa, cabemPre: cabemPre, FIM_PARCELAS_PRE: FIM_PARCELAS_PRE, redistribuir: redistribuir, aplicarDesconto: aplicarDesconto, valorDoDesconto: valorDoDesconto, doPadrao: doPadrao, abaterSinal: abaterSinal, expandir: expandir,
+           normalizar: normalizar, validar: validar, corrigirDatas: corrigirDatas, refVencimento: refVencimento, encaixarPre: encaixarPre, novaDataPre: novaDataPre, codigoFluxo: codigoFluxo, lerCodigoFluxo: lerCodigoFluxo, reservaNoFluxo: reservaNoFluxo, alinharComProposta: alinharComProposta, sinalMinimoCasa: sinalMinimoCasa, sinalCom: sinalCom, cabemPre: cabemPre, FIM_PARCELAS_PRE: FIM_PARCELAS_PRE, redistribuir: redistribuir, aplicarDesconto: aplicarDesconto, valorDoDesconto: valorDoDesconto, doPadrao: doPadrao, abaterSinal: abaterSinal, expandir: expandir,
            serializar: serializar, ler: ler, ordenar: ordenar, totalLinha: function (l) { return totalLinhaC(normalizar({ linhas: [l] }).linhas[0] || {}) / 100; },
            soma: function (linhas) { return somaC(normalizar({ linhas: linhas }).linhas) / 100; }, maisMeses: maisMeses, moeda: moeda, dataBR: dataBR };
 })();

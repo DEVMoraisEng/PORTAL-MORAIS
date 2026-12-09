@@ -81,6 +81,7 @@ function fluxoEditar_(col, sess, p) {
   var atual = pers ? { valor: pers.valor, entrega: padrao.entrega, linhas: pers.linhas } : padrao;
   if (pers && pers.semComissao) atual.semComissao = true;
   if (pers && pers.sinalExcecao) atual.sinalExcecao = pers.sinalExcecao;   /* 27/11 (dono) */
+  if (pers && pers.fgtsNoSinal) atual.fgtsNoSinal = true;   /* 09/12/2026: "Usar FGTS para abater sinal" marcado nesta venda */
   var pode = fluxoPodePreco_(sess);
   return { ok: true, atual: atual, padrao: padrao, alterado: !!pers, trava: fluxoTrava_(pg), podePreco: pode, quemMudaPreco: fluxoNomesPreco_(),
            /* 30/10: desconto (só quem muda o valor da casa) — a comissão de hoje e se a isenção já vale */
