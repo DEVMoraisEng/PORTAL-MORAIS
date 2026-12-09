@@ -38,6 +38,9 @@
  *   mkCampanhas     abas de campanha + classificação de cada lead
  *   mkClassificar   corrige a classificação de um lead (vai para a aba HYPERFLOW)
  *   mkClassImport   ADM: grava a classificação em lote (leitura da HyperFlow)
+ *   mkLinkCriar / mkLinkListar / mkLinkCancelar   mk11 (ADM): link da página para um terceiro (7 dias, só números)
+ *   mkCruzGravar    mk11: guarda os totais de "propostas e vendas que passaram pelas campanhas" (sem nomes) para o link
+ *   mkPublico       mk11: SEM LOGIN, com a chave do link — Código.gs chama antes do verificar_ (como o mkRobo)
  *   mkContatos      mk9: todos os contatos de todas as abas de leads (nome, telefone, e-mail, data, anúncio) —
  *                   a página cruza com as propostas e as vendas do condomínio ("já tinha clicado na campanha?")
  *   mkLeads         lista do redirecionamento (atendimentos + site) com status
@@ -104,7 +107,7 @@
  *      ACESSOS e marcar em quem usa (Hudson, marketing).
  *************************************************************************/
 
-var MK_VERSAO = "mk10";
+var MK_VERSAO = "mk11";
 var MK_ACESSO = "ANÁLISE DE MARKETING";
 var MK_FUSO = "America/Sao_Paulo";
 
@@ -150,7 +153,7 @@ function mkRotear_(action, sess, p) {
   if (action === "mkVersao") return mkVersao_();
   if (!sess || !sess.u) return { ok: false, erro: "NAO_AUTORIZADO" };
   if (!mkPode_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
-  var grava = { mkClassificar: 1, mkClassImport: 1, mkEnviar: 1, mkHudson: 1, mkDesfazer: 1, mkSiteEditar: 1 };
+  var grava = { mkClassificar: 1, mkClassImport: 1, mkEnviar: 1, mkHudson: 1, mkDesfazer: 1, mkSiteEditar: 1, mkLinkCriar: 1, mkLinkCancelar: 1, mkCruzGravar: 1 };
   if (grava[action] && mkTipo_(sess) === "TESTES") return { ok: false, erro: "MODO_TESTE" };
   try {
     switch (action) {
@@ -163,6 +166,10 @@ function mkRotear_(action, sess, p) {
       case "mkDesfazer":    return mkAdm_(sess) ? mkDesfazer_(sess, p) : { ok: false, erro: "APENAS_ADM" };
       case "mkSiteEditar":  return mkSiteEditar_(sess, p);
       case "mkContatos":    return mkContatos_(!!p.forcar);
+      case "mkLinkCriar":   return mkAdm_(sess) ? mkLinkCriar_(sess, p) : { ok: false, erro: "APENAS_ADM" };
+      case "mkLinkListar":  return mkAdm_(sess) ? mkLinkListar_() : { ok: false, erro: "APENAS_ADM" };
+      case "mkLinkCancelar": return mkAdm_(sess) ? mkLinkCancelar_(p) : { ok: false, erro: "APENAS_ADM" };
+      case "mkCruzGravar":  return mkCruzGravar_(sess, p);
     }
     return { ok: false, erro: "ACAO_DESCONHECIDA: " + action };
   } catch (e) {
@@ -988,4 +995,88 @@ function mkContatos_(forcar) {
   var res = { ok: true, versao: MK_VERSAO, lidoEm: mkAgora_(), abas: abas, contatos: out };
   mkCacheGrava_(cache, MK_CACHE_CONTATOS, res, 600);
   return res;
+}
+
+
+/* ===================== mk11 (09/12/2026, pedido do Morais) — LINK PARA TERCEIRO =====================
+   O ADM gera um link da Análise de Marketing para alguém de fora (ex.: a agência). Vale 7 dias e pode ser
+   cancelado. Quem abre vê SÓ NÚMEROS: campanhas, anúncios, conjuntos, funil, custos e os totais de propostas/vendas
+   que passaram pelas campanhas — sem nome, telefone, e-mail ou id de lead, e sem a aba Redirecionamento.
+   Chave do link: 40 caracteres hexadecimais, guardada nas Propriedades do script (MKLINK_<chave>).
+   Código.gs, no doPost, ANTES do verificar_ (mesmo lugar do mkRobo):
+     if (action === "mkPublico" && typeof mkPublico_ === "function") return out_(mkPublico_(p));            */
+var MK_LINK_PREF = "MKLINK_", MK_LINK_DIAS = 7, MK_CRUZ_PROP = "MK_CRUZ_RESUMO";
+function mkLinkLer_(chave) {
+  chave = String(chave || "").replace(/[^a-f0-9]/gi, "").toLowerCase();
+  if (chave.length < 32) return null;
+  var s = PropertiesService.getScriptProperties().getProperty(MK_LINK_PREF + chave);
+  if (!s) return null;
+  var o; try { o = JSON.parse(s); } catch (e) { return null; }
+  if (!o || !o.exp || Date.now() > o.exp) return null;
+  return o;
+}
+function mkLinkCriar_(sess, p) {
+  var chave = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, "").toLowerCase().slice(0, 40);
+  var o = { para: String(p.para || "").trim().slice(0, 80), por: mkLogin_(sess), em: mkAgora_(), exp: Date.now() + MK_LINK_DIAS * 864e5 };
+  PropertiesService.getScriptProperties().setProperty(MK_LINK_PREF + chave, JSON.stringify(o));
+  return { ok: true, chave: chave, para: o.para, exp: o.exp };
+}
+function mkLinkListar_() {
+  var pr = PropertiesService.getScriptProperties(), todas = pr.getProperties(), out = [];
+  Object.keys(todas).forEach(function (k) {
+    if (k.indexOf(MK_LINK_PREF) !== 0) return;
+    var o; try { o = JSON.parse(todas[k]); } catch (e) { o = null; }
+    if (!o || !o.exp || Date.now() > o.exp) { pr.deleteProperty(k); return; }   // vencido: some da lista
+    out.push({ chave: k.slice(MK_LINK_PREF.length), para: o.para || "", por: o.por || "", em: o.em || "", exp: o.exp });
+  });
+  out.sort(function (a, b) { return b.exp - a.exp; });
+  return { ok: true, links: out, dias: MK_LINK_DIAS };
+}
+function mkLinkCancelar_(p) {
+  var chave = String(p.chave || "").replace(/[^a-f0-9]/gi, "").toLowerCase();
+  if (chave.length < 32) return { ok: false, erro: "LINK_INVALIDO" };
+  PropertiesService.getScriptProperties().deleteProperty(MK_LINK_PREF + chave);
+  return { ok: true };
+}
+/* totais do cruzamento (só números) — gravados pela página de quem tem login, lidos pelo link */
+function mkCruzGravar_(sess, p) {
+  var n = function (x) { x = Math.round(+x || 0); return x < 0 ? 0 : Math.min(x, 100000); };
+  var g = function (o) { o = o || {}; return { n: n(o.n), ok: n(o.ok), duv: n(o.duv) }; };
+  var r = { P: p.semProp ? null : g(p.P), V: p.semVend ? null : g(p.V), em: mkAgora_(), por: mkLogin_(sess) };
+  PropertiesService.getScriptProperties().setProperty(MK_CRUZ_PROP, JSON.stringify(r));
+  return { ok: true };
+}
+function mkPublico_(p) {
+  p = p || {};
+  var l = mkLinkLer_(p.link);
+  if (!l) return { ok: false, erro: "LINK_INVALIDO" };
+  try {
+    if (p.op === "campanhas") return mkSemPessoas_(mkCampanhas_({ meta: true }), l);
+    if (p.op === "cruz") {
+      var s = PropertiesService.getScriptProperties().getProperty(MK_CRUZ_PROP), r = null;
+      try { r = s ? JSON.parse(s) : null; } catch (e) {}
+      if (r) delete r.por;
+      return { ok: true, resumo: r };
+    }
+  } catch (e) {
+    console.error("mkPublico " + p.op + ": " + (e && e.stack || e));
+    return { ok: false, erro: "ERRO_MK: " + (e && e.message || e) };
+  }
+  return { ok: false, erro: "ACAO_DESCONHECIDA" };
+}
+/* tira tudo que identifica pessoa: nome, telefone, chave do telefone, e-mail, id do lead, envio às imobiliárias */
+function mkSemPessoas_(r, l) {
+  if (!r || !r.ok) return r;
+  return {
+    ok: true, versao: r.versao, geradoEm: r.geradoEm, hyperAtualizado: r.hyperAtualizado, robo: null, meta: r.meta,
+    publico: { para: l.para || "", exp: l.exp },
+    abas: r.abas.map(function (a) {
+      return { nome: a.nome, leads: a.leads.map(function (x) {
+        return { t: x.t, ad: x.ad, adset: x.adset, camp: x.camp, adId: x.adId, setId: x.setId, campId: x.campId,
+                 cls: x.cls, completo: x.completo, fonte: x.fonte === "MANUAL" ? "MANUAL" : x.fonte,
+                 etapa: /^(Disparo|Oportunidade|Conversa|Sem resposta|Gravado)/.test(String(x.etapa || "")) ? x.etapa : "",
+                 k: x.k ? "1" : "", nome: "", tel: "", email: "" };
+      }) };
+    })
+  };
 }
