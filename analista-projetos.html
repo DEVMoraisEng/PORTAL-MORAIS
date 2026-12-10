@@ -137,6 +137,34 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 .fb{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center}
 .fb input{flex:1 1 180px;min-width:0;min-height:44px;box-sizing:border-box;font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg2);color:var(--text)}
 .fb .ok{font-size:12px;font-weight:700;color:var(--verde)}
+/* ===== 10/12/26: layout (mais leve, laudo mais fácil de ler, celular dentro da regra do portal) ===== */
+.hbtn{min-height:44px;display:inline-flex;align-items:center}
+select,textarea{font-size:16px;min-height:44px}
+.seg button{min-height:44px}
+.btn{min-height:44px}
+.btn.mini{min-height:44px;padding:0 12px}
+.chips button{min-height:44px;padding:0 12px}
+.auto{min-height:44px}
+.auto input{width:20px;height:20px;flex:none}
+/* títulos dos passos: número em círculo, sem a faixa cinza pesada */
+.tit{background:none;border-left:0;border-radius:0;padding:4px 0 6px;border-bottom:1px solid var(--border2)}
+.tit .cond{font-size:16px}
+/* painel de comando acompanha a rolagem no computador */
+@media(min-width:881px){.painel{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}}
+/* itens do laudo: faixa de cor pela situação; a correção vem em destaque e a regra fica como referência */
+.item{border-left:4px solid transparent}
+.item.st-corrigir{border-left-color:var(--div)} .item.st-conferir{border-left-color:var(--at)}
+.item.st-ok{border-left-color:var(--ok)} .item.st-na{border-left-color:var(--border)}
+.item .q{font-weight:500;font-size:13.5px}
+.item.st-ok .q,.item.st-na .q{color:var(--text3)}
+.item .c{font-weight:600;font-size:13.5px;border-left:0;padding:8px 10px;margin-top:6px;border-radius:8px;background:var(--div-bg);color:var(--div)}
+.item.st-conferir .c{background:var(--at-bg);color:var(--at)}
+.fb .btn.sec{border-color:transparent;color:var(--text3);font-weight:600}
+.fb .btn.sec:hover{border-color:var(--border);color:var(--azul)}
+.bloco>h3 .chips{flex:1 1 auto}
+@media(max-width:520px){.bloco>h3 em{margin-left:0;width:100%}}
+.cards .card{min-width:0}
+.cards .card span{display:block;margin-top:4px}
 </style>
 </head>
 <body>
@@ -690,6 +718,11 @@ function contas(p, n){
 const MSG = {
   SEM_PERMISSAO: 'Seu login não tem o acesso "'+CHAVE_ACESSO+'". Peça ao ADM para liberar no banco LOGINS.',
   SEM_CHAVE_OPENAI: "O Apps Script do portal está sem a chave da OpenAI (propriedade OPENAI_API_KEY).",
+  SEM_CHAVE_IA: "O Apps Script do portal está sem a chave do Claude (propriedade ANTHROPIC_API_KEY).",
+  CHAVE_IA_INVALIDA: "A chave do Claude foi recusada (revogada ou colada errada no Apps Script).",
+  IA_SEM_CREDITO: "A conta do Claude Console está sem crédito.",
+  IA_OCUPADA: "O Claude está sobrecarregado agora. Tente de novo em um minuto.",
+  LEITURA_RECUSADA: "A IA se recusou a ler esta parte da prancha. Rode de novo.",
   LIMITE_ATINGIDO: "Limite de leituras das últimas 6 horas atingido para o seu login.",
   CHAVE_OPENAI_INVALIDA: "A chave da OpenAI foi recusada (revogada ou digitada errada no Apps Script).",
   OPENAI_SEM_CREDITO: "A conta da OpenAI está sem crédito.",
@@ -705,7 +738,7 @@ async function ia(action, prompt, blobs, tempo){
   if (S.ctl && S.ctl.signal.aborted){ const e=new Error(MSG.PARADO); e.codigo="PARADO"; throw e; }
   const imagens = blobs ? await Promise.all(blobs.map(b64De)) : [];
   let j;
-  try{ j = await chamar({action, prompt, imagens}, tempo||175000); }
+  try{ j = await chamar({action, prompt, imagens, tarefa:S.tarefa, meta:action==="analistaLaudo"?S.meta:undefined}, tempo||175000); }
   catch(e){ const x=new Error("Sem resposta do Apps Script ("+(e&&e.message||"rede")+")."); x.codigo="SEM_RESPOSTA"; throw x; }
   if (!j || !j.ok){
     const cod = String((j&&j.erro)||"ERRO").split(":")[0];
@@ -714,12 +747,14 @@ async function ia(action, prompt, blobs, tempo){
   }
   return j.json;
 }
-const FATAIS = ["PARADO","SEM_PERMISSAO","SEM_CHAVE_OPENAI","LIMITE_ATINGIDO","CHAVE_OPENAI_INVALIDA","OPENAI_SEM_CREDITO","MODELO_INVALIDO","ACAO_DESCONHECIDA","SESSAO_INVALIDA","NAO_AUTORIZADO"];
+const FATAIS = ["PARADO","SEM_PERMISSAO","SEM_CHAVE_OPENAI","SEM_CHAVE_IA","CHAVE_IA_INVALIDA","IA_SEM_CREDITO","LIMITE_ATINGIDO","CHAVE_OPENAI_INVALIDA","OPENAI_SEM_CREDITO","MODELO_INVALIDO","ACAO_DESCONHECIDA","SESSAO_INVALIDA","NAO_AUTORIZADO"];
 
 /* ============================ EXECUÇÃO ============================ */
 async function analisar(){
   const dpi=Number(S.grid)||150;
   S.ctl=new AbortController(); const signal=S.ctl.signal;
+  /* a3 (10/12/26): id da análise — o Apps Script junta as chamadas, sorteia o modelo (A/B) e grava o laudo em agente_tarefa */
+  S.tarefa = (crypto.randomUUID ? crypto.randomUUID() : null); S.meta = {arquivo:S.file.name};
   $("run").disabled=true; $("stop").classList.remove("hide"); $("log").textContent="Abrindo o PDF…"; prog(.02);
   try{
     const pdf = await carregarPdf(S.file);
@@ -763,6 +798,7 @@ async function analisar(){
       aviso = `Atenção: você escolheu ${REGRAS[p].nome}, mas o texto da prancha parece de ${REGRAS[det.p].nome}. A análise seguiu a sua escolha.`;
     }
     if (p!=="EXE") marcarPref(p);
+    S.meta.prefeitura = p;
     log(`Regras aplicadas: ${REGRAS[p].nome} (${todasRegras(p).length} itens).`);
 
     log(`${imgs.length} imagens para ler${temTexto?" · camada de texto encontrada":" · PDF sem texto, leitura só por imagem"}.`);
@@ -862,7 +898,7 @@ function mostrarLaudo(){
   h+=`<div class="bloco"><h3>Itens
       <span class="chips" id="chips">${["todos","corrigir","conferir","ok","na"].map(f=>`<button type="button" data-f="${f}" aria-pressed="${S.filtro===f}">${f==="todos"?"Todos":rot[f]}</button>`).join("")}</span>
       <em><button class="btn sec mini" id="copy" type="button">Copiar laudo</button></em></h3>` +
-    (vis.map(i=>`<div class="item"><div><span class="pill ${i.st}">${rot[i.st]}</span><span class="id">${escH(i.id)}</span></div>
+    (vis.map(i=>`<div class="item st-${i.st}"><div><span class="pill ${i.st}">${rot[i.st]}</span><span class="id">${escH(i.id)}</span></div>
       <div><p class="q">${escH(i.txt)}</p>${i.onde?`<p class="e">Onde: ${escH(i.onde)}</p>`:""}${i.ev?`<p class="e">${escH(i.ev)}</p>`:""}${i.co&&i.st!=="ok"?`<p class="c">${escH(i.co)}</p>`:""}<div class="fb" data-id="${escH(i.id)}"><button class="btn sec mini" type="button" data-fb="abrir">A IA errou aqui</button></div></div></div>`).join("") || `<p class="resumo">Nenhum item neste filtro.</p>`) + `</div>`;
   h+=`<div class="aviso">A leitura é feita por IA sobre recortes da prancha. Trate "OK" como triagem e confirme os itens de maior recorrência antes de protocolar.</div>` + blocoDocs(p);
   $("out").innerHTML=h;
@@ -904,7 +940,7 @@ $("prefs").onclick=e=>{ const b=e.target.closest(".pref"); if (!b) return; $("au
 $("depth").onclick=e=>{ const g=e.target.dataset&&e.target.dataset.g; if (!g) return; S.grid=g;
   [...$("depth").children].forEach(b=>b.setAttribute("aria-pressed", b.dataset.g===g));
   $("depthHint").textContent = g==="100" ? "Rápida: 100 dpi. Lê títulos, quadros e cotas grandes; cota pequena pode ficar ilegível."
-    : g==="200" ? "Profunda: 200 dpi. Para prancha carregada ou escaneada. Mais lenta e gasta mais crédito da OpenAI."
+    : g==="200" ? "Profunda: 200 dpi. Para prancha carregada ou escaneada. Mais lenta e gasta mais crédito da IA."
     : "Padrão: prancha lida a 150 dpi. Uma A1 vira cerca de 36 recortes; uma A3, 9."; };
 $("modo").onclick=e=>{ const m=e.target.dataset&&e.target.dataset.m; if (m && m!==S.modo) setModo(m); };
 $("duvCopy").onclick=async e=>{ try{ await navigator.clipboard.writeText(duvTexto()); e.target.textContent="Copiado — cole no chat do Claude"; }catch(_){ e.target.textContent="Não foi possível copiar"; } };
@@ -940,13 +976,36 @@ function aplicarAprendidas(j){
   }
   if (!S.laudo && !S.ctl) telaRegras();
 }
-lerEstaticoJa("analista_regras.json", "analista_regras", aplicarAprendidas);
+/* 10/12/26 (a3): as regras vêm da tabela agente_regra do Supabase (base de conhecimento do Agente de Projetos).
+   As que estão escritas acima ficam de reserva: se o Supabase não responder, a página usa elas. */
+const REGRAS_ORIGEM = { banco:false };
+function aplicarRegrasBanco(lista){
+  if (!Array.isArray(lista) || !lista.length) return;
+  for (const p of ["GYN","SC","EXE"]){
+    const minhas = lista.filter(r=>r && r.prefeitura===p && r.id && r.texto);
+    if (!minhas.length) continue;
+    const ordem = REGRAS[p].grupos.map(g=>g[0]), grupos = new Map();
+    for (const r of minhas){
+      const g = r.grupo || "Outras";
+      if (!grupos.has(g)) grupos.set(g, []);
+      grupos.get(g).push([r.id, r.recorrencia===3?3:r.recorrencia===1?1:2, r.texto]);
+    }
+    const nomes = [...grupos.keys()].sort((a,b)=>{ const ia=ordem.indexOf(a), ib=ordem.indexOf(b); return (ia<0?99:ia)-(ib<0?99:ib); });
+    REGRAS[p].grupos = nomes.map(n=>[n, grupos.get(n)]);
+  }
+  REGRAS_ORIGEM.banco = true;
+}
+chamar({action:"analistaRegras"}, 30000)
+  .then(j=>{ if (j && j.ok) aplicarRegrasBanco(j.regras); })
+  .catch(()=>{})
+  .finally(()=>{ lerEstaticoJa("analista_regras.json", "analista_regras", aplicarAprendidas); if (!S.laudo && !S.ctl) telaRegras(); });
 /* 19/11/26: liberado para todos os logins do portal (pedido do Morais) — sem conferir a coluna ACESSOS. */
 {
   chamar({action:"analistaVersao"}, 30000).then(j=>{
-    $("rodape").textContent = j&&j.ok ? `Apps Script ${j.versao}${j.chave?"":" · SEM CHAVE DA OPENAI"}` : "Apps Script sem o módulo AnalistaProjetos";
+    const nomeIA = j&&j.fornecedor==="claude" ? "Claude" : "OpenAI";
+    $("rodape").textContent = j&&j.ok ? `Apps Script ${j.versao}${j.fornecedor?` · ${nomeIA}`:""}${j.chave?"":` · SEM CHAVE ${nomeIA==="Claude"?"DO CLAUDE":"DA OPENAI"}`}` : "Apps Script sem o módulo AnalistaProjetos";
     if (!(j&&j.ok)) $("out").insertAdjacentHTML("afterbegin", `<div class="aviso">${escH(MSG.ACAO_DESCONHECIDA)}</div>`);
-    else if (!j.chave) $("out").insertAdjacentHTML("afterbegin", `<div class="aviso">${escH(MSG.SEM_CHAVE_OPENAI)}</div>`);
+    else if (!j.chave) $("out").insertAdjacentHTML("afterbegin", `<div class="aviso">${escH(j.fornecedor==="claude"?MSG.SEM_CHAVE_IA:MSG.SEM_CHAVE_OPENAI)}</div>`);
   }).catch(()=>{ $("rodape").textContent="Apps Script não respondeu"; });
 }
 </script>

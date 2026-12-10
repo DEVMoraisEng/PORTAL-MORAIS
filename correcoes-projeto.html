@@ -138,6 +138,29 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
 .vistas img{display:block;width:100%;height:110px;object-fit:contain}
 .passos{margin:0;padding-left:18px;font-size:12.5px;color:var(--text3)}
 .passos li{margin:2px 0}
+/* ===== 10/12/26: layout ===== */
+.tit{background:none;border-left:0;border-radius:0;padding:4px 0 6px;border-bottom:1px solid var(--border2)}
+.tit .cond{font-size:16px}
+.topo h2{flex:1 1 auto}
+.topo .chips{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.topo .chips button{flex:none}
+/* cartão do pedido: faixa de cor pela situação */
+.ped{border-left:5px solid var(--border)}
+.ped.fila{border-left-color:var(--na)} .ped.rod{border-left-color:var(--at)} .ped.ok{border-left-color:var(--ok)}
+.ped.par{border-left-color:var(--at)} .ped.erro{border-left-color:var(--div)}
+.ped>.cab{background:var(--sup);border-bottom:1px solid var(--border2)}
+/* itens da correção em lista (cabe no celular sem rolar de lado) */
+.placar{display:flex;flex-wrap:wrap;gap:6px}
+.placar span{font-size:12px;font-weight:700;padding:4px 9px;border-radius:99px}
+.itens{list-style:none;margin:0;padding:0;border:1px solid var(--border2);border-radius:10px;overflow:hidden}
+.itens li{display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 12px;padding:10px 12px;border-top:1px solid var(--border2)}
+.itens li:first-child{border-top:0}
+.itens li .q{font-weight:600;overflow-wrap:anywhere}
+.itens li .f{grid-column:2;font-size:12.5px;color:var(--text3);overflow-wrap:anywhere}
+@media(max-width:520px){.itens li{grid-template-columns:minmax(0,1fr)}.itens li .f{grid-column:1}}
+.ped .anexos{display:flex;flex-direction:column;gap:6px}
+.ped .anexos>small{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--text4)}
+@media(min-width:881px){#form{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}}
 </style>
 </head>
 <body>
@@ -207,7 +230,7 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
     <div id="msg" aria-live="polite"></div>
     <ol class="passos">
       <li>O pedido fica <b>na fila</b> até as 22h (o robô passa de 15 em 15 min até as 6h).</li>
-      <li>O servidor faz uma cópia do .rvt, corrige só os itens de projeto e confere cada um.</li>
+      <li>O servidor guarda uma versão do .rvt antes de mexer, corrige só os itens de projeto e confere cada um.</li>
       <li>O PDF de aprovação e o relatório voltam aqui e por e-mail, mesmo que algum item não tenha dado certo.</li>
     </ol>
     <div class="rodape" id="rodape"></div>
@@ -494,7 +517,10 @@ function pintarLista(){
           outros=arqs.filter(a=>a.tipo!=="application/pdf"&&!(a.tipo==="image/png"&&a.url));
     const parado=semSinal(p);
     const quando = p.situacao==="NA FILA" ? "pedido em "+dataBR(p.pedido_em) : p.concluido_em ? "concluído em "+dataBR(p.concluido_em) : p.iniciado_em ? "começou em "+dataBR(p.iniciado_em) : "pedido em "+dataBR(p.pedido_em);
-    return `<article class="ped">
+    const placar=itens.length?(()=>{ const c={}; itens.forEach(i=>{ const st=String(i.status||"").toUpperCase(); c[st]=(c[st]||0)+1; });
+      return [["FEITO","ok","feito"],["CONFERIR","par","para conferir"],["FALHOU","erro","não deu"],["PENDENTE","erro","pendente"],["NAO_E_PROJETO","fila","não é projeto"],["IGNORADO","fila","ignorado"]]
+        .filter(x=>c[x[0]]).map(x=>`<span class="pill ${x[1]}">${c[x[0]]} ${x[2]}</span>`).join(""); })():"";
+    return `<article class="ped ${cls}">
       <div class="cab"><div class="o"><b>${esc(p.obra)}</b><span>${esc(p.pedido_nome||p.pedido_por)} · ${esc(quando)}</span></div>
         <span class="pill ${esc(p.prefeitura)}">${p.prefeitura==="SC"?"Senador Canedo":"Goiânia"}</span>
         <span class="pill ${cls}">${esc(rot)}</span></div>
@@ -504,11 +530,13 @@ function pintarLista(){
         ${(r.avisos||[]).length?`<div class="msg at">${r.avisos.map(esc).join("<br>")}</div>`:""}
         ${pdfs.length||outros.length?`<div class="links">${pdfs.map(a=>linkArq(a,"pdf")).join("")}${outros.map(a=>linkArq(a)).join("")}</div>`:""}
         ${imgs.length?`<div class="vistas">${imgs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.nome)}"><img src="${esc(a.url)}" alt="${esc(a.nome)}" loading="lazy"></a>`).join("")}</div>`:""}
-        ${itens.length?`<div class="rolar"><table><tr><th>Pedido da prefeitura</th><th>Situação</th><th>O que o robô fez</th></tr>${itens.map(i=>{
+        ${placar?`<div class="placar">${placar}</div>`:""}
+        ${itens.length?`<ul class="itens">${itens.map(i=>{
             const st=String(i.status||"").toUpperCase(), c=st==="FEITO"?"ok":st==="NAO_E_PROJETO"||st==="IGNORADO"?"fila":st==="CONFERIR"?"par":"erro";
             const rt={FEITO:"Feito",FALHOU:"Não deu",CONFERIR:"Conferir",NAO_E_PROJETO:"Não é projeto",IGNORADO:"Ignorado",PENDENTE:"Pendente"}[st]||st;
-            return `<tr><td>${esc(i.pedido||"")}</td><td><span class="pill ${c}">${esc(rt)}</span></td><td>${esc(i.feito||i.motivo||"")}</td></tr>`;}).join("")}</table></div>`:""}
-        <div class="links">${(p.anexos||[]).map(a=>linkArq(a)).join("")}</div>
+            const f=i.feito||i.motivo||"";
+            return `<li><span><span class="pill ${c}">${esc(rt)}</span></span><span class="q">${esc(i.pedido||"")}</span>${f?`<span class="f">${esc(f)}</span>`:""}</li>`;}).join("")}</ul>`:""}
+        ${(p.anexos||[]).length?`<div class="anexos"><small>O que foi enviado</small><div class="links">${p.anexos.map(a=>linkArq(a)).join("")}</div></div>`:""}
         ${p.obs?`<p class="dica">Obs.: ${esc(p.obs)}</p>`:""}
         ${okDado(p)?`<div class="msg ok">✓ OK dado por ${esc(okDado(p).por||"")} em ${esc(dataBR(okDado(p).em))} — estava ${esc((SIT[okDado(p).antes]||["",okDado(p).antes||""])[1])}.</div>`:""}
         ${p.pode_cancelar||p.pode_refazer||p.pode_ok||p.pode_excluir?`<div class="acoes">${p.pode_ok?`<button class="btn" type="button" data-ok="${esc(p.id)}">✓ Dar OK (resolvido)</button>`:""}${p.pode_cancelar?`<button class="btn sec" type="button" data-cancelar="${esc(p.id)}">Cancelar pedido</button>`:""}${p.pode_refazer?`<button class="btn sec" type="button" data-refazer="${esc(p.id)}">Rodar de novo agora</button>`:""}${p.pode_excluir?`<button class="btn x" type="button" data-excluir="${esc(p.id)}">🗑 Excluir do histórico</button>`:""}</div>`:""}
