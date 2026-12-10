@@ -170,6 +170,7 @@ jobs:
 
       - name: Nuvem - preparar Node
         if: steps.cf.outputs.ativo == 'true'
+        continue-on-error: true
         uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -187,6 +188,7 @@ jobs:
         id: pi
         if: steps.cf.outputs.ativo == 'true' && steps.mi.outcome == 'success'
         continue-on-error: true
+        timeout-minutes: 10
         run: npx --yes wrangler@4.171.0 deploy -c nuvem/wrangler.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -195,9 +197,11 @@ jobs:
       # Endereço público (mapas.moraisengenhariaeconstrucao.com): lista fechada do que corretor, cliente e campo abrem.
       # Os dois repositórios vêm para dentro de nuvem/ (o conjunto interno nunca publica essa pasta). Token só de
       # leitura (LEITURA_REPOS_TOKEN); com os repositórios ainda públicos, sem o segredo cai no token padrão.
+      # 10/12/2026: o público NÃO tem Access. Só roda com a variável do repositório PUBLICAR_MAPAS = sim, criada no
+      # dia da Tarefa 6. Sem ela, os 4 passos abaixo são pulados (rodada verde) mesmo com os segredos da Cloudflare.
       - name: Nuvem - baixar o mapa de vendas
         id: dv
-        if: steps.cf.outputs.ativo == 'true'
+        if: steps.cf.outputs.ativo == 'true' && vars.PUBLICAR_MAPAS == 'sim'
         continue-on-error: true
         uses: actions/checkout@v4
         with:
@@ -207,7 +211,7 @@ jobs:
 
       - name: Nuvem - baixar o simulador
         id: ds
-        if: steps.cf.outputs.ativo == 'true'
+        if: steps.cf.outputs.ativo == 'true' && vars.PUBLICAR_MAPAS == 'sim'
         continue-on-error: true
         uses: actions/checkout@v4
         with:
@@ -227,6 +231,7 @@ jobs:
         id: pp
         if: steps.cf.outputs.ativo == 'true' && steps.mp.outcome == 'success'
         continue-on-error: true
+        timeout-minutes: 10
         run: npx --yes wrangler@4.171.0 deploy -c nuvem/publico/wrangler.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
