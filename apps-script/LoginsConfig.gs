@@ -4,7 +4,16 @@
  * CONFIGURAÇÕES › LOGINS E ACESSOS (logins.html). Só ADM e MASTER entram
  * (TESTES não vê nem grava). Lê e grava o banco LOGINS do Notion:
  *   LOGIN (título) · NOME (texto, nome que aparece no portal) · PESSOA ·
- *   TIPO · ACESSOS · CARGO · SETOR · DATA DE NASCIMENTO · SENHA (nunca sai daqui)
+ *   TIPO · ACESSOS · CARGO · SETOR · DATA DE NASCIMENTO · E-MAIL ·
+ *   SENHA (nunca sai daqui)
+ *
+ * E-MAIL (10/12/2026): coluna nova, tipo e-mail, criada sozinha como a NOME.
+ * Liga cada login ao e-mail do login novo (AWS Cognito). Grava em minúsculas,
+ * sem espaços; recusa formato inválido (EMAIL_INVALIDO) e e-mail já usado por
+ * outro login, sem diferenciar maiúsculas (EMAIL_REPETIDO: <login>). Vazio
+ * pode (ainda não preenchido). O e-mail da PESSOA do Notion (quando a API
+ * devolve) vai para a tela só como sugestão — nunca é gravado sozinho.
+ * Se alguém criar E-MAIL à mão como texto, grava no formato da coluna.
  *
  * NOME: coluna nova (criada sozinha na 1ª abertura). Quando preenchida, é o
  * nome que o portal mostra (aniversários, cabeçalho) no lugar do nome da
@@ -27,7 +36,7 @@
  *   if (typeof lcRotear_ === "function") { var rLc = lcRotear_(action, sess, p); if (rLc) return rLc; }
  *************************************************************************/
 
-var LC_VERSAO = "l1";
+var LC_VERSAO = "l2";
 var LC_SENHA_TRAVADA = "sha256$SEM-ACESSO-SO-ANIVERSARIO$0";
 
 function lcRotear_(action, sess, p) {
@@ -45,13 +54,51 @@ function lcRotear_(action, sess, p) {
   }
 }
 
-function lcGarantirNome_() {
-  var db = notion_("GET", "/databases/" + CONFIG.DB.LOGINS);
-  if (!(db.properties || {})["NOME"]) {
-    notion_("PATCH", "/databases/" + CONFIG.DB.LOGINS, { properties: { "NOME": { rich_text: {} } } });
+/* Cria as colunas que esta tela trouxe (NOME, E-MAIL) se ainda não existem
+ * no LOGINS — um PATCH só, e só quando falta alguma. */
+function lcGarantirColunas_() {
+  var db = notion_("GET", "/databases/" + CONFIG.DB.LOGINS), pp = db.properties || {}, faltam = {}, n = 0;
+  if (!pp["NOME"]) { faltam["NOME"] = { rich_text: {} }; n++; }
+  if (!pp["E-MAIL"]) { faltam["E-MAIL"] = { email: {} }; n++; }
+  if (n) {
+    notion_("PATCH", "/databases/" + CONFIG.DB.LOGINS, { properties: faltam });
     db = notion_("GET", "/databases/" + CONFIG.DB.LOGINS);
   }
   return db;
+}
+function lcGarantirNome_() { return lcGarantirColunas_(); }   // nome antigo, mantido
+
+/* E-mail: minúsculas, sem espaços nas pontas. Formato aceito pelo Cognito na
+ * prática: parte local com letras/números e . _ % + - (sem ponto no começo,
+ * no fim ou dobrado), domínio com pelo menos um ponto e final de 2+ letras. */
+function lcEmailLimpo_(v) { return String(v == null ? "" : v).trim().toLowerCase(); }
+function lcEmailOk_(e) {
+  if (!e || e.length > 254) return false;
+  var m = /^([a-z0-9_%+-]+(?:\.[a-z0-9_%+-]+)*)@((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})$/.exec(e);
+  return !!m && m[1].length <= 64;
+}
+/* Valida e procura repetido nas outras linhas (idProprio = a linha editada).
+ * Devolve { ok:true, email } (email "" = apagar) ou { ok:false, erro }. */
+function lcEmailValidar_(bruto, linhas, idProprio) {
+  var e = lcEmailLimpo_(bruto);
+  if (!e) return { ok: true, email: "" };
+  if (!lcEmailOk_(e)) return { ok: false, erro: "EMAIL_INVALIDO" };
+  var semHifen = function (x) { return String(x || "").replace(/-/g, ""); };
+  for (var i = 0; i < (linhas || []).length; i++) {
+    var l = linhas[i];
+    if (idProprio && semHifen(l.id) === semHifen(idProprio)) continue;
+    if (lcEmailLimpo_(l.email) === e) return { ok: false, erro: "EMAIL_REPETIDO: " + (l.login || "outro login") };
+  }
+  return { ok: true, email: e };
+}
+function lcEmailDe_(prop) {
+  if (!prop) return "";
+  if (prop.email !== undefined) return lcEmailLimpo_(prop.email);
+  if (prop.rich_text) return lcEmailLimpo_(texto_(prop));
+  return "";
+}
+function lcEmailProp_(tipoColuna, email) {
+  return tipoColuna === "rich_text" ? { rich_text: lcTxt_(email) } : { email: email || null };
 }
 function lcOpcoes_(prop) {
   if (!prop) return [];
@@ -66,7 +113,8 @@ function lcLinha_(r) {
     id: r.id,
     login: titulo_(pr["LOGIN"]),
     nome: texto_(pr["NOME"]),
-    pessoa: pes ? { id: pes.id, nome: pes.name || "" } : null,
+    email: lcEmailDe_(pr["E-MAIL"]),
+    pessoa: pes ? { id: pes.id, nome: pes.name || "", email: lcEmailLimpo_(pes.person && pes.person.email) } : null,
     tipo: (pr["TIPO"] && pr["TIPO"].select && pr["TIPO"].select.name) || "",
     acessos: ((pr["ACESSOS"] && pr["ACESSOS"].multi_select) || []).map(function (o) { return o.name; }),
     cargo: (pr["CARGO"] && pr["CARGO"].select && pr["CARGO"].select.name) || "",
@@ -77,23 +125,28 @@ function lcLinha_(r) {
   };
 }
 function lcLista_() {
-  var db = lcGarantirNome_(), pp = db.properties || {};
+  var db = lcGarantirColunas_(), pp = db.properties || {};
   var linhas = queryAll_(CONFIG.DB.LOGINS, {}).map(lcLinha_);
   linhas.sort(function (a, b) { return String(a.nome || (a.pessoa && a.pessoa.nome) || a.login).localeCompare(String(b.nome || (b.pessoa && b.pessoa.nome) || b.login), "pt"); });
-  var pessoas = {};
-  linhas.forEach(function (l) { if (l.pessoa && l.pessoa.id) pessoas[l.pessoa.id] = l.pessoa.nome; });
+  var pessoas = {}, emails = {};
+  linhas.forEach(function (l) { if (l.pessoa && l.pessoa.id) { pessoas[l.pessoa.id] = l.pessoa.nome; if (l.pessoa.email) emails[l.pessoa.id] = l.pessoa.email; } });
   try {
     var cursor = null, voltas = 0;
     do {
       var r = notion_("GET", "/users?page_size=100" + (cursor ? "&start_cursor=" + encodeURIComponent(cursor) : ""), null);
-      (r.results || []).forEach(function (u) { if (u.type !== "bot" && u.id && u.name) pessoas[u.id] = u.name; });
+      (r.results || []).forEach(function (u) {
+        if (u.type === "bot" || !u.id || !u.name) return;
+        pessoas[u.id] = u.name;
+        var em = lcEmailLimpo_(u.person && u.person.email);
+        if (em) emails[u.id] = em;
+      });
       cursor = r.has_more ? r.next_cursor : null;
     } while (cursor && ++voltas < 10);
   } catch (e) { /* sem permissão de ler usuários: fica só com os que já estão no LOGINS */ }
   return {
     ok: true, versao: LC_VERSAO, linhas: linhas,
     opcoes: { tipo: lcOpcoes_(pp["TIPO"]), acessos: lcOpcoes_(pp["ACESSOS"]), cargo: lcOpcoes_(pp["CARGO"]), setor: lcOpcoes_(pp["SETOR"]) },
-    pessoas: Object.keys(pessoas).map(function (id) { return { id: id, nome: pessoas[id] }; })
+    pessoas: Object.keys(pessoas).map(function (id) { return { id: id, nome: pessoas[id], email: emails[id] || "" }; })
       .sort(function (a, b) { return a.nome.localeCompare(b.nome, "pt"); })
   };
 }
@@ -106,7 +159,8 @@ function lcLimparCaches_(login) {
 
 function lcSalvar_(sess, p) {
   var eu = String(sess.u || "").toLowerCase(), souMaster = String(sess.t).toUpperCase() === "MASTER";
-  var props = {}, atual = null;
+  var props = {}, atual = null, todas = null;
+  var linhasTodas = function () { return todas || (todas = queryAll_(CONFIG.DB.LOGINS, {}).map(lcLinha_)); };
   if (p.id) {
     var pg = notion_("GET", "/pages/" + p.id);
     if (!pg || pg.parent == null || String((pg.parent.database_id || "")).replace(/-/g, "") !== CONFIG.DB.LOGINS.replace(/-/g, "")) return { ok: false, erro: "LINHA_INVALIDA" };
@@ -114,7 +168,7 @@ function lcSalvar_(sess, p) {
   } else {
     var login = String(p.login || "").trim();
     if (!/^[A-Za-z0-9._@-]{2,60}$/.test(login)) return { ok: false, erro: "LOGIN_INVALIDO" };
-    var ja = queryAll_(CONFIG.DB.LOGINS, {}).some(function (r) { return titulo_(r.properties["LOGIN"]).toLowerCase() === login.toLowerCase(); });
+    var ja = linhasTodas().some(function (l) { return String(l.login).toLowerCase() === login.toLowerCase(); });
     if (ja) return { ok: false, erro: "LOGIN_JA_EXISTE" };
     if (String(p.senha || "").length < 4) return { ok: false, erro: "SENHA_CURTA" };
     props["LOGIN"] = { title: lcTxt_(login) };
@@ -145,6 +199,17 @@ function lcSalvar_(sess, p) {
     props["DATA DE NASCIMENTO"] = { date: d ? { start: d } : null };
   }
   if (p.pessoaId !== undefined) props["PESSOA"] = { people: p.pessoaId ? [{ id: String(p.pessoaId) }] : [] };
+  if (p.email !== undefined) {
+    var novoEmail = lcEmailLimpo_(p.email);
+    if (!atual || novoEmail !== lcEmailLimpo_(atual.email)) {   // igual ao de agora: nem confere nem regrava
+      var ve = lcEmailValidar_(novoEmail, linhasTodas(), atual && atual.id);
+      if (!ve.ok) return { ok: false, erro: ve.erro };
+      if (ve.email || atual) {
+        var colEmail = ((lcGarantirColunas_().properties || {})["E-MAIL"] || {}).type;
+        props["E-MAIL"] = lcEmailProp_(colEmail, ve.email);
+      }
+    }
+  }
 
   var pagina;
   if (atual) pagina = notion_("PATCH", "/pages/" + atual.id, { properties: props });
