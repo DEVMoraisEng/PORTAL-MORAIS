@@ -45,7 +45,7 @@
 
 ---
 
-### Tarefa 1: ponte no Worker
+### Task 1: ponte no Worker
 
 **Files:**
 - Create: `nuvem/src/ponte.js`, `nuvem/ponte.test.mjs`, `tests/test_ponte_worker.py` (roda o `node --test` dentro do pytest; pula sem Node)
@@ -73,7 +73,7 @@
 - [ ] **Step 4:** `node --test nuvem/ponte.test.mjs` e `python -m pytest tests/test_ponte_worker.py tests/test_nuvem.py -q` → PASS.
 - [ ] **Step 5:** `npx --yes wrangler@4.171.0 deploy --dry-run -c nuvem/wrangler.jsonc --outdir <tmp>` → empacota sem erro (sem login, sem publicar). Commit.
 
-### Tarefa 2: `sessaoPorEmail` no Apps Script
+### Task 2: `sessaoPorEmail` no Apps Script
 
 **Files:**
 - Create: `apps-script/PonteCloudflare.gs`, `tests/test_ponte_apps_script.py`
@@ -96,7 +96,7 @@
 - [ ] **Step 4:** pytest → PASS. Rodar contra uma cópia com a conferência do `ts` removida: os testes de janela falham (controle positivo).
 - [ ] **Step 5:** Commit.
 
-### Tarefa 3: `login.html`, `app.js` e `sw.js`
+### Task 3: `login.html`, `app.js` e `sw.js`
 
 **Files:**
 - Modify: `login.html` (bloco novo antes do auto-login otimista), `app.js:101` (`sair`) e o começo do `app.js` (conferir `via` no host novo), `sw.js:168` (`CACHE` → `portal-morais-v505`, com a nota)
@@ -122,7 +122,7 @@
 - [ ] **Step 4:** pytest do arquivo novo + `test_login_vencido_navegador.py` + `test_sw_compila.py` → PASS.
 - [ ] **Step 5:** Commit.
 
-### Tarefa 4: Cognito com "esqueci a senha" pelo ADM (kit-nuvem)
+### Task 4: Cognito com "esqueci a senha" pelo ADM (kit-nuvem)
 
 **Files:** Modify `aws/login-cognito.yaml` (`AccountRecoverySetting`, `Description`). Create `test_login_cognito.py` (kit).
 - [ ] **Step 1: testes que falham:** `recuperação é admin_only e só ela`; `MFA ON com EMAIL_OTP continua`; `cfn-lint sem erro` (pula sem cfn-lint); `controle: cópia com admin_only + verified_email juntos → o teste de recuperação acusa`.
@@ -130,7 +130,7 @@
 - [ ] **Step 3:** trocar para `RecoveryMechanisms: [ { Name: admin_only, Priority: 1 } ]` e explicar o porquê no comentário.
 - [ ] **Step 4:** PASS e `cfn-lint --regions sa-east-1 aws/login-cognito.yaml` → 0 erros. Commit.
 
-### Tarefa 5: comando do ADM (kit-nuvem)
+### Task 5: comando do ADM (kit-nuvem)
 
 **Files:** Create `aws/contas_cognito.py`, `test_contas_cognito.py`.
 
@@ -147,7 +147,7 @@
   - `erro da AWS mostra só o código`.
 - [ ] **Step 2:** FALHA → **Step 3:** implementar (só `boto3`, `secrets.token_urlsafe` para a senha descartada) → **Step 4:** PASS → **Step 5:** commit.
 
-### Tarefa 6: roteiro de ativação
+### Task 6: roteiro de ativação
 
 **Files:** Create `docs/superpowers/specs/2026-12-10-login-unico-roteiro.md`.
 - [ ] O roteiro traz, para cada passo, quem faz, como conferir e como voltar atrás. A ordem é a do desenho. A linha do `handle_` aparece literal (o teste da Tarefa 2 confere). Inclui o teste com 3 pessoas escolhidas pelo Gustavo, o rascunho da mensagem à equipe e a ordem de juntar as branches.
