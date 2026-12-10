@@ -757,7 +757,10 @@ const MSG = {
   SUPABASE_FORA: "O banco de regras (Supabase) não respondeu. Tente de novo em um minuto.",
   JA_DECIDIDA: "Alguém já decidiu esta proposta. Recarregue a lista.",
   SEM_TEXTO: "Escreva o texto da regra antes de aprovar.",
-  PEDIDO_INVALIDO: "Faltou preencher algo (o texto precisa ter pelo menos 15 letras)."
+  PEDIDO_INVALIDO: "Faltou preencher algo (o texto precisa ter pelo menos 15 letras).",
+  PDF_INVALIDO: "O servidor não conseguiu abrir o PDF. Confira se o arquivo abre no computador.",
+  PDF_GRANDE: "O PDF é grande demais para mandar ao servidor (máximo 25 MB).",
+  SEM_REGRAS: "O banco de regras (Supabase) está sem regras ativas para esta prefeitura."
 };
 const b64De = blob => new Promise((ok,er)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(",")[1]); r.onerror=er; r.readAsDataURL(blob); });
 async function ia(action, prompt, blobs, tempo){
@@ -775,6 +778,101 @@ async function ia(action, prompt, blobs, tempo){
 }
 const FATAIS = ["PARADO","SEM_PERMISSAO","SEM_CHAVE_OPENAI","SEM_CHAVE_IA","CHAVE_IA_INVALIDA","IA_SEM_CREDITO","LIMITE_ATINGIDO","CHAVE_OPENAI_INVALIDA","OPENAI_SEM_CREDITO","MODELO_INVALIDO","ACAO_DESCONHECIDA","SESSAO_INVALIDA","NAO_AUTORIZADO"];
 
+/* ============================ ANÁLISE NO SERVIDOR (10/12/26, fase 3) ============================
+   Com o Apps Script a5 e o servidor ligado, a página só manda o PDF: o servidor corta, lê, amplia onde precisar,
+   faz as contas e grava o laudo. Dá para fechar a aba (o id fica neste navegador e a página retoma ao abrir).
+   Se o servidor não pegar em 2 minutos, ou parar no meio, a página faz a análise do jeito de antes. */
+const SERV_MAX = 25*1024*1024, SERV_ESPERA_FILA = 120000, SERV_PARADO = 15*60000, PEND_CHAVE = "morais_analista_servidor_v1";
+function pendLer(){ try{ return JSON.parse(localStorage.getItem(PEND_CHAVE)||"null"); }catch(_){ return null; } }
+function pendGravar(x){ try{ localStorage.setItem(PEND_CHAVE, JSON.stringify(x)); }catch(_){} }
+function pendLimpar(){ try{ localStorage.removeItem(PEND_CHAVE); }catch(_){} }
+const esperar = (ms, signal) => new Promise(ok => { const t=setTimeout(ok, ms); if (signal) signal.addEventListener("abort", ()=>{ clearTimeout(t); ok(); }, {once:true}); });
+function progDe(t){
+  const m = String(t||"").match(/leitura (\d+) de (\d+)/); if (m) return .15+.6*Number(m[1])/Math.max(1,Number(m[2]));
+  if (/cruzando|ampliando/.test(t||"")) return .82; if (/lendo/.test(t||"")) return .15; return .1;
+}
+async function noServidor(signal){
+  log("Mandando o PDF para o servidor…"); prog(.03);
+  let b64; try{ b64 = await b64De(S.file); }catch(_){ return false; }
+  const dados = {action:"analistaEnviar", tarefa:S.tarefa, pdf:b64, arquivo:S.file.name, modo:S.modo==="exe"?"exe":"pref",
+    pref:S.pref||"", auto:$("auto").checked, tipo:$("tipo").value, obs:$("obs").value.trim(),
+    ant:S.modo==="exe"?"":$("ant").value.trim(), dpi:Number(S.grid)||150};
+  let j; try{ j = await chamar(dados, 150000); }catch(_){ log("O servidor não recebeu o PDF."); return false; }
+  if (!j || !j.ok){
+    const cod = String((j&&j.erro)||"ERRO").split(":")[0];
+    if (cod==="SESSAO_INVALIDA"||cod==="NAO_AUTORIZADO"){ sair(); return true; }
+    if (cod==="LIMITE_ATINGIDO"||cod==="SEM_PERMISSAO") throw Object.assign(new Error(MSG[cod]), {codigo:cod});
+    log(`O servidor não aceitou o PDF (${cod}).`); return false;
+  }
+  pendGravar({id:S.tarefa, arquivo:S.file.name, quando:Date.now()});
+  return await acompanhar(S.tarefa, S.file.name, signal);
+}
+/* true = resolvido (laudo na tela, erro definitivo mostrado ou parado); false = fazer do jeito antigo */
+async function acompanhar(id, arquivo, signal){
+  const t0 = Date.now(); let ultimo = "", mudou = Date.now();
+  log("Na fila do servidor. Pode fechar esta aba: o laudo fica guardado e aparece quando você voltar a esta página.");
+  for(;;){
+    if (signal && signal.aborted){
+      let c=null; try{ c = await chamar({action:"analistaCancelar", id}, 30000); }catch(_){}
+      if (c && c.ok && c.cancelado){ pendLimpar(); log("Análise cancelada."); }
+      else log("Parei de acompanhar aqui. O servidor termina a análise e o laudo aparece quando você abrir esta página de novo.");
+      return true;
+    }
+    await esperar(4000, signal);
+    if (signal && signal.aborted) continue;
+    let j=null; try{ j = await chamar({action:"analistaTarefa", id}, 30000); }catch(_){ continue; }
+    if (!j || !j.ok){
+      const cod = String((j&&j.erro)||"").split(":")[0];
+      if (cod==="SESSAO_INVALIDA"||cod==="NAO_AUTORIZADO"){ sair(); return true; }
+      if (cod==="TAREFA_NAO_EXISTE"){ pendLimpar(); return false; }
+      continue;
+    }
+    if (j.progresso && j.progresso!==ultimo){ ultimo=j.progresso; mudou=Date.now(); log("Servidor: "+j.progresso+"."); }
+    if (j.situacao==="na fila"){
+      prog(.05);
+      if (Date.now()-t0 > SERV_ESPERA_FILA){
+        let c=null; try{ c = await chamar({action:"analistaCancelar", id}, 30000); }catch(_){}
+        if (c && c.ok && c.cancelado){ pendLimpar(); log("O servidor não pegou a análise em 2 minutos."); return false; }
+      }
+      continue;
+    }
+    if (j.situacao==="rodando"){
+      prog(progDe(j.progresso));
+      if (Date.now()-mudou > SERV_PARADO){ pendLimpar(); log("O servidor parou de responder no meio da análise."); return false; }
+      continue;
+    }
+    pendLimpar();
+    if (j.situacao==="feito" && j.resultado){
+      const r = j.resultado; S.tarefa = id;
+      if (r.p && r.p!=="EXE") marcarPref(r.p);
+      S.laudo = {p:r.p, laudo:r.laudo||{}, arquivo:r.arquivo||arquivo, quando:new Date(), falhas:r.falhas||0, aviso:r.aviso||""};
+      prog(1); log(`Laudo pronto (feito no servidor${r.zooms?`, com ${r.zooms} ampliação(ões) da prancha`:""}${r.falhas?`; ${r.falhas} leitura(s) falharam: itens afetados ficam como "conferir"`:""}).`);
+      S.filtro="todos"; duvRegistrarLaudo(); mostrarLaudo(); return true;
+    }
+    if (j.situacao==="erro"){
+      if (j.erro==="PREFEITURA_INDEFINIDA"){
+        log("Não consegui identificar a prefeitura."); prog(0); $("auto").checked=false;
+        $("out").innerHTML = `<div class="bloqueio">Não deu para saber pela prancha se o projeto é de Goiânia ou de Senador Canedo. Escolha a prefeitura à esquerda e clique em Analisar de novo.</div>`;
+        return true;
+      }
+      if (j.fatal) throw Object.assign(new Error(MSG[j.erro] || ("O servidor não conseguiu: "+j.erro)), {codigo:j.erro});
+      log(`O servidor não conseguiu (${j.erro||"erro"}).`); return false;
+    }
+    return false;                                   /* cancelado ou situação desconhecida */
+  }
+}
+async function retomarServidor(){
+  const pend = pendLer();
+  if (!pend || !pend.id || S.laudo || S.ctl || Date.now()-(pend.quando||0) > 6*3600000){ if (pend && Date.now()-(pend.quando||0) > 6*3600000) pendLimpar(); return; }
+  S.ctl = new AbortController(); $("run").disabled=true; $("stop").classList.remove("hide");
+  log(`Retomando a análise de ${pend.arquivo||"um PDF"} mandada ao servidor…`);
+  try{
+    const ok = await acompanhar(pend.id, pend.arquivo||"", S.ctl.signal);
+    if (!ok) $("out").insertAdjacentHTML("afterbegin", `<div class="bloqueio">A análise de ${escH(pend.arquivo||"um PDF")} no servidor não terminou. Solte o PDF e clique em Analisar de novo.</div>`);
+  }catch(e){ const m=e&&e.message||"Não foi possível concluir."; log(m); $("out").insertAdjacentHTML("afterbegin", `<div class="bloqueio">${escH(m)}</div>`); }
+  finally{ S.ctl=null; $("run").disabled=!S.file; $("stop").classList.add("hide"); }
+}
+
 /* ============================ EXECUÇÃO ============================ */
 async function analisar(){
   const dpi=Number(S.grid)||150;
@@ -783,6 +881,12 @@ async function analisar(){
   S.tarefa = (crypto.randomUUID ? crypto.randomUUID() : null); S.meta = {arquivo:S.file.name};
   $("run").disabled=true; $("stop").classList.remove("hide"); $("log").textContent="Abrindo o PDF…"; prog(.02);
   try{
+    if (S.servidor && S.file.size <= SERV_MAX){
+      if (await noServidor(signal)) return;
+      if (signal.aborted) return;
+      S.tarefa = (crypto.randomUUID ? crypto.randomUUID() : null); S.meta = {arquivo:S.file.name};
+      log("Fazendo a análise aqui no navegador, do jeito de antes…");
+    }
     const pdf = await carregarPdf(S.file);
     const np = Math.min(pdf.numPages, 12);
     if (pdf.numPages>12) log(`PDF com ${pdf.numPages} páginas: lendo as 12 primeiras.`);
@@ -1108,6 +1212,7 @@ chamar({action:"analistaRegras"}, 30000)
 {
   chamar({action:"analistaVersao"}, 30000).then(j=>{
     if (j && j.aprova){ P.aprova=true; carregarPropostas(); }
+    if (j && j.servidor){ S.servidor=true; retomarServidor(); }
     const nomeIA = j&&j.fornecedor==="claude" ? "Claude" : "OpenAI";
     $("rodape").textContent = j&&j.ok ? `Apps Script ${j.versao}${j.fornecedor?` · ${nomeIA}`:""}${j.chave?"":` · SEM CHAVE ${nomeIA==="Claude"?"DO CLAUDE":"DA OPENAI"}`}` : "Apps Script sem o módulo AnalistaProjetos";
     if (!(j&&j.ok)) $("out").insertAdjacentHTML("afterbegin", `<div class="aviso">${escH(MSG.ACAO_DESCONHECIDA)}</div>`);

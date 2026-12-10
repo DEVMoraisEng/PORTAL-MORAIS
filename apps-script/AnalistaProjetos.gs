@@ -1,5 +1,5 @@
 /*************************************************************************
- * AnalistaProjetos.gs · PORTAL-MORAIS — 17/11/2026 (a3 e a4: 10/12/2026)
+ * AnalistaProjetos.gs · PORTAL-MORAIS — 17/11/2026 (a3, a4 e a5: 10/12/2026)
  * -----------------------------------------------------------------------
  * Aba ANALISTA DE PROJETOS (analista-projetos.html, grupo AUTOMAÇÕES): o
  * projetista solta o PDF do projeto e a IA confere a prancha contra as
@@ -27,6 +27,18 @@
  *     desativa a regra e grava o histórico numa transação só).
  *   Requer supabase/agente_fase2.sql rodado antes.
  *
+ * a5 (10/12/2026) — Agente de Projetos, fase 3 (a análise roda no SERVIDOR):
+ *   - analistaEnviar: a página manda o PDF inteiro; ele vai para o depósito
+ *     privado "agente-projetos" e vira uma tarefa NA FILA em agente_tarefa.
+ *     O servidor (servidor/agente_morais) lê, amplia a prancha onde precisar,
+ *     faz as contas em código e grava o laudo na mesma linha.
+ *   - analistaTarefa: a página pergunta o andamento a cada poucos segundos
+ *     (dá para fechar a aba e voltar depois).
+ *   - analistaCancelar: se o servidor não pegar em 2 minutos, a página cancela
+ *     e faz a análise do jeito antigo (analistaLer/analistaLaudo continuam).
+ *   - ANALISTA_SERVIDOR=nao (propriedade) desliga o caminho do servidor.
+ *   Requer supabase/agente_fase3.sql rodado antes.
+ *
  * AÇÕES (roteadas pelo Melhorias.gs — ver a linha do gancho abaixo):
  *   analistaLer      lê um lote de recortes da prancha (até 6 imagens JPEG
  *                    em base64 + instrução) e devolve o JSON da leitura
@@ -38,6 +50,9 @@
  *   analistaRetorno  (a4) botão do laudo: certo | errou | obsoleta | faltou
  *   analistaPropostas(a4) propostas pendentes (só ADM e MASTER)
  *   analistaDecidir  (a4) aprovar (com texto/grupo/peso ajustados) ou recusar (com motivo)
+ *   analistaEnviar   (a5) PDF + dados do formulário → tarefa na fila do servidor
+ *   analistaTarefa   (a5) andamento/laudo de uma tarefa do próprio login (ADM/MASTER: qualquer uma)
+ *   analistaCancelar (a5) cancela a tarefa que o servidor ainda não pegou
  * Acesso: qualquer login do portal (desde a2, 19/11/26); TESTES não grava retorno;
  * Propostas e Decidir: só ADM e MASTER.
  *
@@ -57,14 +72,17 @@
  *        ANALISTA_LIMITE        opcional; chamadas por login a cada 6 h (padrão 400)
  *        SUPABASE_URL / SUPABASE_SERVICE_KEY  as mesmas das Correções (já existem)
  *   4) Salvar + Implantar > Gerenciar implantações > lápis > Nova versão.
- *   Teste: no rodapé do painel da página aparece "Apps Script a4 · Claude".
+ *   Teste: no rodapé do painel da página aparece "Apps Script a5 · Claude".
  *************************************************************************/
 
-var ANA_VERSAO = "a4";
+var ANA_VERSAO = "a5";
 var ANA_ACESSO = "ANALISTA DE PROJETOS";
 var ANA_MAX_IMAGENS = 6;
 var ANA_MAX_PROMPT = 320000;                     // caracteres
 var ANA_MAX_IMG_B64 = 2800000;                   // ~2 MB por imagem
+var ANA_BUCKET = "agente-projetos";              // a5: PDFs mandados para a análise no servidor
+var ANA_MAX_PDF_B64 = 34000000;                  // ~25 MB de PDF (o Apps Script recebe até 50 MB por chamada)
+var ANA_RE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /* Claude */
 var ANA_CLAUDE_URL = "https://api.anthropic.com/v1/messages";
@@ -82,7 +100,14 @@ var ANA_OPENAI_URL = "https://api.openai.com/v1/responses";
 function anaRotear_(action, sess, p) {
   if (action === "analistaVersao") {
     var f = anaFornecedor_();
-    return { ok: true, versao: ANA_VERSAO, fornecedor: f, chave: !!anaChave_(f), aprova: anaPodeAprovar_(sess) };
+    return { ok: true, versao: ANA_VERSAO, fornecedor: f, chave: !!anaChave_(f), aprova: anaPodeAprovar_(sess),
+             servidor: String(prop_("ANALISTA_SERVIDOR") || "").toLowerCase() !== "nao" && !!anaSupaCfg_() };
+  }
+  if (action === "analistaEnviar" || action === "analistaTarefa" || action === "analistaCancelar") {
+    if (!sess || !sess.u) return { ok: false, erro: "SEM_PERMISSAO" };
+    if (action === "analistaEnviar") return anaEnviar_(sess, p || {});
+    if (action === "analistaTarefa") return anaTarefa_(sess, p || {});
+    return anaCancelar_(sess, p || {});
   }
   if (action === "analistaRegras") {
     if (!sess || !sess.u) return { ok: false, erro: "SEM_PERMISSAO" };
@@ -475,6 +500,87 @@ function anaDecidir_(sess, p) {
   if (r.json && r.json.ok && decisao === "aprovar") CacheService.getScriptCache().remove("ana_regras");
   return r.json && r.json.ok ? { ok: true, regra: r.json.regra || null, situacao: r.json.situacao }
                              : { ok: false, erro: (r.json && r.json.erro) || "SUPABASE_FORA" };
+}
+
+/* ============================ a5: ANÁLISE NO SERVIDOR ============================ */
+function anaSupaM_(metodo, caminho, corpo, prefer) {
+  var cfg = anaSupaCfg_();
+  if (!cfg) return { ok: false, status: 0, erro: "SEM_SUPABASE" };
+  var h = { apikey: cfg.key, Authorization: "Bearer " + cfg.key, Accept: "application/json" };
+  if (prefer) h.Prefer = prefer;
+  var op = { method: metodo, muteHttpExceptions: true, headers: h };
+  if (corpo !== undefined) { op.contentType = "application/json"; op.payload = JSON.stringify(corpo); }
+  var resp = UrlFetchApp.fetch(cfg.url + "/rest/v1/" + caminho, op);
+  var st = resp.getResponseCode(), txt = resp.getContentText() || "";
+  if (st >= 300) {
+    console.log("analista: Supabase " + metodo + " " + caminho.split("?")[0] + " HTTP " + st + " — " + txt.slice(0, 300));
+    return { ok: false, status: st, erro: "SUPABASE_" + st };
+  }
+  var j = null;
+  try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = txt; }
+  return { ok: true, status: st, json: j };
+}
+
+function anaEnviar_(sess, p) {
+  if (anaTestes_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
+  var cfg = anaSupaCfg_();
+  if (!cfg) return { ok: false, erro: "SUPABASE_FORA" };
+  var id = String(p.tarefa || "").toLowerCase();
+  if (!ANA_RE_ID.test(id)) return { ok: false, erro: "PEDIDO_INVALIDO: tarefa" };
+  var b = String(p.pdf || "");
+  if (!b || b.length > ANA_MAX_PDF_B64 || !/^[A-Za-z0-9+\/=]+$/.test(b)) return { ok: false, erro: "PDF_GRANDE" };
+  if (!anaDentroDoLimite_(sess.u)) return { ok: false, erro: "LIMITE_ATINGIDO" };
+  var bytes = Utilities.base64Decode(b);
+  if (bytes.length < 5 || String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== "%PDF") return { ok: false, erro: "PDF_INVALIDO" };
+  var caminho = id + "/projeto.pdf";
+  var up = UrlFetchApp.fetch(cfg.url + "/storage/v1/object/" + ANA_BUCKET + "/" + caminho, {
+    method: "post", muteHttpExceptions: true, contentType: "application/pdf", payload: bytes,
+    headers: { apikey: cfg.key, Authorization: "Bearer " + cfg.key, "x-upsert": "true" }
+  });
+  if (up.getResponseCode() >= 300) {
+    console.log("analista: upload HTTP " + up.getResponseCode() + " — " + String(up.getContentText()).slice(0, 300));
+    return { ok: false, erro: "SUPABASE_FORA" };
+  }
+  var modo = p.modo === "exe" ? "exe" : "pref", pref = String(p.pref || "").toUpperCase();
+  var entrada = {
+    arquivo: anaTxt_(p.arquivo, 200), caminho: caminho, bytes: bytes.length, modo: modo,
+    pref: (pref === "GYN" || pref === "SC") ? pref : null, auto: p.auto !== false,
+    tipo: anaTxt_(p.tipo, 80), obs: String(p.obs || "").slice(0, 4000), ant: String(p.ant || "").slice(0, 12000),
+    dpi: Math.min(Math.max(parseInt(p.dpi, 10) || 150, 90), 220)
+  };
+  var r = anaSupaM_("post", "agente_tarefa", {
+    id: id, modo: "analisar", entrada: entrada, situacao: "na fila", modelo: anaModeloClaude_(id),
+    esforco: anaEsforco_(true), pedido_por: String(sess.u || "").toLowerCase(), progresso: "esperando o servidor",
+    atualizado_em: new Date().toISOString()
+  }, "return=minimal");
+  if (!r.ok) return { ok: false, erro: r.status === 409 ? "PEDIDO_INVALIDO: tarefa repetida" : "SUPABASE_FORA" };
+  console.log("ANALISTA: " + sess.u + " mandou " + entrada.arquivo + " para o servidor (" + Math.round(bytes.length / 1024) + " KB)");
+  return { ok: true, id: id };
+}
+
+function anaTarefa_(sess, p) {
+  var id = String(p.id || "").toLowerCase();
+  if (!ANA_RE_ID.test(id)) return { ok: false, erro: "PEDIDO_INVALIDO: id" };
+  var r = anaSupaM_("get", "agente_tarefa?id=eq." + id + "&select=id,situacao,progresso,resultado,pedido_por,atualizado_em,iniciado_em,pedido_em");
+  if (!r.ok) return { ok: false, erro: "SUPABASE_FORA" };
+  var t = (r.json || [])[0];
+  if (!t) return { ok: false, erro: "TAREFA_NAO_EXISTE" };
+  if (t.pedido_por !== String(sess.u || "").toLowerCase() && !anaPodeAprovar_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
+  var res = t.resultado || null;
+  return { ok: true, situacao: t.situacao, progresso: t.progresso || "", atualizado_em: t.atualizado_em,
+           pedido_em: t.pedido_em, resultado: t.situacao === "feito" ? res : null,
+           erro: t.situacao === "erro" && res ? res.erro : null, fatal: !!(res && res.fatal) };
+}
+
+function anaCancelar_(sess, p) {
+  var id = String(p.id || "").toLowerCase();
+  if (!ANA_RE_ID.test(id)) return { ok: false, erro: "PEDIDO_INVALIDO: id" };
+  var filtro = "agente_tarefa?id=eq." + id + "&situacao=eq.na%20fila" +
+    (anaPodeAprovar_(sess) ? "" : "&pedido_por=eq." + encodeURIComponent(String(sess.u || "").toLowerCase()));
+  var r = anaSupaM_("patch", filtro, { situacao: "cancelado", progresso: "cancelada na página", atualizado_em: new Date().toISOString() },
+                    "return=representation");
+  if (!r.ok) return { ok: false, erro: "SUPABASE_FORA" };
+  return { ok: true, cancelado: (r.json || []).length > 0 };
 }
 
 function anaSupaCfg_() {
