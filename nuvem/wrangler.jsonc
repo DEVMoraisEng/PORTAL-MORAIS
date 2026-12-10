@@ -1,3 +1,5 @@
 { "name": "interno-portal-morais", "main": "src/index.js", "compatibility_date": "2026-11-01", "workers_dev": false, "preview_urls": false,
   "routes": [ { "pattern": "portal.moraisengenhariaeconstrucao.com/PORTAL-MORAIS*", "zone_name": "moraisengenhariaeconstrucao.com" } ],
+  "vars": { "PONTE_LIGADA": "nao", "ACCESS_EQUIPE": "broad-butterfly-d124", "ACCESS_AUD": "",
+            "APPS_SCRIPT_URL": "https://script.google.com/macros/s/AKfycbwvMnVHZd7y5k-GP8_Dg9zkWyD2fqqH8UI4gaXsQ0iJnm9QNSsyyUhODFMyMW6BfAk/exec" },
   "assets": { "directory": "./site", "binding": "ASSETS", "html_handling": "none", "not_found_handling": "none" } }

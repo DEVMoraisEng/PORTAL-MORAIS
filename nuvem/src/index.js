@@ -1,5 +1,9 @@
+import { ponte } from "./ponte.js";
+
 export default {
   async fetch(req, env) {
+    const p = await ponte(req, env);      // /PORTAL-MORAIS/_ponte/* (login único); null para o resto
+    if (p) return p;
     const u = new URL(req.url);
     if (u.pathname.endsWith("/")) {
       u.pathname += "index.html";
