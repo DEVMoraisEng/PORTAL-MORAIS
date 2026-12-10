@@ -69,3 +69,20 @@ def test_falha_da_nuvem_nao_derruba_o_pages_mas_deixa_a_rodada_vermelha():
     for i in ("mi", "pi", "dv", "ds", "mp", "pp"):
         assert f"steps.{i}.outcome == 'failure'" in final, i
     assert PAGES.index("actions/deploy-pages@v4") < PAGES.index("Nuvem - falhar a rodada")        # depois de publicar o Pages
+
+
+def test_publico_so_com_a_chave_publicar_mapas():
+    # 10/12/2026 (revisão B1): o mapas. não tem Access. Nada do público roda só porque os segredos da Cloudflare
+    # existem: precisa da variável do repositório PUBLICAR_MAPAS == 'sim', criada só no dia da Tarefa 6.
+    for nome in ("Nuvem - baixar o mapa de vendas", "Nuvem - baixar o simulador"):
+        assert "vars.PUBLICAR_MAPAS == 'sim'" in passo(nome), nome
+    # montar e publicar dependem do sucesso dos downloads: pulados os downloads, pulam também
+    assert "steps.dv.outcome == 'success'" in passo("Nuvem - montar o conjunto público")
+    assert "steps.mp.outcome == 'success'" in passo("Nuvem - publicar o público")
+
+
+def test_falha_ou_trava_da_nuvem_nao_segura_o_pages():
+    # 10/12/2026 (revisão M1)
+    assert "continue-on-error: true" in passo("Nuvem - preparar Node")
+    for nome in ("Nuvem - publicar o interno", "Nuvem - publicar o público"):
+        assert "timeout-minutes:" in passo(nome), nome
