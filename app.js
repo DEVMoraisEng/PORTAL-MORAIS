@@ -236,16 +236,45 @@ function enfileirar(item){ const a=fila(); a.push(item); const ok=filaSet(a); at
 /* ---------- LEITURA ESTÁTICA (dist/*.json publicado pelo GitHub Actions) ----------
    É o caminho rápido: arquivo pronto, sem esperar o Apps Script paginar o Notion.
    Só as ESCRITAS continuam indo pro Apps Script. */
+/* 04/12/2026 (nuvem) — LOGIN DO ACESSO VENCIDO (sessão de 7 dias do Cloudflare Access). Os dados e as páginas que
+   chegam por redirecionamento de login NÃO são tratados como "sem internet": a pessoa é avisada, o que está guardado
+   neste aparelho (fila de envio, rascunhos) não é tocado, e o botão leva ao login (volta para esta tela). */
+function avisoLoginVencido(){
+  try{
+    if(document.getElementById("aviso-login-vencido")) return;
+    const d=document.createElement("div");
+    d.id="aviso-login-vencido"; d.setAttribute("role","alert");
+    d.style.cssText="position:fixed;left:0;right:0;top:0;z-index:2147483000;background:#b3261e;color:#fff;padding:12px 16px;font:600 15px/1.4 system-ui,sans-serif;text-align:center";
+    d.textContent="Seu acesso venceu. O que ainda não foi enviado continua guardado neste aparelho. ";
+    const b=document.createElement("button");
+    b.type="button"; b.textContent="Entrar de novo";
+    b.style.cssText="margin-left:8px;min-height:44px;padding:0 16px;font:700 15px system-ui,sans-serif;border:0;border-radius:8px;background:#fff;color:#b3261e";
+    b.onclick=function(){ location.reload(); };
+    d.appendChild(b);
+    (document.body||document.documentElement).appendChild(d);
+  }catch(e){}
+}
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.addEventListener("message", function(ev){ if(ev.data && ev.data.loginVencido) avisoLoginVencido(); });
+}
+/* dist/*.json com login vencido: o Access responde redirecionamento; com redirect:"manual" isso vira "opaqueredirect"
+   (e não um erro de rede igual ao de "sem internet"). */
+async function fetchDist(url){
+  const r=await fetch(url, {cache:"no-cache", redirect:"manual"});
+  if(r.type==="opaqueredirect"){ avisoLoginVencido(); const e=new Error("LOGIN_VENCIDO"); e.loginVencido=true; throw e; }
+  return r;
+}
 async function lerEstatico(arquivo, chaveCache){
   try{
     // cache-busting leve: o Pages serve com cache agressivo e seguraria dado velho
-    const r=await fetch("dist/"+arquivo+"?v="+Math.floor(Date.now()/60000), {cache:"no-cache"});
+    const r=await fetchDist("dist/"+arquivo+"?v="+Math.floor(Date.now()/60000));
     if(!r.ok) throw new Error("HTTP "+r.status);
     const j=await r.json();
     if(chaveCache) cacheSet(chaveCache, j);
     return Object.assign({online:true}, j);
   }catch(e){
-    if(chaveCache){ const c=cacheGet(chaveCache); if(c) return Object.assign({online:false,offline:true,_ts:c.t}, c.v); }
+    if(chaveCache){ const c=cacheGet(chaveCache); if(c) return Object.assign({online:false,offline:true,loginVencido:!!e.loginVencido,_ts:c.t}, c.v); }
+    if(e.loginVencido) return { online:navigator.onLine, ok:false, loginVencido:true, erro:"LOGIN_VENCIDO" };
     return { online:navigator.onLine, ok:false, erro: navigator.onLine ? "SEM_DADOS_PUBLICADOS" : "OFFLINE_SEM_CACHE" };
   }
 }
@@ -1066,7 +1095,7 @@ function pintarAtualizado(updatedAt, offline, tsCache){
 async function carimbarAtualizacao(){
   if(!document.getElementById("updated") && !document.querySelector(".updated")) return;
   try{
-    const r=await fetch("dist/updated.json?v="+Math.floor(Date.now()/60000),{cache:"no-cache"});
+    const r=await fetchDist("dist/updated.json?v="+Math.floor(Date.now()/60000));
     if(!r.ok) throw new Error("HTTP "+r.status);
     const j=await r.json();
     cacheSet("updated", j);
