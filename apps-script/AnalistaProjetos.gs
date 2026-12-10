@@ -1,5 +1,5 @@
 /*************************************************************************
- * AnalistaProjetos.gs · PORTAL-MORAIS — 17/11/2026 (a3: 10/12/2026)
+ * AnalistaProjetos.gs · PORTAL-MORAIS — 17/11/2026 (a3 e a4: 10/12/2026)
  * -----------------------------------------------------------------------
  * Aba ANALISTA DE PROJETOS (analista-projetos.html, grupo AUTOMAÇÕES): o
  * projetista solta o PDF do projeto e a IA confere a prancha contra as
@@ -18,14 +18,28 @@
  *     esforço, custo em US$, tempo e o laudo — é com isso que se mede acerto
  *     quando o parecer da prefeitura chegar.
  *
+ * a4 (10/12/2026) — Agente de Projetos, fase 2 (aprender com aprovação):
+ *   - Botões no laudo (Certo / Errou / Não é mais usual / Faltou) gravam em
+ *     agente_feedback; os que pedem mudança viram PROPOSTA (agente_proposta).
+ *   - O servidor (servidor/analista_aprende.py) também só PROPÕE: nada vira
+ *     regra sem ADM ou MASTER aprovar na área "Propostas" da página.
+ *   - Aprovar/recusar roda na função agente_decidir do Supabase (cria/edita/
+ *     desativa a regra e grava o histórico numa transação só).
+ *   Requer supabase/agente_fase2.sql rodado antes.
+ *
  * AÇÕES (roteadas pelo Melhorias.gs — ver a linha do gancho abaixo):
  *   analistaLer      lê um lote de recortes da prancha (até 6 imagens JPEG
  *                    em base64 + instrução) e devolve o JSON da leitura
  *   analistaLaudo    cruza as leituras (só texto), devolve o JSON do laudo e
  *                    grava a análise em agente_tarefa
  *   analistaRegras   regras ativas da tabela agente_regra (GYN, SC, EXE)
- *   analistaVersao   diagnóstico: versão, fornecedor e se a chave está configurada
- * Acesso: qualquer login do portal (desde a2, 19/11/26).
+ *   analistaVersao   diagnóstico: versão, fornecedor, se a chave está configurada
+ *                    e se o login pode aprovar propostas
+ *   analistaRetorno  (a4) botão do laudo: certo | errou | obsoleta | faltou
+ *   analistaPropostas(a4) propostas pendentes (só ADM e MASTER)
+ *   analistaDecidir  (a4) aprovar (com texto/grupo/peso ajustados) ou recusar (com motivo)
+ * Acesso: qualquer login do portal (desde a2, 19/11/26); TESTES não grava retorno;
+ * Propostas e Decidir: só ADM e MASTER.
  *
  * COMO INSTALAR (projeto PORTAL-LEITURA):
  *   1) Arquivo "AnalistaProjetos" (script) com este conteúdo.
@@ -43,10 +57,10 @@
  *        ANALISTA_LIMITE        opcional; chamadas por login a cada 6 h (padrão 400)
  *        SUPABASE_URL / SUPABASE_SERVICE_KEY  as mesmas das Correções (já existem)
  *   4) Salvar + Implantar > Gerenciar implantações > lápis > Nova versão.
- *   Teste: no rodapé do painel da página aparece "Apps Script a3 · Claude".
+ *   Teste: no rodapé do painel da página aparece "Apps Script a4 · Claude".
  *************************************************************************/
 
-var ANA_VERSAO = "a3";
+var ANA_VERSAO = "a4";
 var ANA_ACESSO = "ANALISTA DE PROJETOS";
 var ANA_MAX_IMAGENS = 6;
 var ANA_MAX_PROMPT = 320000;                     // caracteres
@@ -68,11 +82,23 @@ var ANA_OPENAI_URL = "https://api.openai.com/v1/responses";
 function anaRotear_(action, sess, p) {
   if (action === "analistaVersao") {
     var f = anaFornecedor_();
-    return { ok: true, versao: ANA_VERSAO, fornecedor: f, chave: !!anaChave_(f) };
+    return { ok: true, versao: ANA_VERSAO, fornecedor: f, chave: !!anaChave_(f), aprova: anaPodeAprovar_(sess) };
   }
   if (action === "analistaRegras") {
     if (!sess || !sess.u) return { ok: false, erro: "SEM_PERMISSAO" };
     return anaRegras_();
+  }
+  if (action === "analistaRetorno") {
+    if (!sess || !sess.u || anaTestes_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
+    return anaRetorno_(sess, p || {});
+  }
+  if (action === "analistaPropostas") {
+    if (!anaPodeAprovar_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
+    return anaPropostas_();
+  }
+  if (action === "analistaDecidir") {
+    if (!anaPodeAprovar_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
+    return anaDecidir_(sess, p || {});
   }
   if (action !== "analistaLer" && action !== "analistaLaudo") return null;
   if (!sess || !sess.u) return { ok: false, erro: "SEM_PERMISSAO" };
@@ -334,7 +360,7 @@ function anaRegras_() {
   var cfg = anaSupaCfg_();
   if (!cfg) return { ok: false, erro: "SEM_SUPABASE" };
   try {
-    var resp = UrlFetchApp.fetch(cfg.url + "/rest/v1/agente_regra?status=eq.ativa&select=id,prefeitura,grupo,texto,recorrencia&order=id", {
+    var resp = UrlFetchApp.fetch(cfg.url + "/rest/v1/agente_regra?status=eq.ativa&select=id,prefeitura,grupo,texto,recorrencia,vezes_vista&order=id", {
       method: "get", muteHttpExceptions: true,
       headers: { apikey: cfg.key, Authorization: "Bearer " + cfg.key, Accept: "application/json" }
     });
@@ -350,6 +376,105 @@ function anaRegras_() {
     console.log("analista: falha ao ler as regras — " + e);
     return { ok: false, erro: "REGRAS_INDISPONIVEIS" };
   }
+}
+
+/* ============================ APRENDER COM APROVAÇÃO (a4) ============================ */
+var ANA_PREFS = { GYN: 1, SC: 1, EXE: 1 };
+var ANA_RE_REGRA = /^[CGE]-[A-Z]{2,4}-\d{1,3}$/;
+
+function anaPodeAprovar_(sess) {
+  var t = String((sess && sess.t) || "").toUpperCase();
+  return !!(sess && sess.u) && (t === "ADM" || t === "MASTER");
+}
+function anaTestes_(sess) { return String((sess && sess.t) || "").toUpperCase() === "TESTES"; }
+function anaTxt_(v, max) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max); }
+
+/* POST no PostgREST. Devolve { ok, status, json } sem nunca levar a chave para fora. */
+function anaSupa_(caminho, corpo, prefer) {
+  var cfg = anaSupaCfg_();
+  if (!cfg) return { ok: false, status: 0, erro: "SEM_SUPABASE" };
+  var h = { apikey: cfg.key, Authorization: "Bearer " + cfg.key, Accept: "application/json" };
+  if (prefer) h.Prefer = prefer;
+  var op = { method: corpo === undefined ? "get" : "post", muteHttpExceptions: true, headers: h };
+  if (corpo !== undefined) { op.contentType = "application/json"; op.payload = JSON.stringify(corpo); }
+  var resp = UrlFetchApp.fetch(cfg.url + "/rest/v1/" + caminho, op);
+  var st = resp.getResponseCode(), txt = resp.getContentText() || "";
+  if (st >= 300) {
+    console.log("analista: Supabase " + caminho.split("?")[0] + " HTTP " + st + " — " + txt.slice(0, 300));
+    return { ok: false, status: st, erro: "SUPABASE_" + st, texto: txt };
+  }
+  var j = null;
+  try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = txt; }
+  return { ok: true, status: st, json: j };
+}
+
+/* Botão do laudo. tipo: certo | errou | obsoleta | faltou.
+   certo   → só o retorno (conta a favor da regra, mede o acerto do modelo da análise)
+   errou   → retorno + proposta "editar" a regra (quem aprova escreve o texto novo)
+   obsoleta→ retorno + proposta "desativar"
+   faltou  → retorno + proposta "nova" com o texto do projetista */
+function anaRetorno_(sess, p) {
+  var tipo = String(p.tipo || "");
+  if (["certo", "errou", "obsoleta", "faltou"].indexOf(tipo) < 0) return { ok: false, erro: "PEDIDO_INVALIDO: tipo" };
+  var pref = String(p.prefeitura || "").toUpperCase();
+  if (!ANA_PREFS[pref]) return { ok: false, erro: "PEDIDO_INVALIDO: prefeitura" };
+  var regra = String(p.regra || "").toUpperCase();
+  if (regra && !ANA_RE_REGRA.test(regra)) regra = "";
+  if (tipo !== "faltou" && !regra && tipo !== "errou") return { ok: false, erro: "PEDIDO_INVALIDO: regra" };
+  var nota = anaTxt_(p.nota, 600), texto = anaTxt_(p.texto, 600);
+  if (tipo === "faltou" && texto.length < 15) return { ok: false, erro: "PEDIDO_INVALIDO: texto" };
+  var tarefa = String(p.tarefa || "").toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(tarefa)) tarefa = null;
+  var quem = String(sess.u || "").toLowerCase(), nome = anaTxt_(sess.n || sess.u, 80);
+  var arquivo = anaTxt_(p.arquivo, 200);
+
+  var fb = anaSupa_("agente_feedback", {
+    origem: "analista", referencia: arquivo || null, tarefa_id: tarefa, regra_id: regra || null, tipo: tipo,
+    explicacao: [tipo === "faltou" ? texto : "", nota, p.status_ia ? "IA disse: " + anaTxt_(p.status_ia, 20) : ""]
+      .filter(function (x) { return x; }).join(" · ") || null,
+    por: quem
+  }, "return=representation");
+  if (!fb.ok) return { ok: false, erro: fb.status === 409 || fb.status === 400 ? "REGRA_DESCONHECIDA" : "SUPABASE_FORA" };
+  var fbId = fb.json && fb.json[0] && fb.json[0].id;
+  if (tipo === "certo" || (tipo === "errou" && !regra)) return { ok: true, proposta: null };
+
+  var acao = tipo === "faltou" ? "nova" : tipo === "obsoleta" ? "desativar" : "editar";
+  var just = (tipo === "faltou" ? "Faltou no laudo (" : tipo === "obsoleta" ? "Não é mais usual (" : "A IA errou nesta regra (") +
+    nome + (arquivo ? ", " + arquivo : "") + ")" + (nota ? ": " + nota : "") + (p.status_ia ? " · IA disse " + anaTxt_(p.status_ia, 20) : "");
+  var r = anaSupa_("rpc/agente_propor", {
+    p_acao: acao, p_regra_id: tipo === "faltou" ? null : regra, p_prefeitura: pref,
+    p_texto: tipo === "faltou" ? texto : null, p_grupo: tipo === "faltou" ? anaTxt_(p.grupo, 80) : null,
+    p_recorrencia: null, p_justificativa: just, p_origem_tipo: "feedback", p_origem_ref: fbId ? String(fbId) : null,
+    p_texto_origem: tipo === "faltou" ? texto : nota || null, p_por: quem
+  });
+  if (!r.ok) return { ok: false, erro: "SUPABASE_FORA" };
+  return { ok: true, proposta: r.json };
+}
+
+function anaPropostas_() {
+  var r = anaSupa_("agente_proposta?situacao=eq.pendente&select=id,acao,regra_id,prefeitura,texto_novo,grupo,recorrencia,vezes," +
+    "justificativa,origem_tipo,texto_origem,criada_por,criada_em,regra:agente_regra!agente_proposta_regra_id_fkey(texto,grupo,recorrencia,status,vezes_vista)" +
+    "&order=vezes.desc,criada_em.asc&limit=200");
+  if (!r.ok) return { ok: false, erro: "SUPABASE_FORA" };
+  return { ok: true, propostas: r.json || [] };
+}
+
+function anaDecidir_(sess, p) {
+  var id = parseInt(p.id, 10), decisao = String(p.decisao || "");
+  if (!(id > 0) || (decisao !== "aprovar" && decisao !== "recusar")) return { ok: false, erro: "PEDIDO_INVALIDO" };
+  var rec = parseInt(p.recorrencia, 10);
+  var r = anaSupa_("rpc/agente_decidir", {
+    p_id: id, p_decisao: decisao,
+    p_texto: decisao === "aprovar" ? (anaTxt_(p.texto, 1200) || null) : null,
+    p_grupo: decisao === "aprovar" ? (anaTxt_(p.grupo, 80) || null) : null,
+    p_recorrencia: rec >= 1 && rec <= 3 ? rec : null,
+    p_motivo: decisao === "recusar" ? (anaTxt_(p.motivo, 600) || "sem motivo") : null,
+    p_por: String(sess.u || "").toLowerCase()
+  });
+  if (!r.ok) return { ok: false, erro: "SUPABASE_FORA" };
+  if (r.json && r.json.ok && decisao === "aprovar") CacheService.getScriptCache().remove("ana_regras");
+  return r.json && r.json.ok ? { ok: true, regra: r.json.regra || null, situacao: r.json.situacao }
+                             : { ok: false, erro: (r.json && r.json.erro) || "SUPABASE_FORA" };
 }
 
 function anaSupaCfg_() {

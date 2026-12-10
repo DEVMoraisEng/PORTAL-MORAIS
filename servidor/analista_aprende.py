@@ -1,6 +1,15 @@
 # -*- coding: utf-8 -*-
 """MEMÓRIA DO ANALISTA DE PROJETOS alimentada pelas correções (03/12/2026, pedido do Morais).
 
+10/12/2026 — Agente de Projetos, FASE 2 (aprender com aprovação): este módulo não escreve mais regra nenhuma.
+  - As regras vêm da tabela agente_regra do Supabase (o REGRAS do analista-projetos.html só se o Supabase falhar).
+  - Lê o despacho E a observação que a equipe escreveu no pedido ("O que o robô precisa saber").
+  - Item já coberto por uma regra → +1 em agente_regra.vezes_vista (função agente_contar) e um precedente.
+  - Regra que precisa de ajuste → proposta "editar"; item que nenhuma regra cobre → proposta "nova"
+    (função agente_propor, que soma +1 numa proposta igual ainda pendente). Quem aprova é ADM/MASTER na página.
+  - _central/analista-regras.json guarda só o que já foi lido (vistos/falhas); dist/analista_regras.json fica vazio.
+Texto original (03/12):
+
 Cada pedido mandado na aba Correções de Projeto traz o despacho da prefeitura. Assim que ele chega, a fila do
 servidor (servidor/robo_fila.py, de minuto em minuto) chama este módulo, que:
 
@@ -53,6 +62,36 @@ RE_GRUPO = re.compile(r'\[\s*"([^"\]]{2,80})"\s*,\s*\[')
 RE_REGRA = re.compile(r'\[\s*"([A-Z]-[A-Z]{2,4}-\d+)"\s*,\s*(\d)\s*,\s*"((?:[^"\\]|\\.)*)"\s*\]')
 
 
+def regras_banco(supa) -> dict:
+    """Regras ativas do Supabase no mesmo formato de regras_base. {} se o Supabase não responder."""
+    try:
+        lista = supa.rest("GET", "agente_regra?status=eq.ativa&prefeitura=in.(SC,GYN)"
+                                 "&select=id,prefeitura,grupo,texto,recorrencia,vezes_vista&order=id") or []
+    except Exception:
+        return {}
+    out: dict = {"SC": [], "GYN": []}
+    for r in lista:
+        if r.get("prefeitura") in out and r.get("id") and r.get("texto"):
+            out[r["prefeitura"]].append({"id": r["id"], "peso": int(r.get("recorrencia") or 2), "grupo": r.get("grupo") or "",
+                                         "txt": r["texto"], "vezes": int(r.get("vezes_vista") or 0)})
+    return out if out["SC"] and out["GYN"] else {}
+
+
+def propostas_pendentes(supa) -> dict:
+    """{"SC": [{"id","acao","regra_id","txt"}], "GYN": [...]} — para a IA e o servidor não repetirem proposta."""
+    out: dict = {"SC": [], "GYN": []}
+    try:
+        lista = supa.rest("GET", "agente_proposta?situacao=eq.pendente&prefeitura=in.(SC,GYN)"
+                                 "&select=id,acao,regra_id,prefeitura,texto_novo&order=id") or []
+    except Exception:
+        return out
+    for r in lista:
+        if r.get("prefeitura") in out:
+            out[r["prefeitura"]].append({"id": r["id"], "acao": r.get("acao"), "regra_id": r.get("regra_id"),
+                                         "txt": r.get("texto_novo") or ""})
+    return out
+
+
 def regras_base(html: str | None = None) -> dict:
     """{"SC": [{"id","peso","txt","grupo"}], "GYN": [...]} tirado do REGRAS do analista-projetos.html."""
     if html is None:
@@ -99,11 +138,10 @@ def gravar_estado(e: dict) -> None:
 
 
 def publico(e: dict) -> dict:
-    """O que vai para o dist/ (público): regras e contagem, sem id de pedido nem obra."""
-    return {"ok": True, "atualizado_em": e.get("atualizado_em"),
-            "regras": {p: [{k: r[k] for k in ("id", "grupo", "peso", "txt", "desde", "vezes") if k in r}
-                           for r in e["regras"].get(p, [])] for p in ("SC", "GYN")},
-            "contagem": e["contagem"], "pedidos_lidos": len(e["vistos"])}
+    """O que vai para o dist/ (público). Desde a fase 2 (10/12/2026) as regras e as contagens ficam no Supabase
+    (agente_regra), aprovadas por ADM/MASTER; este arquivo só avisa isso, sem id de pedido nem obra."""
+    return {"ok": True, "regras": {"SC": [], "GYN": []}, "contagem": {"SC": {}, "GYN": {}},
+            "aviso": "regras no Supabase (agente_regra), aprovadas na página do Analista"}
 
 
 # ------------------------------------------------------------------ IA
@@ -116,6 +154,9 @@ FERRAMENTA = {
             "pedido": {"type": "string", "description": "o item como a prefeitura escreveu (resumido)"},
             "tipo": {"type": "string", "enum": ["projeto", "documento"]},
             "regra": {"type": "string", "description": "id da regra do checklist que já cobre o item, ou vazio"},
+            "ajuste": {"type": "string", "description": "só quando a regra citada cobre o item mas está INCOMPLETA ou "
+                                                        "errada diante do que a prefeitura pediu: o texto inteiro da "
+                                                        "regra já corrigido, no mesmo estilo"},
             "nova": {"type": "object", "description": "só quando nenhuma regra cobre um item de projeto",
                      "properties": {"grupo": {"type": "string"}, "peso": {"type": "integer", "enum": [1, 2, 3]},
                                     "txt": {"type": "string"}}},
@@ -124,10 +165,18 @@ FERRAMENTA = {
 }
 
 
-def instrucoes(pref: str, base: list, aprendidas: list) -> str:
+def instrucoes(pref: str, base: list, pendentes: list, obs: str = "") -> str:
     nome = "Senador Canedo" if pref == "SC" else "Goiânia"
     grupos = sorted({r["grupo"] for r in base if r.get("grupo")})
-    lista = "\n".join("%s: %s" % (r["id"], r["txt"]) for r in base + aprendidas)
+    lista = "\n".join("%s: %s" % (r["id"], r["txt"]) for r in base)
+    novas = [p for p in pendentes if p.get("acao") == "nova" and p.get("txt")]
+    extra = ""
+    if novas:
+        extra += ("\n\nREGRAS NOVAS JÁ PROPOSTAS E AINDA EM APROVAÇÃO (se o item for uma destas, mande 'nova' com o "
+                  "MESMO texto, palavra por palavra, para somar +1):\n" + "\n".join("- " + p["txt"] for p in novas))
+    if obs:
+        extra += ("\n\nOBSERVAÇÃO QUE A EQUIPE ESCREVEU NESTE PEDIDO (trate cada exigência da prefeitura citada aqui "
+                  "como mais um item do despacho; ignore o que for só instrução para o robô deste pedido):\n" + obs)
     return ("Você alimenta o checklist do ANALISTA DE PROJETOS da Morais Engenharia, que confere o projeto de aprovação "
             "ANTES de ir para a prefeitura de %s. As imagens são um despacho/parecer de correção que a prefeitura "
             "devolveu. Para CADA item do despacho, na ordem, chame a ferramenta aprender dizendo:\n"
@@ -136,8 +185,11 @@ def instrucoes(pref: str, base: list, aprendidas: list) -> str:
             "- só se NENHUMA regra cobre o item de projeto: 'nova' com uma regra de conferência no MESMO estilo das de "
             "baixo — uma ou duas frases dizendo o que o analista tem de conferir na prancha, GENÉRICA (vale para qualquer "
             "lote): sem endereço, quadra/lote, nome, CPF/CNPJ, número de processo ou valores específicos deste projeto. "
-            "'grupo' é um destes: %s. 'peso' 3 se a prefeitura trava a aprovação por isso, 2 se é comum, 1 se é detalhe.\n\n"
-            "CHECKLIST ATUAL (%s):\n%s" % (nome, "; ".join(grupos) or GRUPO_NOVO, nome, lista))
+            "'grupo' é um destes: %s. 'peso' 3 se a prefeitura trava a aprovação por isso, 2 se é comum, 1 se é detalhe.\n"
+            "- se uma regra cobre o item mas ficou INCOMPLETA ou errada diante do pedido, mande 'regra' com o id e "
+            "'ajuste' com o texto inteiro da regra corrigido (mesmo estilo, genérico).\n"
+            "Nada do que você mandar entra direto: vira PROPOSTA para a equipe aprovar.\n\n"
+            "CHECKLIST ATUAL (%s):\n%s%s" % (nome, "; ".join(grupos) or GRUPO_NOVO, nome, lista, extra))
 
 
 def _usos(r: dict) -> list:
@@ -145,9 +197,10 @@ def _usos(r: dict) -> list:
 
 
 def perguntar(chamar_ia, chave: str, modelo: str, sistema: str, imagens: list) -> list:
+    texto = "Despacho acima." if imagens else "Este pedido não tem despacho legível: use só a observação da equipe."
     corpo = {"model": modelo, "max_tokens": 16000, "system": sistema, "tools": [FERRAMENTA],
              "tool_choice": {"type": "tool", "name": "aprender"},
-             "messages": [{"role": "user", "content": imagens + [{"type": "text", "text": "Despacho acima."}]}]}
+             "messages": [{"role": "user", "content": imagens + [{"type": "text", "text": texto}]}]}
     usos = []
     try:
         usos = _usos(chamar_ia(chave, corpo))
@@ -164,45 +217,74 @@ def perguntar(chamar_ia, chave: str, modelo: str, sistema: str, imagens: list) -
 RE_SENSIVEL = re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b|\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b|\b(QD|QUADRA|LT|LOTE)\s*\d", re.I)
 
 
-def juntar(e: dict, pref: str, base: list, itens: list, quando: str) -> dict:
-    """Aplica a resposta da IA ao estado. Devolve {"novas": [...], "contadas": [...]}."""
-    ids_base = {r["id"] for r in base}
-    aprendidas = e["regras"].setdefault(pref, [])
-    cont = e["contagem"].setdefault(pref, {})
-    grupos = {r["grupo"] for r in base}
-    novas, contadas = [], []
-    todas = base + aprendidas
+def _limpo(txt) -> str:
+    return " ".join(str(txt or "").split())[:600]
+
+
+def _parecida(lista: list, txt: str, minimo: float = 0.8):
+    if not lista:
+        return None
+    melhor = max(lista, key=lambda r: difflib.SequenceMatcher(None, nz(r["txt"]), nz(txt)).ratio())
+    return melhor if difflib.SequenceMatcher(None, nz(melhor["txt"]), nz(txt)).ratio() >= minimo else None
+
+
+def aplicar(supa, pref: str, base: list, pendentes: list, itens: list, ped: dict) -> dict:
+    """Leva a resposta da IA para o Supabase: conta regras cobertas, guarda precedentes e cria PROPOSTAS.
+    Devolve {"contadas": [...], "propostas": [...], "ignoradas": n}."""
+    ids = {r["id"]: r for r in base}
+    novas_pend = [p for p in pendentes if p.get("acao") == "nova" and p.get("txt")]
+    res = {"contadas": [], "propostas": [], "ignoradas": 0}
+    ref = str(ped.get("id") or "")
+
+    def propor(acao, regra_id, txt, grupo, peso, item):
+        pid = supa.rest("POST", "rpc/agente_propor", {
+            "p_acao": acao, "p_regra_id": regra_id, "p_prefeitura": pref, "p_texto": txt, "p_grupo": grupo,
+            "p_recorrencia": peso if peso in (1, 2, 3) else None,
+            "p_justificativa": "Despacho da prefeitura (pedido de correção de %s): %s" % (
+                time.strftime("%d/%m/%Y"), str(item.get("pedido") or "")[:300]),
+            "p_origem_tipo": "parecer", "p_origem_ref": ref, "p_texto_origem": str(item.get("pedido") or "")[:500],
+            "p_por": "servidor (analista_aprende)"})
+        res["propostas"].append("%s:%s" % (acao, regra_id or pid))
+        return pid
+
+    def precedente(item, regra_id):
+        supa.rest("POST", "agente_precedente", {
+            "prefeitura": pref, "pedido_id": ref, "texto": str(item.get("pedido") or "")[:1000] or "(sem texto)",
+            "tipo": "projeto", "regra_id": regra_id}, prefer="return=minimal")
+
     for it in itens:
         if str(it.get("tipo") or "").lower() != "projeto":
             continue
         rid = str(it.get("regra") or "").strip().upper()
         nova = it.get("nova") if isinstance(it.get("nova"), dict) else None
-        if rid and (rid in ids_base or any(a["id"] == rid for a in aprendidas)):
-            cont[rid] = int(cont.get(rid) or 0) + 1
-            for a in aprendidas:
-                if a["id"] == rid:
-                    a["vezes"] = int(a.get("vezes") or 1) + 1
-            contadas.append(rid)
+        if rid in ids:
+            supa.rest("POST", "rpc/agente_contar", {"p_regra_id": rid})
+            precedente(it, rid)
+            res["contadas"].append(rid)
+            ajuste = _limpo(it.get("ajuste"))
+            if len(ajuste) >= 20 and not RE_SENSIVEL.search(ajuste) and nz(ajuste) != nz(ids[rid]["txt"]):
+                propor("editar", rid, ajuste, None, None, it)
             continue
-        txt = " ".join(str((nova or {}).get("txt") or "").split())[:600]
+        txt = _limpo((nova or {}).get("txt"))
         if len(txt) < 20 or RE_SENSIVEL.search(txt):
-            continue                       # regra vazia ou com dado do lote: não entra
-        parecida = max(todas, key=lambda r: difflib.SequenceMatcher(None, nz(r["txt"]), nz(txt)).ratio(), default=None)
-        if parecida and difflib.SequenceMatcher(None, nz(parecida["txt"]), nz(txt)).ratio() >= 0.8:
-            cont[parecida["id"]] = int(cont.get(parecida["id"]) or 0) + 1
-            contadas.append(parecida["id"])
+            res["ignoradas"] += 1                  # regra vazia ou com dado do lote: não vira proposta
             continue
-        n = 1 + max([int(a["id"].rsplit("-", 1)[1]) for a in aprendidas] or [0])
+        igual = _parecida(base, txt)
+        if igual:                                  # a IA escreveu de novo uma regra que já existe
+            supa.rest("POST", "rpc/agente_contar", {"p_regra_id": igual["id"]})
+            precedente(it, igual["id"])
+            res["contadas"].append(igual["id"])
+            continue
+        pend = _parecida(novas_pend, txt)
+        if pend:
+            txt = pend["txt"]                      # mesmo texto da pendente: a função soma +1 nela
+        precedente(it, None)
         grupo = str((nova or {}).get("grupo") or "").strip()
-        peso = (nova or {}).get("peso")
-        r = {"id": "%s%d" % (PREFIXO[pref], n), "grupo": grupo if grupo in grupos else GRUPO_NOVO,
-             "peso": peso if peso in (1, 2, 3) else 2, "txt": txt, "desde": quando, "vezes": 1,
-             "pedido": str(it.get("pedido") or "")[:200]}
-        aprendidas.append(r)
-        todas.append(r)
-        cont[r["id"]] = 1
-        novas.append(r["id"])
-    return {"novas": novas, "contadas": contadas}
+        grupos = {r["grupo"] for r in base}
+        propor("nova", None, txt, grupo if grupo in grupos else GRUPO_NOVO, (nova or {}).get("peso"), it)
+        if not pend:
+            novas_pend.append({"acao": "nova", "txt": txt})
+    return res
 
 
 # ------------------------------------------------------------------ um pedido / rodada
@@ -221,7 +303,8 @@ def imagens_do_pedido(supa, ped: dict) -> list:
 
 
 def rodada(supa, cfg: dict, log=print, chamar_ia=None, base: dict | None = None, max_pedidos: int = 1) -> dict:
-    """Aprende com até max_pedidos pedidos ainda não lidos. Devolve {"lidos", "novas", "mudou"}."""
+    """Aprende com até max_pedidos pedidos ainda não lidos. Devolve {"lidos", "novas", "mudou"}.
+    "novas" = propostas criadas ou somadas; "mudou" fica False: nada mais é publicado no dist/ (fase 2)."""
     import datetime as dt
     import urllib.parse
     if chamar_ia is None:
@@ -229,7 +312,7 @@ def rodada(supa, cfg: dict, log=print, chamar_ia=None, base: dict | None = None,
         chamar_ia = M.chamar_ia
     e = ler_estado()
     desde = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=DIAS_PARA_TRAS)).isoformat(timespec="seconds")
-    peds = supa.rest("GET", "correcoes_projeto?select=id,obra,prefeitura,anexos,pedido_em&pedido_em=gt.%s&order=pedido_em.asc"
+    peds = supa.rest("GET", "correcoes_projeto?select=id,obra,prefeitura,anexos,obs,pedido_em&pedido_em=gt.%s&order=pedido_em.asc"
                      % urllib.parse.quote(desde)) or []
     falta = [p for p in peds if p["id"] not in e["vistos"] and int(e["falhas"].get(p["id"]) or 0) < MAX_FALHAS
              and p.get("prefeitura") in PREFIXO]
@@ -241,24 +324,30 @@ def rodada(supa, cfg: dict, log=print, chamar_ia=None, base: dict | None = None,
         log("[analista] sem a chave de IA (ia_chave_arquivo); não aprendi nada")
         return res
     chave = pathlib.Path(arq_chave).read_text(encoding="utf-8").strip()
-    base = base or regras_base()
+    if base is None:
+        base = regras_banco(supa)
+        if not base:
+            log("[analista] Supabase sem as regras (agente_regra): usei as do analista-projetos.html")
+            base = regras_base()
+    pendentes = propostas_pendentes(supa)
     modelo = cfg.get("ia_modelo") or "claude-fable-5-2"
     for ped in falta[:max_pedidos]:
         pref = ped["prefeitura"]
         try:
             imgs = imagens_do_pedido(supa, ped)
-            if not imgs:
-                raise RuntimeError("pedido sem despacho legível")
-            itens = perguntar(chamar_ia, chave, modelo, instrucoes(pref, base[pref], e["regras"].get(pref, [])), imgs)
-            r = juntar(e, pref, base[pref], itens, time.strftime("%Y-%m-%d"))
+            obs = " ".join(str(ped.get("obs") or "").split())[:3000]
+            if not imgs and not obs:
+                raise RuntimeError("pedido sem despacho legível e sem observação")
+            itens = perguntar(chamar_ia, chave, modelo, instrucoes(pref, base[pref], pendentes.get(pref, []), obs), imgs)
+            r = aplicar(supa, pref, base[pref], pendentes.setdefault(pref, []), itens, ped)
             e["vistos"].append(ped["id"])
             e["falhas"].pop(ped["id"], None)
             res["lidos"] += 1
-            res["novas"] += r["novas"]
-            res["mudou"] = True
-            log("[analista] pedido %s (%s): %d item(ns) de projeto, %d regra(s) nova(s) %s, já cobertas: %s" % (
+            res["novas"] += r["propostas"]
+            log("[analista] pedido %s (%s): %d item(ns) de projeto, propostas %s, já cobertas: %s%s" % (
                 ped["id"][:8], pref, len([i for i in itens if str(i.get("tipo")).lower() == "projeto"]),
-                len(r["novas"]), r["novas"], ", ".join(r["contadas"]) or "-"))
+                r["propostas"] or "-", ", ".join(r["contadas"]) or "-",
+                ", %d ignorada(s) (texto curto ou com dado do lote)" % r["ignoradas"] if r["ignoradas"] else ""))
         except Exception as ex:
             e["falhas"][ped["id"]] = int(e["falhas"].get(ped["id"]) or 0) + 1
             log("[analista] pedido %s: FALHOU (%s: %s) — tentativa %d de %d" % (
@@ -277,7 +366,7 @@ def escrever_dist(e: dict | None = None) -> pathlib.Path:
 
 def main(argv=None) -> int:
     import argparse
-    ap = argparse.ArgumentParser(description="Memória do Analista de Projetos alimentada pelas correções")
+    ap = argparse.ArgumentParser(description="Memória do Analista de Projetos: propõe regras a partir das correções")
     ap.add_argument("--ver", action="store_true")
     a = ap.parse_args(argv)
     if a.ver:
@@ -287,7 +376,7 @@ def main(argv=None) -> int:
     import robo_correcoes as C
     cfg = C.ler_config()
     r = rodada(C.Supa(cfg["_supa_url"], cfg["_supa_key"]), cfg, max_pedidos=50)
-    print("lidos %d, regras novas %s, faltam %d" % (r["lidos"], r["novas"], r["faltam"] - r["lidos"]))
+    print("lidos %d, propostas %s, faltam %d" % (r["lidos"], r["novas"], r["faltam"] - r["lidos"]))
     return 0
 
 
