@@ -252,3 +252,22 @@ def test_rotear_continua_fechado_para_quem_nao_e_adm_ou_master():
                     [_pagina("p1", "ana")])
         assert out["resultado"] == {"ok": False, "erro": "SEM_PERMISSAO"}
         assert out["chamadas"] == []
+
+
+# ---------- tela ----------
+
+def test_tela_usa_a_mesma_regra_de_email_do_servidor():
+    """logins.html avisa na hora com a mesma expressão do LoginsConfig.gs (a trava é no servidor)."""
+    import re
+    rx = re.compile(r"/\^\(\[a-z0-9_%\+-\].*?\$/")
+    gs = rx.findall(GS.read_text(encoding="utf-8"))
+    html = rx.findall((RAIZ / "logins.html").read_text(encoding="utf-8"))
+    assert len(gs) == 1 and html == gs
+
+
+def test_tela_manda_email_e_nunca_mostra_senha():
+    html = (RAIZ / "logins.html").read_text(encoding="utf-8")
+    assert "p.email=limpaEmail(iEmail.value)" in html
+    assert "EMAIL_INVALIDO" in html and "EMAIL_REPETIDO" in html
+    assert "com e-mail" in html
+    assert "l.senha" not in html and "linha.senha" not in html

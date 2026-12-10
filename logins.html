@@ -58,6 +58,16 @@ input,select{font:inherit;font-size:16px;color:var(--text);background:var(--bg2)
 .tipo.ADM{background:var(--azul);color:#fff}.tipo.MASTER{background:var(--verde);color:#fff}.tipo.TESTES{background:var(--at-bg);color:var(--at)}
 .chips{display:flex;gap:4px;flex-wrap:wrap}
 .chip{font-size:11px;font-weight:600;border-radius:99px;padding:2px 8px;background:var(--bg3);color:var(--text3)}
+.cart.falta{border-left:4px solid var(--at)}
+.cart.rep{border-left:4px solid var(--div)}
+.mail{overflow-wrap:anywhere}
+.mail.falta{color:var(--at);font-weight:600}
+.mail.rep{color:var(--div);font-weight:700}
+.conta{font-weight:700;color:var(--text)}
+.sug{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;font-weight:500;color:var(--text3)}
+.sug b{color:var(--text);overflow-wrap:anywhere}
+.sug .btn{min-height:36px;padding:0 10px;font-size:12.5px}
+.f .erro{color:var(--div);font-weight:600;font-size:12px}
 .aviso{border-radius:10px;padding:10px 13px;font-size:13px;font-weight:600}
 .aviso.erro{background:var(--div-bg);color:var(--div)}
 .aviso.at{background:var(--at-bg);color:var(--at)}
@@ -105,8 +115,9 @@ footer{max-width:1200px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
 "use strict";
 /* ===== LOGINS E ACESSOS (23/11/26) ==========================================
  * Configuração do banco LOGINS do Notion pelo portal: nome que aparece no
- * portal (coluna NOME), tipo, acessos, cargo, setor, aniversário, pessoa do
- * Notion, login novo e troca de senha. Só ADM e MASTER (a trava de verdade é
+ * portal (coluna NOME), E-MAIL (10/12/26: liga o login ao e-mail do login
+ * novo), tipo, acessos, cargo, setor, aniversário, pessoa do Notion, login
+ * novo e troca de senha. Só ADM e MASTER (a trava de verdade é
  * o apps-script/LoginsConfig.gs). Acesso novo vale em até 5 minutos para quem
  * já está logado (ou na hora, saindo e entrando de novo).
  * ========================================================================== */
@@ -114,7 +125,7 @@ const SESS = exigirSessao();
 const TIPO = tipoDe(SESS);
 const $ = s => document.querySelector(s);
 const APP = $("#app");
-const ST = { D:null, busca:"", filtroTipo:"", filtroAcesso:"", mostrarSoAniv:false };
+const ST = { D:null, busca:"", filtroTipo:"", filtroAcesso:"", mostrarSoAniv:false, soPendEmail:false };
 const ERROS = {
   SEM_PERMISSAO:"Só ADM e MASTER mexem nos logins.",
   NAO_MUDA_PROPRIO_TIPO:"Você não pode mudar o seu próprio tipo (para não se trancar fora).",
@@ -123,15 +134,31 @@ const ERROS = {
   LOGIN_INVALIDO:"Login só com letras, números e . _ - @ (2 a 60 caracteres).",
   SENHA_CURTA:"A senha precisa ter pelo menos 4 caracteres.",
   DATA_INVALIDA:"Data de nascimento inválida.",
+  EMAIL_INVALIDO:"E-mail inválido (ex.: nome@moraiseng.com.br, sem espaços).",
+  EMAIL_REPETIDO:"Este e-mail já está em outro login — cada pessoa tem um e-mail só.",
   ACAO_DESCONHECIDA:"O Apps Script ainda não tem esta tela publicada."
 };
-const msg = c => { const b=String(c||"").split(":")[0].trim(); return ERROS[b] || (typeof erroTexto==="function"?erroTexto(c):c); };
+const msg = c => { const t=String(c||""), b=t.split(":")[0].trim();
+  if(b==="EMAIL_REPETIDO"){ const quem=t.slice(t.indexOf(":")+1).trim(); return "Este e-mail já está no login "+(quem&&quem!==t?quem:"de outra pessoa")+" — cada pessoa tem um e-mail só."; }
+  return ERROS[b] || (typeof erroTexto==="function"?erroTexto(c):c); };
 let _tt=null;
 function toast(t,erro){ let e=$(".toast"); if(!e){ e=document.createElement("div"); e.className="toast"; e.setAttribute("role","status"); document.body.appendChild(e);} e.textContent=t; e.classList.toggle("erro",!!erro); e.classList.remove("hide"); clearTimeout(_tt); _tt=setTimeout(()=>e.classList.add("hide"), erro?6000:2600); }
 async function api(p){ try{ const r=await chamar(p,90000,true); if(r&&r.ok===false&&/ACAO|DESCONHECIDA/i.test(String(r.erro||""))) r.erro="ACAO_DESCONHECIDA"; return r||{ok:false,erro:"resposta vazia"}; }catch(e){ return {ok:false,erro:"Sem conexão com o servidor — tente de novo."}; } }
 const nomeDe = l => l.nome || (l.pessoa&&l.pessoa.nome) || l.login;
 const nz = x => String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const fmtNasc = d => d ? d.slice(8,10)+"/"+d.slice(5,7) : "";
+/* E-MAIL: mesma regra do LoginsConfig.gs (a trava de verdade é lá). */
+const limpaEmail = v => String(v==null?"":v).trim().toLowerCase();
+const emailOk = e => !!e && e.length<=254 && (m=>!!m && m[1].length<=64)(/^([a-z0-9_%+-]+(?:\.[a-z0-9_%+-]+)*)@((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})$/.exec(e));
+const temColEmail = D => D.linhas.length===0 || D.linhas.some(l=>"email" in l);   // Apps Script l2+
+/* quantas linhas usam cada e-mail (para marcar repetido) */
+function usosEmail(linhas){ const u={}; linhas.forEach(l=>{ const e=limpaEmail(l.email); if(e) u[e]=(u[e]||0)+1; }); return u; }
+/* sugestão: e-mail da PESSOA do Notion, quando a API devolve */
+function sugestaoEmail(D, pessoaId, l){
+  if(!pessoaId) return "";
+  const p=D.pessoas.find(x=>x.id===pessoaId);
+  return limpaEmail((p&&p.email) || (l&&l.pessoa&&l.pessoa.id===pessoaId&&l.pessoa.email) || "");
+}
 
 async function carregar(){
   if(TIPO!=="ADM" && TIPO!=="MASTER"){ APP.innerHTML=`<div class="aviso erro">${esc(ERROS.SEM_PERMISSAO)}</div>`; return; }
@@ -143,15 +170,21 @@ async function carregar(){
 }
 
 function pintar(){
-  const D=ST.D, b=nz(ST.busca);
+  const D=ST.D, b=nz(ST.busca), usos=usosEmail(D.linhas), colEmail=temColEmail(D);
+  const repetido = l => { const e=limpaEmail(l.email); return !!e && usos[e]>1; };
+  const pendente = l => !l.soAniversario && (!limpaEmail(l.email) || repetido(l));
   const lista=D.linhas.filter(l=>{
+    if(ST.soPendEmail && !pendente(l)) return false;
     if(!ST.mostrarSoAniv && l.soAniversario) return false;
     if(ST.filtroTipo && l.tipo!==ST.filtroTipo) return false;
     if(ST.filtroAcesso && l.acessos.indexOf(ST.filtroAcesso)<0) return false;
-    if(b && !nz([l.login,l.nome,l.pessoa&&l.pessoa.nome,l.cargo,l.setor,l.acessos.join(" ")].join(" ")).includes(b)) return false;
+    if(b && !nz([l.login,l.nome,l.email,l.pessoa&&l.pessoa.nome,l.cargo,l.setor,l.acessos.join(" ")].join(" ")).includes(b)) return false;
     return true;
   });
   const soAniv=D.linhas.filter(l=>l.soAniversario).length;
+  /* contador: só quem entra no portal (linha só de aniversário não precisa de e-mail) */
+  const entram=D.linhas.filter(l=>!l.soAniversario), comEmail=entram.filter(l=>limpaEmail(l.email)).length;
+  const nRep=entram.filter(repetido).length;
   APP.innerHTML=`
   <section class="painel"><div class="barra">
     <input type="search" id="busca" placeholder="Buscar por nome, login, acesso, setor…" value="${esc(ST.busca)}" autocomplete="off" aria-label="Buscar">
@@ -160,11 +193,16 @@ function pintar(){
     <button type="button" class="btn pri" id="novo">+ Novo login</button>
   </div>
   <div class="barra" style="margin-top:8px"><span class="resumo">${lista.length} de ${D.linhas.length} linhas</span>
+    ${colEmail?`<span class="resumo" id="contaEmail"><span class="conta">${comEmail} de ${entram.length}</span> com e-mail${nRep?` · <span style="color:var(--div);font-weight:700">${nRep} com e-mail repetido</span>`:""}</span>
+    <label class="resumo" style="display:inline-flex;gap:6px;align-items:center;min-height:44px"><input type="checkbox" id="fPend" style="width:18px;min-height:0" ${ST.soPendEmail?"checked":""}> só quem falta e-mail ou está repetido</label>`
+    :`<span class="resumo" style="color:var(--at);font-weight:600">E-mail: o Apps Script ainda não foi atualizado (LoginsConfig l2).</span>`}
     ${soAniv?`<label class="resumo" style="display:inline-flex;gap:6px;align-items:center;min-height:44px"><input type="checkbox" id="fAniv" style="width:18px;min-height:0" ${ST.mostrarSoAniv?"checked":""}> mostrar ${soAniv} linha${soAniv===1?"":"s"} só de aniversário (sem acesso ao portal)</label>`:""}</div>
   </section>
-  <div class="lista">${lista.map(l=>`<button type="button" class="cart" data-id="${esc(l.id)}">
+  <div class="lista">${lista.map(l=>`<button type="button" class="cart${colEmail&&!l.soAniversario?(repetido(l)?" rep":(!limpaEmail(l.email)?" falta":"")):""}" data-id="${esc(l.id)}">
     <span class="top"><span class="nome">${esc(nomeDe(l))}</span>${l.tipo?`<span class="tipo ${esc(l.tipo)}">${esc(l.tipo)}</span>`:""}</span>
     <span class="sub">login <b>${esc(l.login)}</b>${l.pessoa&&l.nome&&l.pessoa.nome!==l.nome?` · Notion: ${esc(l.pessoa.nome)}`:""}${l.cargo||l.setor?` · ${esc([l.cargo,l.setor].filter(Boolean).join(" · "))}`:""}${l.nasc?` · &#127874; ${fmtNasc(l.nasc)}`:""}</span>
+    ${colEmail?(limpaEmail(l.email)?`<span class="sub mail${repetido(l)?" rep":""}">&#9993; ${esc(l.email)}${repetido(l)?" — repetido em outro login":""}</span>`
+      :(l.soAniversario?"":`<span class="sub mail falta">sem e-mail</span>`)):""}
     ${l.soAniversario?`<span class="sub">só aniversário — sem acesso ao portal</span>`:(l.semSenha?`<span class="sub" style="color:var(--at)">sem senha</span>`:"")}
     <span class="chips">${l.acessos.map(a=>`<span class="chip">${esc(a)}</span>`).join("")||(["ADM","MASTER"].indexOf(l.tipo)>=0?'<span class="chip">vê tudo</span>':"")}</span>
   </button>`).join("")}</div>`;
@@ -172,6 +210,7 @@ function pintar(){
   $("#fTipo").onchange=e=>{ ST.filtroTipo=e.target.value; pintar(); };
   $("#fAc").onchange=e=>{ ST.filtroAcesso=e.target.value; pintar(); };
   const fa=$("#fAniv"); if(fa) fa.onchange=e=>{ ST.mostrarSoAniv=e.target.checked; pintar(); };
+  const fp=$("#fPend"); if(fp) fp.onchange=e=>{ ST.soPendEmail=e.target.checked; pintar(); };
   $("#novo").onclick=()=>abrir(null);
   APP.querySelectorAll(".cart").forEach(c=>c.onclick=()=>abrir(D.linhas.find(l=>l.id===c.dataset.id)));
 }
@@ -181,7 +220,8 @@ function opcoesSel(lista, atual, vazio){
   return `<option value="">${vazio||"—"}</option>`+l.map(o=>`<option${o===atual?" selected":""}>${esc(o)}</option>`).join("")+`<option value="__novo">+ nova opção…</option>`;
 }
 function abrir(l){
-  const D=ST.D, novo=!l; l=l||{ login:"", nome:"", pessoa:null, tipo:"GERAL", acessos:[], cargo:"", setor:"", nasc:"" };
+  const D=ST.D, novo=!l; l=l||{ login:"", nome:"", email:"", pessoa:null, tipo:"GERAL", acessos:[], cargo:"", setor:"", nasc:"" };
+  const colEmail=temColEmail(D);
   const eu = !novo && l.login.toLowerCase()===String(SESS.login||"").toLowerCase();
   const tiposOk = D.opcoes.tipo.filter(t=> TIPO==="ADM" || t!=="ADM");
   const travaTipo = eu || (TIPO==="MASTER" && l.tipo==="ADM");
@@ -193,6 +233,10 @@ function abrir(l){
       <div class="grade">
         <label class="f">Login${novo?"":" (não muda)"}<input id="iLogin" value="${esc(l.login)}" ${novo?"":"disabled"} autocomplete="off" autocapitalize="off"></label>
         <label class="f">Nome no portal<input id="iNome" value="${esc(l.nome)}" placeholder="${esc((l.pessoa&&l.pessoa.nome)||"vazio = nome da pessoa do Notion")}" autocomplete="off"></label>
+        ${colEmail?`<div class="f" style="grid-column:1/-1"><label class="f" for="iEmail">E-mail do login novo <span class="dica">um por pessoa; vazio = ainda não preenchido</span></label>
+          <input id="iEmail" type="email" inputmode="email" value="${esc(l.email||"")}" placeholder="nome@moraiseng.com.br" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <span class="erro" id="emailErro" aria-live="polite"></span>
+          <div class="sug hide" id="emailSug">Sugestão (e-mail da pessoa no Notion): <b id="emailSugTxt"></b><button type="button" class="btn" id="usarSug">Usar este</button></div></div>`:""}
         ${novo?`<label class="f">Senha inicial<input id="iSenha" type="text" autocomplete="new-password" placeholder="mínimo 4 caracteres"></label>`:""}
         <label class="f">Tipo<select id="iTipo" ${travaTipo?"disabled":""}>${(travaTipo?[l.tipo]:tiposOk).map(t=>`<option${t===l.tipo?" selected":""}>${esc(t)}</option>`).join("")}</select>
           ${eu?'<span class="dica">Você não muda o próprio tipo.</span>':""}</label>
@@ -218,6 +262,18 @@ function abrir(l){
   pintarAc();
   const addAc=()=>{ const v=$("#iNovoAc").value.trim().toUpperCase(); if(!v) return; sel.add(v); $("#iNovoAc").value=""; pintarAc(); };
   $("#addAc").onclick=addAc; $("#iNovoAc").onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); addAc(); } };
+  /* E-MAIL: aviso na hora (formato e repetido) + sugestão da PESSOA, só com clique */
+  const iEmail=$("#iEmail");
+  const conferirEmail=()=>{
+    if(!iEmail) return;
+    const e=limpaEmail(iEmail.value), outro=e&&D.linhas.find(x=>x.id!==l.id&&limpaEmail(x.email)===e);
+    $("#emailErro").textContent = !e?"":(!emailOk(e)?ERROS.EMAIL_INVALIDO:(outro?msg("EMAIL_REPETIDO: "+outro.login):""));
+    const sg=sugestaoEmail(D,$("#iPessoa").value,l);
+    $("#emailSugTxt").textContent=sg; $("#emailSug").classList.toggle("hide", !sg || sg===e);
+  };
+  if(iEmail){ iEmail.oninput=conferirEmail; $("#iPessoa").addEventListener("change",conferirEmail);
+    $("#usarSug").onclick=()=>{ iEmail.value=$("#emailSugTxt").textContent; conferirEmail(); iEmail.focus(); };
+    conferirEmail(); }
   ["#iCargo","#iSetor"].forEach(id=>{ const s=$(id); s.onchange=()=>{ if(s.value==="__novo"){ const v=(prompt("Nome da nova opção:")||"").trim(); if(v){ const o=document.createElement("option"); o.textContent=v; s.insertBefore(o,s.lastElementChild); s.value=v; } else s.value=""; } }; });
   const fechar=()=>{ fundo.remove(); document.removeEventListener("keydown",esc_); };
   const esc_=e=>{ if(e.key==="Escape") fechar(); };
@@ -227,6 +283,7 @@ function abrir(l){
   $("#salvar").onclick=async()=>{
     const p={ action:"loginSalvar", nome:$("#iNome").value.trim(), acessos:[...sel], cargo:$("#iCargo").value, setor:$("#iSetor").value, nasc:$("#iNasc").value, pessoaId:$("#iPessoa").value };
     if(!travaTipo) p.tipo=$("#iTipo").value;
+    if(iEmail){ p.email=limpaEmail(iEmail.value); if(p.email&&!emailOk(p.email)){ toast(ERROS.EMAIL_INVALIDO,true); iEmail.focus(); return; } }
     if(novo){ p.login=$("#iLogin").value.trim(); p.senha=$("#iSenha").value; } else p.id=l.id;
     const bt=$("#salvar"); bt.disabled=true; bt.textContent="Salvando…";
     const r=await api(p);
@@ -235,6 +292,7 @@ function abrir(l){
     r.linha.acessos.forEach(a=>{ if(D.opcoes.acessos.indexOf(a)<0) D.opcoes.acessos.push(a); });
     [["cargo","cargo"],["setor","setor"]].forEach(([k])=>{ if(r.linha[k]&&D.opcoes[k].indexOf(r.linha[k])<0) D.opcoes[k].push(r.linha[k]); });
     cacheSet("logins_cfg",D); fechar(); pintar();
+    if(p.email!==undefined && r.linha.email===undefined){ toast("Salvo, mas o e-mail NÃO foi gravado: o Apps Script ainda não tem a versão nova (LoginsConfig l2).",true); return; }
     toast(novo?"Login criado.":"Salvo. Para quem já está logado, vale em até 5 minutos.");
   };
   const tr=$("#trocar"); if(tr) tr.onclick=async()=>{
