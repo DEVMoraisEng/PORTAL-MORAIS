@@ -1061,6 +1061,7 @@ def main(argv=None) -> int:
         atualizar_codigo()
         publicar_escritorio()
         cuidar_correcoes()
+        cuidar_agente()
         return codigo
     finally:
         vigia.cancel()
@@ -1179,6 +1180,41 @@ def alimentar_analista(agora=time.time) -> str | None:
         return "em dia"
     except Exception as e:
         log("[analista] FALHOU %s: %s" % (type(e).__name__, str(e)[:150]), tela=False)
+        return "falhou"
+
+
+#: 10/12/2026 (fase 3 do Agente de Projetos): a análise do Analista roda no servidor. A página manda o PDF; a tarefa fica
+#: em agente_tarefa (modo 'analisar', 'na fila'). A cada minuto, se houver análise esperando e nenhum trabalhador vivo,
+#: abre servidor/agente_morais/trabalhador.py em segundo plano (ele atende uma por vez e sai sozinho quando a fila esvazia).
+def analises_na_fila() -> int:
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    from agente_morais import base as AB
+    cfg = AB.ler_config()
+    if not cfg.get("ligado", True):
+        return 0
+    return len(AB.Supa(cfg["_supa_url"], cfg["_supa_key"]).rest(
+        "GET", "agente_tarefa?select=id&modo=eq.analisar&situacao=eq.na%20fila") or [])
+
+
+def cuidar_agente(abrir=subprocess.Popen, vivo=None, na_fila=None) -> str | None:
+    try:
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+        from agente_morais import trabalhador as T
+        if (vivo or T.esta_vivo)():
+            return "vivo"
+        n = (na_fila or analises_na_fila)()
+        if not n:
+            return None
+        exe = pathlib.Path(sys.executable)
+        if exe.name.lower() == "python.exe" and (exe.parent / "pythonw.exe").exists():
+            exe = exe.parent / "pythonw.exe"
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        abrir([str(exe), "-m", "agente_morais.trabalhador"], cwd=str(pathlib.Path(__file__).resolve().parent),
+              creationflags=flags, close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        log("[agente] %d análise(s) na fila: trabalhador aberto" % n, tela=False)
+        return "aberto"
+    except Exception as e:
+        log("[agente] FALHOU %s: %s" % (type(e).__name__, str(e)[:150]), tela=False)
         return "falhou"
 
 

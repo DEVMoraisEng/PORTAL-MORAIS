@@ -58,7 +58,7 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-VERSAO = "c19"
+VERSAO = "c20"   # c20 (10/12/26): fase 4 do Agente de Projetos — regras aprovadas no plano e registro em agente_tarefa
 AQUI = pathlib.Path(__file__).resolve().parent
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
 CONFIG = CENTRAL / "robos-portal.json"
@@ -387,6 +387,7 @@ def atender(supa: Supa, cfg: dict, ped: dict) -> str:
         pass
     res: dict = {"itens": [], "avisos": [], "passos": [], "arquivos": []}
     motor_ligado = bool(cfg.get("motor_ligado"))
+    t0, iniciado, uso = time.time(), agora_iso(), None
     pdf_novo: pathlib.Path | None = None
     situacao = "ERRO"
     try:
@@ -449,6 +450,7 @@ def atender(supa: Supa, cfg: dict, ped: dict) -> str:
             res["avisos"] += m.get("avisos") or []
             res["passos"] += m.get("passos") or []
             pdf_novo = pathlib.Path(m["pdf"]) if m.get("pdf") else None
+            uso = m.get("uso")
         else:
             res["itens"] = [{"pedido": "Correção no Revit", "status": "PENDENTE",
                              "motivo": "Motor do Revit ainda não ligado (fase 1): o robô só conferiu o pedido, a pasta e o modelo."}]
@@ -462,6 +464,8 @@ def atender(supa: Supa, cfg: dict, ped: dict) -> str:
         except Exception:
             pass
 
+    if motor_ligado:     # 10/12 (c20): antes da entrega, que fica sendo a última gravação do pedido
+        registrar_agente(supa, cfg, ped, res, situacao, iniciado, int(time.time() - t0), uso)
     try:
         _entregar(supa, cfg, ped, res, situacao, saida, pdf_novo)
     except Exception as e:
@@ -473,6 +477,27 @@ def atender(supa: Supa, cfg: dict, ped: dict) -> str:
         except Exception:
             pass
     return situacao
+
+
+def registrar_agente(supa, cfg: dict, ped: dict, res: dict, situacao: str, iniciado: str, segundos: int, uso) -> None:
+    """10/12/2026 (fase 4 do Agente de Projetos): cada correção vira uma linha em agente_tarefa (modo 'corrigir'), com
+    modelo, custo e tempo — o mesmo registro das análises, para medir acerto e gasto. Nunca atrapalha o pedido."""
+    try:
+        import uuid
+        itens = [{"pedido": limpo(i.get("pedido"))[:300], "status": i.get("status"), "rotina": i.get("rotina") or ""}
+                 for i in res.get("itens") or []]
+        supa.rest("POST", "agente_tarefa", {
+            "id": str(uuid.uuid4()), "modo": "corrigir",
+            "entrada": {"pedido": ped.get("id"), "prefeitura": ped.get("prefeitura"), "obra": limpo(ped.get("obra"))[:120]},
+            "situacao": "erro" if situacao == "ERRO" else "feito",
+            "resultado": {"situacao": situacao, "itens": itens, "avisos": [limpo(a)[:300] for a in (res.get("avisos") or [])][:20],
+                          "uso": uso},
+            "modelo": cfg.get("ia_modelo") or "claude-fable-5-2", "esforco": None,
+            "custo_usd": (uso or {}).get("usd"), "segundos": segundos, "pedido_por": ped.get("pedido_por"),
+            "pedido_em": ped.get("pedido_em") or iniciado, "iniciado_em": iniciado, "concluido_em": agora_iso()},
+            prefer="return=minimal")
+    except Exception as e:
+        log("correções %s: não registrei em agente_tarefa (%s)" % (str(ped.get("id"))[:8], type(e).__name__))
 
 
 def _entregar(supa, cfg, ped, res, situacao, saida, pdf_novo) -> None:
