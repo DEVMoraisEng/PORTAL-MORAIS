@@ -165,6 +165,24 @@ select,textarea{font-size:16px;min-height:44px}
 @media(max-width:520px){.bloco>h3 em{margin-left:0;width:100%}}
 .cards .card{min-width:0}
 .cards .card span{display:block;margin-top:4px}
+/* ===== 10/12/26 (fase 2): retorno no laudo e propostas para aprovar ===== */
+.fb .btn.sec.certo:hover{color:var(--verde)}
+.fb .msg{font-size:13px;color:var(--text3)} .fb .msg.ok{color:var(--verde);font-weight:700} .fb .msg.er{color:var(--div);font-weight:700}
+.faltou textarea,.prop textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg2);color:var(--text);resize:vertical;min-height:88px}
+.faltou .lin,.prop .lin{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.faltou select,.prop select,.prop input{font:inherit;font-size:16px;min-height:44px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg2);color:var(--text);max-width:100%;box-sizing:border-box}
+.prop input{flex:1 1 200px;min-width:0}
+.faltou{padding:12px 14px;border-top:1px solid var(--border2)}
+.faltou p,.prop .e{margin:0 0 6px;font-size:13px;color:var(--text3)}
+.banner{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;border:1px solid var(--at);background:var(--at-bg);color:var(--text);border-radius:10px;padding:10px 14px;margin-bottom:12px}
+.banner b{color:var(--at)}
+.prop{padding:12px 14px;border-top:1px solid var(--border2);border-left:4px solid var(--at)}
+.prop.editar{border-left-color:var(--azul)} .prop.desativar{border-left-color:var(--border)}
+.prop .cab{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;font-size:13px}
+.prop .hoje{font-size:13.5px;background:var(--bg3);border-radius:8px;padding:8px 10px;margin:0 0 8px;white-space:pre-wrap}
+.prop .por{font-size:12.5px;color:var(--text3);white-space:pre-wrap;margin:8px 0 0;max-height:7.5em;overflow:auto}
+.prop .feito{font-weight:700;color:var(--verde)}
+.docs label{min-height:44px;box-sizing:border-box;align-items:center}
 </style>
 </head>
 <body>
@@ -456,6 +474,9 @@ function setModo(m){
   S.laudo=null; telaRegras();
 }
 function telaRegras(){
+  telaRegras_(); bannerPropostas();
+}
+function telaRegras_(){
   const p = S.modo==="exe" ? "EXE" : S.pref;
   if (!p){
     $("out").innerHTML = `<div class="bloco"><h3>Como funciona</h3>
@@ -469,7 +490,7 @@ function telaRegras(){
     h += `<div class="bloco"><h3>${escH(g)} <em>${rs.length}</em></h3>` +
       rs.map(r => `<div class="regra"><code>${r[0]}${r[1]===3?" ●":""}</code><span>${escH(r[2])}${r[3]?`<small class="apr">${escH(r[3])}</small>`:""}</span></div>`).join("") + `</div>`;
   }
-  h += `<p class="dica">● exigência que voltou repetidas vezes nas correções. As regras "C-APR"/"G-APR" e as contagens vêm dos despachos mandados na aba Correções de Projeto (o servidor lê cada pedido assim que ele chega).</p>` + blocoDocs(p);
+  h += `<p class="dica">● exigência que voltou repetidas vezes nas correções. A contagem vem dos despachos mandados na aba Correções de Projeto. Regra nova ou mudança só entra depois que ADM ou MASTER aprova a proposta.</p>` + blocoDocs(p);
   $("out").innerHTML = h;
 }
 function blocoDocs(p){
@@ -731,7 +752,12 @@ const MSG = {
   RESPOSTA_CORTADA: "A prancha é grande demais para uma leitura. Use a profundidade Rápida ou divida o PDF.",
   RESPOSTA_ILEGIVEL: "A IA respondeu fora do formato. Rode de novo.",
   ACAO_DESCONHECIDA: "O Apps Script do portal ainda não tem o módulo AnalistaProjetos (falta instalar e implantar nova versão).",
-  PARADO: "Análise interrompida."
+  PARADO: "Análise interrompida.",
+  REGRA_DESCONHECIDA: "Essa regra não está no banco de regras (Supabase). Recarregue a página.",
+  SUPABASE_FORA: "O banco de regras (Supabase) não respondeu. Tente de novo em um minuto.",
+  JA_DECIDIDA: "Alguém já decidiu esta proposta. Recarregue a lista.",
+  SEM_TEXTO: "Escreva o texto da regra antes de aprovar.",
+  PEDIDO_INVALIDO: "Faltou preencher algo (o texto precisa ter pelo menos 15 letras)."
 };
 const b64De = blob => new Promise((ok,er)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(",")[1]); r.onerror=er; r.readAsDataURL(blob); });
 async function ia(action, prompt, blobs, tempo){
@@ -874,6 +900,22 @@ function itensDoLaudo(){
   (laudo.extras||[]).forEach((x,k)=>{ if (x&&(x.titulo||x.evidencia)) its.push({id:"EXTRA-"+(k+1), r:1, txt:x.titulo||"Observação do analista", grupo:"Fora do checklist", st:"corrigir", onde:x.onde||"", ev:x.evidencia||"", co:x.correcao||""}); });
   return {its, cs};
 }
+/* 10/12/26 (fase 2): botões de retorno em cada item. "Certo" só conta; "Errou" e "Não é mais usual" viram
+   proposta para ADM/MASTER aprovar (Apps Script a4 → agente_feedback e agente_proposta no Supabase). */
+function fbBotoes(i){
+  const regra = /^[CGE]-[A-Z]{2,4}-\d+$/.test(i.id);
+  if (!regra) return `<button class="btn sec mini" type="button" data-fb="errou">A IA errou aqui</button>`;
+  return `<button class="btn sec mini certo" type="button" data-fb="certo">Certo</button><button class="btn sec mini" type="button" data-fb="errou">Errou</button><button class="btn sec mini" type="button" data-fb="obsoleta">Não é mais usual</button>`;
+}
+async function retorno(dados){
+  try{
+    const j = await chamar(Object.assign({action:"analistaRetorno"}, dados), 30000);
+    if (j && j.ok) return {ok:true};
+    const cod = String((j&&j.erro)||"ERRO").split(":")[0];
+    if (cod==="SESSAO_INVALIDA"||cod==="NAO_AUTORIZADO"){ sair(); }
+    return {ok:false, msg: cod==="ACAO_DESCONHECIDA" ? "O Apps Script ainda não tem a versão a4 (botões de retorno)." : (MSG[cod] || ("Não foi possível enviar: "+((j&&j.erro)||"sem detalhe")))};
+  }catch(e){ return {ok:false, msg:"Sem resposta do Apps Script. Tente de novo."}; }
+}
 function mostrarLaudo(){
   const {p, laudo, arquivo, quando, aviso}=S.laudo, {its, cs}=itensDoLaudo();
   const n=s=>its.filter(i=>i.st===s).length;
@@ -899,19 +941,41 @@ function mostrarLaudo(){
       <span class="chips" id="chips">${["todos","corrigir","conferir","ok","na"].map(f=>`<button type="button" data-f="${f}" aria-pressed="${S.filtro===f}">${f==="todos"?"Todos":rot[f]}</button>`).join("")}</span>
       <em><button class="btn sec mini" id="copy" type="button">Copiar laudo</button></em></h3>` +
     (vis.map(i=>`<div class="item st-${i.st}"><div><span class="pill ${i.st}">${rot[i.st]}</span><span class="id">${escH(i.id)}</span></div>
-      <div><p class="q">${escH(i.txt)}</p>${i.onde?`<p class="e">Onde: ${escH(i.onde)}</p>`:""}${i.ev?`<p class="e">${escH(i.ev)}</p>`:""}${i.co&&i.st!=="ok"?`<p class="c">${escH(i.co)}</p>`:""}<div class="fb" data-id="${escH(i.id)}"><button class="btn sec mini" type="button" data-fb="abrir">A IA errou aqui</button></div></div></div>`).join("") || `<p class="resumo">Nenhum item neste filtro.</p>`) + `</div>`;
+      <div><p class="q">${escH(i.txt)}</p>${i.onde?`<p class="e">Onde: ${escH(i.onde)}</p>`:""}${i.ev?`<p class="e">${escH(i.ev)}</p>`:""}${i.co&&i.st!=="ok"?`<p class="c">${escH(i.co)}</p>`:""}<div class="fb" data-id="${escH(i.id)}">${fbBotoes(i)}</div></div></div>`).join("") || `<p class="resumo">Nenhum item neste filtro.</p>`) + `</div>`;
+  h+=`<div class="bloco"><h3>A IA deixou passar algo?</h3><div class="faltou fb" id="faltou" data-id="FALTOU">
+      <p>Escreva como regra de conferência, que valha para qualquer lote (sem endereço, nome ou número do processo). Vira uma proposta para ADM/MASTER aprovar.</p>
+      <textarea id="faltouTxt" maxlength="600" aria-label="Regra que faltou" placeholder="Ex.: Planta de situação com a orientação do norte indicada."></textarea>
+      <div class="lin"><select id="faltouGrupo" aria-label="Grupo da regra">${REGRAS[p].grupos.map(g=>`<option>${escH(g[0])}</option>`).join("")}</select>
+      <button class="btn mini" type="button" data-fb="faltou">Enviar</button><span class="msg" id="faltouMsg"></span></div></div></div>`;
   h+=`<div class="aviso">A leitura é feita por IA sobre recortes da prancha. Trate "OK" como triagem e confirme os itens de maior recorrência antes de protocolar.</div>` + blocoDocs(p);
   $("out").innerHTML=h;
-  $("out").onclick=e=>{
+  const tarefa=S.tarefa;
+  $("out").onclick=async e=>{
     const b=e.target.closest("[data-fb]"); if (!b) return;
-    const cx=b.closest(".fb"), id=cx.dataset.id, it=its.find(x=>x.id===id); if (!it) return;
-    if (b.dataset.fb==="abrir"){
-      cx.innerHTML=`<input type="text" maxlength="300" aria-label="O que está errado" placeholder="O certo é… (ex.: está cotado, a IA não viu)"><button class="btn sec mini" type="button" data-fb="salvar">Guardar</button>`;
+    const cx=b.closest(".fb"), id=cx.dataset.id, acao=b.dataset.fb;
+    if (acao==="faltou"){
+      const txt=$("faltouTxt").value.trim(), m=$("faltouMsg");
+      if (txt.length<15){ m.className="msg er"; m.textContent="Escreva a regra com pelo menos 15 letras."; return; }
+      b.disabled=true; m.className="msg"; m.textContent="Enviando…";
+      const r=await retorno({tipo:"faltou", prefeitura:p, texto:txt, grupo:$("faltouGrupo").value, tarefa, arquivo});
+      b.disabled=false; m.className="msg "+(r.ok?"ok":"er"); m.textContent=r.ok?"Enviado. Vira proposta para ADM/MASTER aprovar.":r.msg;
+      if (r.ok) $("faltouTxt").value="";
+      return;
+    }
+    const it=its.find(x=>x.id===id); if (!it) return;
+    if (acao==="errou"||acao==="obsoleta"){
+      cx.innerHTML=`<input type="text" maxlength="300" aria-label="${acao==="errou"?"O que está errado":"Por que não vale mais"}" placeholder="${acao==="errou"?"O certo é… (ex.: está cotado, a IA não viu)":"Por que não vale mais (ex.: a prefeitura parou de pedir)"}"><button class="btn mini" type="button" data-fb="enviar" data-tipo="${acao}">Enviar</button><button class="btn sec mini" type="button" data-fb="voltar">Cancelar</button>`;
       cx.querySelector("input").focus(); return;
     }
-    const nota=cx.querySelector("input").value.trim();
-    const ok=duvAdd({tipo:"erro", quando:quando.toISOString(), arquivo, modo:p, dpi:S.grid, id:it.id, regra:it.txt, onde:it.onde, ev:it.ev, st:it.st, nota});
-    cx.innerHTML=`<span class="ok">${ok?"Guardado nas dúvidas do analista.":"Não foi possível guardar neste navegador."}</span>`;
+    if (acao==="voltar"){ cx.innerHTML=fbBotoes(it); return; }
+    const tipo = acao==="certo" ? "certo" : b.dataset.tipo;
+    const nota = acao==="enviar" ? cx.querySelector("input").value.trim() : "";
+    if (tipo==="errou") duvAdd({tipo:"erro", quando:quando.toISOString(), arquivo, modo:p, dpi:S.grid, id:it.id, regra:it.txt, onde:it.onde, ev:it.ev, st:it.st, nota});
+    cx.innerHTML=`<span class="msg">Enviando…</span>`;
+    const r=await retorno({tipo, prefeitura:p, regra:it.id, nota, status_ia:it.st, tarefa, arquivo});
+    cx.innerHTML = r.ok
+      ? `<span class="msg ok">${tipo==="certo"?"Obrigado: conta a favor da regra.":"Enviado. Vira proposta para ADM/MASTER aprovar."}</span>`
+      : `<span class="msg er">${escH(r.msg)}</span>`;
   };
   $("chips").onclick=e=>{ const f=e.target.dataset&&e.target.dataset.f; if (f){ S.filtro=f; mostrarLaudo(); } };
   $("copy").onclick=async e=>{
@@ -923,6 +987,71 @@ function mostrarLaudo(){
   };
 }
 
+/* ============================ PROPOSTAS (10/12/26, fase 2) ============================
+   Nada vira regra sozinho: o servidor (despachos e observações das Correções) e os botões do laudo criam
+   PROPOSTAS. Só ADM e MASTER veem esta área e decidem: aprovar (pode ajustar texto, grupo e peso) ou recusar. */
+const P = { aprova:false, lista:[], aberta:false };
+const NOME_PREF = {GYN:"Goiânia", SC:"Senador Canedo", EXE:"Executivo"};
+const ROT_ACAO = {nova:"Regra nova", editar:"Mudar regra", desativar:"Desativar regra", reativar:"Reativar regra"};
+function bannerPropostas(){
+  if (!P.aprova || !P.lista.length || S.laudo || S.ctl || P.aberta) return;
+  $("out").insertAdjacentHTML("afterbegin", `<div class="banner"><span><b>${P.lista.length}</b> proposta(s) de regra esperando aprovação.</span><button class="btn mini" type="button" id="verProps">Ver propostas</button></div>`);
+  $("verProps").onclick=telaPropostas;
+}
+async function carregarPropostas(){
+  try{ const j=await chamar({action:"analistaPropostas"}, 30000); if (j && j.ok){ P.lista=j.propostas||[]; } }catch(_){}
+  if (P.aberta) telaPropostas(); else if (!S.laudo && !S.ctl) telaRegras();
+}
+function cartaoProposta(x){
+  const p=x.prefeitura, r=x.regra||{}, grupos=(REGRAS[p]?REGRAS[p].grupos.map(g=>g[0]):[]);
+  if (x.grupo && grupos.indexOf(x.grupo)<0) grupos.push(x.grupo);
+  if (grupos.indexOf("Aprendidas com as correções")<0) grupos.push("Aprendidas com as correções");
+  const texto = x.acao==="nova" ? (x.texto_novo||"") : (x.texto_novo||r.texto||"");
+  const origem = x.origem_tipo==="parecer" ? "despacho da prefeitura" : x.origem_tipo==="feedback" ? "retorno da equipe no laudo" : "norma";
+  const peso = x.recorrencia || r.recorrencia || 2;
+  return `<div class="prop ${escH(x.acao)}" data-id="${x.id}">
+    <div class="cab"><span class="pill ${x.acao==="nova"?"conferir":x.acao==="editar"?"ok":"na"}">${escH(ROT_ACAO[x.acao]||x.acao)}</span>
+      <b>${escH(NOME_PREF[p]||p)}</b>${x.regra_id?` <code>${escH(x.regra_id)}</code>`:""}<span class="e">· veio de ${origem}${x.vezes>1?` · apareceu ${x.vezes}×`:""}</span></div>
+    ${x.regra_id?`<p class="hoje"><b>Hoje:</b> ${escH(r.texto||"(regra não encontrada)")}</p>`:""}
+    ${x.acao==="nova"||x.acao==="editar"?`<textarea maxlength="1200" aria-label="Texto da regra">${escH(texto)}</textarea>
+    <div class="lin"><select data-c="grupo" aria-label="Grupo">${grupos.map(g=>`<option${g===(x.grupo||r.grupo)?" selected":""}>${escH(g)}</option>`).join("")}</select>
+      <select data-c="peso" aria-label="Peso"><option value="3"${peso===3?" selected":""}>● trava a aprovação</option><option value="2"${peso===2?" selected":""}>comum</option><option value="1"${peso===1?" selected":""}>detalhe</option></select></div>`:""}
+    <p class="por">${escH(x.justificativa||"")}</p>
+    <div class="lin fbp"><button class="btn mini" type="button" data-d="aprovar">Aprovar</button><button class="btn sec mini" type="button" data-d="recusar">Recusar</button><span class="msg"></span></div>
+  </div>`;
+}
+function telaPropostas(){
+  P.aberta=true;
+  let h=`<div class="banner"><span><b>${P.lista.length}</b> proposta(s) esperando aprovação. Aprovar já vale na próxima análise.</span><button class="btn sec mini" type="button" id="fecharProps">Voltar às regras</button></div>`;
+  h+=`<div class="bloco"><h3>Propostas de regra</h3>${P.lista.map(cartaoProposta).join("") || `<p class="resumo">Nenhuma proposta pendente.</p>`}</div>`;
+  $("out").innerHTML=h;
+  $("fecharProps").onclick=()=>{ P.aberta=false; telaRegras(); };
+  $("out").onclick=async e=>{
+    const b=e.target.closest("[data-d]"); if (!b) return;
+    const c=b.closest(".prop"), id=Number(c.dataset.id), m=c.querySelector(".msg");
+    if (b.dataset.d==="recusar"){
+      c.querySelector(".fbp").innerHTML=`<input type="text" maxlength="300" aria-label="Motivo da recusa" placeholder="Motivo (a IA lê para não propor de novo)"><button class="btn mini" type="button" data-d="confirmarRecusa">Confirmar recusa</button><button class="btn sec mini" type="button" data-d="cancelar">Cancelar</button><span class="msg"></span>`;
+      c.querySelector("input").focus(); return;
+    }
+    if (b.dataset.d==="cancelar"){ c.outerHTML=cartaoProposta(P.lista.find(x=>x.id===id)); return; }
+    const dados={action:"analistaDecidir", id, decisao: b.dataset.d==="aprovar"?"aprovar":"recusar"};
+    if (dados.decisao==="aprovar"){
+      const t=c.querySelector("textarea"); if (t){ dados.texto=t.value.trim(); if (dados.texto.length<15){ m.className="msg er"; m.textContent=MSG.SEM_TEXTO; return; } }
+      const g=c.querySelector('[data-c="grupo"]'), w=c.querySelector('[data-c="peso"]'); if (g) dados.grupo=g.value; if (w) dados.recorrencia=Number(w.value);
+    } else dados.motivo=c.querySelector("input").value.trim();
+    c.querySelectorAll("button").forEach(x=>x.disabled=true);
+    const msg=c.querySelector(".msg"); msg.className="msg"; msg.textContent="Gravando…";
+    let j=null; try{ j=await chamar(dados, 30000); }catch(_){}
+    if (j && j.ok){
+      P.lista=P.lista.filter(x=>x.id!==id);
+      c.innerHTML=`<p class="feito">${dados.decisao==="aprovar"?`Aprovada${j.regra?` · regra ${escH(j.regra)}`:""}. Já vale na próxima análise.`:"Recusada."}</p>`;
+      if (dados.decisao==="aprovar") chamar({action:"analistaRegras"}, 30000).then(r=>{ if (r&&r.ok) aplicarRegrasBanco(r.regras); }).catch(()=>{});
+    } else {
+      c.querySelectorAll("button").forEach(x=>x.disabled=false);
+      const cod=String((j&&j.erro)||"SUPABASE_FORA").split(":")[0]; msg.className="msg er"; msg.textContent=MSG[cod]||("Não foi possível gravar: "+cod);
+    }
+  };
+}
 /* ============================ EVENTOS ============================ */
 function escolher(f){
   if (!f) return;
@@ -952,30 +1081,6 @@ duvPainel();
 $("run").onclick=analisar;
 $("stop").onclick=()=>{ if (S.ctl) S.ctl.abort(); log("Parando depois das leituras em andamento…"); };
 telaRegras();
-/* 03/12/26: MEMÓRIA DO ANALISTA — cada pedido da aba Correções de Projeto é lido pelo servidor
-   (servidor/analista_aprende.py): item que nenhuma regra cobria vira regra nova (C-APR-n / G-APR-n) e cada regra
-   ganha a contagem de quantas vezes a prefeitura pediu. dist/analista_regras.json junta tudo aqui, no checklist
-   que vai para a IA e na tela. */
-const APR = { visto:{} };
-function aplicarAprendidas(j){
-  if (!j || !j.regras) return;
-  for (const p of ["SC","GYN"]){
-    const R = REGRAS[p], cont = (j.contagem||{})[p] || {};
-    for (const [, rs] of R.grupos) for (const r of rs){
-      const n = cont[r[0]]; if (n && !/^[CG]-APR-/.test(r[0])) r[3] = `pedida ${n}× nos despachos`;
-    }
-    for (const a of (j.regras[p]||[])){
-      if (!a || !a.id || !a.txt) continue;
-      const nota = `aprendida em ${String(a.desde||"").split("-").reverse().join("/")}${(cont[a.id]||a.vezes)>1?` · pedida ${cont[a.id]||a.vezes}×`:""}`;
-      if (APR.visto[a.id]){ APR.visto[a.id][2]=a.txt; APR.visto[a.id][3]=nota; continue; }
-      let g = R.grupos.find(x=>x[0]===a.grupo);
-      if (!g){ g = R.grupos.find(x=>x[0]==="Aprendidas com as correções"); if(!g){ g=["Aprendidas com as correções",[]]; R.grupos.push(g); } }
-      const linha = [a.id, a.peso===3?3:a.peso===1?1:2, a.txt, nota];
-      g[1].push(linha); APR.visto[a.id]=linha;
-    }
-  }
-  if (!S.laudo && !S.ctl) telaRegras();
-}
 /* 10/12/26 (a3): as regras vêm da tabela agente_regra do Supabase (base de conhecimento do Agente de Projetos).
    As que estão escritas acima ficam de reserva: se o Supabase não responder, a página usa elas. */
 const REGRAS_ORIGEM = { banco:false };
@@ -988,7 +1093,7 @@ function aplicarRegrasBanco(lista){
     for (const r of minhas){
       const g = r.grupo || "Outras";
       if (!grupos.has(g)) grupos.set(g, []);
-      grupos.get(g).push([r.id, r.recorrencia===3?3:r.recorrencia===1?1:2, r.texto]);
+      grupos.get(g).push([r.id, r.recorrencia===3?3:r.recorrencia===1?1:2, r.texto, r.vezes_vista>0?`pedida ${r.vezes_vista}× nos despachos`:""]);
     }
     const nomes = [...grupos.keys()].sort((a,b)=>{ const ia=ordem.indexOf(a), ib=ordem.indexOf(b); return (ia<0?99:ia)-(ib<0?99:ib); });
     REGRAS[p].grupos = nomes.map(n=>[n, grupos.get(n)]);
@@ -998,10 +1103,11 @@ function aplicarRegrasBanco(lista){
 chamar({action:"analistaRegras"}, 30000)
   .then(j=>{ if (j && j.ok) aplicarRegrasBanco(j.regras); })
   .catch(()=>{})
-  .finally(()=>{ lerEstaticoJa("analista_regras.json", "analista_regras", aplicarAprendidas); if (!S.laudo && !S.ctl) telaRegras(); });
+  .finally(()=>{ if (!S.laudo && !S.ctl) telaRegras(); });
 /* 19/11/26: liberado para todos os logins do portal (pedido do Morais) — sem conferir a coluna ACESSOS. */
 {
   chamar({action:"analistaVersao"}, 30000).then(j=>{
+    if (j && j.aprova){ P.aprova=true; carregarPropostas(); }
     const nomeIA = j&&j.fornecedor==="claude" ? "Claude" : "OpenAI";
     $("rodape").textContent = j&&j.ok ? `Apps Script ${j.versao}${j.fornecedor?` · ${nomeIA}`:""}${j.chave?"":` · SEM CHAVE ${nomeIA==="Claude"?"DO CLAUDE":"DA OPENAI"}`}` : "Apps Script sem o módulo AnalistaProjetos";
     if (!(j&&j.ok)) $("out").insertAdjacentHTML("afterbegin", `<div class="aviso">${escH(MSG.ACAO_DESCONHECIDA)}</div>`);
