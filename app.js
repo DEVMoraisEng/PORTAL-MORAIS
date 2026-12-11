@@ -1237,7 +1237,15 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "docUpdate","docExcluir",                                                       // Documentos
   "posObraAtvUpdate","posObraRetornoExcluir","posObraAtvExcluir","posObraUpdate", // Pós-obra
   "obraAtvUpdate","obraEndValidar",                                               // Obras
+  "ligCriar","posObraServicoNovo","opStatus",                                     // lote 2: criações (0015)
 ]);
+/* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
+   O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */
+function _temIdProvisorio(v){
+  if(typeof v==="string") return /^local-[0-9a-f-]{36}$/i.test(v);
+  if(v && typeof v==="object") return Object.keys(v).some(k=>k!=="token" && _temIdProvisorio(v[k]));
+  return false;
+}
 let _acoesLigadas = null;
 function acoesLigadas(){
   if(!_acoesLigadas) _acoesLigadas = (async ()=>{
@@ -1280,6 +1288,7 @@ async function _chamarDireto(payload, timeoutMs){
   try{
     const nova=await _acaoNoProgramaNovo(acao, payload, ctrl.signal);
     if(nova) return nova;
+    if(_temIdProvisorio(payload)) return { ok:false, erro:"PAGINA_AINDA_NAO_COPIADA" };
     for(let tent=0;;tent++){
       const r=await fetch(urlDe(acao),{ method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body:JSON.stringify(payload), signal:ctrl.signal });
       const txt=await r.text();
@@ -1822,6 +1831,8 @@ const ERROS_TEXTO = {
      deve deslogar ninguém por causa disso. */
   BACKEND_SEM_CONFIG: "o servidor está sobrecarregado — tente de novo em alguns segundos",
   BACKEND_OCUPADO: "o servidor está ocupado — tente de novo em alguns segundos",
+  PAGINA_AINDA_NAO_COPIADA: "este item acabou de ser criado e ainda está sendo copiado — atualize a página em 1 minuto e tente de novo",
+  JA_CRIADO_AGORA: "este chamado acabou de ser criado — confira a lista antes de criar de novo",
   /* devolvidos pelo Code.gs quando a ação existe mas o perfil não pode */
   MODO_TESTE: "modo teste — este login só visualiza, nada é gravado",
   SEM_PERMISSAO: "seu login não tem permissão para esta ação",

@@ -181,9 +181,32 @@ def test_acao_nao_portada_nunca_vai_ao_programa_novo_mesmo_que_a_lista_diga():
 
 
 def test_lista_do_portal_igual_as_acoes_do_programa_novo():
-    """a lista ACOES_PROGRAMA_NOVO do app.js = as ações da migration 0010 do PORTAL-API (11 do lote 1)"""
+    """a lista ACOES_PROGRAMA_NOVO do app.js = as ações das migrations 0010 (11 do lote 1) e 0015 (3 do lote 2) do PORTAL-API"""
     src = (RAIZ / "app.js").read_text(encoding="utf-8")
     bloco = re.search(r"const ACOES_PROGRAMA_NOVO = new Set\(\[(.*?)\]\);", src, re.S).group(1)
     assert sorted(re.findall(r'"(\w+)"', bloco)) == sorted([
         "ligBaixa", "ligExcluir", "ligUpdate", "docUpdate", "docExcluir", "posObraAtvUpdate",
-        "posObraRetornoExcluir", "posObraAtvExcluir", "posObraUpdate", "obraAtvUpdate", "obraEndValidar"])
+        "posObraRetornoExcluir", "posObraAtvExcluir", "posObraUpdate", "obraAtvUpdate", "obraEndValidar",
+        "ligCriar", "posObraServicoNovo", "opStatus"])
+
+
+LOCAL = "local-00000000-0000-4000-8000-000000000001"
+
+
+@pytest.mark.parametrize("ped", [
+    {"action": "posObraAnexar", "pageId": LOCAL, "nome": "foto.jpg"},
+    {"action": "ligUpdate", "pageId": LOCAL, "prop": "STATUS", "valor": "x"},
+    {"action": "posObraServicoNovo", "props": [{"prop": "PÓS OBRA", "valor": [LOCAL]}], "pageId": "abc"},
+])
+def test_id_provisorio_nunca_vai_ao_apps_script(ped):
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                  "https://script.google.com/": [200, AS_OK]})
+    assert [p for p in r["pedidos"] if p["url"].startswith("https://script.google.com/")] == []
+    assert r["saidas"] == [{"ok": False, "erro": "PAGINA_AINDA_NAO_COPIADA"}]
+
+
+def test_id_normal_e_parecido_seguem_ao_apps_script():
+    for ped in ({"action": "posObraAnexar", "pageId": "abc"}, {"action": "ligUpdate", "pageId": "x", "valor": "local-casa"}):
+        r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                      "https://script.google.com/": [200, AS_OK]})
+        assert r["saidas"] == [AS_OK]
