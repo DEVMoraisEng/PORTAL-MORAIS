@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#295778">
+<script>(function(){try{var t=localStorage.getItem("morais_tema");
+  if(t!=="claro"&&t!=="escuro") t="claro";
+  document.documentElement.dataset.tema=t;}catch(e){}})();</script>
+<title>Metas e Projetos Anuais · Morais Engenharia</title>
+<link rel="icon" href="img/logo-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --azul:#295778;--azul-esc:#1e3f58;--teal:#8FDCD2;--verde:#2a9d5c;--verde-btn:#4cd964;--verde-esc:#1a6b40;
+  --bg:#EAF1F3;--bg2:#F5F9FA;--bg3:#dceaef;--border:#b8d0da;--border2:#d0e4ec;
+  --text:#1a3347;--text3:#5a8099;--text4:#8aacbb;--sup:#fff;--sombra:rgba(20,40,55,.16);
+  --ok:#1a6b40;--ok-bg:#e6f6ec;--at:#8a5a00;--at-bg:#fff4d6;--div:#b3261e;--div-bg:#fdecea;--na:#5a8099;--na-bg:#e4edf1;
+}
+html[data-tema="escuro"]{
+  color-scheme:dark;
+  --azul:#2f6e93;--azul-esc:#122430;--teal:#79c8bf;--verde:#2f9e63;--verde-btn:#3cbf5d;--verde-esc:#17603a;
+  --bg:#0e1920;--bg2:#15222c;--bg3:#1a2c38;--border:#2d4757;--border2:#243a4a;
+  --text:#e7eff5;--text3:#9db4c4;--text4:#7794a6;--sup:#15222c;--sombra:rgba(0,0,0,.45);
+  --ok:#6fd49b;--ok-bg:#143325;--at:#f0c264;--at-bg:#3a2e12;--div:#f08a7e;--div-bg:#3b1c19;--na:#9db4c4;--na-bg:#1f3340;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font-family:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.45;min-height:100vh}
+.cond{font-family:'Barlow Condensed',Inter,sans-serif}
+header{background:linear-gradient(120deg,var(--azul-esc),var(--azul))}
+header::after{content:"";display:block;height:4px;background:linear-gradient(90deg,var(--verde-btn),var(--teal))}
+.hbar{display:flex;align-items:center;gap:13px;padding:10px 16px;flex-wrap:wrap}
+.logo{background:#fff;border-radius:9px;padding:4px 9px;display:inline-flex}.logo img{height:32px;display:block}
+.htitle{font-family:'Barlow Condensed',Inter,sans-serif;font-weight:800;font-size:22px;color:#fff;text-transform:uppercase;letter-spacing:.5px;line-height:1}
+.hsub{color:var(--teal);font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;margin-top:2px}
+.hspace{flex:1}
+.hbtn{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;border-radius:8px;padding:0 12px;min-height:44px;display:inline-flex;align-items:center;font:inherit;font-weight:700;font-size:12.5px;cursor:pointer;text-decoration:none}
+.hbtn:hover{background:rgba(255,255,255,.22)}
+main{max-width:1180px;margin:0 auto;padding:18px 16px 56px;display:flex;flex-direction:column;gap:16px}
+main>*{min-width:0}
+.hide{display:none!important}
+.painel{background:var(--sup);border:1px solid var(--border2);border-radius:12px;padding:16px 18px;min-width:0}
+.tit{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--bg3);border-left:4px solid var(--verde);border-radius:8px;padding:8px 13px;margin-bottom:12px}
+.tit .cond{font-size:17px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--azul-esc)}
+html[data-tema="escuro"] .tit .cond{color:var(--text)}
+.tit em{font-style:normal;margin-left:auto;font-size:12px;color:var(--text3)}
+.dica{font-size:12.5px;color:var(--text3);margin:0}
+.btn{font:inherit;font-weight:700;font-size:13.5px;border-radius:9px;border:1px solid var(--border);background:var(--bg2);color:var(--text);padding:0 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.btn:hover{border-color:var(--azul)}
+.btn.pri{background:var(--verde);border-color:var(--verde);color:#fff}
+.btn.pri:hover{background:var(--verde-esc)}
+.btn:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--verde);outline-offset:2px}
+.carregando{padding:40px 10px;text-align:center;color:var(--text3)}
+.aviso{border-radius:10px;padding:11px 14px;font-size:13.5px;font-weight:600}
+.aviso.erro{background:var(--div-bg);color:var(--div)}
+.aviso.at{background:var(--at-bg);color:var(--at)}
+.aviso.ok{background:var(--ok-bg);color:var(--ok)}
+.aviso.na{background:var(--na-bg);color:var(--na)}
+.aviso ul{margin:6px 0 0;padding-left:18px;font-weight:500}
+.aviso li{margin:3px 0}
+.barra{height:10px;background:var(--bg3);border-radius:99px;overflow:hidden;min-width:60px}
+.barra i{display:block;height:100%;border-radius:99px;transition:width .3s;background:linear-gradient(90deg,var(--verde),var(--verde-btn))}
+.barra i.abaixo{background:linear-gradient(90deg,#c0392b,#e0705f)}
+.pct{font-family:'Barlow Condensed',Inter,sans-serif;font-weight:800;line-height:1;color:var(--verde-esc)}
+html[data-tema="escuro"] .pct{color:var(--ok)}
+.chip{display:inline-flex;align-items:center;gap:5px;border-radius:99px;padding:3px 10px;font-size:11.5px;font-weight:700;background:var(--bg3);color:var(--text3);white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--ok)}
+.chip.at{background:var(--at-bg);color:var(--at)}
+.chip.div{background:var(--div-bg);color:var(--div)}
+.chip.na{background:var(--na-bg);color:var(--na)}
+
+/* ---------- entrada: cards por ano ---------- */
+.topo{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.topo .quem{font-family:'Barlow Condensed',Inter,sans-serif;font-weight:800;font-size:26px;text-transform:uppercase;letter-spacing:.3px;line-height:1.05}
+.anos{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.ano{background:var(--sup);border:1px solid var(--border2);border-radius:14px;padding:0;cursor:pointer;text-align:left;font:inherit;color:inherit;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.ano:hover{border-color:var(--azul);box-shadow:0 6px 18px var(--sombra)}
+.ano .cab{background:linear-gradient(120deg,var(--azul-esc),var(--azul));color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px}
+.ano .cab .n{font-family:'Barlow Condensed',Inter,sans-serif;font-weight:800;font-size:40px;line-height:1}
+.ano .cab small{display:block;color:var(--teal);font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+.ano .cab b{display:block;font-family:'Barlow Condensed',Inter,sans-serif;font-size:18px;font-weight:800;text-transform:uppercase;letter-spacing:.4px}
+.ano dl{margin:0;padding:12px 16px 14px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12.5px}
+.ano dt{color:var(--text3);font-weight:600}
+.ano dd{margin:0;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.ano .rod{border-top:1px solid var(--border2);padding:10px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--text3)}
+.vazio{color:var(--text3);font-size:13.5px;padding:10px 2px}
+
+/* ---------- capa do ciclo ---------- */
+.capa{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}
+@media(max-width:820px){.capa{grid-template-columns:1fr}}
+.info{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px}
+.info dt{color:var(--text3);font-weight:600}
+.info dd{margin:0;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.num{background:var(--bg2);border:1px solid var(--border2);border-radius:11px;padding:10px 12px;min-width:0}
+.num .pct{font-size:34px;display:block}
+.num small{color:var(--text3);font-size:12px;font-weight:600}
+.meses{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.mes{flex:0 0 auto;font:inherit;font-size:13px;font-weight:700;border:1px solid var(--border);background:var(--bg2);color:var(--text);border-radius:9px;padding:0 12px;min-height:44px;min-width:52px;cursor:pointer}
+.mes[aria-pressed="true"]{border-color:var(--verde);background:var(--ok-bg);color:var(--ok)}
+
+/* ---------- abas ---------- */
+.abas{display:flex;gap:4px;border-bottom:2px solid var(--border2);overflow-x:auto;-webkit-overflow-scrolling:touch}
+.aba{flex:0 0 auto;font:inherit;font-weight:700;font-size:14px;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;color:var(--text3);padding:0 16px;min-height:44px;cursor:pointer}
+.aba[aria-selected="true"]{color:var(--text);border-bottom-color:var(--verde)}
+
+/* ---------- filtros ---------- */
+.filtros{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+.campo{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 180px}
+.campo span{font-size:11.5px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.5px}
+select,input[type=text],input[type=search]{font:inherit;font-size:16px;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:0 10px;min-height:44px;width:100%;min-width:0}
+.cont{font-size:12.5px;color:var(--text3);margin:0 0 8px}
+
+/* ---------- avanço: tabela que vira cartão no celular ---------- */
+.lista{display:flex;flex-direction:column;border:1px solid var(--border2);border-radius:11px;overflow:hidden}
+.lcab,.linha{display:grid;grid-template-columns:150px 170px minmax(0,1fr) 260px;gap:12px;align-items:center;padding:10px 14px}
+.lcab{background:var(--bg3);font-size:11.5px;font-weight:800;color:var(--text3);text-transform:uppercase;letter-spacing:.5px}
+.linha{border-top:1px solid var(--border2);background:var(--sup);cursor:pointer;font:inherit;color:inherit;text-align:left;border-left:0;border-right:0;border-bottom:0;width:100%;min-height:44px}
+.linha:hover{background:var(--bg2)}
+.linha .c-area{font-size:12.5px;color:var(--text3);font-weight:600}
+.linha .c-resp{font-weight:700;font-size:13px}
+.linha .c-ind{font-size:13px;min-width:0;overflow-wrap:anywhere}
+.linha .c-ind small{display:inline-block;margin-left:6px}
+.av{display:flex;flex-direction:column;gap:5px;min-width:0}
+.av .l1{display:flex;align-items:center;gap:8px}
+.av .l1 .barra{flex:1}
+.av .l1 b{font-family:'Barlow Condensed',Inter,sans-serif;font-size:18px;font-weight:800;min-width:54px;text-align:right}
+.av .l2{font-size:11.5px;color:var(--text3);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.det{border-top:1px dashed var(--border2);background:var(--bg2);padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px;font-size:13px}
+.det .crit{color:var(--text);white-space:pre-wrap}
+.det .props{display:flex;gap:6px;flex-wrap:wrap}
+.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--border2);border-radius:10px;max-width:100%}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--border2);text-align:left;vertical-align:top}
+th{background:var(--bg3);color:var(--text3);font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;position:sticky;top:0}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.atual td{background:var(--ok-bg)}
+@media(max-width:860px){
+  .lcab{display:none}
+  .linha{grid-template-columns:1fr;gap:6px;padding:12px 14px}
+  .linha .c-area,.linha .c-resp{display:inline}
+  .linha .quem{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}
+}
+@media(min-width:861px){ .linha .quem{display:contents} }
+
+/* ---------- por pessoa ---------- */
+.pessoas{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.pes{background:var(--sup);border:1px solid var(--border2);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.pes:hover{border-color:var(--azul);box-shadow:0 4px 14px var(--sombra)}
+.pes .nome{font-family:'Barlow Condensed',Inter,sans-serif;font-weight:800;font-size:20px;text-transform:uppercase;letter-spacing:.3px;line-height:1.1}
+.pes .sub{font-size:12px;color:var(--text3)}
+.pes .lin{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.pes .lin .pct{font-size:30px}
+
+/* ---------- pessoas (ADM) ---------- */
+.ppl{display:flex;flex-direction:column;gap:8px}
+.pp{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto auto;gap:10px;align-items:center;border:1px solid var(--border2);border-radius:10px;padding:8px 12px;background:var(--sup)}
+.pp .nm b{display:block}
+.pp .nm small{color:var(--text3);font-size:12px}
+.ck{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.ck input{width:20px;height:20px;accent-color:var(--verde)}
+@media(max-width:700px){.pp{grid-template-columns:1fr 1fr}.pp .nm{grid-column:1/-1}}
+
+/* ---------- janela ---------- */
+.fundo{position:fixed;inset:0;background:rgba(10,20,28,.55);display:flex;align-items:flex-start;justify-content:center;z-index:40;padding:16px;overflow-y:auto}
+.jan{background:var(--sup);border-radius:14px;width:100%;max-width:640px;box-shadow:0 12px 40px rgba(0,0,0,.35);display:flex;flex-direction:column;max-height:calc(100vh - 32px);margin:auto 0}
+.jan .jcab{padding:14px 18px;border-bottom:1px solid var(--border2);display:flex;align-items:center;gap:10px}
+.jan .jcab .cond{font-size:20px;font-weight:800;text-transform:uppercase;flex:1}
+.jan .jcorpo{padding:16px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.jan .jrod{padding:12px 18px;border-top:1px solid var(--border2);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.fechar{width:44px;height:44px;border-radius:50%;border:0;background:var(--bg3);color:var(--text);font-size:20px;cursor:pointer}
+.solta{border:2px dashed var(--border);border-radius:12px;padding:22px 14px;text-align:center;color:var(--text3);font-size:13.5px;display:flex;flex-direction:column;gap:10px;align-items:center}
+.solta.sobre{border-color:var(--verde);background:var(--ok-bg)}
+.resumo-imp{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.resumo-imp div{background:var(--bg2);border:1px solid var(--border2);border-radius:10px;padding:8px 10px}
+.resumo-imp b{display:block;font-family:'Barlow Condensed',Inter,sans-serif;font-size:24px;line-height:1}
+.resumo-imp small{color:var(--text3);font-size:11.5px;font-weight:600}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--azul-esc);color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;font-size:13.5px;z-index:60;max-width:calc(100vw - 24px);box-shadow:0 6px 20px var(--sombra)}
+.toast.erro{background:var(--div)}
+footer{max-width:1180px;margin:0 auto;padding:0 16px 24px;color:var(--text4);font-size:11.5px}
+</style>
+</head>
+<body>
+<header>
+  <div class="hbar">
+    <span class="logo"><img src="img/logo.png" alt="Morais" onerror="this.parentNode.style.display='none'"></span>
+    <div style="min-width:0">
+      <div class="htitle">Metas e Projetos Anuais</div>
+      <div class="hsub">Morais Engenharia · book de metas e projetos do ano</div>
+    </div>
+    <div class="hspace"></div>
+    <a class="hbtn" href="index.html" title="Voltar para o portal">← Portal</a>
+    <button class="hbtn" onclick="(function(){var e=document.documentElement,t=e.dataset.tema==='escuro'?'claro':'escuro';e.dataset.tema=t;try{localStorage.setItem('morais_tema',t)}catch(x){}})()" title="Alternar claro/escuro" aria-label="Alternar claro/escuro">◐</button>
+  </div>
+</header>
+
+<main id="app"><div class="carregando">Abrindo as metas…</div></main>
+<footer id="rodape"></footer>
+
+<script src="app.js?v=47"></script>
+<script src="metas-calc.js?v=1"></script>
+<script>
+"use strict";
+/* ===== METAS E PROJETOS ANUAIS (11/12/26, etapa 1) ===========================
+ * Menu ANÁLISES. Substitui as planilhas da consultoria de RH (Naue):
+ *  - entrada com um card por ano do Book de Metas;
+ *  - ADM/MASTER sobem o Book em Excel (.xlsm) e o portal monta o ano;
+ *  - dentro do ano: Avanço (Área · Responsável · Indicador · Avanço, com filtros),
+ *    Por pessoa (como a VISÃO GERAL), Cadastro (todas as colunas) e Pessoas
+ *    (ADM liga cada pessoa do Book a um login e marca quem valida).
+ * As contas estão no metas-calc.js (iguais às fórmulas do Excel). Quem decide o
+ * que cada um vê é o servidor (apps-script/MetasProjetos.gs).
+ * Próximas etapas: lançamento mensal + validação, projetos, exportar, editar.
+ * ============================================================================ */
+const PAGINA_VERSAO = "v1";
+const SESS = exigirSessao();
+const MC = window.MetasCalc;
+const $ = s => document.querySelector(s);
+const APP = $("#app");
+const XLSX_URL = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+const MESES_NOME = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
+function nz(x){ return String(x||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().replace(/\s+/g," ").trim(); }
+function dataBr(ymd){ if(!ymd) return "—"; const a=String(ymd).slice(0,10).split("-"); return a[2]+"/"+a[1]+"/"+a[0]; }
+
+/* ---------- avisos ---------- */
+const ERROS = {
+  SEM_PERMISSAO: "Sem permissão para isso. Só ADM e MASTER importam e editam.",
+  NAO_AUTORIZADO: "Sua sessão venceu. Entre de novo no portal.",
+  MODO_TESTE: "Login de TESTES não grava nada.",
+  SUPABASE_NAO_CONFIGURADO: "O servidor ainda não foi configurado (Supabase).",
+  TABELAS_NAO_CRIADAS: "Faltam as tabelas no Supabase (rodar supabase/metas_projetos.sql).",
+  CICLO_NAO_ENCONTRADO: "Esse ano não existe mais no portal.",
+  CICLO_JA_EXISTE: "Esse ano já existe. Marque \"substituir\" para atualizar com o arquivo novo.",
+  BOOK_SEM_METAS: "O arquivo não tem nenhuma meta no CADASTRO DE METAS.",
+  ARQUIVO_GRANDE_DEMAIS: "O arquivo passou de 20 MB.",
+  ANO_INVALIDO: "O ano de referência do arquivo é inválido.",
+  LOGIN_JA_LIGADO: "Esse login já está ligado a outra pessoa do Book.",
+  ACAO_DESCONHECIDA: "O Apps Script ainda não tem Metas e Projetos (falta publicar a versão nova)."
+};
+function msgErro(c){ const b=String(c||"").split(":")[0].trim(); return ERROS[b] || (typeof erroTexto==="function"?erroTexto(c):c) || "erro desconhecido"; }
+let _toastT=null;
+function toast(msg, erro){
+  let t=$(".toast"); if(!t){ t=document.createElement("div"); t.className="toast"; t.setAttribute("role","status"); document.body.appendChild(t); }
+  t.textContent=msg; t.classList.toggle("erro",!!erro); t.classList.remove("hide");
+  clearTimeout(_toastT); _toastT=setTimeout(()=>t.classList.add("hide"), erro?6000:2800);
+}
+async function api(payload, ms){
+  let r;
+  try{ r = await chamar(payload, ms||90000, true); }
+  catch(e){ return { ok:false, erro:"Sem conexão com o servidor — tente de novo." }; }
+  if(!r) return { ok:false, erro:"resposta vazia do servidor" };
+  if(r.ok===false && /ACAO|DESCONHECIDA|nao encontrada|não encontrada/i.test(String(r.erro||""))) r.erro="ACAO_DESCONHECIDA";
+  return r;
+}
+
+/* ===================== ESTADO ===================== */
+const ST = {
+  tela: "anos",        // "anos" | "ciclo"
+  ciclos: null, edita: false, versaoGs: "",
+  ano: null, C: null,  // resposta do mpCiclo
+  vals: {},            // meta_id -> {plano:[12], real:[12]} (só o validado)
+  mes: 1, aba: "avanco",
+  fArea: "", fResp: "", fBusca: "", aberta: null,
+  imp: null            // importação em andamento
+};
+
+function mesPadrao(ano){
+  const hoje = new Date(), a = hoje.getFullYear();
+  if(ano > a) return 1;
+  if(ano < a) return 12;
+  return hoje.getMonth()+1;
+}
+function montarValores(valores){
+  const out = {};
+  (valores||[]).forEach(v=>{
+    if(v.situacao && v.situacao!=="validado") return;
+    const o = out[v.meta_id] || (out[v.meta_id] = { plano:Array(12).fill(null), real:Array(12).fill(null) });
+    const x = v.valor===null||v.valor===undefined ? null : Number(v.valor);
+    if(v.mes>=1 && v.mes<=12 && o[v.tipo]) o[v.tipo][v.mes-1] = isFinite(x) ? x : null;
+  });
+  return out;
+}
+
+/* ===================== ENTRADA: CARDS POR ANO ===================== */
+async function abrirAnos(){
+  ST.tela="anos"; history.replaceState(null,"",location.pathname);
+  APP.innerHTML = '<div class="carregando">Carregando os anos…</div>';
+  const r = await api({ action:"mpCiclos" });
+  if(!r.ok){ APP.innerHTML = '<div class="aviso erro">'+esc(msgErro(r.erro))+'</div>'; return; }
+  ST.ciclos = r.ciclos||[]; ST.edita = !!r.edita; ST.versaoGs = r.versao||"";
+  rodape();
+  desenharAnos();
+}
+function desenharAnos(){
+  const cards = ST.ciclos.map(c=>{
+    const st = c.status_ciclo ? '<span class="chip">'+esc(c.status_ciclo)+'</span>' : "";
+    return '<button class="ano" data-ano="'+c.ano+'" aria-label="Abrir as metas de '+c.ano+'">'+
+      '<div class="cab"><span class="n">'+c.ano+'</span><span><small>Book de metas</small><b>'+esc(c.empresa||"Morais Engenharia")+'</b></span></div>'+
+      '<dl>'+
+        '<dt>Versão</dt><dd>'+esc(c.versao||"—")+'</dd>'+
+        '<dt>Atualizado</dt><dd>'+dataBr(c.data_atualizacao)+'</dd>'+
+        '<dt>Elaborado por</dt><dd>'+esc(c.elaborado_por||"—")+'</dd>'+
+        '<dt>Resp. interno</dt><dd>'+esc(c.responsavel_interno||"—")+'</dd>'+
+      '</dl>'+
+      '<div class="rod"><b>'+(c.n_metas||0)+'</b> metas · <b>'+(c.n_pessoas||0)+'</b> pessoas '+st+'</div>'+
+    '</button>';
+  }).join("");
+  APP.innerHTML =
+    '<section class="painel">'+
+      '<div class="topo"><div class="quem">Controle de metas</div><div class="hspace"></div>'+
+        (ST.edita ? '<button class="btn pri" id="bt-importar">⬆ Novo ano a partir do Excel</button>' : '')+
+      '</div>'+
+      '<p class="dica" style="margin-top:6px">Um card por ano do Book de Metas. Abra o ano para ver o avanço por área, responsável e indicador.</p>'+
+    '</section>'+
+    (ST.ciclos.length ? '<div class="anos">'+cards+'</div>'
+      : '<div class="painel vazio">Nenhum ano cadastrado ainda.'+(ST.edita?' Use <b>Novo ano a partir do Excel</b> e escolha o Book de Metas (.xlsm).':' Peça ao ADM para subir o Book de Metas.')+'</div>');
+  APP.querySelectorAll(".ano").forEach(b=>b.onclick=()=>abrirCiclo(+b.dataset.ano));
+  const bi=$("#bt-importar"); if(bi) bi.onclick=()=>abrirImportar();
+}
+
+/* ===================== UM ANO ===================== */
+async function abrirCiclo(ano, manterEstado){
+  ST.tela="ciclo"; ST.ano=ano;
+  if(!manterEstado){ ST.mes=mesPadrao(ano); ST.aba="avanco"; ST.fArea=""; ST.fResp=""; ST.fBusca=""; ST.aberta=null; }
+  history.replaceState(null,"","?ano="+ano);
+  APP.innerHTML = '<div class="carregando">Carregando '+ano+'…</div>';
+  const r = await api({ action:"mpCiclo", ano });
+  if(!r.ok){ APP.innerHTML = '<div class="aviso erro">'+esc(msgErro(r.erro))+'</div><div><button class="btn" onclick="abrirAnos()">← Anos</button></div>'; return; }
+  ST.C = r; ST.vals = montarValores(r.valores); ST.edita = !!(r.eu&&r.eu.edita); ST.versaoGs = r.versao||ST.versaoGs;
+  rodape();
+  desenharCiclo();
+}
+
+function pessoasDoCiclo(){
+  const C=ST.C, porNome={};
+  C.metas.forEach(m=>{ (porNome[m.responsavel]=porNome[m.responsavel]||[]).push(m); });
+  const ordem = C.responsaveis.map(r=>r.nome);
+  Object.keys(porNome).forEach(n=>{ if(ordem.indexOf(n)<0) ordem.push(n); });
+  return ordem.filter(n=>porNome[n]).map(n=>{
+    const cad = C.responsaveis.find(r=>r.nome===n) || { nome:n };
+    return { cad, metas:porNome[n], res: MC.resumoPessoa(porNome[n], ST.vals, ST.mes) };
+  });
+}
+
+function desenharCiclo(){
+  const C=ST.C, c=C.ciclo, eu=C.eu||{};
+  const pessoas = pessoasDoCiclo();
+  const linhas = pessoas.flatMap(p=>p.res.linhas);
+  const comAt = pessoas.filter(p=>p.res.atAcum!==null);
+  const media = comAt.length ? comAt.reduce((a,p)=>a+p.res.atAcum,0)/comAt.length : null;
+  const atingidas = linhas.filter(l=>l.situacao==="ATINGIDA").length;
+  const semPlano = linhas.filter(l=>l.situacao==="SEM_PLANO").length;
+  const provisorio = pessoas.some(p=>p.res.provisorio);
+
+  let aviso = "";
+  if(!eu.veTudo && !(eu.pessoas||[]).length){
+    aviso = '<div class="aviso at">Seu login ainda não está ligado a nenhuma pessoa deste Book. Peça ao ADM para ligar na aba <b>Pessoas</b>.</div>';
+  }
+  const abas = [["avanco","Avanço"],["pessoa","Por pessoa"],["cadastro","Cadastro de metas"]];
+  if(ST.edita) abas.push(["pessoas","Pessoas"]);
+
+  APP.innerHTML =
+    '<div class="topo"><button class="btn" id="bt-voltar">← Anos</button><div class="hspace"></div>'+
+      (ST.edita ? '<button class="btn" id="bt-reimp">⬆ Atualizar pelo Excel</button>' : '')+
+    '</div>'+
+    aviso+
+    '<section class="painel capa">'+
+      '<div>'+
+        '<div class="quem cond" style="font-size:30px;font-weight:800;text-transform:uppercase;line-height:1">Book de metas '+c.ano+'</div>'+
+        '<p class="dica" style="margin:4px 0 12px">'+esc(c.empresa||"")+(c.razao_social?' · '+esc(c.razao_social):'')+'</p>'+
+        '<dl class="info">'+
+          '<dt>Versão</dt><dd>'+esc(c.versao||"—")+'</dd>'+
+          '<dt>Criado em</dt><dd>'+dataBr(c.data_criacao)+'</dd>'+
+          '<dt>Última atualização</dt><dd>'+dataBr(c.data_atualizacao)+'</dd>'+
+          '<dt>Elaborado por</dt><dd>'+esc(c.elaborado_por||"—")+'</dd>'+
+          '<dt>Responsável interno</dt><dd>'+esc(c.responsavel_interno||"—")+'</dd>'+
+          '<dt>Status do ciclo</dt><dd>'+esc(c.status_ciclo||"—")+'</dd>'+
+        '</dl>'+
+      '</div>'+
+      '<div class="nums">'+
+        '<div class="num"><span class="pct">'+MC.pct(media)+'</span><small>atingimento acumulado'+(eu.veTudo?' da empresa':'')+' até '+MESES_NOME[ST.mes-1]+'</small></div>'+
+        '<div class="num"><span class="pct">'+atingidas+'<span style="font-size:18px;color:var(--text3)"> / '+linhas.length+'</span></span><small>metas atingidas no acumulado</small></div>'+
+        '<div class="num"><span class="pct">'+pessoas.length+'</span><small>'+(pessoas.length===1?'pessoa':'pessoas')+' com metas</small></div>'+
+        '<div class="num"><span class="pct">'+semPlano+'</span><small>metas sem planejamento até o mês</small></div>'+
+      '</div>'+
+    '</section>'+
+    (provisorio ? '<div class="aviso na">Pesos provisórios: o Book não traz peso, então cada meta de uma pessoa vale o mesmo até a consultoria definir.</div>' : '')+
+    '<section class="painel">'+
+      '<div class="tit"><span class="cond">Mês de análise</span><em>acumulado de janeiro até o mês escolhido</em></div>'+
+      '<div class="meses" role="group" aria-label="Mês de análise">'+MC.MESES.map((m,i)=>'<button class="mes" data-m="'+(i+1)+'" aria-pressed="'+(ST.mes===i+1)+'">'+m+'</button>').join("")+'</div>'+
+    '</section>'+
+    '<section class="painel">'+
+      '<div class="abas" role="tablist">'+abas.map(a=>'<button class="aba" role="tab" data-aba="'+a[0]+'" aria-selected="'+(ST.aba===a[0])+'">'+a[1]+'</button>').join("")+'</div>'+
+      '<div id="conteudo" style="margin-top:14px"></div>'+
+    '</section>';
+
+  $("#bt-voltar").onclick=()=>abrirAnos();
+  const br=$("#bt-reimp"); if(br) br.onclick=()=>abrirImportar(c.ano);
+  APP.querySelectorAll(".mes").forEach(b=>b.onclick=()=>{ ST.mes=+b.dataset.m; desenharCiclo(); });
+  APP.querySelectorAll(".aba").forEach(b=>b.onclick=()=>{ ST.aba=b.dataset.aba; ST.aberta=null; desenharCiclo(); });
+  ({ avanco:desenharAvanco, pessoa:desenharPorPessoa, cadastro:desenharCadastro, pessoas:desenharPessoas }[ST.aba] || desenharAvanco)(pessoas);
+}
+
+/* ---------- aba AVANÇO ---------- */
+const SIT = {
+  ATINGIDA: ['ok','Atingida'], ABAIXO: ['div','Abaixo da meta'],
+  PENDENTE: ['at','Aguardando lançamento'], SEM_PLANO: ['na','Sem planejamento']
+};
+function celulaAvanco(l){
+  const m=l.meta, s=SIT[l.situacao];
+  const w = l.atAcum===null ? 0 : Math.max(0, Math.min(1, l.atAcum))*100;
+  const l2 = l.situacao==="SEM_PLANO"
+    ? 'meta do ano: '+esc(MC.fmt(m.meta_anual, m.unidade))
+    : esc(MC.fmt(l.realAcum, m.unidade))+' de '+esc(MC.fmt(l.metaAcum, m.unidade))+' no acumulado';
+  return '<div class="av"><div class="l1"><div class="barra"><i class="'+(l.situacao==="ABAIXO"?'abaixo':'')+'" style="width:'+w.toFixed(1)+'%"></i></div><b>'+MC.pct(l.atAcum)+'</b></div>'+
+         '<div class="l2"><span class="chip '+s[0]+'">'+s[1]+'</span><span>'+l2+'</span></div></div>';
+}
+function desenharAvanco(pessoas){
+  const C=ST.C, alvo=$("#conteudo");
+  const areas = [...new Set(C.metas.map(m=>m.area).filter(Boolean))];
+  const ordemArea = C.areas.map(a=>a.area);
+  areas.sort((a,b)=>(ordemArea.indexOf(a)+1||99)-(ordemArea.indexOf(b)+1||99));
+  const resps = pessoas.map(p=>p.cad.nome).filter(n=>!ST.fArea || pessoas.find(p=>p.cad.nome===n).metas.some(m=>m.area===ST.fArea));
+  const todas = pessoas.flatMap(p=>p.res.linhas);
+  const b = nz(ST.fBusca);
+  const vis = todas.filter(l=>(!ST.fArea||l.meta.area===ST.fArea) && (!ST.fResp||l.meta.responsavel===ST.fResp) &&
+                              (!b || nz(l.meta.indicador+" "+l.meta.id+" "+(l.meta.projeto||"")).indexOf(b)>=0));
+  const opt=(v,sel,txt)=>'<option value="'+esc(v)+'"'+(v===sel?' selected':'')+'>'+esc(txt||v)+'</option>';
+  alvo.innerHTML =
+    '<div class="filtros">'+
+      '<label class="campo"><span>Área</span><select id="f-area">'+opt("",ST.fArea,"Todas")+areas.map(a=>opt(a,ST.fArea)).join("")+'</select></label>'+
+      '<label class="campo"><span>Responsável</span><select id="f-resp">'+opt("",ST.fResp,"Todos")+resps.map(r=>opt(r,ST.fResp)).join("")+'</select></label>'+
+      '<label class="campo" style="flex:2 1 220px"><span>Buscar indicador</span><input type="search" id="f-busca" placeholder="ex.: P10, vendas, MT005" value="'+esc(ST.fBusca)+'"></label>'+
+    '</div>'+
+    '<p class="cont">'+vis.length+' de '+todas.length+' metas · avanço acumulado até '+MESES_NOME[ST.mes-1]+'. Toque numa meta para ver o critério e os meses.</p>'+
+    (vis.length ?
+    '<div class="lista">'+
+      '<div class="lcab"><span>Área</span><span>Responsável</span><span>Indicador</span><span>Avanço</span></div>'+
+      vis.map(l=>{
+        const m=l.meta, aberta = ST.aberta===m.id;
+        return '<button class="linha" data-id="'+esc(m.id)+'" aria-expanded="'+aberta+'">'+
+          '<span class="quem"><span class="c-area">'+esc(m.area||"—")+'</span><span class="c-resp">'+esc(m.responsavel||"—")+'</span></span>'+
+          '<span class="c-ind">'+esc(m.indicador)+' <small class="chip">'+esc(m.id)+'</small>'+(m.projeto?' <small class="chip na">'+esc(m.projeto)+'</small>':'')+'</span>'+
+          celulaAvanco(l)+
+        '</button>'+(aberta?detalheMeta(l):"");
+      }).join("")+
+    '</div>' : '<div class="vazio">Nenhuma meta com esses filtros.</div>');
+  $("#f-area").onchange=e=>{ ST.fArea=e.target.value; if(ST.fResp && !pessoas.find(p=>p.cad.nome===ST.fResp).metas.some(m=>!ST.fArea||m.area===ST.fArea)) ST.fResp=""; desenharAvanco(pessoas); };
+  $("#f-resp").onchange=e=>{ ST.fResp=e.target.value; desenharAvanco(pessoas); };
+  const fb=$("#f-busca"); fb.oninput=()=>{ ST.fBusca=fb.value; clearTimeout(fb._t); fb._t=setTimeout(()=>{ desenharAvanco(pessoas); const n=$("#f-busca"); n.focus(); n.setSelectionRange(n.value.length,n.value.length); },250); };
+  alvo.querySelectorAll(".linha").forEach(el=>el.onclick=()=>{ ST.aberta = ST.aberta===el.dataset.id?null:el.dataset.id; desenharAvanco(pessoas); });
+}
+function detalheMeta(l){
+  const m=l.meta, v=ST.vals[m.id]||{plano:[],real:[]};
+  const sp = MC.statusPlanejamento(m, v.plano), sl = MC.statusLancamento(v.real);
+  const nomesSP = {OK:["ok","Planejamento OK"],INCOMPLETO:["at","Planejamento incompleto"],REVISAR:["div","Planejamento não bate com a meta anual"]};
+  const nomesSL = {SEM_LANCAMENTO:["na","Sem lançamento"],CONCLUIDO:["ok","12 meses lançados"],EM_ANDAMENTO:["at","Em andamento"],REVISAR:["div","Mês pulado — revisar"]};
+  return '<div class="det">'+
+    '<div class="props">'+
+      '<span class="chip">Unidade: '+esc(m.unidade||"—")+'</span><span class="chip">'+esc(m.polaridade||"—")+'</span>'+
+      '<span class="chip">Acumulação: '+esc(m.acumulacao||"—")+'</span><span class="chip">Meta anual: '+esc(MC.fmt(m.meta_anual,m.unidade))+'</span>'+
+      '<span class="chip">Peso: '+MC.pct(l.peso)+'</span>'+
+      '<span class="chip '+nomesSP[sp][0]+'">'+nomesSP[sp][1]+'</span><span class="chip '+nomesSL[sl][0]+'">'+nomesSL[sl][1]+'</span>'+
+    '</div>'+
+    (m.criterio?'<div><b>Critério de medição</b><div class="crit">'+esc(m.criterio)+'</div></div>':'')+
+    '<div class="tbl-wrap"><table><thead><tr><th></th>'+MC.MESES.map((x,i)=>'<th'+(i+1===ST.mes?' style="color:var(--ok)"':'')+'>'+x+'</th>').join("")+'</tr></thead><tbody>'+
+      '<tr><th>Meta</th>'+v.plano.concat(Array(12).fill(null)).slice(0,12).map(x=>'<td class="n">'+esc(MC.fmt(x,m.unidade))+'</td>').join("")+'</tr>'+
+      '<tr><th>Realizado</th>'+v.real.concat(Array(12).fill(null)).slice(0,12).map(x=>'<td class="n">'+esc(MC.fmt(x,m.unidade))+'</td>').join("")+'</tr>'+
+    '</tbody></table></div>'+
+    (m.projeto?'<p class="dica">Meta ligada ao projeto '+esc(m.projeto)+(m.so_minhas?' (só as entregas desta pessoa)':' (o projeto inteiro)')+'. Na etapa 3 ela passa a andar sozinha pelo cronograma.</p>':'')+
+  '</div>';
+}
+
+/* ---------- aba POR PESSOA ---------- */
+const STP = { NA_META:["ok","Na meta"], ABAIXO:["div","Abaixo"], PENDENTE:["at","Pendente"] };
+function desenharPorPessoa(pessoas){
+  const alvo=$("#conteudo");
+  alvo.innerHTML = '<p class="cont">Resultado ponderado pelos pesos, como na VISÃO GERAL do Excel: só aparece quando todas as metas da pessoa têm meta e realizado no período.</p>'+
+    '<div class="pessoas">'+pessoas.map(p=>{
+      const r=p.res, s=STP[r.status], w=r.atAcum===null?0:Math.min(1,r.atAcum)*100;
+      return '<button class="pes" data-nome="'+esc(p.cad.nome)+'">'+
+        '<span class="nome">'+esc(p.cad.nome)+'</span>'+
+        '<span class="sub">'+esc([p.cad.cargo,p.cad.area].filter(Boolean).join(" · ")||"—")+'</span>'+
+        '<span class="lin"><span class="pct">'+MC.pct(r.atAcum)+'</span><span class="chip '+s[0]+'">'+s[1]+'</span>'+(r.provisorio?'<span class="chip na">peso provisório</span>':'')+'</span>'+
+        '<span class="barra"><i class="'+(r.status==="ABAIXO"?'abaixo':'')+'" style="width:'+w.toFixed(1)+'%"></i></span>'+
+        '<span class="sub">'+r.total+' metas · '+r.atingidas+' atingidas · '+r.abaixo+' abaixo · mês: '+MC.pct(r.atMes)+'</span>'+
+      '</button>';
+    }).join("")+'</div>';
+  alvo.querySelectorAll(".pes").forEach(b=>b.onclick=()=>{ ST.fResp=b.dataset.nome; ST.fArea=""; ST.aba="avanco"; desenharCiclo(); });
+}
+
+/* ---------- aba CADASTRO DE METAS ---------- */
+function desenharCadastro(){
+  const C=ST.C, alvo=$("#conteudo");
+  alvo.innerHTML = '<p class="cont">'+C.metas.length+' metas, como estão na aba CADASTRO DE METAS do Book. Role a tabela para o lado.</p>'+
+    '<div class="tbl-wrap" style="max-height:70vh"><table><thead><tr>'+
+      ['ID','Área','Responsável','Indicador / meta','Critério de medição','Unidade','Polaridade','Acumulação','Meta anual','Peso','Status','Projeto'].map(h=>'<th>'+h+'</th>').join("")+
+    '</tr></thead><tbody>'+C.metas.map(m=>'<tr>'+
+      '<td>'+esc(m.id)+'</td><td>'+esc(m.area)+'</td><td style="white-space:nowrap">'+esc(m.responsavel)+'</td>'+
+      '<td style="min-width:260px">'+esc(m.indicador)+'</td><td style="min-width:320px;color:var(--text3)">'+esc(m.criterio)+'</td>'+
+      '<td>'+esc(m.unidade)+'</td><td style="white-space:nowrap">'+esc(m.polaridade)+'</td><td style="white-space:nowrap">'+esc(m.acumulacao)+'</td>'+
+      '<td class="n">'+esc(MC.fmt(m.meta_anual==null?null:Number(m.meta_anual),m.unidade))+'</td><td class="n">'+(m.peso==null?'<span style="color:var(--text4)">vazio</span>':MC.pct(Number(m.peso)))+'</td>'+
+      '<td>'+esc(m.status)+'</td><td>'+esc(m.projeto||"")+'</td>'+
+    '</tr>').join("")+'</tbody></table></div>';
+}
+
+/* ---------- aba PESSOAS (ADM/MASTER) ---------- */
+function desenharPessoas(){
+  const C=ST.C, alvo=$("#conteudo");
+  alvo.innerHTML = '<p class="cont">Ligue cada pessoa do Book ao login dela no portal: é assim que cada um vê só as próprias metas. Sem ligação, o portal tenta pelo nome do cadastro de logins. Marque <b>Valida</b> em quem confere os lançamentos (a Paula).</p>'+
+    '<div class="ppl">'+C.responsaveis.map(r=>
+      '<div class="pp" data-id="'+esc(r.id)+'">'+
+        '<div class="nm"><b>'+esc(r.nome)+'</b><small>'+esc([r.id,r.cargo,r.area].filter(Boolean).join(" · "))+'</small></div>'+
+        '<input type="text" class="lg" placeholder="login no portal" value="'+esc(r.login||"")+'" aria-label="Login de '+esc(r.nome)+'" autocapitalize="none" spellcheck="false">'+
+        '<label class="ck"><input type="checkbox" class="vd"'+(r.valida?' checked':'')+'> Valida</label>'+
+        '<button class="btn sv">Salvar</button>'+
+      '</div>').join("")+'</div>';
+  alvo.querySelectorAll(".pp").forEach(row=>{
+    row.querySelector(".sv").onclick=async ev=>{
+      const bt=ev.currentTarget; bt.disabled=true; bt.textContent="Salvando…";
+      const login=row.querySelector(".lg").value.trim(), valida=row.querySelector(".vd").checked;
+      const r = await api({ action:"mpPessoa", ano:ST.ano, id:row.dataset.id, login, valida });
+      bt.disabled=false; bt.textContent="Salvar";
+      if(!r.ok){ toast(msgErro(r.erro)+(r.nome?" ("+r.nome+")":""), true); return; }
+      const p=ST.C.responsaveis.find(x=>x.id===row.dataset.id); if(p){ p.login=login||null; p.valida=valida; }
+      toast("Salvo.");
+    };
+  });
+}
+
+/* ===================== IMPORTAR O BOOK ===================== */
+let _xlsxPromessa=null;
+function carregarXLSX(){
+  if(window.XLSX) return Promise.resolve(window.XLSX);
+  if(!_xlsxPromessa) _xlsxPromessa = new Promise((ok,falha)=>{
+    const s=document.createElement("script"); s.src=XLSX_URL; s.onload=()=>ok(window.XLSX); s.onerror=()=>{ _xlsxPromessa=null; falha(new Error("não consegui baixar o leitor de Excel")); };
+    document.head.appendChild(s);
+  });
+  return _xlsxPromessa;
+}
+function b64DeBuffer(buf){
+  const bytes=new Uint8Array(buf); let s=""; const passo=0x8000;
+  for(let i=0;i<bytes.length;i+=passo) s+=String.fromCharCode.apply(null, bytes.subarray(i,i+passo));
+  return btoa(s);
+}
+function fecharJanela(){ const f=$(".fundo"); if(f) f.remove(); ST.imp=null; document.removeEventListener("keydown", _escFecha); }
+function _escFecha(e){ if(e.key==="Escape") fecharJanela(); }
+function abrirImportar(anoAtual){
+  fecharJanela();
+  ST.imp = { anoAtual: anoAtual||null };
+  const f=document.createElement("div"); f.className="fundo";
+  f.innerHTML='<div class="jan" role="dialog" aria-modal="true" aria-labelledby="jt">'+
+    '<div class="jcab"><span class="cond" id="jt">'+(anoAtual?'Atualizar '+anoAtual+' pelo Excel':'Novo ano a partir do Excel')+'</span><button class="fechar" aria-label="Fechar">×</button></div>'+
+    '<div class="jcorpo" id="jcorpo">'+
+      '<label class="solta" id="solta"><span>Arraste aqui o <b>Book de Metas</b> (.xlsm ou .xlsx)<br>ou</span>'+
+      '<span class="btn pri">Escolher arquivo</span><input type="file" id="arq" accept=".xlsm,.xlsx" class="hide"></label>'+
+      '<p class="dica">O arquivo é lido aqui no navegador. Nada é gravado antes de você conferir o resumo e confirmar.</p>'+
+    '</div>'+
+    '<div class="jrod"><button class="btn" id="j-canc">Cancelar</button><button class="btn pri" id="j-ok" disabled>Gravar no portal</button></div>'+
+  '</div>';
+  document.body.appendChild(f);
+  document.addEventListener("keydown", _escFecha);
+  f.querySelector(".fechar").onclick=fecharJanela; $("#j-canc").onclick=fecharJanela;
+  f.onclick=e=>{ if(e.target===f) fecharJanela(); };
+  const solta=$("#solta"), arq=$("#arq");
+  arq.onchange=()=>{ if(arq.files[0]) lerArquivo(arq.files[0]); };
+  solta.ondragover=e=>{ e.preventDefault(); solta.classList.add("sobre"); };
+  solta.ondragleave=()=>solta.classList.remove("sobre");
+  solta.ondrop=e=>{ e.preventDefault(); solta.classList.remove("sobre"); if(e.dataTransfer.files[0]) lerArquivo(e.dataTransfer.files[0]); };
+}
+async function lerArquivo(file){
+  const corpo=$("#jcorpo"), ok=$("#j-ok");
+  if(!/\.xls[xm]$/i.test(file.name)){ toast("Escolha um arquivo .xlsm ou .xlsx.", true); return; }
+  if(file.size > 20*1024*1024){ toast(msgErro("ARQUIVO_GRANDE_DEMAIS"), true); return; }
+  corpo.innerHTML='<div class="carregando">Lendo '+esc(file.name)+'…</div>';
+  let res, buf;
+  try{
+    const X = await carregarXLSX();
+    buf = await file.arrayBuffer();
+    const wb = X.read(buf, { type:"array", cellDates:true, bookVBA:false });
+    res = MC.lerBook(wb);
+  }catch(e){ corpo.innerHTML='<div class="aviso erro">Não consegui ler o arquivo: '+esc(e.message||e)+'</div>'; return; }
+  if(!res.ok){ corpo.innerHTML='<div class="aviso erro">'+res.erros.map(esc).join("<br>")+'</div>'; return; }
+  const d=res.dados, ano=d.configuracoes.ano;
+  const existe = (ST.ciclos||[]).some(c=>c.ano===ano) || ST.imp.anoAtual===ano;
+  if(ST.imp.anoAtual && ST.imp.anoAtual!==ano) res.avisos.unshift("Atenção: este arquivo é de "+ano+", não de "+ST.imp.anoAtual+".");
+  const nPlano = Object.values(d.plano).filter(v=>v.some(x=>x!==null)).length;
+  const nReal = Object.values(d.real).filter(v=>v.some(x=>x!==null)).length;
+  ST.imp.dados=d; ST.imp.arquivo=file; ST.imp.buf=buf; ST.imp.ano=ano;
+  corpo.innerHTML =
+    '<div><b style="font-size:16px">'+esc(file.name)+'</b><p class="dica">'+esc(d.configuracoes.versao||"")+'</p></div>'+
+    '<div class="resumo-imp">'+
+      '<div><b>'+ano+'</b><small>ano de referência</small></div>'+
+      '<div><b>'+d.metas.length+'</b><small>metas</small></div>'+
+      '<div><b>'+d.responsaveis.length+'</b><small>pessoas</small></div>'+
+      '<div><b>'+d.areas.length+'</b><small>áreas</small></div>'+
+      '<div><b>'+nPlano+'</b><small>com planejamento</small></div>'+
+      '<div><b>'+nReal+'</b><small>com realizado</small></div>'+
+    '</div>'+
+    (res.avisos.length ? '<div class="aviso at">O que encontrei no arquivo:<ul>'+res.avisos.map(a=>'<li>'+esc(a)+'</li>').join("")+'</ul></div>' : '<div class="aviso ok">Arquivo sem problemas.</div>')+
+    (existe ? '<label class="ck" style="white-space:normal"><input type="checkbox" id="j-subst"> Substituir os dados de '+ano+' por este arquivo. Lançamentos de realizado feitos no portal são mantidos; ligações de login também.</label>' : '');
+  ok.disabled = existe;
+  const sub=$("#j-subst"); if(sub) sub.onchange=()=>{ ok.disabled=!sub.checked; };
+  ok.onclick=gravarImportacao;
+}
+async function gravarImportacao(){
+  const I=ST.imp, ok=$("#j-ok"); if(!I||!I.dados) return;
+  ok.disabled=true; ok.textContent="Gravando…";
+  const sub=$("#j-subst");
+  const r = await api({ action:"mpImportarBook", dados:I.dados, substituir: !!(sub&&sub.checked),
+                        arquivo_nome:I.arquivo.name, arquivo_b64:b64DeBuffer(I.buf) }, 180000);
+  if(!r.ok){ ok.disabled=false; ok.textContent="Gravar no portal"; toast(msgErro(r.erro), true); return; }
+  const ano=r.ano;
+  fecharJanela();
+  toast(ano+" gravado: "+r.metas+" metas"+(r.realizado_mantido?" · "+r.realizado_mantido+" lançamentos do portal mantidos":"")+(r.sumiram&&r.sumiram.length?" · "+r.sumiram.length+" metas não estão mais no arquivo":""));
+  const lista = await api({ action:"mpCiclos" }); if(lista.ok) ST.ciclos=lista.ciclos||[];
+  abrirCiclo(ano);
+}
+
+/* ===================== RODAPÉ E INÍCIO ===================== */
+function rodape(){ $("#rodape").textContent = "Página "+PAGINA_VERSAO+(ST.versaoGs?" · Apps Script "+ST.versaoGs:""); }
+(function iniciar(){
+  const q=new URLSearchParams(location.search), ano=parseInt(q.get("ano"),10);
+  if(ano){ api({ action:"mpCiclos" }).then(r=>{ if(r.ok){ ST.ciclos=r.ciclos||[]; ST.edita=!!r.edita; } }); abrirCiclo(ano); }
+  else abrirAnos();
+})();
+</script>
+<script src="natal.js?v=4" defer></script>
+</body>
+</html>

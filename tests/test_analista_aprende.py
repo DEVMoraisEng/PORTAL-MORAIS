@@ -157,3 +157,44 @@ def test_ia_que_recusa_ferramenta_obrigatoria_repete_no_automatico():
             raise RuntimeError("IA respondeu HTTP 400: thinking")
         return {"content": [{"type": "tool_use", "name": "aprender", "input": {"itens": [{"pedido": "x", "tipo": "documento"}]}}]}
     assert A.perguntar(chamar, "k", "m", "s", []) == [{"pedido": "x", "tipo": "documento"}] and vistos == ["tool", "auto"]
+
+
+def test_proposta_anota_a_obra_e_vira_regra_sozinha_na_segunda(tmp_path, monkeypatch):
+    """11/12: aprender sozinho com trava — cada proposta leva a obra; a função do banco aprova na 2ª obra."""
+    monkeypatch.setattr(A, "ESTADO", tmp_path / "analista-regras.json")
+
+    class SupaObra(Supa):
+        obras: dict = {}
+
+        def rest(self, metodo, caminho, corpo=None, prefer=""):
+            if caminho == "rpc/agente_proposta_obra":
+                self.escritas.append((caminho, corpo))
+                vistas = self.obras.setdefault("p", set())
+                vistas.add(corpo["p_obra"])
+                return {"ok": True, "obras": len(vistas), "aprovada": len(vistas) >= 2, "regra": "C-APR-9"}
+            return super().rest(metodo, caminho, corpo, prefer)
+
+    itens = [{"pedido": "portão", "tipo": "projeto", "nova": {"grupo": "Planta baixa", "peso": 2,
+              "txt": "Portão da garagem com o sentido de abertura indicado em planta, sem invadir a calçada."}}]
+    p1, p2 = dict(_ped("p5"), obra_id="obra-a"), dict(_ped("p6"), obra_id="obra-b")
+    supa, logs = SupaObra([p1, p2]), []
+    r = A.rodada(supa, _cfg(tmp_path), log=logs.append, chamar_ia=ia(itens, []), max_pedidos=2)
+    assert [c["p_obra"] for c in supa.de("rpc/agente_proposta_obra")] == ["obra-a", "obra-b"]
+    assert r["aprendidas"] == ["nova:C-APR-9"]
+    assert any("virou regra sozinho" in m for m in logs)
+
+
+def test_banco_sem_a_fase5_segue_so_propondo(tmp_path, monkeypatch):
+    monkeypatch.setattr(A, "ESTADO", tmp_path / "analista-regras.json")
+
+    class SupaVelho(Supa):
+        def rest(self, metodo, caminho, corpo=None, prefer=""):
+            if caminho == "rpc/agente_proposta_obra":
+                raise RuntimeError("HTTP 404")
+            return super().rest(metodo, caminho, corpo, prefer)
+
+    itens = [{"pedido": "portão", "tipo": "projeto", "nova": {"grupo": "Planta baixa", "peso": 2,
+              "txt": "Portão da garagem com o sentido de abertura indicado em planta, sem invadir a calçada."}}]
+    supa = SupaVelho([dict(_ped("p7"), obra_id="obra-a")])
+    r = A.rodada(supa, _cfg(tmp_path), log=lambda m: None, chamar_ia=ia(itens, []))
+    assert r["lidos"] == 1 and len(supa.de("rpc/agente_propor")) == 1 and r["aprendidas"] == []

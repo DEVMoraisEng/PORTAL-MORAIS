@@ -134,6 +134,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 .duv b{display:block;margin-bottom:2px}
 .duv .ac{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .duv .btn,.fb .btn{min-height:44px}
+.fb .btn,.fbp .btn{font-size:16px}  /* 11/12: letra mínima de 16 px nos botões do laudo e das propostas */
 .fb{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center}
 .fb input{flex:1 1 180px;min-width:0;min-height:44px;box-sizing:border-box;font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg2);color:var(--text)}
 .fb .ok{font-size:12px;font-weight:700;color:var(--verde)}
@@ -756,6 +757,8 @@ const MSG = {
   REGRA_DESCONHECIDA: "Essa regra não está no banco de regras (Supabase). Recarregue a página.",
   SUPABASE_FORA: "O banco de regras (Supabase) não respondeu. Tente de novo em um minuto.",
   JA_DECIDIDA: "Alguém já decidiu esta proposta. Recarregue a lista.",
+  NAO_DA_PARA_DESFAZER: "Esta já foi desfeita ou não foi o robô que aprovou. Recarregue a lista.",
+  SEM_VERSAO_ANTERIOR: "Não achei o texto de antes desta regra. Mude o texto à mão nas regras.",
   SEM_TEXTO: "Escreva o texto da regra antes de aprovar.",
   PEDIDO_INVALIDO: "Faltou preencher algo (o texto precisa ter pelo menos 15 letras).",
   PDF_INVALIDO: "O servidor não conseguiu abrir o PDF. Confira se o arquivo abre no computador.",
@@ -782,7 +785,9 @@ const FATAIS = ["PARADO","SEM_PERMISSAO","SEM_CHAVE_OPENAI","SEM_CHAVE_IA","CHAV
    Com o Apps Script a5 e o servidor ligado, a página só manda o PDF: o servidor corta, lê, amplia onde precisar,
    faz as contas e grava o laudo. Dá para fechar a aba (o id fica neste navegador e a página retoma ao abrir).
    Se o servidor não pegar em 2 minutos, ou parar no meio, a página faz a análise do jeito de antes. */
-const SERV_MAX = 25*1024*1024, SERV_ESPERA_FILA = 120000, SERV_PARADO = 15*60000, PEND_CHAVE = "morais_analista_servidor_v1";
+/* 11/12/26: o servidor leva até 3 min para ligar e faz 2 análises por vez (5–10 min cada). Sem notícia dele, desiste
+   em 5 min; com o servidor avisando a posição na fila, espera até 40 min. */
+const SERV_MAX = 25*1024*1024, SERV_ESPERA_FILA = 5*60000, SERV_FILA_VIVO = 40*60000, SERV_PARADO = 15*60000, PEND_CHAVE = "morais_analista_servidor_v1";
 function pendLer(){ try{ return JSON.parse(localStorage.getItem(PEND_CHAVE)||"null"); }catch(_){ return null; } }
 function pendGravar(x){ try{ localStorage.setItem(PEND_CHAVE, JSON.stringify(x)); }catch(_){} }
 function pendLimpar(){ try{ localStorage.removeItem(PEND_CHAVE); }catch(_){} }
@@ -821,7 +826,7 @@ async function noServidor(signal){
 /* true = resolvido (laudo na tela, erro definitivo mostrado ou parado); false = fazer do jeito antigo */
 async function acompanhar(id, arquivo, signal){
   const t0 = Date.now(); let ultimo = "", mudou = Date.now();
-  log("Na fila do servidor. Pode fechar esta aba: o laudo fica guardado e aparece quando você voltar a esta página.");
+  log("Na fila do servidor. A análise leva de 5 a 10 minutos. Pode fechar esta aba: o laudo fica guardado e aparece quando você voltar a esta página.");
   for(;;){
     if (signal && signal.aborted){
       let c=null; try{ c = await chamar({action:"analistaCancelar", id}, 30000); }catch(_){}
@@ -841,9 +846,10 @@ async function acompanhar(id, arquivo, signal){
     if (j.progresso && j.progresso!==ultimo){ ultimo=j.progresso; mudou=Date.now(); log("Servidor: "+j.progresso+"."); }
     if (j.situacao==="na fila"){
       prog(.05);
-      if (Date.now()-t0 > SERV_ESPERA_FILA){
+      const vivo = /^na fila/.test(j.progresso||"");     /* o servidor escreve a posição de quem espera */
+      if (Date.now()-t0 > (vivo ? SERV_FILA_VIVO : SERV_ESPERA_FILA)){
         let c=null; try{ c = await chamar({action:"analistaCancelar", id}, 30000); }catch(_){}
-        if (c && c.ok && c.cancelado){ pendLimpar(); log("O servidor não pegou a análise em 2 minutos."); return false; }
+        if (c && c.ok && c.cancelado){ pendLimpar(); log(vivo ? "A fila do servidor está longa demais." : "O servidor não pegou a análise em 5 minutos."); return false; }
       }
       continue;
     }
@@ -1020,7 +1026,7 @@ function itensDoLaudo(){
 function fbBotoes(i){
   const regra = /^[CGE]-[A-Z]{2,4}-\d+$/.test(i.id);
   if (!regra) return `<button class="btn sec mini" type="button" data-fb="errou">A IA errou aqui</button>`;
-  return `<button class="btn sec mini certo" type="button" data-fb="certo">Certo</button><button class="btn sec mini" type="button" data-fb="errou">Errou</button><button class="btn sec mini" type="button" data-fb="obsoleta">Não é mais usual</button>`;
+  return `<button class="btn sec mini certo" type="button" data-fb="certo">Certo</button><button class="btn sec mini" type="button" data-fb="parcial">Parcial</button><button class="btn sec mini" type="button" data-fb="errou">Errou</button><button class="btn sec mini" type="button" data-fb="obsoleta">Não é mais usual</button>`;
 }
 async function retorno(dados){
   try{
@@ -1082,14 +1088,26 @@ function mostrarLaudo(){
       cx.innerHTML=`<input type="text" maxlength="300" aria-label="${acao==="errou"?"O que está errado":"Por que não vale mais"}" placeholder="${acao==="errou"?"O certo é… (ex.: está cotado, a IA não viu)":"Por que não vale mais (ex.: a prefeitura parou de pedir)"}"><button class="btn mini" type="button" data-fb="enviar" data-tipo="${acao}">Enviar</button><button class="btn sec mini" type="button" data-fb="voltar">Cancelar</button>`;
       cx.querySelector("input").focus(); return;
     }
+    if (acao==="parcial"){
+      cx.innerHTML=`<input type="text" maxlength="300" data-c="bom" aria-label="O que ficou bom" placeholder="O que ficou bom"><input type="text" maxlength="300" data-c="melhorar" aria-label="O que melhorar" placeholder="O que melhorar"><button class="btn mini" type="button" data-fb="enviarParcial">Enviar</button><button class="btn sec mini" type="button" data-fb="voltar">Cancelar</button><span class="msg"></span>`;
+      cx.querySelector("input").focus(); return;
+    }
     if (acao==="voltar"){ cx.innerHTML=fbBotoes(it); return; }
+    if (acao==="enviarParcial"){
+      const bom=cx.querySelector('[data-c="bom"]').value.trim(), melhorar=cx.querySelector('[data-c="melhorar"]').value.trim();
+      if (!bom && !melhorar){ const m=cx.querySelector(".msg"); m.className="msg er"; m.textContent="Escreva o que ficou bom ou o que melhorar."; return; }
+      cx.innerHTML=`<span class="msg">Enviando…</span>`;
+      const r=await retorno({tipo:"parcial", prefeitura:p, regra:it.id, bom, melhorar, status_ia:it.st, tarefa, arquivo});
+      cx.innerHTML = r.ok ? `<span class="msg ok">Obrigado: a próxima análise já lê isso.${melhorar?" O ajuste também vai para ADM/MASTER.":""}</span>` : `<span class="msg er">${escH(r.msg)}</span>`;
+      return;
+    }
     const tipo = acao==="certo" ? "certo" : b.dataset.tipo;
     const nota = acao==="enviar" ? cx.querySelector("input").value.trim() : "";
     if (tipo==="errou") duvAdd({tipo:"erro", quando:quando.toISOString(), arquivo, modo:p, dpi:S.grid, id:it.id, regra:it.txt, onde:it.onde, ev:it.ev, st:it.st, nota});
     cx.innerHTML=`<span class="msg">Enviando…</span>`;
     const r=await retorno({tipo, prefeitura:p, regra:it.id, nota, status_ia:it.st, tarefa, arquivo});
     cx.innerHTML = r.ok
-      ? `<span class="msg ok">${tipo==="certo"?"Obrigado: conta a favor da regra.":"Enviado. Vira proposta para ADM/MASTER aprovar."}</span>`
+      ? `<span class="msg ok">${tipo==="certo"?"Obrigado: conta a favor da regra.":"Enviado. A próxima análise já lê isso; o ajuste vai para ADM/MASTER."}</span>`
       : `<span class="msg er">${escH(r.msg)}</span>`;
   };
   $("chips").onclick=e=>{ const f=e.target.dataset&&e.target.dataset.f; if (f){ S.filtro=f; mostrarLaudo(); } };
@@ -1103,18 +1121,20 @@ function mostrarLaudo(){
 }
 
 /* ============================ PROPOSTAS (10/12/26, fase 2) ============================
-   Nada vira regra sozinho: o servidor (despachos e observações das Correções) e os botões do laudo criam
+   11/12/26: o que aparece em despachos de 2 obras diferentes vira regra sozinho (lista "Aprendidas sozinho", com Desfazer).
+   O resto continua assim: o servidor (despachos e observações das Correções) e os botões do laudo criam
    PROPOSTAS. Só ADM e MASTER veem esta área e decidem: aprovar (pode ajustar texto, grupo e peso) ou recusar. */
-const P = { aprova:false, lista:[], aberta:false };
+const P = { aprova:false, lista:[], aberta:false, sozinho:[] };
 const NOME_PREF = {GYN:"Goiânia", SC:"Senador Canedo", EXE:"Executivo"};
 const ROT_ACAO = {nova:"Regra nova", editar:"Mudar regra", desativar:"Desativar regra", reativar:"Reativar regra"};
 function bannerPropostas(){
-  if (!P.aprova || !P.lista.length || S.laudo || S.ctl || P.aberta) return;
-  $("out").insertAdjacentHTML("afterbegin", `<div class="banner"><span><b>${P.lista.length}</b> proposta(s) de regra esperando aprovação.</span><button class="btn mini" type="button" id="verProps">Ver propostas</button></div>`);
+  if (!P.aprova || !(P.lista.length || P.sozinho.length) || S.laudo || S.ctl || P.aberta) return;
+  $("out").insertAdjacentHTML("afterbegin", `<div class="banner"><span><b>${P.lista.length}</b> proposta(s) esperando aprovação${P.sozinho.length?` · <b>${P.sozinho.length}</b> aprendida(s) sozinho`:""}.</span><button class="btn mini" type="button" id="verProps">Ver propostas</button></div>`);
   $("verProps").onclick=telaPropostas;
 }
 async function carregarPropostas(){
   try{ const j=await chamar({action:"analistaPropostas"}, 30000); if (j && j.ok){ P.lista=j.propostas||[]; } }catch(_){}
+  try{ const j=await chamar({action:"analistaAprendidas"}, 30000); if (j && j.ok){ P.sozinho=j.aprendidas||[]; } }catch(_){}
   if (P.aberta) telaPropostas(); else if (!S.laudo && !S.ctl) telaRegras();
 }
 function cartaoProposta(x){
@@ -1139,10 +1159,20 @@ function telaPropostas(){
   P.aberta=true;
   let h=`<div class="banner"><span><b>${P.lista.length}</b> proposta(s) esperando aprovação. Aprovar já vale na próxima análise.</span><button class="btn sec mini" type="button" id="fecharProps">Voltar às regras</button></div>`;
   h+=`<div class="bloco"><h3>Propostas de regra</h3>${P.lista.map(cartaoProposta).join("") || `<p class="resumo">Nenhuma proposta pendente.</p>`}</div>`;
+  if (P.sozinho.length) h+=`<div class="bloco"><h3>Aprendidas sozinho (últimos 60 dias)</h3><p class="resumo">A mesma mudança apareceu em despachos de 2 obras ou mais e já vale. Se não concordar, desfaça.</p>${P.sozinho.map(x=>`<div class="prop" data-auto="${x.id}"><div class="cab"><span class="pill ${x.acao==="nova"?"conferir":"ok"}">${escH(ROT_ACAO[x.acao]||x.acao)}</span><b>${escH(NOME_PREF[x.prefeitura]||x.prefeitura)}</b> <code>${escH(x.regra_criada||x.regra_id||"")}</code><span class="e">· ${x.obras} obras · ${escH(new Date(x.decidida_em).toLocaleDateString("pt-BR"))}</span></div><p class="hoje">${escH(x.texto_novo||"")}</p><div class="lin fbp"><button class="btn sec mini" type="button" data-d="desfazer">Desfazer</button><span class="msg"></span></div></div>`).join("")}</div>`;
   $("out").innerHTML=h;
   $("fecharProps").onclick=()=>{ P.aberta=false; telaRegras(); };
   $("out").onclick=async e=>{
     const b=e.target.closest("[data-d]"); if (!b) return;
+    if (b.dataset.d==="desfazer"){
+      const c=b.closest(".prop"), id=Number(c.dataset.auto), msg=c.querySelector(".msg");
+      b.disabled=true; msg.className="msg"; msg.textContent="Desfazendo…";
+      let j=null; try{ j=await chamar({action:"analistaDesfazer", id}, 30000); }catch(_){}
+      if (j && j.ok){ P.sozinho=P.sozinho.filter(x=>x.id!==id); c.innerHTML=`<p class="feito">Desfeito. A regra ${escH(j.regra||"")} voltou ao que era.</p>`;
+        chamar({action:"analistaRegras"}, 30000).then(r=>{ if (r&&r.ok) aplicarRegrasBanco(r.regras); }).catch(()=>{}); }
+      else { b.disabled=false; const cod=String((j&&j.erro)||"SUPABASE_FORA").split(":")[0]; msg.className="msg er"; msg.textContent=MSG[cod]||("Não foi possível desfazer: "+cod); }
+      return;
+    }
     const c=b.closest(".prop"), id=Number(c.dataset.id), m=c.querySelector(".msg");
     if (b.dataset.d==="recusar"){
       c.querySelector(".fbp").innerHTML=`<input type="text" maxlength="300" aria-label="Motivo da recusa" placeholder="Motivo (a IA lê para não propor de novo)"><button class="btn mini" type="button" data-d="confirmarRecusa">Confirmar recusa</button><button class="btn sec mini" type="button" data-d="cancelar">Cancelar</button><span class="msg"></span>`;

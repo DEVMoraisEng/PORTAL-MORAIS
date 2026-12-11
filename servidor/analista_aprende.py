@@ -233,8 +233,9 @@ def aplicar(supa, pref: str, base: list, pendentes: list, itens: list, ped: dict
     Devolve {"contadas": [...], "propostas": [...], "ignoradas": n}."""
     ids = {r["id"]: r for r in base}
     novas_pend = [p for p in pendentes if p.get("acao") == "nova" and p.get("txt")]
-    res = {"contadas": [], "propostas": [], "ignoradas": 0}
+    res = {"contadas": [], "propostas": [], "ignoradas": 0, "aprendidas": []}
     ref = str(ped.get("id") or "")
+    obra = str(ped.get("obra_id") or ped.get("obra") or "").strip()
 
     def propor(acao, regra_id, txt, grupo, peso, item):
         pid = supa.rest("POST", "rpc/agente_propor", {
@@ -245,6 +246,15 @@ def aplicar(supa, pref: str, base: list, pendentes: list, itens: list, ped: dict
             "p_origem_tipo": "parecer", "p_origem_ref": ref, "p_texto_origem": str(item.get("pedido") or "")[:500],
             "p_por": "servidor (analista_aprende)"})
         res["propostas"].append("%s:%s" % (acao, regra_id or pid))
+        # 11/12 (aprender sozinho com trava): anota a obra; a mesma proposta em 2 obras diferentes vira regra
+        # sozinha (função agente_proposta_obra). Sem a fase 5 no banco, segue só como proposta.
+        if obra and isinstance(pid, int):
+            try:
+                r = supa.rest("POST", "rpc/agente_proposta_obra", {"p_id": pid, "p_obra": obra, "p_minimo": 2}) or {}
+                if isinstance(r, dict) and r.get("aprovada"):
+                    res["aprendidas"].append("%s:%s" % (acao, r.get("regra") or regra_id or pid))
+            except Exception:
+                pass
         return pid
 
     def precedente(item, regra_id):
@@ -312,7 +322,7 @@ def rodada(supa, cfg: dict, log=print, chamar_ia=None, base: dict | None = None,
         chamar_ia = M.chamar_ia
     e = ler_estado()
     desde = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=DIAS_PARA_TRAS)).isoformat(timespec="seconds")
-    peds = supa.rest("GET", "correcoes_projeto?select=id,obra,prefeitura,anexos,obs,pedido_em&pedido_em=gt.%s&order=pedido_em.asc"
+    peds = supa.rest("GET", "correcoes_projeto?select=id,obra,obra_id,prefeitura,anexos,obs,pedido_em&pedido_em=gt.%s&order=pedido_em.asc"
                      % urllib.parse.quote(desde)) or []
     falta = [p for p in peds if p["id"] not in e["vistos"] and int(e["falhas"].get(p["id"]) or 0) < MAX_FALHAS
              and p.get("prefeitura") in PREFIXO]
@@ -344,9 +354,11 @@ def rodada(supa, cfg: dict, log=print, chamar_ia=None, base: dict | None = None,
             e["falhas"].pop(ped["id"], None)
             res["lidos"] += 1
             res["novas"] += r["propostas"]
-            log("[analista] pedido %s (%s): %d item(ns) de projeto, propostas %s, já cobertas: %s%s" % (
+            res.setdefault("aprendidas", []).extend(r.get("aprendidas") or [])
+            log("[analista] pedido %s (%s): %d item(ns) de projeto, propostas %s, já cobertas: %s%s%s" % (
                 ped["id"][:8], pref, len([i for i in itens if str(i.get("tipo")).lower() == "projeto"]),
                 r["propostas"] or "-", ", ".join(r["contadas"]) or "-",
+                ", virou regra sozinho (2 obras): %s" % r["aprendidas"] if r.get("aprendidas") else "",
                 ", %d ignorada(s) (texto curto ou com dado do lote)" % r["ignoradas"] if r["ignoradas"] else ""))
         except Exception as ex:
             e["falhas"][ped["id"]] = int(e["falhas"].get(ped["id"]) or 0) + 1
