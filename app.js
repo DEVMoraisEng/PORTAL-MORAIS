@@ -1259,9 +1259,37 @@ function acoesLigadas(){
   return _acoesLigadas;
 }
 /* devolve a resposta do programa novo, ou null = "vá pelo Apps Script como sempre" */
+/* Criação feita pelo programa novo e reenviada depois da destroca (a tela repetindo ou a fila offline): o Apps
+   Script não conhece o opId e criaria de novo. Por isso o "criou?" (opStatus) sempre pergunta primeiro ao programa
+   novo, e uma criação com opId que vai ao Apps Script pergunta antes. Qualquer falha = segue como hoje. */
+const ACOES_SEMPRE_NOVO = new Set(["opStatus"]);
+const CRIACOES_COM_MEMORIA = new Set(["ligCriar","posObraServicoNovo"]);
+async function _criadaNoProgramaNovo(opId, signal){
+  try{
+    const s=sessao(); if(!s||!s.token) return null;
+    const r=await fetch("/api/acao/opStatus",{ method:"POST",
+      headers:{ "Content-Type":"application/json", "X-Sessao":s.token }, body:JSON.stringify({ opId:opId }), signal });
+    if(!r.ok) return null;
+    const j=JSON.parse(await r.text());
+    if(j && j.ok===true && j.achado===true && j.resultado) return j.resultado;
+    if(j && j.ok===true && j.andando===true) return { ok:false, erro:"BACKEND_OCUPADO" };
+  }catch(e){ if(e && e.name==="AbortError") throw e; }
+  return null;
+}
 async function _acaoNoProgramaNovo(acao, payload, signal){
   if(location.hostname !== HOST_PROGRAMA_NOVO || !ACOES_PROGRAMA_NOVO.has(acao)) return null;
-  if((await acoesLigadas()).indexOf(acao) < 0) return null;
+  const sempre=ACOES_SEMPRE_NOVO.has(acao);
+  if(!sempre && (await acoesLigadas()).indexOf(acao) < 0){
+    if(CRIACOES_COM_MEMORIA.has(acao) && payload && payload.opId) return _criadaNoProgramaNovo(payload.opId, signal);
+    return null;
+  }
+  if(sempre){
+    try{ const j=await _acaoNoProgramaNovoPost(acao, payload, signal); return (j && j.ok===true) ? j : null; }
+    catch(e){ if(e && e.name==="AbortError") throw e; return null; }
+  }
+  return _acaoNoProgramaNovoPost(acao, payload, signal);
+}
+async function _acaoNoProgramaNovoPost(acao, payload, signal){
   const s=sessao(); if(!s||!s.token) return null;
   const corpo=Object.assign({}, payload); delete corpo.token;
   const r=await fetch("/api/acao/"+encodeURIComponent(acao),{ method:"POST",

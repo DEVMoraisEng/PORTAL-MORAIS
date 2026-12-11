@@ -210,3 +210,56 @@ def test_id_normal_e_parecido_seguem_ao_apps_script():
         r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
                                       "https://script.google.com/": [200, AS_OK]})
         assert r["saidas"] == [AS_OK]
+
+
+# ---- destroca: o "criou?" e as criações reenviadas perguntam primeiro ao programa novo ----
+CRIADO = {"ok": True, "id": "local-00000000-0000-4000-8000-000000000001", "obra": "X", "conc": "SANEAGO"}
+CRIACAO = {"action": "ligCriar", "obra": "X", "conc": "SANEAGO", "opId": "k1"}
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_criacao_reenviada_depois_da_destroca_devolve_o_que_o_novo_criou_sem_ir_ao_apps_script():
+    r = _rodar(NOVO, [dict(CRIACAO)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                       "/api/acao/opStatus": [200, {"ok": True, "achado": True, "resultado": CRIADO, "andando": False}],
+                                       "https://script.google.com/": [200, AS_OK]})
+    assert _so_apps_script(r) == []
+    assert r["saidas"] == [CRIADO]
+    pedido = [p for p in r["pedidos"] if p["url"] == "/api/acao/opStatus"][0]
+    assert json.loads(pedido["body"]) == {"opId": "k1"}
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_criacao_andando_no_novo_responde_ocupado():
+    r = _rodar(NOVO, [dict(CRIACAO)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                       "/api/acao/opStatus": [200, {"ok": True, "achado": False, "resultado": None, "andando": True}],
+                                       "https://script.google.com/": [200, AS_OK]})
+    assert _so_apps_script(r) == []
+    assert r["saidas"] == [{"ok": False, "erro": "BACKEND_OCUPADO"}]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+@pytest.mark.parametrize("resposta", [[200, {"ok": False, "erro": "USAR_ANTIGO", "usarAntigo": True}],
+                                      [500, {"erro": "x"}], [404, {"ok": False, "erro": "NAO_ENCONTRADO"}], "ERRO"])
+def test_criacao_que_o_novo_nao_conhece_segue_ao_apps_script(resposta):
+    r = _rodar(NOVO, [dict(CRIACAO), {"action": "ligCriar", "obra": "Y", "conc": "SANEAGO"}],
+               {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}], "/api/acao/opStatus": resposta,
+                "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [AS_OK, AS_OK]
+    # sem opId não há o que perguntar
+    assert len([p for p in r["pedidos"] if p["url"] == "/api/acao/opStatus"]) == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_op_status_pergunta_ao_novo_mesmo_desligado_e_cai_no_apps_script_se_ele_nao_souber():
+    ped = {"action": "opStatus", "opId": "k1"}
+    achou = {"ok": True, "achado": True, "resultado": CRIADO, "andando": False}
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                   "/api/acao/opStatus": [200, achou], "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [achou] and _so_apps_script(r) == []
+    for resp in ([200, {"ok": False, "erro": "USAR_ANTIGO", "usarAntigo": True}], [500, {"ok": False, "erro": "X"}], "ERRO"):
+        r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                       "/api/acao/opStatus": resp, "https://script.google.com/": [200, AS_OK]})
+        assert r["saidas"] == [AS_OK]
+    # no endereço antigo nada muda
+    r = _rodar("devmoraiseng.github.io", [dict(ped), dict(CRIACAO)], {"https://script.google.com/": [200, AS_OK]})
+    assert [p for p in r["pedidos"] if p["url"].startswith("/api/")] == []
