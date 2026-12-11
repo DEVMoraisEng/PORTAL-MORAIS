@@ -48,3 +48,11 @@ def test_telas_sem_login_e_o_que_elas_carregam_estao_no_publico():
             if ref.startswith(("http", "//", "data:")):
                 continue
             assert ref in montar_site.PUBLICO_PORTAL, (tela, ref)
+
+
+def test_icone_do_celular_no_portal():
+    """11/12/2026: atrás do Access o iPhone instalava com a letra "M"; a página de entrada declara o ícone."""
+    for tela in ("index.html", "login.html"):
+        html = (RAIZ / tela).read_text(encoding="utf-8")
+        assert '<link rel="apple-touch-icon" href="img/logo-192.png">' in html, tela
+    assert (RAIZ / "img/logo-192.png").is_file()
