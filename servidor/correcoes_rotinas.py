@@ -30,7 +30,8 @@ MARCA = "##RES##"
 CATALOGO = {
     "caixa_recarga_volume": {
         "quando": "Senador Canedo: caixa de recarga — compatibilizar a altura entre detalhamento e memorial de "
-                  "cálculo, ou o memorial não atinge o volume mínimo (1,00 m³ por caixa).",
+                  "cálculo, ou o memorial não atinge o volume mínimo (1,00 m³ por caixa), ou apresentar a memória de "
+                  "cálculo do volume por fração / por caixa.",
         "params": {"diametro": "diâmetro da manilha em metros (padrão 0,80)",
                    "altura": "altura em metros — SÓ se a equipe informou; senão o robô calcula e o item sai CONFERIR",
                    "volume_min": "volume mínimo por caixa em m³ (padrão 1,00)"},
@@ -49,6 +50,11 @@ CATALOGO = {
         "quando": "Fachada lateral errada: cortando ambientes, mostrando parede cega/divisa, ou com itens pós habite-se "
                   "(telhado sobre área aprovada descoberta, madeiramento, painéis, calhas, muro acima de 2,30 m). "
                   "Refaz a lateral de fora, olhando o lado com janelas.",
+        "params": {},
+    },
+    "texto_corte_cobertura": {
+        "quando": "Texto de cobertura nos cortes: indicar o tipo de telha e a laje (ex.: \"TELHA FIBROCIMENTO + LAJE\"); "
+                  "o despacho fala em laje x telha, acabamento da cobertura no corte.",
         "params": {},
     },
     "corte_area_descoberta": {
@@ -1828,9 +1834,83 @@ fim()
 '''
 
 
+# ---- 11. texto de cobertura nos cortes (11/12) ------------------------------------------------------------------
+# Regra do dono: o texto da cobertura no corte é sempre "<tipo de telha> + LAJE". A telha vem do telhado visível
+# acima do texto no próprio corte; sem telhado visível, da seta de inclinação (MATERIAL) mais próxima.
+COBERTURA = r'''
+def telha_do_nome(nm):
+    nm = N(nm)
+    for k, t in ((u"FIBROCIMENTO", u"TELHA FIBROCIMENTO"), (u"CONCRETO", u"TELHA DE CONCRETO"),
+                 (u"CERAMIC", u"TELHA CERÂMICA"), (u"SANDUICHE", u"TELHA SANDUÍCHE"), (u"METALIC", u"TELHA METÁLICA"),
+                 (u"TERMOACUST", u"TELHA TERMOACÚSTICA")):
+        if k in nm:
+            return t
+    return None
+def setas():
+    out = []
+    for e in FilteredElementCollector(doc).OfClass(FamilyInstance).ToElements():
+        fn = N(e.Symbol.FamilyName)
+        if "SETA" in fn and "INCLIN" in fn:
+            p = e.LookupParameter("MATERIAL")
+            m = p.AsString() if p else None
+            if m and getattr(e.Location, "Point", None):
+                out.append((e.Location.Point, m))
+    return out
+def fazer():
+    cortes = [vv for vv in vistas_na_folha() if vv.ViewType == ViewType.Section]
+    if not cortes:
+        raise Falha(u"não achei corte na prancha")
+    st = setas()
+    for v in cortes:
+        R = v.RightDirection
+        def u(p):
+            return p.X * R.X + p.Y * R.Y
+        tel = []
+        for r in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_Roofs).WhereElementIsNotElementType().ToElements():
+            t = telha_do_nome(r.Name)
+            b = r.get_BoundingBox(None)
+            if t and b and "TELHADO" in N(r.Name):
+                a, c = sorted([u(b.Min), u(b.Max)])
+                tel.append((a, c, t))
+        alvo = [tn for tn in textos(v) if "ACABAMENTO" in N(tn.Text) or "LAJE" in N(tn.Text) or "TELHA" in N(tn.Text)]
+        if not alvo:
+            RES["avisos"].append(u"%s não tem texto de cobertura (tipo de telha + laje) — incluir à mão" % v.Name)
+            continue
+        RES["vistas"].append(eid(v))
+        for tn in alvo:
+            x = u(tn.Coord)
+            em = [t for a, c, t in tel if a - 0.1 * M <= x <= c + 0.1 * M]
+            if not em and tel:
+                em = [min(tel, key=lambda q: min(abs(q[0] - x), abs(q[1] - x)))[2]]
+            if not em and st:                       # sem telhado visível: seta de inclinação mais próxima na cobertura
+                m = min(st, key=lambda q: abs(u(q[0]) - x))[1]
+                em = [telha_do_nome(m) or (m if N(m).startswith("TELHA") else u"TELHA " + m)]
+            if not em:
+                RES["avisos"].append(u"não achei o tipo de telha para o texto %d do %s" % (eid(tn), v.Name))
+                continue
+            novo = em[0] + u" + LAJE"
+            velho = tn.Text.strip()
+            if N(velho) == N(novo):
+                RES["feito"].append(u"%s: texto %d já dizia %s" % (v.Name, eid(tn), novo))
+                continue
+            tn.Text = novo
+            RES["feito"].append(u"%s: '%s' → '%s'" % (v.Name, velho, novo))
+    return True
+try:
+    transacao(u"Correção prefeitura - texto de cobertura nos cortes", fazer)
+    RES["mudou"] = any(u"→" in f for f in RES["feito"])
+    RES["status"] = "CONFERIR" if RES["avisos"] else ("FEITO" if RES["feito"] else "FALHOU")
+    RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+'''
+
+
 CODIGO = {"caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "trocar_texto": TEXTO, "data_prancha": DATA, "seta_inclinacao_calcada": SETA,
           "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA, "representante_legal_carimbo": CARIMBO,
-          "piso_tatil_centro": PISO, "fachada_lateral_aprovacao": FACHADA}
+          "piso_tatil_centro": PISO, "fachada_lateral_aprovacao": FACHADA,
+          "texto_corte_cobertura": COBERTURA}
 
 
 def montar(rotina: str, params: dict) -> str:

@@ -407,3 +407,11 @@ def test_fachada_lateral_no_catalogo_e_sem_parametro(tmp_path):
     rv = RevitFalso(tmp_path, {"fachada lateral de aprovação": res(status="CONFERIR", feito=["virada"], vistas=[7034392])})
     item = R.rodar(rv, "fachada_lateral_aprovacao", {}, 7020569, pedido="Corrigir a fachada lateral", saida=tmp_path)
     assert item["status"] == "CONFERIR" and (tmp_path / "fachada_lateral_aprovacao-7034392.png").exists()
+
+
+def test_texto_corte_cobertura_no_catalogo(tmp_path):
+    assert "texto_corte_cobertura" in R.CATALOGO and "texto_corte_cobertura" in R.CODIGO
+    rv = RevitFalso(tmp_path, {"texto de cobertura nos cortes": res(
+        feito=["CORTE A-A: 'TIPO DE ACABAMENTO LAJE' → 'TELHA FIBROCIMENTO + LAJE'"], vistas=[3886049])})
+    item = R.rodar(rv, "texto_corte_cobertura", {}, 7020569, pedido="Texto nos cortes", saida=tmp_path)
+    assert item["status"] == "FEITO" and "TELHA FIBROCIMENTO + LAJE" in item["feito"]
