@@ -1238,6 +1238,8 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "posObraAtvUpdate","posObraRetornoExcluir","posObraAtvExcluir","posObraUpdate", // Pós-obra
   "obraAtvUpdate","obraEndValidar",                                               // Obras
   "ligCriar","posObraServicoNovo","opStatus",                                     // lote 2: criações (0015)
+  "docBaixa",                                                                     // lote 3 (0016)
+  "atvMinhas","atvOutras","atvEquipe","atvDelta",                                 // tela Atividades lendo do banco (0016)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */

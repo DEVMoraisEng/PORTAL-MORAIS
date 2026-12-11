@@ -181,13 +181,13 @@ def test_acao_nao_portada_nunca_vai_ao_programa_novo_mesmo_que_a_lista_diga():
 
 
 def test_lista_do_portal_igual_as_acoes_do_programa_novo():
-    """a lista ACOES_PROGRAMA_NOVO do app.js = as ações das migrations 0010 (11 do lote 1) e 0015 (3 do lote 2) do PORTAL-API"""
+    """a lista ACOES_PROGRAMA_NOVO do app.js = as ações das migrations 0010 (11 do lote 1), 0015 (3 do lote 2) e 0016 (docBaixa e as 4 leituras de Atividades) do PORTAL-API"""
     src = (RAIZ / "app.js").read_text(encoding="utf-8")
     bloco = re.search(r"const ACOES_PROGRAMA_NOVO = new Set\(\[(.*?)\]\);", src, re.S).group(1)
     assert sorted(re.findall(r'"(\w+)"', bloco)) == sorted([
         "ligBaixa", "ligExcluir", "ligUpdate", "docUpdate", "docExcluir", "posObraAtvUpdate",
         "posObraRetornoExcluir", "posObraAtvExcluir", "posObraUpdate", "obraAtvUpdate", "obraEndValidar",
-        "ligCriar", "posObraServicoNovo", "opStatus"])
+        "ligCriar", "posObraServicoNovo", "opStatus", "docBaixa", "atvMinhas", "atvOutras", "atvEquipe", "atvDelta"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"
@@ -263,3 +263,16 @@ def test_op_status_pergunta_ao_novo_mesmo_desligado_e_cai_no_apps_script_se_ele_
     # no endereço antigo nada muda
     r = _rodar("devmoraiseng.github.io", [dict(ped), dict(CRIACAO)], {"https://script.google.com/": [200, AS_OK]})
     assert [p for p in r["pedidos"] if p["url"].startswith("/api/")] == []
+
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_leitura_de_atividades_ligada_vai_ao_programa_novo_e_desligada_ao_apps_script():
+    ped = {"action": "atvMinhas", "comOutras": True, "comCks": True}
+    novo = {"ok": True, "me": "x", "atividades": [], "pessoas": [], "opcoes": {}, "outras": {"ok": True, "itens": []}}
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": ["atvMinhas"]}],
+                                   "/api/acao/atvMinhas": [200, novo], "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [novo] and _so_apps_script(r) == []
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                   "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [AS_OK]
