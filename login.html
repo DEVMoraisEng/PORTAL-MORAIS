@@ -208,9 +208,39 @@ async function entrar(){
    entrar — em cold start dava vários segundos de tela branca a cada acesso.
    Não afrouxa nada: o token nunca foi validado no navegador, sempre no
    Apps Script, que continua conferindo em toda leitura e escrita real. */
-(function(){
+/* 10/12 — ENTRADA ÚNICA no endereço novo (portal.moraisengenhariaeconstrucao.com): quem chega aqui já
+   passou pelo login da Cloudflare (código no e-mail). O /api/sessao confere esse crachá, acha a pessoa na
+   base LOGINS pela coluna PESSOA e devolve a mesma sessão que o login com senha daria (mesmo tipo e
+   acessos). Sem usuário e senha. Se não der (pessoa sem cadastro, sem internet), mostra o formulário de
+   sempre. "?manual=1" força o formulário (entrar com outro usuário). No github.io nada muda. */
+const HOST_NOVO = "portal.moraisengenhariaeconstrucao.com";
+function expDe(tok){
+  try{ const p=String(tok||"").split(".")[0]; const b=p.replace(/-/g,"+").replace(/_/g,"/");
+       return Number(JSON.parse(decodeURIComponent(escape(atob(b+"===".slice((b.length+3)%4))))).exp)||0; }
+  catch(e){ return 0; }
+}
+async function entradaUnica(){
+  if(location.hostname !== HOST_NOVO || /[?&]manual=1/.test(location.search)) return false;
+  const ctrl = new AbortController(); const t = setTimeout(()=>ctrl.abort(), 10000);
+  try{
+    const r = await fetch("/api/sessao", { credentials:"same-origin", cache:"no-store", signal: ctrl.signal });
+    const d = await r.json();
+    if(!d || !d.ok || !d.token) return false;
+    sessionStorage.removeItem(KEY);
+    localStorage.setItem(KEY, JSON.stringify({ token: d.token, ...d.sessao }));
+    return true;
+  }catch(e){ return false; }
+  finally{ clearTimeout(t); }
+}
+(async function(){
   const s = sessaoSalva();
-  if(s && s.token && API.indexOf("COLE_AQUI") !== 0){ location.href = DESTINO; return; }
+  if(s && s.token && expDe(s.token) > Date.now() && API.indexOf("COLE_AQUI") !== 0){ location.href = DESTINO; return; }
+  if(location.hostname === HOST_NOVO && !/[?&]manual=1/.test(location.search)){
+    const e = document.getElementById("erro");
+    e.textContent = "Entrando com o seu login da Cloudflare..."; e.style.display = "block";
+    if(await entradaUnica()){ location.href = DESTINO; return; }
+    e.style.display = "none";
+  }
   document.getElementById("login").focus();
 })();
 </script>
