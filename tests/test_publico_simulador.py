@@ -93,7 +93,7 @@ def test_todo_arquivo_da_lista_existe_no_simulador():
     assert not faltam, faltam
 
 
-# ---------- /api/publico/reserva/* no mapas.: ligação de serviço atrás da chave RESERVA_API ----------
+# ---------- /api/publico/reserva/* no mapas.: ligação de serviço ao portal-api (a chave fica no banco) ----------
 import json  # noqa: E402
 import shutil as _sh  # noqa: E402
 import subprocess  # noqa: E402
@@ -101,10 +101,10 @@ import subprocess  # noqa: E402
 PUBLICO = RAIZ / "nuvem/publico"
 
 
-def test_chave_da_api_da_reserva_nasce_desligada():
+def test_ligacao_de_servico_ao_portal_api():
     import re
     cfg = json.loads(re.sub(r"(?m)^\s*//.*$", "", (PUBLICO / "wrangler.jsonc").read_text(encoding="utf-8")))
-    assert cfg["vars"]["RESERVA_API"] == "nao"
+    assert "vars" not in cfg
     assert cfg["services"] == [{"binding": "API", "service": "portal-api"}]
 
 
@@ -115,11 +115,9 @@ const API = { fetch: async (r) => { chamadas.push(new URL(r.url).pathname); retu
 const ASSETS = { fetch: async () => new Response('', { status: 404 }) };
 const ir = async (env, p) => (await m.default.fetch(new Request('https://mapas.x' + p, { method: 'POST' }), env)).status;
 const r = {
-  desligada: await ir({ ASSETS, API, RESERVA_API: 'nao' }, '/api/publico/reserva/criar'),
-  semVar: await ir({ ASSETS, API }, '/api/publico/reserva/criar'),
-  semLigacao: await ir({ ASSETS, RESERVA_API: 'sim' }, '/api/publico/reserva/criar'),
-  ligada: await ir({ ASSETS, API, RESERVA_API: 'sim' }, '/api/publico/reserva/criar'),
-  outraApi: await ir({ ASSETS, API, RESERVA_API: 'sim' }, '/api/vendas/dados'),
+  semLigacao: await ir({ ASSETS }, '/api/publico/reserva/criar'),
+  ligada: await ir({ ASSETS, API }, '/api/publico/reserva/criar'),
+  outraApi: await ir({ ASSETS, API }, '/api/vendas/dados'),
   chamadas,
 };
 console.log(JSON.stringify(r));
@@ -127,13 +125,13 @@ console.log(JSON.stringify(r));
 
 
 @pytest.mark.skipif(not _sh.which("node"), reason="sem node")
-def test_rota_da_reserva_so_passa_com_a_chave_ligada(tmp_path):
+def test_so_a_rota_da_reserva_vai_ao_portal_api(tmp_path):
     rot = tmp_path / "r.mjs"
     rot.write_text(ROTEIRO, encoding="utf-8")
     alvo = (PUBLICO / "src/index.js").resolve().as_uri()
     out = subprocess.run(["node", str(rot), alvo], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
     r = json.loads(out.stdout.strip().splitlines()[-1])
-    assert r["desligada"] == r["semVar"] == r["semLigacao"] == 404
+    assert r["semLigacao"] == 404
     assert r["ligada"] == 200 and r["chamadas"] == ["/api/publico/reserva/criar"]
     assert r["outraApi"] != 200          # só o prefixo da reserva atravessa; o resto da API fica atrás da porta

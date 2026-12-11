@@ -1,15 +1,15 @@
 // Endereço público (mapas.<DOMINIO>): sem Access. Só a lista fechada do montar_site.py.
 // Reserva dos Ipês (11/12/2026): /api/publico/reserva/* vai ao Worker portal-api pela ligação de serviço API
-// (não passa pela porta do Access, que cobre só portal.<DOMINIO>). CHAVE: a variável RESERVA_API tem de ser
-// exatamente "sim"; qualquer outro valor (ou faltando a ligação) = 404, e as telas continuam no Apps Script.
-// Ligar = trocar RESERVA_API para "sim" no wrangler.jsonc e publicar; voltar = "nao" e publicar.
+// (não passa pela porta do Access, que cobre só portal.<DOMINIO>). A CHAVE fica no banco, por ação
+// (portal_api.reserva_chave, migration 0013 do PORTAL-API, ligada pelo comando único de virada): com a chave em
+// 'antigo' o portal-api responde USAR_ANTIGO e a tela continua no Apps Script. Sem a ligação de serviço = 404.
 const PREFIXO_API = "/api/publico/reserva/";
 
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
     if (u.pathname.startsWith(PREFIXO_API)) {
-      if (env.RESERVA_API !== "sim" || !env.API) return naoEncontrado();
+      if (!env.API) return naoEncontrado();
       return env.API.fetch(new Request(u.toString(), req));
     }
     // raiz do endereço público: o mapa de vendas (o resto da lista fechada é link direto)
