@@ -1254,6 +1254,12 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "ligVendaUpdate",                                                                // aba Casas vendidas das Ligações (0025)
   "procLista","procLote","procCriar","procUpdate",                                 // Processos e Arquivos, direto no Notion (0025)
   "simsPropostaStatus",                                                            // só o Reservar; o resto volta ao Apps Script (0025)
+  /* restante sem Apps Script (PORTAL-API #10) */
+  "obraUpdate","obraConta","obraVivo","contasBancarias","contasTodas","contaAparece",  // Obras e contas (0032)
+  "investidores","investidoresSensiveis","investidorUpdate",                       // investidores (0032)
+  "obraAtvCheck","obraAtvConteudo","obraAtvAcao",                                  // conteúdo das atividades de projeto (0032)
+  "updateVenda","baixa","obra","excluirVenda",                                     // Gestão de Vendas (0033)
+  "posObra","posObraSensiveis",                                                    // Pós Obra, leituras (0033)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */
@@ -1288,7 +1294,9 @@ const CRIACOES_COM_MEMORIA = { ligCriar:["opStatus","BACKEND_OCUPADO"], posObraS
                                ligAnexar:["atvOp","BACKEND_OCUPADO"],
                                /* comentário feito no novo e retomado pela tela depois da destroca */
                                atvComentarioNovo:["atvOp","EM_ANDAMENTO"],
-                               blocoAnexar:["atvOp","EM_ANDAMENTO"], blocoAnexarDoSupa:["atvOp","EM_ANDAMENTO"] };
+                               blocoAnexar:["atvOp","EM_ANDAMENTO"], blocoAnexarDoSupa:["atvOp","EM_ANDAMENTO"],
+                               /* SOLICITAR PROJETOS da atividade de projeto (opId na 0015) */
+                               obraAtvAcao:["atvOp","BACKEND_OCUPADO"] };
 async function _criadaNoProgramaNovo(acao, opId, signal){
   try{
     const [pergunta, ocupado]=CRIACOES_COM_MEMORIA[acao];
