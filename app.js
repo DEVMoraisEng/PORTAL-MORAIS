@@ -1250,6 +1250,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "ckLista","ckCriar","ckMarcar","ckExcluir",                                     // checklists (0025)
   "atvModelos","atvModeloUpdate","atvModeloExcluir","atvModeloCriar",             // checklists prontos (0025)
   "aniversariantes",                                                               // aniversários do LOGINS (0025)
+  "atvLote",                                                                       // pré-carga da tela Atividades (0025)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */
