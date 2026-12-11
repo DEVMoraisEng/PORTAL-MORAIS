@@ -196,7 +196,8 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         # restante sem Apps Script (PORTAL-API #10: 0032 e 0033)
         "obraUpdate", "obraConta", "obraVivo", "contasBancarias", "contasTodas", "contaAparece", "investidores",
         "investidoresSensiveis", "investidorUpdate", "obraAtvCheck", "obraAtvConteudo", "obraAtvAcao",
-        "updateVenda", "baixa", "obra", "excluirVenda", "posObra", "posObraSensiveis"])
+        "updateVenda", "baixa", "obra", "excluirVenda", "posObra", "posObraSensiveis",
+        "comentarios", "comentarioNovo", "usuarios", "titulos", "novaOpcao"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"

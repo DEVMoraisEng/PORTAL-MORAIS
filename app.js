@@ -1260,6 +1260,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "obraAtvCheck","obraAtvConteudo","obraAtvAcao",                                  // conteúdo das atividades de projeto (0032)
   "updateVenda","baixa","obra","excluirVenda",                                     // Gestão de Vendas (0033)
   "posObra","posObraSensiveis",                                                    // Pós Obra, leituras (0033)
+  "comentarios","comentarioNovo","usuarios","titulos","novaOpcao",                 // Vendas: conversa, pessoas e opção nova (0034)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */
