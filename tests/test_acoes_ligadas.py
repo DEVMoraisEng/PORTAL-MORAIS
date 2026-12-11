@@ -181,7 +181,7 @@ def test_acao_nao_portada_nunca_vai_ao_programa_novo_mesmo_que_a_lista_diga():
 
 
 def test_lista_do_portal_igual_as_acoes_do_programa_novo():
-    """a lista ACOES_PROGRAMA_NOVO do app.js = as ações das migrations 0010 (11 do lote 1), 0015 (3 do lote 2) e 0016 (docBaixa, as 4 leituras e as 3 gravações de Atividades) do PORTAL-API"""
+    """a lista ACOES_PROGRAMA_NOVO do app.js = as ações das migrations 0010 (11 do lote 1), 0015 (3 do lote 2) e 0016 (docBaixa, as 4 leituras e as 3 gravações de Atividades), 0020 e 0021 do PORTAL-API"""
     src = (RAIZ / "app.js").read_text(encoding="utf-8")
     bloco = re.search(r"const ACOES_PROGRAMA_NOVO = new Set\(\[(.*?)\]\);", src, re.S).group(1)
     assert sorted(re.findall(r'"(\w+)"', bloco)) == sorted([
@@ -192,7 +192,13 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "atvAbrir", "atvComentarios", "atvComentarioNovo", "atvComentarioExcluir", "atvAnexoUrl",
         "blocos", "blocoUpdate", "blocoNovo", "blocoExcluir", "blocoMover", "blocoAnexar", "blocoAnexarUrl", "blocoAnexarDoSupa",
         "atvAlertas", "atvMural", "atvMuralCheck", "ckLista", "ckCriar", "ckMarcar", "ckExcluir",
-        "atvModelos", "atvModeloUpdate", "atvModeloExcluir", "atvModeloCriar", "aniversariantes", "atvLote", "ligVendaUpdate", "procLista", "procLote", "procCriar", "procUpdate"])
+        "atvModelos", "atvModeloUpdate", "atvModeloExcluir", "atvModeloCriar", "aniversariantes", "atvLote", "ligVendaUpdate", "procLista", "procLote", "procCriar", "procUpdate",
+        # 0020 (Correções de Projeto e Logins) e 0021 (Analista de Projetos)
+        "corrVersao", "corrLista", "corrEnviarPreparar", "corrEnviar", "corrCancelar", "corrRefazer", "corrOk",
+        "corrExcluir", "loginsLista", "loginSalvar", "loginSenha",
+        "analistaVersao", "analistaRegras", "analistaLer", "analistaLaudo", "analistaRetorno", "analistaPropostas",
+        "analistaDecidir", "analistaEnviarPreparar", "analistaEnviar", "analistaTarefa", "analistaCancelar",
+        "analistaAprendidas", "analistaDesfazer"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"

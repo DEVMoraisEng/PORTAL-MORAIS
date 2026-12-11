@@ -17,7 +17,7 @@ import datetime as dt
 import json
 import re
 
-from . import base, contas, prancha, prompts
+from . import base, contas, prancha, prompts, retornos
 
 POR_LOTE = 6
 PARALELO = 3
@@ -114,7 +114,7 @@ class Analise:
     # ------------------------------------------------------------------ dados
     def regras(self, p: str) -> tuple[dict, list[dict]]:
         pref = (self.supa.rest("GET", "agente_prefeitura?codigo=eq.%s&select=codigo,nome,leis" % p) or [{}])[0]
-        lista = self.supa.rest("GET", "agente_regra?prefeitura=eq.%s&status=eq.ativa&select=id,texto,grupo,recorrencia&order=grupo,id" % p) or []
+        lista = self.supa.rest("GET", "agente_regra?prefeitura=eq.%s&status=eq.ativa&select=id,texto,grupo,recorrencia,alterada_em&order=grupo,id" % p) or []
         if not lista:
             raise Falha("SEM_REGRAS", "nenhuma regra ativa para %s no Supabase" % p)
         return pref, lista
@@ -251,8 +251,22 @@ class Analise:
                 self.progresso("leitura %d de %d concluída" % (feitos, len(lotes)))
         if falhas == len(lotes):
             raise Falha("SEM_LEITURA", "nenhuma leitura da prancha deu certo")
+        # 11/12: retornos da equipe (botões Certo/Parcial/Errou) entram no laudo; regra que a equipe marcou "Errou"
+        # 3+ vezes desde a última mudança sai "conferir" (agente_morais/retornos.py)
+        try:
+            rets = retornos.carregar(self.supa, regras)
+        except Exception:
+            rets = {}
+            avisos.append("Não consegui ler os retornos da equipe; o laudo saiu sem eles.")
         self.progresso("cruzando as peças e emitindo o laudo")
-        laudo = self.emitir_laudo(sistema, prompts.laudo(p, leituras, texto, e.get("ant") or "", grades, int(self.cfg.get("max_zoom") or 12)))
+        pedido = prompts.laudo(p, leituras, texto, e.get("ant") or "", grades, int(self.cfg.get("max_zoom") or 12))
+        bloco = retornos.texto(rets)
+        if bloco:
+            pedido = pedido.replace("\nFERRAMENTAS (", bloco + "\nFERRAMENTAS (", 1)
+        laudo = self.emitir_laudo(sistema, pedido)
+        travadas = retornos.travar(laudo, rets)
+        if travadas:
+            avisos.append("Regra(s) em revisão pela equipe saíram \"conferir\": %s." % ", ".join(sorted(set(travadas))))
         return {"p": p, "laudo": laudo, "falhas": falhas, "aviso": " ".join([aviso] + avisos).strip(),
                 "arquivo": str(e.get("arquivo") or "")[:200], "servidor": True, "zooms": self.zooms,
                 "paginas": np, "recortes": len(imgs), "uso": self.uso.resumo()}
