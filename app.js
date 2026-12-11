@@ -1293,7 +1293,35 @@ async function _criadaNoProgramaNovo(acao, opId, signal){
   }catch(e){ if(e && e.name==="AbortError") throw e; }
   return null;
 }
+/* upload_ do Apps Script (arquivo numa coluna da VENDAS) -> /api/upload do programa novo: o arquivo vai DIRETO ao
+   Storage por URL assinada (PUT) e a conclusão registra e enfileira para o Notion. A chave 'upload' desligada (404
+   usarAntigo), base sem 'arquivo', coluna recusada ou qualquer falha ANTES do envio = segue pelo Apps Script como
+   hoje. Depois do PUT nada volta ao Apps Script (gravaria duas vezes). "substituir" fica no Apps Script. */
+const UPLOAD_APELIDO = { upload:"vendas" };
+async function _uploadNoProgramaNovo(acao, payload, signal){
+  if(!payload || !payload.pageId || !payload.prop || !payload.dataBase64) return null;
+  if([].concat(payload.substituir||[]).length) return null;
+  const s=sessao(); if(!s||!s.token) return null;
+  let bytes;
+  try{ const bin=atob(String(payload.dataBase64)); bytes=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i); }
+  catch(e){ return null; }
+  const cab={ "Content-Type":"application/json", "X-Sessao":s.token };
+  const tipo=payload.mimeType||"application/octet-stream";
+  let j1=null;
+  try{
+    const r1=await fetch("/api/upload/iniciar",{ method:"POST", headers:cab, signal, body:JSON.stringify({ apelido:UPLOAD_APELIDO[acao],
+      pagina:payload.pageId, coluna:payload.prop, nome:payload.filename||"arquivo", tamanho:bytes.length, tipo }) });
+    j1=JSON.parse(await r1.text());
+  }catch(e){ if(e && e.name==="AbortError") throw e; return null; }
+  if(!j1 || j1.ok!==true || !j1.upload_id || !j1.url) return null;
+  const r2=await fetch(j1.url,{ method:"PUT", headers:{ "Content-Type":tipo }, body:bytes, signal });
+  if(!r2.ok) return { ok:false, erro:"UPLOAD_FALHOU ("+r2.status+")" };
+  const r3=await fetch("/api/upload/concluir",{ method:"POST", headers:cab, signal, body:JSON.stringify({ upload_id:j1.upload_id }) });
+  let j3; try{ j3=JSON.parse(await r3.text()); }catch(e){ return { ok:false, erro:"RESPOSTA_INVALIDA ("+r3.status+")" }; }
+  return (j3 && j3.ok===true) ? { ok:true, nome:j3.nome } : { ok:false, erro:(j3&&j3.erro)||"UPLOAD_FALHOU" };
+}
 async function _acaoNoProgramaNovo(acao, payload, signal){
+  if(location.hostname === HOST_PROGRAMA_NOVO && Object.prototype.hasOwnProperty.call(UPLOAD_APELIDO, acao)) return _uploadNoProgramaNovo(acao, payload, signal);
   if(location.hostname !== HOST_PROGRAMA_NOVO || !ACOES_PROGRAMA_NOVO.has(acao)) return null;
   const sempre=ACOES_SEMPRE_NOVO.has(acao);
   if(!sempre && (await acoesLigadas()).indexOf(acao) < 0){

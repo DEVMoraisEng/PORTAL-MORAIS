@@ -397,3 +397,49 @@ def test_abrir_atividade_ligada_vai_ao_novo_e_desligada_ao_apps_script():
     assert r["saidas"] == [aberta] and _so_apps_script(r) == []
     r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}], "https://script.google.com/": [200, AS_OK]})
     assert r["saidas"] == [AS_OK]
+
+
+# ---- arquivo da VENDAS (upload_) pelo /api/upload: direto ao Storage; desligado = Apps Script como hoje ----
+UP = {"action": "upload", "pageId": "abc", "prop": "CONTRATO", "filename": "c.pdf", "mimeType": "application/pdf", "dataBase64": "JVBERg=="}
+UP_INI = {"ok": True, "upload_id": "00000000-0000-4000-8000-000000000001", "url": "https://sb/storage/v1/object/upload/sign/anexos/x?token=u", "metodo": "PUT"}
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_upload_da_vendas_vai_direto_ao_storage_no_endereco_novo():
+    r = _rodar(NOVO, [dict(UP)], {"/api/upload/iniciar": [200, UP_INI], "https://sb/": [200, {}],
+                                  "/api/upload/concluir": [200, {"ok": True, "enfileirado": True, "nome": "c.pdf", "arquivo_id": 1}],
+                                  "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [{"ok": True, "nome": "c.pdf"}] and _so_apps_script(r) == [p for p in r["pedidos"] if p["url"].startswith("https://sb/")]
+    ini = [p for p in r["pedidos"] if p["url"] == "/api/upload/iniciar"][0]
+    assert json.loads(ini["body"]) == {"apelido": "vendas", "pagina": "abc", "coluna": "CONTRATO", "nome": "c.pdf", "tamanho": 4, "tipo": "application/pdf"}
+    assert ini["headers"]["X-Sessao"] == "TOK.assinado"
+    put = [p for p in r["pedidos"] if p["url"].startswith("https://sb/")][0]
+    assert put["method"] == "PUT" and put["headers"] == {"Content-Type": "application/pdf"}
+    assert json.loads([p for p in r["pedidos"] if p["url"] == "/api/upload/concluir"][0]["body"]) == {"upload_id": UP_INI["upload_id"]}
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+@pytest.mark.parametrize("iniciar", [[404, {"ok": False, "erro": "UPLOAD_DESLIGADO", "usarAntigo": True}],
+                                     [422, {"ok": False, "erro": "RECUSADO"}], "ERRO"])
+def test_upload_desligado_ou_recusado_antes_do_envio_vai_ao_apps_script(iniciar):
+    r = _rodar(NOVO, [dict(UP)], {"/api/upload/iniciar": iniciar, "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [AS_OK]
+    assert not any(p["url"].startswith("https://sb/") for p in r["pedidos"])
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_upload_que_falhou_depois_do_envio_nao_repete_no_apps_script():
+    for put, concluir, erro in [([500, {}], None, "UPLOAD_FALHOU (500)"), ([200, {}], [409, {"ok": False, "erro": "ARQUIVO_NAO_CHEGOU"}], "ARQUIVO_NAO_CHEGOU")]:
+        resp = {"/api/upload/iniciar": [200, UP_INI], "https://sb/": put, "https://script.google.com/": [200, AS_OK]}
+        if concluir: resp["/api/upload/concluir"] = concluir
+        r = _rodar(NOVO, [dict(UP)], resp)
+        assert r["saidas"] == [{"ok": False, "erro": erro}]
+        assert not any(p["url"].startswith("https://script.google.com/") for p in r["pedidos"])
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_upload_no_endereco_antigo_e_com_substituir_seguem_como_hoje():
+    r = _rodar("devmoraiseng.github.io", [dict(UP)], {"https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [AS_OK] and not any(p["url"].startswith("/api/") for p in r["pedidos"])
+    r = _rodar(NOVO, [dict(UP, substituir=["velho.pdf"])], {"https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [AS_OK] and not any(p["url"].startswith("/api/") for p in r["pedidos"])
