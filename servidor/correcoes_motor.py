@@ -67,8 +67,9 @@ SENADOR CANEDO
   "SETA - INDICADOR ACESSO" com o texto FACHADA FRONTAL / FACHADA LATERAL; a lateral também precisa estar na
   prancha (vista de elevação da lateral) e ter a sua seta. Seta não pode ficar em cima de cota.
 - Fachada lateral na prancha em 1:75 ou 1:100; se não couber, reorganize as outras vistas para caber.
-- Fachada lateral de aprovação: paredes que ficam NA FRENTE (entre o observador e a casa) ficam ocultas; as de
-  trás aparecem. Use a lateral que não é parede cega/anexada.
+- Fachada lateral de aprovação: vista de FORA, do afastamento lateral, olhando a parede da casa que tem janelas
+  (nunca a parede cega/divisa). Só MUROS que ficam na frente da casa saem; parede da casa nunca é oculta
+  (11/12: ocultar camada de parede mostrou o interior — "cortou os ambientes"). Rotina fachada_lateral_aprovacao.
 - Na fachada de aprovação NÃO aparecem: coberturas pós habite-se (telhado de concreto, madeiramento, painéis,
   bordas), itens da área gourmet pós habite-se (churrasqueira, bancada, cuba, revestimento) e muros acima de
   2,30 m.
@@ -706,7 +707,8 @@ def _trabalhar_rotinas(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos
         else:
             progresso("rotina %s" % i["rotina"], sessao.passos)
             try:
-                item = correcoes_rotinas.rodar(revit, i["rotina"], i["params"], folha, pedido=i["pedido"], saida=saida, cfg=cfg)
+                item = correcoes_rotinas.rodar(revit, i["rotina"], i["params"], folha, pedido=i["pedido"], saida=saida, cfg=cfg,
+                                              ped=ped)
             except Exception as e:
                 item = {"pedido": i["pedido"], "rotina": i["rotina"], "status": "FALHOU",
                         "motivo": "a rotina %s parou: %s" % (i["rotina"], str(e)[:200])}

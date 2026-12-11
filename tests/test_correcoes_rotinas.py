@@ -350,3 +350,68 @@ def test_trocar_texto_sem_trocas_nem_vai_ao_revit(tmp_path):
     assert item["status"] == "CONFERIR" and not rv.chamadas
     p = R.limpar_params("trocar_texto", {"trocas": [{"de": "HABITAÇAO", "para": "HABITAÇÃO"}, "lixo", {"de": "x"}]})
     assert p == {"trocas": [{"de": "HABITAÇAO", "para": "HABITAÇÃO"}]}
+
+
+# ------------------------------------------------------------------ 11/12: representante legal no carimbo
+def test_representante_legal_vem_do_cadastro_e_o_cpf_nao_vai_para_o_relatorio(tmp_path):
+    rv = RevitFalso(tmp_path, {"representante legal no carimbo": res(
+        feito=["carimbo: REPRESENTANTE LEGAL: FULANO e CPF (***.***.**9-00) abaixo do proprietário"], vistas=[7020569])})
+    item = R.rodar(rv, "representante_legal_carimbo", {"cpf": "inventado"}, 7020569, pedido="Responsável legal no carimbo",
+                   saida=tmp_path, ped={"obra_id": "abc"},
+                   representante=lambda obra, cfg: {"nome": "Fulano", "cpf": "123.456.789-00"} if obra == "abc" else {})
+    enviado = json.loads(rv.codigos[0].split("json.loads(")[1].split(")\n")[0].strip("'\""))
+    assert enviado["nome"] == "Fulano" and enviado["cpf"] == "123.456.789-00"   # do cadastro, não da IA
+    assert item["status"] == "FEITO" and "123.456" not in item["feito"]
+
+
+def test_representante_sem_cadastro_nem_vai_ao_revit(tmp_path):
+    rv = RevitFalso(tmp_path)
+    item = R.rodar(rv, "representante_legal_carimbo", {}, 7020569, pedido="Carimbo", ped={"obra_id": "x"},
+                   representante=lambda obra, cfg: {"erro": "a obra não está ligada a um proprietário do cadastro"})
+    assert item["status"] == "CONFERIR" and "cadastro" in item["motivo"] and not rv.chamadas
+
+
+def test_representante_da_obra_le_o_notion(tmp_path):
+    tok = tmp_path / "notion.txt"
+    tok.write_text("t", encoding="utf-8")
+    paginas = {"obra1": {"PROPRIETÁRIO (CADASTRO)": {"type": "relation", "relation": [{"id": "cad1"}]}},
+               "cad1": {"REPRESENTANTE NOME": {"type": "rich_text", "rich_text": [{"plain_text": "JOSÉ DA SILVA"}]},
+                        "REPRESENTANTE CPF": {"type": "rich_text", "rich_text": [{"plain_text": "000.000.000-00"}]}}}
+
+    class Resp:
+        def __init__(self, d):
+            self.d = d
+        def read(self):
+            return json.dumps({"properties": self.d}).encode()
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+    r = R.representante_da_obra("obra1", {"_notion_arq": str(tok)},
+                                urlopen=lambda req, timeout=0: Resp(paginas[req.full_url.rsplit("/", 1)[1]]))
+    assert r == {"nome": "JOSÉ DA SILVA", "cpf": "000.000.000-00"}
+    assert "erro" in R.representante_da_obra("", {"_notion_arq": str(tok)})
+
+
+def test_piso_tatil_no_catalogo_com_faixas_limpas(tmp_path):
+    assert "piso_tatil_centro" in R.CATALOGO and "piso_tatil_centro" in R.CODIGO
+    assert R.limpar_params("piso_tatil_centro", {"acesso": "0,80", "servico": 9, "x": 1}) == {"acesso": 0.8}
+    rv = RevitFalso(tmp_path, {"piso tátil no centro": res(feito=["piso tátil 1 movido 10 cm"], vistas=[5724134])})
+    item = R.rodar(rv, "piso_tatil_centro", {}, 7020569, pedido="Centralizar o piso tátil", saida=tmp_path)
+    assert item["status"] == "FEITO" and item["mudou"]
+
+
+def test_fachada_lateral_no_catalogo_e_sem_parametro(tmp_path):
+    assert "fachada_lateral_aprovacao" in R.CATALOGO and "fachada_lateral_aprovacao" in R.CODIGO
+    assert R.limpar_params("fachada_lateral_aprovacao", {"x": 1}) == {}
+    rv = RevitFalso(tmp_path, {"fachada lateral de aprovação": res(status="CONFERIR", feito=["virada"], vistas=[7034392])})
+    item = R.rodar(rv, "fachada_lateral_aprovacao", {}, 7020569, pedido="Corrigir a fachada lateral", saida=tmp_path)
+    assert item["status"] == "CONFERIR" and (tmp_path / "fachada_lateral_aprovacao-7034392.png").exists()
+
+
+def test_texto_corte_cobertura_no_catalogo(tmp_path):
+    assert "texto_corte_cobertura" in R.CATALOGO and "texto_corte_cobertura" in R.CODIGO
+    rv = RevitFalso(tmp_path, {"texto de cobertura nos cortes": res(
+        feito=["CORTE A-A: 'TIPO DE ACABAMENTO LAJE' → 'TELHA FIBROCIMENTO + LAJE'"], vistas=[3886049])})
+    item = R.rodar(rv, "texto_corte_cobertura", {}, 7020569, pedido="Texto nos cortes", saida=tmp_path)
+    assert item["status"] == "FEITO" and "TELHA FIBROCIMENTO + LAJE" in item["feito"]

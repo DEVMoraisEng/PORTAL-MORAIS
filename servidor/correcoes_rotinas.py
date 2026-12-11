@@ -30,7 +30,8 @@ MARCA = "##RES##"
 CATALOGO = {
     "caixa_recarga_volume": {
         "quando": "Senador Canedo: caixa de recarga — compatibilizar a altura entre detalhamento e memorial de "
-                  "cálculo, ou o memorial não atinge o volume mínimo (1,00 m³ por caixa).",
+                  "cálculo, ou o memorial não atinge o volume mínimo (1,00 m³ por caixa), ou apresentar a memória de "
+                  "cálculo do volume por fração / por caixa.",
         "params": {"diametro": "diâmetro da manilha em metros (padrão 0,80)",
                    "altura": "altura em metros — SÓ se a equipe informou; senão o robô calcula e o item sai CONFERIR",
                    "volume_min": "volume mínimo por caixa em m³ (padrão 1,00)"},
@@ -38,6 +39,23 @@ CATALOGO = {
     "seta_inclinacao_calcada": {
         "quando": "Apresentar o sentido da inclinação transversal da calçada pública.",
         "params": {"inclinacao": "ex.: \"3%\" (padrão: o I: X% da nota da calçada, senão 3%)"},
+    },
+    "piso_tatil_centro": {
+        "quando": "Calçada: centralizar o piso tátil na faixa livre / corrigir as cotas das faixas da calçada "
+                  "(faixa de acesso junto ao lote, faixa livre com o tátil no meio, faixa de serviço com grama + meio-fio).",
+        "params": {"acesso": "largura da faixa de acesso em m (padrão 0,80)",
+                   "servico": "faixa de serviço em m, grama + meio-fio (padrão 0,80)"},
+    },
+    "fachada_lateral_aprovacao": {
+        "quando": "Fachada lateral errada: cortando ambientes, mostrando parede cega/divisa, ou com itens pós habite-se "
+                  "(telhado sobre área aprovada descoberta, madeiramento, painéis, calhas, muro acima de 2,30 m). "
+                  "Refaz a lateral de fora, olhando o lado com janelas.",
+        "params": {},
+    },
+    "texto_corte_cobertura": {
+        "quando": "Texto de cobertura nos cortes: indicar o tipo de telha e a laje (ex.: \"TELHA FIBROCIMENTO + LAJE\"); "
+                  "o despacho fala em laje x telha, acabamento da cobertura no corte.",
+        "params": {},
     },
     "corte_area_descoberta": {
         "quando": "Corte mostra cobertura/laje sobre ambiente que é descoberto na planta (ex.: garagem no corte AA).",
@@ -63,6 +81,12 @@ CATALOGO = {
                   "de hoje no campo de data da folha de aprovação, no mesmo formato que já está lá.",
         "params": {},
     },
+    "representante_legal_carimbo": {
+        "quando": "Proprietário é empresa: indicar no carimbo, abaixo do proprietário, o nome e o CPF do responsável/"
+                  "representante legal (sócio que assina pela empresa). O robô busca no cadastro de proprietários do "
+                  "portal (Notion); não peça nome nem CPF.",
+        "params": {},
+    },
     "area_privativa_fracao": {
         "quando": "Revisar a informação da área privativa / fração de cada unidade (planta baixa, implantação) ou a "
                   "divisa das frações.",
@@ -71,7 +95,8 @@ CATALOGO = {
 }
 
 # limites aceitos para parâmetros que vierem da IA (o resto é descartado)
-_FAIXAS = {"diametro": (0.4, 1.5), "altura": (0.5, 3.0), "volume_min": (0.5, 3.0)}
+_FAIXAS = {"diametro": (0.4, 1.5), "altura": (0.5, 3.0), "volume_min": (0.5, 3.0), "acesso": (0.5, 1.5),
+           "servico": (0.5, 1.5)}
 
 
 def num(v) -> float | None:
@@ -1196,8 +1221,696 @@ except Falha as e:
 fim()
 '''
 
+# ---- 8. representante legal no carimbo (11/12) ------------------------------------------------------------------
+# Regra do Morais: proprietário EMPRESA → abaixo de PROPRIETÁRIO/CPF-CNPJ do carimbo vão "REPRESENTANTE LEGAL: <nome>"
+# e "CPF/CNPJ: <cpf>", mesma fonte, rótulo em negrito. Nome e CPF vêm do CADASTRO DE PROPRIETÁRIOS (Notion) da obra.
+CARIMBO = r'''
+def fam_do_carimbo():
+    tbs = list(FilteredElementCollector(doc, FOLHA.Id).OfCategory(BuiltInCategory.OST_TitleBlocks).ToElements())
+    if not tbs:
+        raise Falha(u"a folha de aprovação não tem carimbo")
+    return tbs[0]
+def medir(tb):
+    """No carimbo: onde ficam o rótulo 'CPF/CNPJ:' do proprietário e a linha que fecha o quadro embaixo dele."""
+    fd = doc.EditFamily(tb.Symbol.Family)
+    try:
+        rot = [e for e in FilteredElementCollector(fd).OfClass(TextNote).ToElements() if N(e.Text).strip() in ("PROPRIETARIO:",)]
+        doc_ = [e for e in FilteredElementCollector(fd).OfClass(TextNote).ToElements() if N(e.Text).strip() in ("CPF/CNPJ:", "CPF:", "CNPJ:")]
+        if not rot or not doc_:
+            raise Falha(u"não achei os rótulos PROPRIETÁRIO:/CPF/CNPJ: no carimbo")
+        p0, p1 = rot[0].Coord, sorted(doc_, key=lambda e: abs(e.Coord.Y - rot[0].Coord.Y))[0].Coord
+        passo = p0.Y - p1.Y
+        tt = fd.GetElement(doc_[0].GetTypeId())
+        tam = tt.get_Parameter(BuiltInParameter.TEXT_SIZE).AsDouble()
+        fonte = tt.get_Parameter(BuiltInParameter.TEXT_FONT).AsString()
+        fundo = None
+        for e in FilteredElementCollector(fd).OfClass(CurveElement).ToElements():
+            c = e.GeometryCurve
+            a, b = c.GetEndPoint(0), c.GetEndPoint(1)
+            if abs(a.Y - b.Y) < 1e-6 and a.Y < p1.Y - 1e-4 and min(a.X, b.X) <= p1.X + 1e-3 <= max(a.X, b.X):
+                if fundo is None or a.Y > fundo:
+                    fundo = a.Y
+    finally:
+        fd.Close(False)
+    T = tb.GetTransform()
+    return T.OfPoint(p1), passo, tam, fonte, (T.OfPoint(XYZ(p1.X, fundo, 0)).Y if fundo is not None else None)
+def tipo_carimbo(tam, fonte):
+    nome = u"MORAIS - CARIMBO %.1fmm" % (tam * 304.8)
+    t = tipo_texto(nome)
+    if t is None:
+        base = list(FilteredElementCollector(doc).OfClass(TextNoteType).ToElements())[0]
+        t = base.Duplicate(nome)
+        t.get_Parameter(BuiltInParameter.TEXT_SIZE).Set(tam)
+        t.get_Parameter(BuiltInParameter.TEXT_FONT).Set(fonte)
+        t.get_Parameter(BuiltInParameter.TEXT_STYLE_BOLD).Set(0)
+        t.get_Parameter(BuiltInParameter.LEADER_OFFSET_SHEET).Set(0)
+        try:
+            t.get_Parameter(BuiltInParameter.TEXT_BOX_VISIBILITY).Set(0)
+            t.get_Parameter(BuiltInParameter.TEXT_BACKGROUND).Set(1)
+        except Exception:
+            pass
+    return t
+def linha(tt, pt, rotulo, valor):
+    op = TextNoteOptions(tt.Id)
+    op.HorizontalAlignment = HorizontalTextAlignment.Left
+    op.VerticalAlignment = VerticalTextAlignment.Top
+    tn = TextNote.Create(doc, FOLHA.Id, pt, rotulo + u" " + valor, op)
+    ft = tn.GetFormattedText()
+    ft.SetBoldStatus(TextRange(0, len(rotulo)), True)
+    tn.SetFormattedText(ft)
+    return tn
+def fazer():
+    nome, cpf = (PARAMS.get("nome") or u"").strip(), (PARAMS.get("cpf") or u"").strip()
+    if not nome or not cpf:
+        raise Falha(u"não achei o representante legal e o CPF no cadastro de proprietários (Notion) — preencha lá e peça de novo")
+    pi = doc.ProjectInformation
+    docp = u""
+    for p in pi.Parameters:
+        if N(p.Definition.Name) == "DOC. PROPRIETARIO":
+            docp = p.AsString() or u""
+    if len(re.sub(r"\D", "", docp)) != 14 and not PARAMS.get("forcar"):
+        raise Falha(u"o proprietário no carimbo não é empresa (documento não é CNPJ) — não precisa de representante legal")
+    velhos = [t for t in FilteredElementCollector(doc, FOLHA.Id).OfClass(TextNote).ToElements() if N(t.Text).startswith("REPRESENTANTE LEGAL")]
+    if velhos:
+        RES["avisos"].append(u"já havia REPRESENTANTE LEGAL na folha; troquei pelo do cadastro")
+        ids = set()
+        for t in velhos:
+            ids.add(eid(t))
+            for o in FilteredElementCollector(doc, FOLHA.Id).OfClass(TextNote).ToElements():
+                if eid(o) not in ids and N(o.Text).startswith("CPF") and abs(o.Coord.X - t.Coord.X) < 0.01 and 0 < t.Coord.Y - o.Coord.Y < 0.03:
+                    ids.add(eid(o))
+        doc.Delete(List[ElementId]([ElementId(i) for i in ids]))
+    p1, passo, tam, fonte, fundo = MED
+    tt = tipo_carimbo(tam, fonte)
+    y1, y2 = p1.Y - passo, p1.Y - 2 * passo
+    if fundo is not None and y2 - tam * 1.15 < fundo:
+        passo2 = (p1.Y - fundo - tam * 1.2) / 2.0
+        if passo2 < tam * 1.1:
+            raise Falha(u"não cabem duas linhas abaixo do proprietário no carimbo")
+        y1, y2 = p1.Y - passo2, p1.Y - 2 * passo2
+    a = linha(tt, XYZ(p1.X, y1, 0), u"REPRESENTANTE LEGAL:", nome.upper())
+    b = linha(tt, XYZ(p1.X, y2, 0), u"CPF/CNPJ:", cpf)
+    doc.Regenerate()
+    if fundo is not None:                      # 11/12: a caixa real do texto é maior que o tamanho da letra
+        folga = tam * 0.25
+        falta = (fundo + folga) - b.get_BoundingBox(FOLHA).Min.Y
+        if falta > 0:
+            ElementTransformUtils.MoveElement(doc, b.Id, XYZ(0, falta, 0))
+            ElementTransformUtils.MoveElement(doc, a.Id, XYZ(0, falta / 2.0, 0))
+            doc.Regenerate()
+            if a.get_BoundingBox(FOLHA).Min.Y < b.get_BoundingBox(FOLHA).Max.Y - tam * 0.1:
+                raise Falha(u"não cabem duas linhas abaixo do proprietário no carimbo")
+    bate = [x for x in colisoes(FOLHA, caixa(a, FOLHA), set([eid(a), eid(b)])) + colisoes(FOLHA, caixa(b, FOLHA), set([eid(a), eid(b)]))]
+    if bate:
+        RES["avisos"].append(u"as linhas novas encostam em %s — confira o carimbo" % sorted(set(bate))[:5])
+    RES["feito"].append(u"carimbo: REPRESENTANTE LEGAL: %s e CPF (%s) abaixo do proprietário (textos %d e %d)" % (
+        nome.upper(), re.sub(r"\d(?=\d{2})", "*", cpf), eid(a), eid(b)))
+    RES["vistas"].append(eid(FOLHA))
+try:
+    MED = medir(fam_do_carimbo())          # EditFamily não pode rodar dentro da transação
+    transacao(u"Correção prefeitura - representante legal no carimbo", fazer)
+    RES["mudou"] = True
+    RES["status"] = "CONFERIR" if RES["avisos"] else "FEITO"
+    if RES["avisos"]:
+        RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+'''
+
+
+# ---- 9. piso tátil no centro da faixa livre (11/12) -------------------------------------------------------------
+# Regra do Morais: faixa de acesso 0,80 junto ao lote (linha azul tracejada), faixa de serviço 0,80 junto à guia
+# (grama + meio-fio), faixa livre = o resto, com o piso tátil (família DIRECIONAL) no centro. Cotas 80 / livre / 80.
+PISO = r'''
+v = achar_vista([ViewType.FloorPlan], u"PLANTA BAIXA")
+ACESSO = float(PARAMS.get("acesso") or 0.80) * M
+SERVICO = float(PARAMS.get("servico") or 0.80) * M
+TOL = 0.01 * M
+def br(x, casas=2):
+    return ((u"%%.%df" % casas) % x).replace(u".", u",")
+def bb(e):
+    b = e.get_BoundingBox(v)
+    return b
+def tatis():
+    out = []
+    for e in FilteredElementCollector(doc, v.Id).OfClass(FamilyInstance).ToElements():
+        nm = N(e.Name) + " " + N(e.Symbol.FamilyName)
+        if ("DIRECIONAL" in nm or "TATIL" in nm) and bb(e) is not None:
+            out.append(e)
+    return out
+def paredes_centro():
+    xs, ys = [], []
+    for w in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_Walls).WhereElementIsNotElementType().ToElements():
+        b = bb(w)
+        if b is not None:
+            xs += [b.Min.X, b.Max.X]
+            ys += [b.Min.Y, b.Max.Y]
+    return XYZ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, 0)
+def fazer():
+    if v is None:
+        raise Falha(u"não achei a PLANTA BAIXA na prancha")
+    RES["vistas"].append(eid(v))
+    ts = tatis()
+    if not ts:
+        raise Falha(u"não achei o piso tátil (família DIRECIONAL/TÁTIL) na planta baixa")
+    t0 = bb(ts[0])
+    ao_longo_x = (t0.Max.X - t0.Min.X) >= (t0.Max.Y - t0.Min.Y)
+    def c(p):                       # coordenada no sentido da profundidade da calçada
+        return p.Y if ao_longo_x else p.X
+    def vet(d):
+        return XYZ(0, d, 0) if ao_longo_x else XYZ(d, 0, 0)
+    ct = (c(t0.Min) + c(t0.Max)) / 2
+    meio = (t0.Min + t0.Max) * 0.5
+    # calçada: o piso que contém o tátil
+    cal = None
+    for f in FilteredElementCollector(doc, v.Id).OfClass(Floor).ToElements():
+        b = bb(f)
+        if b and b.Min.X - TOL <= meio.X <= b.Max.X + TOL and b.Min.Y - TOL <= meio.Y <= b.Max.Y + TOL and "GRAMA" not in N(f.Name):
+            prof = c(b.Max) - c(b.Min)
+            if 1.5 * M <= prof <= 6 * M and (cal is None or prof < c(bb(cal).Max) - c(bb(cal).Min)):
+                cal = f
+    if cal is None:
+        raise Falha(u"não achei o piso da calçada embaixo do piso tátil")
+    bc = bb(cal)
+    casa = c(paredes_centro())
+    a, b_ = c(bc.Min), c(bc.Max)
+    lote, guia = (a, b_) if abs(a - casa) < abs(b_ - casa) else (b_, a)
+    s = 1.0 if guia > lote else -1.0
+    RES["diag"].append(u"calçada %d: lote %.2f guia %.2f (m)" % (eid(cal), lote / M, guia / M))
+    # grama (faixa de serviço): borda do lado do lote
+    gr = []
+    for f in FilteredElementCollector(doc, v.Id).OfClass(Floor).ToElements():
+        if "GRAMA" not in N(f.Name):
+            continue
+        sk = doc.GetElement(f.SketchId)
+        for arr in sk.Profile:
+            pts = [cv.GetEndPoint(0) for cv in arr]
+            cs = [c(p) for p in pts]
+            if all(min(lote, guia) - TOL <= x <= max(lote, guia) + TOL for x in cs):
+                gr.append(min(cs) if s > 0 else max(cs))
+    alvo_gr = guia - s * SERVICO
+    if gr:
+        borda = min(gr) if s > 0 else max(gr)
+        if abs(borda - alvo_gr) > TOL:
+            RES["avisos"].append(u"a faixa de serviço (grama + meio-fio) tem %s m; a regra é %s m — ajuste a grama à mão" % (
+                br(abs(guia - borda) / M), br(SERVICO / M)))
+    else:
+        borda = alvo_gr
+        RES["avisos"].append(u"não achei a grama na calçada; contei a faixa de serviço com %s m" % br(SERVICO / M))
+    alvo_ac = lote + s * ACESSO
+    centro = (alvo_ac + borda) / 2
+    # 1. linha da faixa de acesso
+    linhas = []
+    for e in FilteredElementCollector(doc, v.Id).OfClass(CurveElement).ToElements():
+        try:
+            cv = e.GeometryCurve
+        except Exception:
+            continue
+        if not isinstance(cv, Line):
+            continue
+        p, q = cv.GetEndPoint(0), cv.GetEndPoint(1)
+        if abs(c(p) - c(q)) > TOL or (abs(p.X - q.X) if ao_longo_x else abs(p.Y - q.Y)) < 1.0 * M:
+            continue
+        y = c(p)
+        if min(lote, ct) + TOL < y < max(lote, ct) - TOL:
+            linhas.append(e)
+    if not linhas:
+        raise Falha(u"não achei a linha da faixa de acesso entre o lote e o piso tátil")
+    for e in linhas:
+        d = alvo_ac - c(e.GeometryCurve.GetEndPoint(0))
+        if abs(d) > 1e-6:
+            ElementTransformUtils.MoveElement(doc, e.Id, vet(d))
+            RES["feito"].append(u"linha da faixa de acesso %d: %s m do lote" % (eid(e), br(ACESSO / M)))
+    # 2. piso tátil no centro da faixa livre
+    for t in ts:
+        bt = bb(t)
+        d = centro - (c(bt.Min) + c(bt.Max)) / 2
+        if abs(d) > 0.002 * M:
+            ElementTransformUtils.MoveElement(doc, t.Id, vet(d))
+            RES["feito"].append(u"piso tátil %d movido %s cm para o centro da faixa livre" % (eid(t), br(abs(d) / M * 100, 0)))
+        else:
+            RES["feito"].append(u"piso tátil %d já estava no centro da faixa livre" % eid(t))
+    # 3. texto FAIXA DE ACESSO: centrado entre a linha de cota mais próxima e a linha nova da faixa de acesso
+    #    (11/12: a linha nova passava por cima do texto; buscar "lugar livre" jogava o texto em cima dos números)
+    doc.Regenerate()
+    kc = None
+    for dm in FilteredElementCollector(doc, v.Id).OfClass(Dimension).ToElements():
+        try:
+            cv = dm.Curve
+            if abs(cv.Direction.Y if ao_longo_x else cv.Direction.X) > 0.01:
+                continue
+            k = c(cv.Origin)
+        except Exception:
+            continue
+        if min(lote, alvo_ac) < k < max(lote, alvo_ac) and (kc is None or abs(k - alvo_ac) < abs(kc - alvo_ac)):
+            kc = k
+    for tn in textos(v):
+        if "FAIXA DE ACESSO" not in N(tn.Text):
+            continue
+        btx = bb(tn)
+        cm = (c(btx.Min) + c(btx.Max)) / 2
+        try:                            # a caixa do Revit é maior que as letras: usa a altura do tipo × escala
+            meia = tn.TextNoteType.get_Parameter(BuiltInParameter.TEXT_SIZE).AsDouble() * v.Scale * 0.6
+        except Exception:
+            meia = (c(btx.Max) - c(btx.Min)) / 2
+        if kc is not None and abs(alvo_ac - kc) / 2 >= meia + 0.02 * M:
+            alvo = (kc + alvo_ac) / 2
+        else:
+            alvo = (lote + alvo_ac) / 2
+            RES["avisos"].append(u"o texto FAIXA DE ACESSO (%d) ficou no meio da faixa; confira se encosta na cota" % eid(tn))
+        if abs(alvo - cm) > 0.005 * M:
+            ElementTransformUtils.MoveElement(doc, tn.Id, vet(alvo - cm))
+        # ao longo da calçada: longe das pontas (lá ficam as notas "NÃO HAVERÁ DESNÍVEL")
+        def ao_longo(p):
+            return p.X if ao_longo_x else p.Y
+        ini, fim_ = ao_longo(bc.Min) + 1.0 * M, ao_longo(bc.Max) - 1.0 * M
+        bt2 = bb(tn)
+        a0, a1 = ao_longo(bt2.Min), ao_longo(bt2.Max)
+        d = (ini - a0) if a0 < ini else ((fim_ - a1) if a1 > fim_ else 0.0)
+        if abs(d) > 1e-6:
+            ElementTransformUtils.MoveElement(doc, tn.Id, XYZ(d, 0, 0) if ao_longo_x else XYZ(0, d, 0))
+    doc.Regenerate()
+    # 4. cotas: referências dentro da calçada só na linha de acesso, na grama e no tátil
+    opt = Options()
+    opt.ComputeReferences = True
+    opt.View = v
+    face_gr = None
+    for g in cal.get_Geometry(opt):
+        if not isinstance(g, Solid):
+            continue
+        for fc in g.Faces:
+            if isinstance(fc, PlanarFace):
+                n = fc.FaceNormal
+                if abs((n.Y if ao_longo_x else n.X)) > 0.99 and abs(c(fc.Origin) - borda) < TOL:
+                    face_gr = fc.Reference
+    ref_ac = linhas[0].GeometryCurve.Reference
+    ids_t = set(eid(t) for t in ts) | set(eid(e) for e in linhas)
+    for dm in FilteredElementCollector(doc, v.Id).OfClass(Dimension).ToElements():
+        try:
+            dl = dm.Curve.Direction
+        except Exception:
+            continue
+        if abs(dl.Y if ao_longo_x else dl.X) < 0.99 or dm.NumberOfSegments < 1:
+            continue
+        segs = list(dm.Segments)
+        pos = [segs[0].Origin - dl * (segs[0].Value / 2.0)] + [sg.Origin + dl * (sg.Value / 2.0) for sg in segs]
+        refs = list(dm.References)
+        if len(refs) != len(pos):
+            continue
+        ruins = [i for i in range(len(refs)) if min(lote, guia) + TOL < c(pos[i]) < max(lote, guia) - TOL
+                 and iv(refs[i].ElementId) not in ids_t
+                 and abs(c(pos[i]) - borda) > TOL and abs(c(pos[i]) - alvo_ac) > TOL]
+        if not ruins:
+            continue
+        if face_gr is None:
+            RES["avisos"].append(u"a cota %d mede pontos errados na calçada e não achei a borda da grama para refazer" % eid(dm))
+            continue
+        novas = ReferenceArray()
+        tem_gr = tem_ac = False
+        for i, r in enumerate(refs):
+            if i in ruins:
+                continue
+            tem_ac = tem_ac or iv(r.ElementId) in set(eid(e) for e in linhas)
+            tem_gr = tem_gr or abs(c(pos[i]) - borda) <= TOL
+            novas.Append(r)
+        if not tem_gr:
+            novas.Append(face_gr)
+        if not tem_ac:
+            novas.Append(ref_ac)
+        velha = eid(dm)
+        nova = doc.Create.NewDimension(v, dm.Curve, novas, dm.DimensionType)
+        doc.Delete(dm.Id)
+        RES["feito"].append(u"cota %d refeita (%d) medindo acesso %s / livre %s / serviço %s" % (
+            velha, eid(nova), br(ACESSO / M), br(abs(borda - alvo_ac) / M), br(abs(guia - borda) / M)))
+    return True
+try:
+    transacao(u"Correção prefeitura - piso tátil no centro da faixa livre", fazer)
+    RES["mudou"] = True
+    RES["status"] = "CONFERIR" if RES["avisos"] else "FEITO"
+    if RES["avisos"]:
+        RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+'''
+
+
+# ---- 10. fachada lateral de aprovação (11/12) -------------------------------------------------------------------
+# Erro que o dono apontou: a vista olhava a parede cega da divisa e o robô antigo ocultou as camadas da parede,
+# mostrando o interior. Certo: a lateral vista de FORA, do afastamento lateral, olhando a parede com janelas;
+# paredes da casa visíveis; ocultos só os itens pós habite-se e os muros acima de 2,30 (com a linha a 2,30).
+# O marcador antigo não se move pela API: cria-se uma elevação nova e troca-se na prancha (a antiga fica guardada).
+FACHADA = r'''
+import math
+from System.Collections.Generic import List
+v = achar_vista([ViewType.Elevation], u"FACHADA LATERAL")
+POS = (u"TELHADO DE CONCRETO", u"MADEIRAMENTO", u"VIGOTA", u"CAIBRIM", u"CALHA")
+CAT_POS = (BuiltInCategory.OST_CurtainWallPanels, BuiltInCategory.OST_CurtainWallMullions,
+           BuiltInCategory.OST_CurtaSystemFaceManager, BuiltInCategory.OST_Fascia, BuiltInCategory.OST_Gutter,
+           BuiltInCategory.OST_RoofSoffit, BuiltInCategory.OST_EdgeSlab)
+def eixo(p):                     # coordenada no sentido do olhar (perpendicular à fachada)
+    d = v.ViewDirection
+    return p.X * d.X + p.Y * d.Y
+def paredes_altas():
+    out = []
+    for w in FilteredElementCollector(doc).OfClass(Wall).ToElements():
+        b = w.get_BoundingBox(None)
+        if b is None or (b.Max.Z - b.Min.Z) < 2.5 * M:
+            continue
+        cv = getattr(w.Location, "Curve", None)
+        if cv is None or not isinstance(cv, Line):
+            continue
+        d = cv.Direction
+        if abs(d.X * v.ViewDirection.X + d.Y * v.ViewDirection.Y) > 0.05 or cv.Length < 1.5 * M:
+            continue                 # só paredes paralelas ao plano da fachada
+        out.append((w, min(eixo(b.Min), eixo(b.Max)), max(eixo(b.Min), eixo(b.Max))))
+    return out
+def aberturas():
+    out = []
+    for cat in (BuiltInCategory.OST_Windows, BuiltInCategory.OST_Doors):
+        for e in FilteredElementCollector(doc).OfCategory(cat).WhereElementIsNotElementType().ToElements():
+            h = getattr(e, "Host", None)
+            if isinstance(h, Wall):
+                out.append(h.Id.Value)
+    return out
+def fazer():
+    global v
+    if v is None:
+        raise Falha(u"não achei a FACHADA LATERAL na prancha")
+    RES["vistas"].append(eid(v))
+    mk = None
+    for m in FilteredElementCollector(doc).OfClass(ElevationMarker).ToElements():
+        for i in range(4):
+            try:
+                if m.GetViewId(i).Value == v.Id.Value:
+                    mk = m
+            except Exception:
+                pass
+    if mk is None:
+        raise Falha(u"não achei o marcador da fachada lateral")
+    ps = paredes_altas()
+    com_ab = set(aberturas())
+    obs = eixo(v.Origin)             # o observador está em "obs"; olha para valores MENORES do eixo
+    # 1. a primeira parede que a vista encontra tem janela/porta? se não, é parede cega: virar a fachada
+    frente = sorted([p for p in ps if p[2] <= obs + 0.01 * M], key=lambda p: -p[2])
+    if not frente:
+        raise Falha(u"a fachada lateral não encontra nenhuma parede")
+    face = frente[0][2]
+    cegas = [p for p in frente if abs(p[2] - face) < 0.35 * M]
+    tem = any(p[0].Id.Value in com_ab for p in cegas)
+    RES["diag"].append(u"face vista a %.2f m: %s" % (face / M, "com aberturas" if tem else "cega"))
+    if tem:
+        RES["feito"].append(u"a fachada lateral já olha para o lado com janelas")
+    else:
+        # a casa = os ambientes internos encadeados a partir da parede cega (descoberto/permeável não conta)
+        amb = []
+        for r in FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).ToElements():
+            try:
+                if r.Area <= 0:
+                    continue
+                nm = N(r.get_Parameter(BuiltInParameter.ROOM_NAME).AsString())
+            except Exception:
+                continue
+            if "DESCOBERT" in nm or "PERMEAVEL" in nm or "CALCADA" in nm:
+                continue
+            rb = r.get_BoundingBox(None)
+            if rb:
+                amb.append((min(eixo(rb.Min), eixo(rb.Max)), max(eixo(rb.Min), eixo(rb.Max))))
+        lo = None
+        for a_, b_ in amb:
+            if b_ >= face - 0.6 * M:
+                lo = a_ if lo is None else min(lo, a_)
+        if lo is None:
+            raise Falha(u"não achei os ambientes da casa junto da parede cega")
+        mudou_ = True
+        while mudou_:
+            mudou_ = False
+            for a_, b_ in amb:
+                if a_ < lo and b_ > lo + 0.05 * M:
+                    lo, mudou_ = a_, True
+        lado = [p for p in ps if abs(p[2] - lo) < 0.4 * M]
+        if not lado:
+            raise Falha(u"não achei a parede externa do outro lado da casa")
+        if not any(p[0].Id.Value in com_ab for p in lado):
+            raise Falha(u"as duas laterais da casa são cegas (sem janela nem porta) — confira qual lateral a prefeitura quer")
+        face_ab = min(p[1] for p in lado)               # face externa do lado aberto
+        viz = [p for p in ps if p[2] <= face_ab - 0.3 * M]
+        limite = max([p[2] for p in viz]) if viz else face_ab - 1.5 * M
+        plano = (limite + face_ab) / 2.0                 # no meio do afastamento lateral
+        RES["diag"].append(u"lado aberto a %.2f m; vizinho a %.2f m; plano novo a %.2f m" % (face_ab / M, limite / M, plano / M))
+        # o marcador antigo não se move pela API: cria uma elevação nova no afastamento e troca na prancha
+        planta = achar_vista([ViewType.FloorPlan], u"PLANTA BAIXA")
+        if planta is None:
+            raise Falha(u"não achei a PLANTA BAIXA para criar a elevação nova")
+        D = v.ViewDirection                     # aponta para o observador; o novo olha ao contrário
+        o = v.Origin
+        base = XYZ(o.X - D.X * (eixo(o) - plano), o.Y - D.Y * (eixo(o) - plano), o.Z)   # eixo(base) = plano
+        mk2 = ElevationMarker.CreateElevationMarker(doc, v.GetTypeId(), base, v.Scale)
+        nova = None
+        for i in range(4):
+            vv = mk2.CreateElevation(doc, planta.Id, i)
+            if vv.ViewDirection.DotProduct(D) < -0.99:
+                nova = vv
+                break
+            doc.Delete(vv.Id)
+        if nova is None:
+            raise Falha(u"não consegui criar a elevação virada")
+        doc.Regenerate()
+        # plano da vista nova: o marcador pode deixar o plano fora do ponto pedido; acerta pelo próprio marcador
+        ox = nova.Origin
+        falta = (plano - (ox.X * D.X + ox.Y * D.Y))
+        if abs(falta) > 0.01 * M:
+            ElementTransformUtils.MoveElement(doc, mk2.Id, XYZ(D.X * falta, D.Y * falta, 0))
+            doc.Regenerate()
+        nova.Scale = v.Scale
+        if v.ViewTemplateId.Value > 0:
+            nova.ViewTemplateId = v.ViewTemplateId
+        nova.CropBoxActive = True
+        Rn = nova.RightDirection
+        us = []
+        for w, a_, b_ in ps:
+            bb_ = w.get_BoundingBox(None)
+            for q in (bb_.Min, bb_.Max):
+                us.append((q.X - nova.Origin.X) * Rn.X + (q.Y - nova.Origin.Y) * Rn.Y)
+        cb, cv0 = nova.CropBox, v.CropBox
+        cb.Min = XYZ(min(us) - 1.0 * M, cv0.Min.Y + (o.Z - nova.Origin.Z), cb.Min.Z)
+        cb.Max = XYZ(max(us) + 1.0 * M, cv0.Max.Y + (o.Z - nova.Origin.Z), cb.Max.Z)
+        nova.CropBox = cb
+        pf = nova.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR)
+        if pf and not pf.IsReadOnly:
+            pf.Set((face - face_ab) + (face_ab - plano) + 1.0 * M)
+        # o que estava oculto na antiga (terreno, fossa...) continua oculto, menos parede/porta/janela
+        ocultas = List[ElementId]()
+        for e in FilteredElementCollector(doc).WhereElementIsNotElementType().ToElements():
+            try:
+                if e.Category and e.CanBeHidden(v) and e.IsHidden(v) and e.Category.Id.Value not in (
+                        int(BuiltInCategory.OST_Walls), int(BuiltInCategory.OST_Doors), int(BuiltInCategory.OST_Windows)) \
+                        and e.CanBeHidden(nova):
+                    ocultas.Add(e.Id)
+            except Exception:
+                pass
+        if ocultas.Count:
+            nova.HideElements(ocultas)
+        # troca na prancha, mesmo lugar e mesmo tipo de título; a antiga fica guardada com outro nome
+        for vpid in FOLHA.GetAllViewports():
+            vp = doc.GetElement(vpid)
+            if vp.ViewId.Value == v.Id.Value:
+                centro, tipo = vp.GetBoxCenter(), vp.GetTypeId()
+                nome = v.Name
+                doc.Delete(vp.Id)
+                v.Name = nome + u" - ANTES DO ROBO"
+                nova.Name = nome
+                vp2 = Viewport.Create(doc, FOLHA.Id, nova.Id, centro)
+                vp2.ChangeTypeId(tipo)
+                break
+        RES["diag"].append(u"vista nova %d (plano a %.2f m); a antiga %d ficou fora da prancha" % (eid(nova), plano / M, eid(v)))
+        RES["vistas"] = [eid(nova)]
+        v = nova
+        RES["feito"].append(u"fachada lateral virada para o lado com janelas (afastamento lateral), sem cortar ambientes")
+    # 2. mostra paredes, portas e janelas que estavam ocultas nesta vista
+    mostrar = List[ElementId]()
+    for cat in (BuiltInCategory.OST_Walls, BuiltInCategory.OST_Doors, BuiltInCategory.OST_Windows):
+        for e in FilteredElementCollector(doc).OfCategory(cat).WhereElementIsNotElementType().ToElements():
+            try:
+                if e.IsHidden(v) and not any(k in N(e.Name) for k in POS):
+                    mostrar.Add(e.Id)
+            except Exception:
+                pass
+    if mostrar.Count:
+        v.UnhideElements(mostrar)
+        RES["feito"].append(u"%d parede(s)/porta(s)/janela(s) voltaram a aparecer" % mostrar.Count)
+    # 3. oculta o que é pós habite-se
+    ocultar = List[ElementId]()
+    desc = []                        # ambientes aprovados como descobertos: telhado em cima é pós habite-se
+    for r in FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).ToElements():
+        try:
+            if r.Area > 0 and "DESCOBERT" in N(r.get_Parameter(BuiltInParameter.ROOM_NAME).AsString()):
+                rb = r.get_BoundingBox(None)
+                if rb:
+                    desc.append(rb)
+        except Exception:
+            pass
+    for e in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_Roofs).WhereElementIsNotElementType().ToElements():
+        b = e.get_BoundingBox(None)
+        if b is None:
+            continue
+        cx, cy = (b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2
+        if any(rb.Min.X <= cx <= rb.Max.X and rb.Min.Y <= cy <= rb.Max.Y for rb in desc):
+            ocultar.Add(e.Id)
+    for e in FilteredElementCollector(doc, v.Id).WhereElementIsNotElementType().ToElements():
+        try:
+            if e.Category is None or not e.CanBeHidden(v):
+                continue
+            nm = N(e.Name)
+            cat = e.Category.Id.Value
+            if any(k in nm for k in POS) or any(cat == int(c) for c in CAT_POS):
+                ocultar.Add(e.Id)
+        except Exception:
+            pass
+    # 4. muros acima de 2,30 m fora da casa: ocultar e desenhar a linha do muro a 2,30 m, fechando na ponta
+    R2, O2 = v.RightDirection, v.Origin
+    def u(p):
+        return (p.X - O2.X) * R2.X + (p.Y - O2.Y) * R2.Y
+    casa_u = []
+    for r in FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).ToElements():
+        try:
+            if r.Area <= 0:
+                continue
+            nmr = N(r.get_Parameter(BuiltInParameter.ROOM_NAME).AsString())
+            if "DESCOBERT" in nmr or "PERMEAVEL" in nmr:
+                continue
+            rb = r.get_BoundingBox(None)
+            fl = sorted([eixo(rb.Min), eixo(rb.Max)])
+            if fl[1] < -1e8:
+                continue
+            casa_u.append(sorted([u(rb.Min), u(rb.Max)]))
+        except Exception:
+            pass
+    vis = set(e.Id.Value for e in FilteredElementCollector(doc, v.Id).OfClass(Wall).ToElements())
+    trechos = []
+    if casa_u:
+        c0, c1 = min(a for a, b in casa_u), max(b for a, b in casa_u)
+        for w in FilteredElementCollector(doc, v.Id).OfClass(Wall).ToElements():
+            b = w.get_BoundingBox(None)
+            if b is None or (b.Max.Z - b.Min.Z) <= 2.35 * M:
+                continue
+            cv = getattr(w.Location, "Curve", None)
+            if cv is None or abs(cv.Direction.DotProduct(R2)) < 0.95:
+                continue                                  # só muro paralelo à fachada
+            a, bb2 = sorted([u(b.Min), u(b.Max)])
+            meio = (a + bb2) / 2
+            if c0 + 0.05 * M < meio < c1 - 0.05 * M:
+                continue                                  # parede da casa
+            ocultar.Add(w.Id)
+            trechos.append((a, bb2, b.Min.Z))
+    if ocultar.Count:
+        v.HideElements(ocultar)
+        RES["feito"].append(u"%d elemento(s) pós habite-se ocultos (telhados sobre área descoberta, madeiramento, painéis, bordas, calhas, muros acima de 2,30 m)" % ocultar.Count)
+    if trechos:
+        def pt(uu, z):
+            return XYZ(O2.X + R2.X * uu, O2.Y + R2.Y * uu, z)
+        for lado in (-1, 1):
+            tt = [t for t in trechos if ((t[0] + t[1]) / 2 < c0) == (lado < 0)]
+            if not tt:
+                continue
+            a, b2 = min(t[0] for t in tt), max(t[1] for t in tt)
+            z0 = min(t[2] for t in tt)
+            z = z0 + 2.30 * M
+            doc.Create.NewDetailCurve(v, Line.CreateBound(pt(a, z), pt(b2, z)))
+            ponta = a if lado < 0 else b2
+            doc.Create.NewDetailCurve(v, Line.CreateBound(pt(ponta, z0), pt(ponta, z)))
+        RES["feito"].append(u"linha do muro a 2,30 m desenhada onde o muro foi ocultado")
+    RES["avisos"].append(u"fachada lateral refeita pelo robô: confira contra a planta")
+    return True
+try:
+    transacao(u"Correção prefeitura - fachada lateral de aprovação", fazer)
+    RES["mudou"] = True
+    RES["status"] = "CONFERIR"
+    RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+'''
+
+
+# ---- 11. texto de cobertura nos cortes (11/12) ------------------------------------------------------------------
+# Regra do dono: o texto da cobertura no corte é sempre "<tipo de telha> + LAJE". A telha vem do telhado visível
+# acima do texto no próprio corte; sem telhado visível, da seta de inclinação (MATERIAL) mais próxima.
+COBERTURA = r'''
+def telha_do_nome(nm):
+    nm = N(nm)
+    for k, t in ((u"FIBROCIMENTO", u"TELHA FIBROCIMENTO"), (u"CONCRETO", u"TELHA DE CONCRETO"),
+                 (u"CERAMIC", u"TELHA CERÂMICA"), (u"SANDUICHE", u"TELHA SANDUÍCHE"), (u"METALIC", u"TELHA METÁLICA"),
+                 (u"TERMOACUST", u"TELHA TERMOACÚSTICA")):
+        if k in nm:
+            return t
+    return None
+def setas():
+    out = []
+    for e in FilteredElementCollector(doc).OfClass(FamilyInstance).ToElements():
+        fn = N(e.Symbol.FamilyName)
+        if "SETA" in fn and "INCLIN" in fn:
+            p = e.LookupParameter("MATERIAL")
+            m = p.AsString() if p else None
+            if m and getattr(e.Location, "Point", None):
+                out.append((e.Location.Point, m))
+    return out
+def fazer():
+    cortes = [vv for vv in vistas_na_folha() if vv.ViewType == ViewType.Section]
+    if not cortes:
+        raise Falha(u"não achei corte na prancha")
+    st = setas()
+    for v in cortes:
+        R = v.RightDirection
+        def u(p):
+            return p.X * R.X + p.Y * R.Y
+        tel = []
+        for r in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_Roofs).WhereElementIsNotElementType().ToElements():
+            t = telha_do_nome(r.Name)
+            b = r.get_BoundingBox(None)
+            if t and b and "TELHADO" in N(r.Name):
+                a, c = sorted([u(b.Min), u(b.Max)])
+                tel.append((a, c, t))
+        alvo = [tn for tn in textos(v) if "ACABAMENTO" in N(tn.Text) or "LAJE" in N(tn.Text) or "TELHA" in N(tn.Text)]
+        if not alvo:
+            RES["avisos"].append(u"%s não tem texto de cobertura (tipo de telha + laje) — incluir à mão" % v.Name)
+            continue
+        RES["vistas"].append(eid(v))
+        for tn in alvo:
+            x = u(tn.Coord)
+            em = [t for a, c, t in tel if a - 0.1 * M <= x <= c + 0.1 * M]
+            if not em and tel:
+                em = [min(tel, key=lambda q: min(abs(q[0] - x), abs(q[1] - x)))[2]]
+            if not em and st:                       # sem telhado visível: seta de inclinação mais próxima na cobertura
+                m = min(st, key=lambda q: abs(u(q[0]) - x))[1]
+                em = [telha_do_nome(m) or (m if N(m).startswith("TELHA") else u"TELHA " + m)]
+            if not em:
+                RES["avisos"].append(u"não achei o tipo de telha para o texto %d do %s" % (eid(tn), v.Name))
+                continue
+            novo = em[0] + u" + LAJE"
+            velho = tn.Text.strip()
+            if N(velho) == N(novo):
+                RES["feito"].append(u"%s: texto %d já dizia %s" % (v.Name, eid(tn), novo))
+                continue
+            tn.Text = novo
+            RES["feito"].append(u"%s: '%s' → '%s'" % (v.Name, velho, novo))
+    return True
+try:
+    transacao(u"Correção prefeitura - texto de cobertura nos cortes", fazer)
+    RES["mudou"] = any(u"→" in f for f in RES["feito"])
+    RES["status"] = "CONFERIR" if RES["avisos"] else ("FEITO" if RES["feito"] else "FALHOU")
+    RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+'''
+
+
 CODIGO = {"caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "trocar_texto": TEXTO, "data_prancha": DATA, "seta_inclinacao_calcada": SETA,
-          "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA}
+          "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA, "representante_legal_carimbo": CARIMBO,
+          "piso_tatil_centro": PISO, "fachada_lateral_aprovacao": FACHADA,
+          "texto_corte_cobertura": COBERTURA}
 
 
 def montar(rotina: str, params: dict) -> str:
@@ -1220,10 +1933,19 @@ def ler_res(resposta: dict) -> dict:
 
 
 def rodar(revit, rotina: str, params: dict, folha: int, pedido: str = "", saida: pathlib.Path | None = None,
-          cfg: dict | None = None) -> dict:
+          cfg: dict | None = None, ped: dict | None = None, representante=None) -> dict:
     """Roda UMA rotina e devolve o item do relatório (pedido, status, feito, motivo, rotina, imagens, mudou)."""
     cfg = cfg or {}
     p = limpar_params(rotina, params)
+    if rotina == "representante_legal_carimbo":
+        try:
+            rep = (representante or representante_da_obra)((ped or {}).get("obra_id") or "", cfg)
+        except Exception as e:
+            rep = {"erro": "não consegui ler o cadastro de proprietários (%s)" % type(e).__name__}
+        if not rep.get("nome") or not rep.get("cpf"):
+            return {"pedido": pedido, "rotina": rotina, "status": "CONFERIR", "mudou": False, "imagens": [],
+                    "motivo": rep.get("erro") or "o cadastro do proprietário não tem REPRESENTANTE NOME e CPF — preencher no portal"}
+        p.update(nome=rep["nome"], cpf=rep["cpf"])
     if rotina == "caixa_recarga_volume":
         padrao = cfg.get("caixa_recarga") or {}
         calc = caixa_recarga(float(p.get("diametro") or padrao.get("diametro") or 0.80), p.get("altura"),
@@ -1263,6 +1985,37 @@ def rodar(revit, rotina: str, params: dict, folha: int, pedido: str = "", saida:
     return item
 
 
+def representante_da_obra(obra_id: str, cfg: dict, urlopen=None) -> dict:
+    """{nome, cpf} do representante legal do proprietário da obra: página da obra › PROPRIETÁRIO (CADASTRO) ›
+    REPRESENTANTE NOME / REPRESENTANTE CPF (o mesmo cadastro que o portal mostra em Obras). Nunca vai para log."""
+    import urllib.request
+    urlopen = urlopen or urllib.request.urlopen
+    tok_arq = cfg.get("_notion_arq")
+    if not obra_id or not tok_arq or not pathlib.Path(tok_arq).exists():
+        return {"erro": "sem a obra do pedido ou sem a chave do Notion no servidor"}
+    tok = pathlib.Path(tok_arq).read_text(encoding="utf-8").strip()
+
+    def get(pid):
+        req = urllib.request.Request("https://api.notion.com/v1/pages/" + pid, headers={
+            "Authorization": "Bearer " + tok, "Notion-Version": "2022-06-28"})
+        with urlopen(req, timeout=60) as r:
+            return json.loads(r.read().decode("utf-8")).get("properties") or {}
+
+    def txt(pp):
+        if not pp:
+            return ""
+        v = pp.get(pp.get("type")) or []
+        if pp.get("type") in ("title", "rich_text"):
+            return "".join(x.get("plain_text", "") for x in v).strip()
+        return ""
+    obra = get(obra_id)
+    rel = (obra.get("PROPRIETÁRIO (CADASTRO)") or {}).get("relation") or []
+    if not rel:
+        return {"erro": "a obra não está ligada a um proprietário do cadastro (PROPRIETÁRIO (CADASTRO))"}
+    cad = get(rel[0]["id"])
+    return {"nome": txt(cad.get("REPRESENTANTE NOME")), "cpf": txt(cad.get("REPRESENTANTE CPF"))}
+
+
 # --------------------------------------------------------------------------------------------- plano da IA
 FERRAMENTA_PLANO = {
     "name": "plano",
@@ -1287,7 +2040,8 @@ def instrucoes_plano(obra: str, prefeitura: str) -> str:
             "do despacho na ordem:\n"
             "- acao ROTINA + rotina + params, quando o item é exatamente um destes casos:\n%s\n"
             "- acao NAO_E_PROJETO para item de documento (ART/RRT, taxa, assinatura, procuração, certidão, "
-            "requerimento, observação sobre assinatura no carimbo);\n"
+            "requerimento, observação sobre assinatura no carimbo) — mas indicar NOME e CPF do responsável/"
+            "representante legal no carimbo é projeto: rotina representante_legal_carimbo;\n"
             "- acao SEM_ROTINA para item de projeto que não se encaixa em nenhuma rotina (a equipe faz à mão).\n"
             "Um item do despacho que pede duas coisas resolvidas pela MESMA rotina (ex.: altura da caixa no detalhe e "
             "no memorial) vira uma linha por item, as duas com a mesma rotina. Não invente parâmetro: use só o que o "
