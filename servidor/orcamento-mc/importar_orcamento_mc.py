@@ -72,9 +72,22 @@ class Importacao:
                 self.log("aviso: não consegui cancelar a importação %s: %s" % (self.sessao, str(e)[:200]))
 
     def achar_no_catalogo(self, kind: str, cod: str, nome: str) -> dict | None:
-        for termo in (cod, nome[:60]):
-            r = self.cmd("search-planning-import-catalog-items", {"sessionId": self.sessao, "kind": kind, "term": termo, "limit": 20})
-            it = next((i for i in r.get("items") or [] if str(i.get("code") or "") == cod), None)
+        """02/12/2026 (MACEIO QD 129 LT 71A): a busca do MC recusa termo com menos de 2 letras (HTTP 400 "Too small:
+        expected string to have >=2 characters") — e os insumos AREIA Fina/Grossa/Média e BRITA 0/1 têm código de 1
+        dígito (1, 2, 4, 5, 7). A recusa derrubava a importação inteira. Agora termo curto não vai para a busca (o item
+        é achado pelo nome e conferido pelo código) e uma busca recusada só passa para o termo seguinte."""
+        cod = str(cod or "").strip()
+        termos = []
+        for t in (cod, str(nome or "").strip()[:60]):
+            if len(t) >= 2 and t not in termos:
+                termos.append(t)
+        for termo in termos:
+            try:
+                r = self.cmd("search-planning-import-catalog-items", {"sessionId": self.sessao, "kind": kind, "term": termo, "limit": 20})
+            except ErroImportacao as e:
+                self.log("aviso: busca no catálogo por %r recusada (%s) — tento o próximo termo" % (termo, str(e)[:160]))
+                continue
+            it = next((i for i in r.get("items") or [] if str(i.get("code") or "").strip() == cod), None)
             if it:
                 return it
         return None
