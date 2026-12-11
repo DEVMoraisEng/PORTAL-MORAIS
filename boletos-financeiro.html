@@ -120,8 +120,8 @@ details.tab summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--
 <script src="boletos-financeiro.js?v=4"></script>
 <script>
 if (window.top !== window) {   /* 09/11: dentro da aba do Escritório, o login abre na janela inteira, não no quadro */
-  window.sair = function () { try { localStorage.removeItem("morais_sessao"); sessionStorage.removeItem("morais_sessao"); } catch (e) {} top.location.href = "login.html"; };
-  window.irParaLogin = window.sair;
+  window.sair = function () { try { localStorage.removeItem("morais_sessao"); sessionStorage.removeItem("morais_sessao"); } catch (e) {} top.location.href = (location.hostname === "portal.moraisengenhariaeconstrucao.com") ? "/cdn-cgi/access/logout" : "login.html"; };
+  window.irParaLogin = function () { try { localStorage.removeItem("morais_sessao"); sessionStorage.removeItem("morais_sessao"); } catch (e) {} top.location.href = "login.html"; };
 }
 const S = exigirSessao();
 const $ = id => document.getElementById(id);

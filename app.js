@@ -98,7 +98,10 @@ const CPRE  = "morais_cache_v2_";
 
 /* ---------- sessão ---------- */
 function sessao(){ try{ return JSON.parse(localStorage.getItem(KEY)||sessionStorage.getItem(KEY)||"null"); }catch(e){ return null; } }
-function sair(){ localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); location.href = LOGIN; }
+/* 11/12/26 — no endereço novo, o login.html entra sozinho com o crachá da Cloudflare (/api/sessao).
+   Só apagar a sessão daqui religava a pessoa no mesmo usuário: Sair precisa encerrar o crachá também. */
+const SAIR_CLOUDFLARE = "/cdn-cgi/access/logout";
+function sair(){ localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); location.href = (location.hostname === "portal.moraisengenhariaeconstrucao.com") ? SAIR_CLOUDFLARE : LOGIN; }
 /* 01/10/26 — SESSÃO VENCIDA. O token vale 30 dias a partir do login, mas a leitura vem do dist/
    (sem passar pelo servidor): quem só olhava nunca percebia que tinha vencido, e a primeira gravação
    voltava "sessão expirada". Agora: (1) o servidor devolve um token novo (tokenNovo) faltando menos
