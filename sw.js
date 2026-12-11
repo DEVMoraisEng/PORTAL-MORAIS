@@ -189,6 +189,8 @@ self.addEventListener("fetch", e=>{
   const url=new URL(req.url);
   if(url.origin!==self.location.origin) return;          // Apps Script, fontes: passa direto
   if(url.pathname.includes("/dist/")) return;            // dado vivo: sempre da rede
+  // 11/12/26: o mesmo dado lido do banco (app.js, LER DO BANCO) também: sem cópia aqui e sem resposta velha "online"
+  if(/^\/api\/(portal|vendas|base)\//.test(url.pathname)) return;
   // resto: rede primeiro, cache como rede de segurança
   /* 07/11/26 — página (.html / navegação) sempre CONFERIDA no servidor (cache:"no-cache", 304 barato): o cache
      HTTP do GitHub Pages (10 min) fazia o "rede primeiro" devolver a versão velha logo depois de publicar. */

@@ -269,10 +269,16 @@ async function fetchDist(url){
 }
 async function lerEstatico(arquivo, chaveCache){
   try{
-    // cache-busting leve: o Pages serve com cache agressivo e seguraria dado velho
-    const r=await fetchDist("dist/"+arquivo+"?v="+Math.floor(Date.now()/60000));
-    if(!r.ok) throw new Error("HTTP "+r.status);
-    const j=await r.json();
+    let j=null;
+    // 11/12/26: no endereço novo, com a chave da tela ligada, o mesmo JSON vem do banco (ver LER DO BANCO abaixo)
+    try{ j=await lerDoBanco(arquivo); }
+    catch(eb){ j=null; console.warn("[portal] banco indisponível, lendo o arquivo", arquivo, eb&&eb.message); }
+    if(!j){
+      // cache-busting leve: o Pages serve com cache agressivo e seguraria dado velho
+      const r=await fetchDist("dist/"+arquivo+"?v="+Math.floor(Date.now()/60000));
+      if(!r.ok) throw new Error("HTTP "+r.status);
+      j=await r.json();
+    }
     if(chaveCache) cacheSet(chaveCache, j);
     return Object.assign({online:true}, j);
   }catch(e){
@@ -280,6 +286,126 @@ async function lerEstatico(arquivo, chaveCache){
     if(e.loginVencido) return { online:navigator.onLine, ok:false, loginVencido:true, erro:"LOGIN_VENCIDO" };
     return { online:navigator.onLine, ok:false, erro: navigator.onLine ? "SEM_DADOS_PUBLICADOS" : "OFFLINE_SEM_CACHE" };
   }
+}
+
+/* ---------- LER DO BANCO (11/12/26, mesmo molde das RAS) ----------
+   No endereço novo, a TELA pergunta ao Worker portal-api se já deve ler do banco (espelho do Notion no Supabase)
+   em vez do dist/. Quem decide é o servidor: GET /api/portal/<tela>/modo -> { modo, usarNovo } (usarNovo = "novo",
+   ou "teste" com ADM/MASTER no token assinado). Só com usarNovo === true, e só para arquivo que tem conversor em
+   BANCO_DIST, busca a rota do banco e monta o MESMO JSON do dist/. Qualquer erro, demora ou formato estranho: lê o
+   dist/ de sempre (e dali o cache, como antes). No github.io: só o dist/. O token vai no cabeçalho X-Sessao, nunca
+   na URL. Arquivo sem conversor nem pergunta o modo. */
+const HOST_NOVO_PORTAL = "portal.moraisengenhariaeconstrucao.com";
+const TEMPO_BANCO = 8000;               // banco lento não pode segurar a tela: cai no dist/
+const BANCO_DIST = {
+  // mesmo JSON do dist/vendas.json, montado no Worker (worker/src/vendas.js, equivalência testada lá)
+  "vendas.json":     { url: "/api/vendas/dados",    montar: vendasDoBanco },
+  // base DOCUMENTOS OBRAS pela leitura genérica; o formato do fetch_vendas.py é montado aqui
+  "documentos.json": { url: "/api/base/documentos", montar: documentosDoBanco },
+};
+let _modoTela = null;                   // uma pergunta de modo por carregamento da página
+function telaPortal(){
+  const t = (String(location.pathname||"").split("/").pop()||"index.html").replace(/\.html$/,"") || "index";
+  return /^[a-z0-9-]{1,40}$/.test(t) ? t : "";
+}
+async function apiPortal(url, tok){
+  const ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  const t = ctl ? setTimeout(() => ctl.abort(), TEMPO_BANCO) : 0;
+  try{
+    const r = await fetch(url, { headers: { "X-Sessao": tok }, credentials: "same-origin", cache: "no-store",
+                                 redirect: "manual", signal: ctl ? ctl.signal : undefined });
+    if(!r || !r.ok) throw new Error("api " + (r && r.status));
+    return await r.json();
+  } finally { if(t) clearTimeout(t); }
+}
+async function lerDoBanco(arquivo){
+  const conv = Object.prototype.hasOwnProperty.call(BANCO_DIST, arquivo) ? BANCO_DIST[arquivo] : null;
+  if(!conv || location.hostname !== HOST_NOVO_PORTAL) return null;
+  const tela = telaPortal(); if(!tela) return null;
+  const s = sessao(); const tok = s && s.token; if(!tok) return null;
+  if(!_modoTela) _modoTela = apiPortal("/api/portal/" + tela + "/modo", tok).catch(() => null);
+  const m = await _modoTela;
+  if(!m || m.usarNovo !== true) return null;
+  return conv.montar(await apiPortal(conv.url, tok));      // formato estranho: exceção -> dist/
+}
+function vendasDoBanco(d){
+  if(!d || d.ok !== true || !Array.isArray(d.vendas)) throw new Error("formato vendas");
+  return d;
+}
+/* norm() do fetch_vendas.py: some º ª °, tira acento, maiúsculas, espaços colapsados. */
+function normPy(s){
+  return String(s == null ? "" : s).replace(/[ºª°]/g, "").normalize("NFD").replace(/\p{Mn}/gu, "")
+    .toUpperCase().split(/\s+/).filter(Boolean).join(" ");
+}
+/* sorted() do Python compara por ponto de código */
+function porCodigoPy(a, b){
+  const x = Array.from(a, c => c.codePointAt(0)), y = Array.from(b, c => c.codePointAt(0));
+  for(let i = 0; i < Math.min(x.length, y.length); i++) if(x[i] !== y[i]) return x[i] - y[i];
+  return x.length - y.length;
+}
+/* valor() do fetch_vendas.py aplicado ao valor JÁ simplificado do espelho, reconhecido pelo formato (a leitura
+   genérica não traz o tipo da coluna): data {start,end} -> start; pessoas -> nomes; anexos -> {name,url};
+   relation -> ids com hífen (o Python troca pelo título da página ligada: o documentos.json não usa relation). */
+function valorPy(v){
+  const obj = x => x !== null && typeof x === "object" && !Array.isArray(x);
+  if(v === undefined || v === null) return null;
+  if(Array.isArray(v)){
+    if(v.length && v.every(x => typeof x === "string" && /^[0-9a-f]{32}$/.test(x)))
+      return v.map(x => x.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5"));
+    if(v.length && v.every(x => obj(x) && "nome" in x && "url" in x)) return v.map(f => ({ name: f.nome ?? null, url: f.url ?? null }));
+    if(v.length && v.every(x => obj(x) && "id" in x && "nome" in x)) return v.map(u => u.nome || u.id || null);
+    return v.map(valorPy);
+  }
+  if(obj(v)) return ("start" in v && "end" in v) ? (v.start ?? null) : null;
+  return v;
+}
+/* "x or padrão" do Python: None, False, 0, "", [] e {} são falsos */
+function ouPy(v, padrao){
+  const falso = v == null || v === false || v === 0 || v === "" ||
+                (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
+  return falso ? padrao : v;
+}
+/* dist/documentos.json a partir de GET /api/base/documentos: mesma regra do fetch_vendas.py (bloco DOCUMENTOS). */
+function documentosDoBanco(d){
+  if(!d || d.ok !== true || !Array.isArray(d.paginas)) throw new Error("formato documentos");
+  const t = d.ultima_varredura ? new Date(d.ultima_varredura) : null;
+  if(!t || isNaN(t)) throw new Error("documentos sem ultima_varredura");
+  // colunas: as que aparecem nas páginas, na ordem do montar_schema (norm), para o achar() escolher igual
+  const nomes = [];
+  d.paginas.forEach(p => Object.keys((p && p.props) || {}).forEach(n => { if(nomes.indexOf(n) < 0) nomes.push(n); }));
+  const cn = nomes.map(n => [n, normPy(n)]).sort((a, b) => porCodigoPy(a[1], b[1]));
+  const achar = (...frags) => { for(const f of frags){ const alvo = normPy(f); for(const [real, n] of cn) if(n.indexOf(alvo) >= 0) return real; } return null; };
+  const c = {
+    end: achar("ENDERECO", "OBRA", "NOME"), hab: achar("APROVOU HABITE", "HABITE"), obr: achar("OBRA INICIADA", "OBRA INCIADA"),
+    ncasas: achar("N DE CASAS", "NO DE CASAS", "N. DE CASAS", "NUMERO DE CASAS", "QUANTIDADE DE CASAS",
+                  "QTD DE CASAS", "QTD CASAS", "CASAS COMPORTADAS", "N CASAS"),
+    cota: achar("COTA DA EMPRESA", "COTA EMPRESA", "COTA"),
+    dini: achar("DATA DE INICIO DA OBRA", "DATA INICIO DA OBRA", "INICIO DA OBRA"),
+    daq: achar("DATA DE AQUISICAO DO LOTE", "DATA AQUISICAO DO LOTE", "AQUISICAO DO LOTE", "AQUISICAO LOTE"),
+    impl: achar("IMPLANTACAO"), cert: achar("DATA DAS CERTIDOES", "DATA CERTIDOES", "CERTIDOES"),
+    setor: achar("SETOR"), fim: achar("OBRA FINALIZADA?", "OBRA FINALIZADA"),
+    dhab: achar("DATA DE APROVACAO DO HABITE-SE", "DATA DE APROVACAO DO HABITE", "DATA APROVACAO HABITE",
+                "DATA DO HABITE", "DATA HABITE", "APROVACAO DO HABITE"),
+  };
+  const docs = {}, lista = [];
+  for(const p of d.paginas){
+    const props = (p && p.props) || {};
+    const pega = col => (col && Object.prototype.hasOwnProperty.call(props, col)) ? valorPy(props[col]) : null;
+    const end = pega(c.end);
+    if(!ouPy(end, null)) continue;
+    const habite = pega(c.hab), obraIniciada = pega(c.obr), cota = pega(c.cota);
+    docs[normPy(end)] = { habite: habite, obra_iniciada: obraIniciada };
+    lista.push({
+      id: p.id, endereco: end, n_casas: ouPy(pega(c.ncasas), 1), cota_empresa: cota !== null ? cota : 1.0,
+      data_inicio_obra: pega(c.dini), data_aquisicao_lote: pega(c.daq), obra_iniciada: obraIniciada,
+      implantacao: pega(c.impl), data_certidoes: pega(c.cert), setor: pega(c.setor), habite: habite,
+      data_habite: pega(c.dhab), obra_finalizada: pega(c.fim),
+    });
+  }
+  return { ok: true, total: Object.keys(docs).length, docs: docs, lista: lista,
+           colunas: { endereco: c.end, habite: c.hab, obra_iniciada: c.obr, setor: c.setor, obra_finalizada: c.fim,
+                      n_casas: c.ncasas, data_habite: c.dhab },
+           updated_at: t.toISOString().slice(0, 19) };   // UTC sem fuso, como o time.gmtime do gerador
 }
 
 /* ---------- LEITURA ESTÁTICA "instantânea" (stale-while-revalidate) ----------

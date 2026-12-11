@@ -1,0 +1,645 @@
+{
+ "_origem": "Formato cru da API do Notion (GET /databases/<id> e POST /databases/<id>/query), feito a mão para o teste de equivalência do documentos.json. Sem dado real.",
+ "schema": {
+  "SUBSETOR": {
+   "type": "select",
+   "select": {
+    "options": [
+     {
+      "name": "A"
+     }
+    ]
+   }
+  },
+  "ENDEREÇO": {
+   "type": "title",
+   "title": {}
+  },
+  "APROVOU HABITE-SE?": {
+   "type": "select",
+   "select": {
+    "options": [
+     {
+      "name": "SIM"
+     },
+     {
+      "name": "NÃO"
+     }
+    ]
+   }
+  },
+  "OBRA INICIADA?": {
+   "type": "checkbox",
+   "checkbox": {}
+  },
+  "Nº DE CASAS": {
+   "type": "number",
+   "number": {}
+  },
+  "COTA DA EMPRESA": {
+   "type": "number",
+   "number": {}
+  },
+  "DATA DE INÍCIO DA OBRA": {
+   "type": "date",
+   "date": {}
+  },
+  "DATA DE AQUISIÇÃO DO LOTE": {
+   "type": "date",
+   "date": {}
+  },
+  "IMPLANTAÇÃO": {
+   "type": "select",
+   "select": {
+    "options": [
+     {
+      "name": "OK"
+     }
+    ]
+   }
+  },
+  "DATA DAS CERTIDÕES": {
+   "type": "date",
+   "date": {}
+  },
+  "SETOR": {
+   "type": "select",
+   "select": {
+    "options": [
+     {
+      "name": "TERRABELA CERRADO"
+     },
+     {
+      "name": "IPANEMA"
+     }
+    ]
+   }
+  },
+  "OBRA FINALIZADA?": {
+   "type": "select",
+   "select": {
+    "options": [
+     {
+      "name": "SIM"
+     },
+     {
+      "name": "NÃO"
+     }
+    ]
+   }
+  },
+  "DATA DE APROVAÇÃO DO HABITE-SE": {
+   "type": "date",
+   "date": {}
+  },
+  "OBSERVAÇÕES": {
+   "type": "rich_text",
+   "rich_text": {}
+  },
+  "CPF/CNPJ": {
+   "type": "rich_text",
+   "rich_text": {}
+  },
+  "ANEXOS": {
+   "type": "files",
+   "files": {}
+  },
+  "OBRA-AUTO": {
+   "type": "relation",
+   "relation": {}
+  },
+  "RESPONSÁVEL": {
+   "type": "people",
+   "people": {}
+  }
+ },
+ "paginas": [
+  {
+   "object": "page",
+   "id": "11111111-2222-3333-4444-555555555551",
+   "created_time": "2026-01-01T00:00:00.000Z",
+   "last_edited_time": "2026-12-10T10:00:00.000Z",
+   "archived": false,
+   "properties": {
+    "SUBSETOR": {
+     "type": "select",
+     "select": {
+      "name": "QUADRA 0"
+     }
+    },
+    "ENDEREÇO": {
+     "type": "title",
+     "title": [
+      {
+       "plain_text": "TB 18 QD 49 LT 31"
+      }
+     ]
+    },
+    "APROVOU HABITE-SE?": {
+     "type": "select",
+     "select": {
+      "name": "SIM"
+     }
+    },
+    "OBRA INICIADA?": {
+     "type": "checkbox",
+     "checkbox": true
+    },
+    "Nº DE CASAS": {
+     "type": "number",
+     "number": 2
+    },
+    "COTA DA EMPRESA": {
+     "type": "number",
+     "number": 0.5
+    },
+    "DATA DE INÍCIO DA OBRA": {
+     "type": "date",
+     "date": {
+      "start": "2026-03-01",
+      "end": null,
+      "time_zone": null
+     }
+    },
+    "DATA DE AQUISIÇÃO DO LOTE": {
+     "type": "date",
+     "date": {
+      "start": "2025-11-10T10:00:00.000-03:00",
+      "end": null,
+      "time_zone": null
+     }
+    },
+    "IMPLANTAÇÃO": {
+     "type": "select",
+     "select": {
+      "name": "OK"
+     }
+    },
+    "DATA DAS CERTIDÕES": {
+     "type": "date",
+     "date": null
+    },
+    "SETOR": {
+     "type": "select",
+     "select": {
+      "name": "TERRABELA CERRADO"
+     }
+    },
+    "OBRA FINALIZADA?": {
+     "type": "select",
+     "select": {
+      "name": "NÃO"
+     }
+    },
+    "DATA DE APROVAÇÃO DO HABITE-SE": {
+     "type": "date",
+     "date": {
+      "start": "2026-10-01",
+      "end": null,
+      "time_zone": null
+     }
+    },
+    "OBSERVAÇÕES": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "obs 1"
+      }
+     ]
+    },
+    "CPF/CNPJ": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "12.345.678/0001-00"
+      }
+     ]
+    },
+    "ANEXOS": {
+     "type": "files",
+     "files": [
+      {
+       "name": "planta.pdf",
+       "type": "external",
+       "external": {
+        "url": "https://ex.invalid/planta.pdf"
+       }
+      }
+     ]
+    },
+    "OBRA-AUTO": {
+     "type": "relation",
+     "relation": [
+      {
+       "id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+      }
+     ],
+     "has_more": false
+    },
+    "RESPONSÁVEL": {
+     "type": "people",
+     "people": [
+      {
+       "object": "user",
+       "id": "u-0",
+       "name": "Fulano"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "object": "page",
+   "id": "21111111-2222-3333-4444-555555555552",
+   "created_time": "2026-02-01T00:00:00.000Z",
+   "last_edited_time": "2026-12-10T10:00:00.000Z",
+   "archived": false,
+   "properties": {
+    "SUBSETOR": {
+     "type": "select",
+     "select": {
+      "name": "QUADRA 1"
+     }
+    },
+    "ENDEREÇO": {
+     "type": "title",
+     "title": [
+      {
+       "plain_text": "IPANEMA Qd 2 Lt 5"
+      }
+     ]
+    },
+    "APROVOU HABITE-SE?": {
+     "type": "select",
+     "select": null
+    },
+    "OBRA INICIADA?": {
+     "type": "checkbox",
+     "checkbox": false
+    },
+    "Nº DE CASAS": {
+     "type": "number",
+     "number": null
+    },
+    "COTA DA EMPRESA": {
+     "type": "number",
+     "number": null
+    },
+    "DATA DE INÍCIO DA OBRA": {
+     "type": "date",
+     "date": null
+    },
+    "DATA DE AQUISIÇÃO DO LOTE": {
+     "type": "date",
+     "date": null
+    },
+    "IMPLANTAÇÃO": {
+     "type": "select",
+     "select": null
+    },
+    "DATA DAS CERTIDÕES": {
+     "type": "date",
+     "date": {
+      "start": "2026-02-02",
+      "end": null,
+      "time_zone": null
+     }
+    },
+    "SETOR": {
+     "type": "select",
+     "select": null
+    },
+    "OBRA FINALIZADA?": {
+     "type": "select",
+     "select": null
+    },
+    "DATA DE APROVAÇÃO DO HABITE-SE": {
+     "type": "date",
+     "date": null
+    },
+    "OBSERVAÇÕES": {
+     "type": "rich_text",
+     "rich_text": []
+    },
+    "CPF/CNPJ": {
+     "type": "rich_text",
+     "rich_text": []
+    },
+    "ANEXOS": {
+     "type": "files",
+     "files": []
+    },
+    "OBRA-AUTO": {
+     "type": "relation",
+     "relation": [],
+     "has_more": false
+    },
+    "RESPONSÁVEL": {
+     "type": "people",
+     "people": []
+    }
+   }
+  },
+  {
+   "object": "page",
+   "id": "31111111-2222-3333-4444-555555555553",
+   "created_time": "2026-03-01T00:00:00.000Z",
+   "last_edited_time": "2026-12-10T10:00:00.000Z",
+   "archived": false,
+   "properties": {
+    "SUBSETOR": {
+     "type": "select",
+     "select": {
+      "name": "QUADRA 2"
+     }
+    },
+    "ENDEREÇO": {
+     "type": "title",
+     "title": []
+    },
+    "APROVOU HABITE-SE?": {
+     "type": "select",
+     "select": {
+      "name": "SIM"
+     }
+    },
+    "OBRA INICIADA?": {
+     "type": "checkbox",
+     "checkbox": true
+    },
+    "Nº DE CASAS": {
+     "type": "number",
+     "number": 3
+    },
+    "COTA DA EMPRESA": {
+     "type": "number",
+     "number": 1
+    },
+    "DATA DE INÍCIO DA OBRA": {
+     "type": "date",
+     "date": {
+      "start": "2026-01-01",
+      "end": null,
+      "time_zone": null
+     }
+    },
+    "DATA DE AQUISIÇÃO DO LOTE": {
+     "type": "date",
+     "date": null
+    },
+    "IMPLANTAÇÃO": {
+     "type": "select",
+     "select": null
+    },
+    "DATA DAS CERTIDÕES": {
+     "type": "date",
+     "date": null
+    },
+    "SETOR": {
+     "type": "select",
+     "select": {
+      "name": "IPANEMA"
+     }
+    },
+    "OBRA FINALIZADA?": {
+     "type": "select",
+     "select": null
+    },
+    "DATA DE APROVAÇÃO DO HABITE-SE": {
+     "type": "date",
+     "date": null
+    },
+    "OBSERVAÇÕES": {
+     "type": "rich_text",
+     "rich_text": [
+      {
+       "plain_text": "sem endereço"
+      }
+     ]
+    },
+    "CPF/CNPJ": {
+     "type": "rich_text",
+     "rich_text": []
+    },
+    "ANEXOS": {
+     "type": "files",
+     "files": []
+    },
+    "OBRA-AUTO": {
+     "type": "relation",
+     "relation": [],
+     "has_more": false
+    },
+    "RESPONSÁVEL": {
+     "type": "people",
+     "people": []
+    }
+   }
+  },
+  {
+   "object": "page",
+   "id": "41111111-2222-3333-4444-555555555554",
+   "created_time": "2026-04-01T00:00:00.000Z",
+   "last_edited_time": "2026-12-10T10:00:00.000Z",
+   "archived": false,
+   "properties": {
+    "SUBSETOR": {
+     "type": "select",
+     "select": {
+      "name": "QUADRA 3"
+     }
+    },
+    "ENDEREÇO": {
+     "type": "title",
+     "title": [
+      {
+       "plain_text": "tb 18 qd 49 lt 31 "
+      }
+     ]
+    },
+    "APROVOU HABITE-SE?": {
+     "type": "select",
+     "select": {
+      "name": "NÃO"
+     }
+    },
+    "OBRA INICIADA?": {
+     "type": "checkbox",
+     "checkbox": false
+    },
+    "Nº DE CASAS": {
+     "type": "number",
+     "number": 0
+    },
+    "COTA DA EMPRESA": {
+     "type": "number",
+     "number": 0
+    },
+    "DATA DE INÍCIO DA OBRA": {
+     "type": "date",
+     "date": null
+    },
+    "DATA DE AQUISIÇÃO DO LOTE": {
+     "type": "date",
+     "date": null
+    },
+    "IMPLANTAÇÃO": {
+     "type": "select",
+     "select": null
+    },
+    "DATA DAS CERTIDÕES": {
+     "type": "date",
+     "date": null
+    },
+    "SETOR": {
+     "type": "select",
+     "select": null
+    },
+    "OBRA FINALIZADA?": {
+     "type": "select",
+     "select": {
+      "name": "SIM"
+     }
+    },
+    "DATA DE APROVAÇÃO DO HABITE-SE": {
+     "type": "date",
+     "date": null
+    },
+    "OBSERVAÇÕES": {
+     "type": "rich_text",
+     "rich_text": []
+    },
+    "CPF/CNPJ": {
+     "type": "rich_text",
+     "rich_text": []
+    },
+    "ANEXOS": {
+     "type": "files",
+     "files": []
+    },
+    "OBRA-AUTO": {
+     "type": "relation",
+     "relation": [],
+     "has_more": false
+    },
+    "RESPONSÁVEL": {
+     "type": "people",
+     "people": []
+    }
+   }
+  },
+  {
+   "object": "page",
+   "id": "51111111-2222-3333-4444-555555555555",
+   "created_time": "2026-05-01T00:00:00.000Z",
+   "last_edited_time": "2026-12-10T10:00:00.000Z",
+   "archived": false,
+   "properties": {
+    "SUBSETOR": {
+     "type": "select",
+     "select": {
+      "name": "QUADRA 4"
+     }
+    },
+    "ENDEREÇO": {
+     "type": "title",
+     "title": [
+      {
+       "plain_text": "ACRÓPOLE 1"
+      }
+     ]
+    },
+    "APROVOU HABITE-SE?": {
+     "type": "select",
+     "select": null
+    },
+    "OBRA INICIADA?": {
+     "type": "checkbox",
+     "checkbox": true
+    },
+    "Nº DE CASAS": {
+     "type": "number",
+     "number": 4
+    },
+    "COTA DA EMPRESA": {
+     "type": "number",
+     "number": 0
+    },
+    "DATA DE INÍCIO DA OBRA": {
+     "type": "date",
+     "date": {
+      "start": "2026-05-05",
+      "end": null,
+      "time_zone": null
+     }
+    },
+    "DATA DE AQUISIÇÃO DO LOTE": {
+     "type": "date",
+     "date": null
+    },
+    "IMPLANTAÇÃO": {
+     "type": "select",
+     "select": {
+      "name": "OK"
+     }
+    },
+    "DATA DAS CERTIDÕES": {
+     "type": "date",
+     "date": null
+    },
+    "SETOR": {
+     "type": "select",
+     "select": {
+      "name": "ACROPOLE"
+     }
+    },
+    "OBRA FINALIZADA?": {
+     "type": "select",
+     "select": {
+      "name": "SIM"
+     }
+    },
+    "DATA DE APROVAÇÃO DO HABITE-SE": {
+     "type": "date",
+     "date": {
+      "start": "2026-06-06",
+      "end": null,
+      "time_zone": null
+     }
+    },
+    "OBSERVAÇÕES": {
+     "type": "rich_text",
+     "rich_text": []
+    },
+    "CPF/CNPJ": {
+     "type": "rich_text",
+     "rich_text": []
+    },
+    "ANEXOS": {
+     "type": "files",
+     "files": []
+    },
+    "OBRA-AUTO": {
+     "type": "relation",
+     "relation": [],
+     "has_more": false
+    },
+    "RESPONSÁVEL": {
+     "type": "people",
+     "people": [
+      {
+       "object": "user",
+       "id": "u-0",
+       "name": "Beltrano"
+      },
+      {
+       "object": "user",
+       "id": "u-1",
+       "name": "Ciclano"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

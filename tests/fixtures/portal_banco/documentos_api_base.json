@@ -1,0 +1,168 @@
+{
+ "_origem": "Resposta de GET /api/base/documentos gerada de documentos_notion.json pelo código do PORTAL-API (main bb07b68): worker/src/simplificar.js (espelho) + worker/src/base.js montarBase (piso igual ao SQL 0006). Não editar à mão.",
+ "resposta": {
+  "ok": true,
+  "apelido": "documentos",
+  "total": 5,
+  "ultima_varredura": "2026-12-10T13:04:05.123456+00:00",
+  "paginas": [
+   {
+    "id": "11111111-2222-3333-4444-555555555551",
+    "editado_em": "2026-12-10T10:00:00.000Z",
+    "props": {
+     "SUBSETOR": "QUADRA 0",
+     "ENDEREÇO": "TB 18 QD 49 LT 31",
+     "APROVOU HABITE-SE?": "SIM",
+     "OBRA INICIADA?": true,
+     "Nº DE CASAS": 2,
+     "COTA DA EMPRESA": 0.5,
+     "DATA DE INÍCIO DA OBRA": {
+      "start": "2026-03-01",
+      "end": null
+     },
+     "DATA DE AQUISIÇÃO DO LOTE": {
+      "start": "2025-11-10T10:00:00.000-03:00",
+      "end": null
+     },
+     "IMPLANTAÇÃO": "OK",
+     "DATA DAS CERTIDÕES": null,
+     "SETOR": "TERRABELA CERRADO",
+     "OBRA FINALIZADA?": "NÃO",
+     "DATA DE APROVAÇÃO DO HABITE-SE": {
+      "start": "2026-10-01",
+      "end": null
+     },
+     "OBSERVAÇÕES": "obs 1",
+     "ANEXOS": [
+      {
+       "nome": "planta.pdf",
+       "url": "https://ex.invalid/planta.pdf"
+      }
+     ],
+     "OBRA-AUTO": [
+      "aaaaaaaabbbbccccddddeeeeeeeeeeee"
+     ],
+     "RESPONSÁVEL": [
+      {
+       "id": "u-0",
+       "nome": "Fulano"
+      }
+     ]
+    }
+   },
+   {
+    "id": "21111111-2222-3333-4444-555555555552",
+    "editado_em": "2026-12-10T10:00:00.000Z",
+    "props": {
+     "SUBSETOR": "QUADRA 1",
+     "ENDEREÇO": "IPANEMA Qd 2 Lt 5",
+     "APROVOU HABITE-SE?": null,
+     "OBRA INICIADA?": false,
+     "Nº DE CASAS": null,
+     "COTA DA EMPRESA": null,
+     "DATA DE INÍCIO DA OBRA": null,
+     "DATA DE AQUISIÇÃO DO LOTE": null,
+     "IMPLANTAÇÃO": null,
+     "DATA DAS CERTIDÕES": {
+      "start": "2026-02-02",
+      "end": null
+     },
+     "SETOR": null,
+     "OBRA FINALIZADA?": null,
+     "DATA DE APROVAÇÃO DO HABITE-SE": null,
+     "OBSERVAÇÕES": "",
+     "ANEXOS": [],
+     "OBRA-AUTO": [],
+     "RESPONSÁVEL": []
+    }
+   },
+   {
+    "id": "31111111-2222-3333-4444-555555555553",
+    "editado_em": "2026-12-10T10:00:00.000Z",
+    "props": {
+     "SUBSETOR": "QUADRA 2",
+     "ENDEREÇO": "",
+     "APROVOU HABITE-SE?": "SIM",
+     "OBRA INICIADA?": true,
+     "Nº DE CASAS": 3,
+     "COTA DA EMPRESA": 1,
+     "DATA DE INÍCIO DA OBRA": {
+      "start": "2026-01-01",
+      "end": null
+     },
+     "DATA DE AQUISIÇÃO DO LOTE": null,
+     "IMPLANTAÇÃO": null,
+     "DATA DAS CERTIDÕES": null,
+     "SETOR": "IPANEMA",
+     "OBRA FINALIZADA?": null,
+     "DATA DE APROVAÇÃO DO HABITE-SE": null,
+     "OBSERVAÇÕES": "sem endereço",
+     "ANEXOS": [],
+     "OBRA-AUTO": [],
+     "RESPONSÁVEL": []
+    }
+   },
+   {
+    "id": "41111111-2222-3333-4444-555555555554",
+    "editado_em": "2026-12-10T10:00:00.000Z",
+    "props": {
+     "SUBSETOR": "QUADRA 3",
+     "ENDEREÇO": "tb 18 qd 49 lt 31 ",
+     "APROVOU HABITE-SE?": "NÃO",
+     "OBRA INICIADA?": false,
+     "Nº DE CASAS": 0,
+     "COTA DA EMPRESA": 0,
+     "DATA DE INÍCIO DA OBRA": null,
+     "DATA DE AQUISIÇÃO DO LOTE": null,
+     "IMPLANTAÇÃO": null,
+     "DATA DAS CERTIDÕES": null,
+     "SETOR": null,
+     "OBRA FINALIZADA?": "SIM",
+     "DATA DE APROVAÇÃO DO HABITE-SE": null,
+     "OBSERVAÇÕES": "",
+     "ANEXOS": [],
+     "OBRA-AUTO": [],
+     "RESPONSÁVEL": []
+    }
+   },
+   {
+    "id": "51111111-2222-3333-4444-555555555555",
+    "editado_em": "2026-12-10T10:00:00.000Z",
+    "props": {
+     "SUBSETOR": "QUADRA 4",
+     "ENDEREÇO": "ACRÓPOLE 1",
+     "APROVOU HABITE-SE?": null,
+     "OBRA INICIADA?": true,
+     "Nº DE CASAS": 4,
+     "COTA DA EMPRESA": 0,
+     "DATA DE INÍCIO DA OBRA": {
+      "start": "2026-05-05",
+      "end": null
+     },
+     "DATA DE AQUISIÇÃO DO LOTE": null,
+     "IMPLANTAÇÃO": "OK",
+     "DATA DAS CERTIDÕES": null,
+     "SETOR": "ACROPOLE",
+     "OBRA FINALIZADA?": "SIM",
+     "DATA DE APROVAÇÃO DO HABITE-SE": {
+      "start": "2026-06-06",
+      "end": null
+     },
+     "OBSERVAÇÕES": "",
+     "ANEXOS": [],
+     "OBRA-AUTO": [],
+     "RESPONSÁVEL": [
+      {
+       "id": "u-0",
+       "nome": "Beltrano"
+      },
+      {
+       "id": "u-1",
+       "nome": "Ciclano"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}
