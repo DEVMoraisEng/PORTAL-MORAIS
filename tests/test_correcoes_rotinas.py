@@ -399,3 +399,11 @@ def test_piso_tatil_no_catalogo_com_faixas_limpas(tmp_path):
     rv = RevitFalso(tmp_path, {"piso tátil no centro": res(feito=["piso tátil 1 movido 10 cm"], vistas=[5724134])})
     item = R.rodar(rv, "piso_tatil_centro", {}, 7020569, pedido="Centralizar o piso tátil", saida=tmp_path)
     assert item["status"] == "FEITO" and item["mudou"]
+
+
+def test_fachada_lateral_no_catalogo_e_sem_parametro(tmp_path):
+    assert "fachada_lateral_aprovacao" in R.CATALOGO and "fachada_lateral_aprovacao" in R.CODIGO
+    assert R.limpar_params("fachada_lateral_aprovacao", {"x": 1}) == {}
+    rv = RevitFalso(tmp_path, {"fachada lateral de aprovação": res(status="CONFERIR", feito=["virada"], vistas=[7034392])})
+    item = R.rodar(rv, "fachada_lateral_aprovacao", {}, 7020569, pedido="Corrigir a fachada lateral", saida=tmp_path)
+    assert item["status"] == "CONFERIR" and (tmp_path / "fachada_lateral_aprovacao-7034392.png").exists()

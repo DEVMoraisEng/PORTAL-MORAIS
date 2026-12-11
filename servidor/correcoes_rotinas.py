@@ -45,6 +45,12 @@ CATALOGO = {
         "params": {"acesso": "largura da faixa de acesso em m (padrão 0,80)",
                    "servico": "faixa de serviço em m, grama + meio-fio (padrão 0,80)"},
     },
+    "fachada_lateral_aprovacao": {
+        "quando": "Fachada lateral errada: cortando ambientes, mostrando parede cega/divisa, ou com itens pós habite-se "
+                  "(telhado sobre área aprovada descoberta, madeiramento, painéis, calhas, muro acima de 2,30 m). "
+                  "Refaz a lateral de fora, olhando o lado com janelas.",
+        "params": {},
+    },
     "corte_area_descoberta": {
         "quando": "Corte mostra cobertura/laje sobre ambiente que é descoberto na planta (ex.: garagem no corte AA).",
         "params": {"corte": "letra do corte (ex.: \"A\" para CORTE A-A)", "ambiente": "nome do ambiente (ex.: \"GARAGEM\")"},
@@ -1544,9 +1550,287 @@ fim()
 '''
 
 
+# ---- 10. fachada lateral de aprovação (11/12) -------------------------------------------------------------------
+# Erro que o dono apontou: a vista olhava a parede cega da divisa e o robô antigo ocultou as camadas da parede,
+# mostrando o interior. Certo: a lateral vista de FORA, do afastamento lateral, olhando a parede com janelas;
+# paredes da casa visíveis; ocultos só os itens pós habite-se e os muros acima de 2,30 (com a linha a 2,30).
+# O marcador antigo não se move pela API: cria-se uma elevação nova e troca-se na prancha (a antiga fica guardada).
+FACHADA = r'''
+import math
+from System.Collections.Generic import List
+v = achar_vista([ViewType.Elevation], u"FACHADA LATERAL")
+POS = (u"TELHADO DE CONCRETO", u"MADEIRAMENTO", u"VIGOTA", u"CAIBRIM", u"CALHA")
+CAT_POS = (BuiltInCategory.OST_CurtainWallPanels, BuiltInCategory.OST_CurtainWallMullions,
+           BuiltInCategory.OST_CurtaSystemFaceManager, BuiltInCategory.OST_Fascia, BuiltInCategory.OST_Gutter,
+           BuiltInCategory.OST_RoofSoffit, BuiltInCategory.OST_EdgeSlab)
+def eixo(p):                     # coordenada no sentido do olhar (perpendicular à fachada)
+    d = v.ViewDirection
+    return p.X * d.X + p.Y * d.Y
+def paredes_altas():
+    out = []
+    for w in FilteredElementCollector(doc).OfClass(Wall).ToElements():
+        b = w.get_BoundingBox(None)
+        if b is None or (b.Max.Z - b.Min.Z) < 2.5 * M:
+            continue
+        cv = getattr(w.Location, "Curve", None)
+        if cv is None or not isinstance(cv, Line):
+            continue
+        d = cv.Direction
+        if abs(d.X * v.ViewDirection.X + d.Y * v.ViewDirection.Y) > 0.05 or cv.Length < 1.5 * M:
+            continue                 # só paredes paralelas ao plano da fachada
+        out.append((w, min(eixo(b.Min), eixo(b.Max)), max(eixo(b.Min), eixo(b.Max))))
+    return out
+def aberturas():
+    out = []
+    for cat in (BuiltInCategory.OST_Windows, BuiltInCategory.OST_Doors):
+        for e in FilteredElementCollector(doc).OfCategory(cat).WhereElementIsNotElementType().ToElements():
+            h = getattr(e, "Host", None)
+            if isinstance(h, Wall):
+                out.append(h.Id.Value)
+    return out
+def fazer():
+    global v
+    if v is None:
+        raise Falha(u"não achei a FACHADA LATERAL na prancha")
+    RES["vistas"].append(eid(v))
+    mk = None
+    for m in FilteredElementCollector(doc).OfClass(ElevationMarker).ToElements():
+        for i in range(4):
+            try:
+                if m.GetViewId(i).Value == v.Id.Value:
+                    mk = m
+            except Exception:
+                pass
+    if mk is None:
+        raise Falha(u"não achei o marcador da fachada lateral")
+    ps = paredes_altas()
+    com_ab = set(aberturas())
+    obs = eixo(v.Origin)             # o observador está em "obs"; olha para valores MENORES do eixo
+    # 1. a primeira parede que a vista encontra tem janela/porta? se não, é parede cega: virar a fachada
+    frente = sorted([p for p in ps if p[2] <= obs + 0.01 * M], key=lambda p: -p[2])
+    if not frente:
+        raise Falha(u"a fachada lateral não encontra nenhuma parede")
+    face = frente[0][2]
+    cegas = [p for p in frente if abs(p[2] - face) < 0.35 * M]
+    tem = any(p[0].Id.Value in com_ab for p in cegas)
+    RES["diag"].append(u"face vista a %.2f m: %s" % (face / M, "com aberturas" if tem else "cega"))
+    if tem:
+        RES["feito"].append(u"a fachada lateral já olha para o lado com janelas")
+    else:
+        # a casa = os ambientes internos encadeados a partir da parede cega (descoberto/permeável não conta)
+        amb = []
+        for r in FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).ToElements():
+            try:
+                if r.Area <= 0:
+                    continue
+                nm = N(r.get_Parameter(BuiltInParameter.ROOM_NAME).AsString())
+            except Exception:
+                continue
+            if "DESCOBERT" in nm or "PERMEAVEL" in nm or "CALCADA" in nm:
+                continue
+            rb = r.get_BoundingBox(None)
+            if rb:
+                amb.append((min(eixo(rb.Min), eixo(rb.Max)), max(eixo(rb.Min), eixo(rb.Max))))
+        lo = None
+        for a_, b_ in amb:
+            if b_ >= face - 0.6 * M:
+                lo = a_ if lo is None else min(lo, a_)
+        if lo is None:
+            raise Falha(u"não achei os ambientes da casa junto da parede cega")
+        mudou_ = True
+        while mudou_:
+            mudou_ = False
+            for a_, b_ in amb:
+                if a_ < lo and b_ > lo + 0.05 * M:
+                    lo, mudou_ = a_, True
+        lado = [p for p in ps if abs(p[2] - lo) < 0.4 * M]
+        if not lado:
+            raise Falha(u"não achei a parede externa do outro lado da casa")
+        if not any(p[0].Id.Value in com_ab for p in lado):
+            raise Falha(u"as duas laterais da casa são cegas (sem janela nem porta) — confira qual lateral a prefeitura quer")
+        face_ab = min(p[1] for p in lado)               # face externa do lado aberto
+        viz = [p for p in ps if p[2] <= face_ab - 0.3 * M]
+        limite = max([p[2] for p in viz]) if viz else face_ab - 1.5 * M
+        plano = (limite + face_ab) / 2.0                 # no meio do afastamento lateral
+        RES["diag"].append(u"lado aberto a %.2f m; vizinho a %.2f m; plano novo a %.2f m" % (face_ab / M, limite / M, plano / M))
+        # o marcador antigo não se move pela API: cria uma elevação nova no afastamento e troca na prancha
+        planta = achar_vista([ViewType.FloorPlan], u"PLANTA BAIXA")
+        if planta is None:
+            raise Falha(u"não achei a PLANTA BAIXA para criar a elevação nova")
+        D = v.ViewDirection                     # aponta para o observador; o novo olha ao contrário
+        o = v.Origin
+        base = XYZ(o.X - D.X * (eixo(o) - plano), o.Y - D.Y * (eixo(o) - plano), o.Z)   # eixo(base) = plano
+        mk2 = ElevationMarker.CreateElevationMarker(doc, v.GetTypeId(), base, v.Scale)
+        nova = None
+        for i in range(4):
+            vv = mk2.CreateElevation(doc, planta.Id, i)
+            if vv.ViewDirection.DotProduct(D) < -0.99:
+                nova = vv
+                break
+            doc.Delete(vv.Id)
+        if nova is None:
+            raise Falha(u"não consegui criar a elevação virada")
+        doc.Regenerate()
+        # plano da vista nova: o marcador pode deixar o plano fora do ponto pedido; acerta pelo próprio marcador
+        ox = nova.Origin
+        falta = (plano - (ox.X * D.X + ox.Y * D.Y))
+        if abs(falta) > 0.01 * M:
+            ElementTransformUtils.MoveElement(doc, mk2.Id, XYZ(D.X * falta, D.Y * falta, 0))
+            doc.Regenerate()
+        nova.Scale = v.Scale
+        if v.ViewTemplateId.Value > 0:
+            nova.ViewTemplateId = v.ViewTemplateId
+        nova.CropBoxActive = True
+        Rn = nova.RightDirection
+        us = []
+        for w, a_, b_ in ps:
+            bb_ = w.get_BoundingBox(None)
+            for q in (bb_.Min, bb_.Max):
+                us.append((q.X - nova.Origin.X) * Rn.X + (q.Y - nova.Origin.Y) * Rn.Y)
+        cb, cv0 = nova.CropBox, v.CropBox
+        cb.Min = XYZ(min(us) - 1.0 * M, cv0.Min.Y + (o.Z - nova.Origin.Z), cb.Min.Z)
+        cb.Max = XYZ(max(us) + 1.0 * M, cv0.Max.Y + (o.Z - nova.Origin.Z), cb.Max.Z)
+        nova.CropBox = cb
+        pf = nova.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR)
+        if pf and not pf.IsReadOnly:
+            pf.Set((face - face_ab) + (face_ab - plano) + 1.0 * M)
+        # o que estava oculto na antiga (terreno, fossa...) continua oculto, menos parede/porta/janela
+        ocultas = List[ElementId]()
+        for e in FilteredElementCollector(doc).WhereElementIsNotElementType().ToElements():
+            try:
+                if e.Category and e.CanBeHidden(v) and e.IsHidden(v) and e.Category.Id.Value not in (
+                        int(BuiltInCategory.OST_Walls), int(BuiltInCategory.OST_Doors), int(BuiltInCategory.OST_Windows)) \
+                        and e.CanBeHidden(nova):
+                    ocultas.Add(e.Id)
+            except Exception:
+                pass
+        if ocultas.Count:
+            nova.HideElements(ocultas)
+        # troca na prancha, mesmo lugar e mesmo tipo de título; a antiga fica guardada com outro nome
+        for vpid in FOLHA.GetAllViewports():
+            vp = doc.GetElement(vpid)
+            if vp.ViewId.Value == v.Id.Value:
+                centro, tipo = vp.GetBoxCenter(), vp.GetTypeId()
+                nome = v.Name
+                doc.Delete(vp.Id)
+                v.Name = nome + u" - ANTES DO ROBO"
+                nova.Name = nome
+                vp2 = Viewport.Create(doc, FOLHA.Id, nova.Id, centro)
+                vp2.ChangeTypeId(tipo)
+                break
+        RES["diag"].append(u"vista nova %d (plano a %.2f m); a antiga %d ficou fora da prancha" % (eid(nova), plano / M, eid(v)))
+        RES["vistas"] = [eid(nova)]
+        v = nova
+        RES["feito"].append(u"fachada lateral virada para o lado com janelas (afastamento lateral), sem cortar ambientes")
+    # 2. mostra paredes, portas e janelas que estavam ocultas nesta vista
+    mostrar = List[ElementId]()
+    for cat in (BuiltInCategory.OST_Walls, BuiltInCategory.OST_Doors, BuiltInCategory.OST_Windows):
+        for e in FilteredElementCollector(doc).OfCategory(cat).WhereElementIsNotElementType().ToElements():
+            try:
+                if e.IsHidden(v) and not any(k in N(e.Name) for k in POS):
+                    mostrar.Add(e.Id)
+            except Exception:
+                pass
+    if mostrar.Count:
+        v.UnhideElements(mostrar)
+        RES["feito"].append(u"%d parede(s)/porta(s)/janela(s) voltaram a aparecer" % mostrar.Count)
+    # 3. oculta o que é pós habite-se
+    ocultar = List[ElementId]()
+    desc = []                        # ambientes aprovados como descobertos: telhado em cima é pós habite-se
+    for r in FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).ToElements():
+        try:
+            if r.Area > 0 and "DESCOBERT" in N(r.get_Parameter(BuiltInParameter.ROOM_NAME).AsString()):
+                rb = r.get_BoundingBox(None)
+                if rb:
+                    desc.append(rb)
+        except Exception:
+            pass
+    for e in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_Roofs).WhereElementIsNotElementType().ToElements():
+        b = e.get_BoundingBox(None)
+        if b is None:
+            continue
+        cx, cy = (b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2
+        if any(rb.Min.X <= cx <= rb.Max.X and rb.Min.Y <= cy <= rb.Max.Y for rb in desc):
+            ocultar.Add(e.Id)
+    for e in FilteredElementCollector(doc, v.Id).WhereElementIsNotElementType().ToElements():
+        try:
+            if e.Category is None or not e.CanBeHidden(v):
+                continue
+            nm = N(e.Name)
+            cat = e.Category.Id.Value
+            if any(k in nm for k in POS) or any(cat == int(c) for c in CAT_POS):
+                ocultar.Add(e.Id)
+        except Exception:
+            pass
+    # 4. muros acima de 2,30 m fora da casa: ocultar e desenhar a linha do muro a 2,30 m, fechando na ponta
+    R2, O2 = v.RightDirection, v.Origin
+    def u(p):
+        return (p.X - O2.X) * R2.X + (p.Y - O2.Y) * R2.Y
+    casa_u = []
+    for r in FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).ToElements():
+        try:
+            if r.Area <= 0:
+                continue
+            nmr = N(r.get_Parameter(BuiltInParameter.ROOM_NAME).AsString())
+            if "DESCOBERT" in nmr or "PERMEAVEL" in nmr:
+                continue
+            rb = r.get_BoundingBox(None)
+            fl = sorted([eixo(rb.Min), eixo(rb.Max)])
+            if fl[1] < -1e8:
+                continue
+            casa_u.append(sorted([u(rb.Min), u(rb.Max)]))
+        except Exception:
+            pass
+    vis = set(e.Id.Value for e in FilteredElementCollector(doc, v.Id).OfClass(Wall).ToElements())
+    trechos = []
+    if casa_u:
+        c0, c1 = min(a for a, b in casa_u), max(b for a, b in casa_u)
+        for w in FilteredElementCollector(doc, v.Id).OfClass(Wall).ToElements():
+            b = w.get_BoundingBox(None)
+            if b is None or (b.Max.Z - b.Min.Z) <= 2.35 * M:
+                continue
+            cv = getattr(w.Location, "Curve", None)
+            if cv is None or abs(cv.Direction.DotProduct(R2)) < 0.95:
+                continue                                  # só muro paralelo à fachada
+            a, bb2 = sorted([u(b.Min), u(b.Max)])
+            meio = (a + bb2) / 2
+            if c0 + 0.05 * M < meio < c1 - 0.05 * M:
+                continue                                  # parede da casa
+            ocultar.Add(w.Id)
+            trechos.append((a, bb2, b.Min.Z))
+    if ocultar.Count:
+        v.HideElements(ocultar)
+        RES["feito"].append(u"%d elemento(s) pós habite-se ocultos (telhados sobre área descoberta, madeiramento, painéis, bordas, calhas, muros acima de 2,30 m)" % ocultar.Count)
+    if trechos:
+        def pt(uu, z):
+            return XYZ(O2.X + R2.X * uu, O2.Y + R2.Y * uu, z)
+        for lado in (-1, 1):
+            tt = [t for t in trechos if ((t[0] + t[1]) / 2 < c0) == (lado < 0)]
+            if not tt:
+                continue
+            a, b2 = min(t[0] for t in tt), max(t[1] for t in tt)
+            z0 = min(t[2] for t in tt)
+            z = z0 + 2.30 * M
+            doc.Create.NewDetailCurve(v, Line.CreateBound(pt(a, z), pt(b2, z)))
+            ponta = a if lado < 0 else b2
+            doc.Create.NewDetailCurve(v, Line.CreateBound(pt(ponta, z0), pt(ponta, z)))
+        RES["feito"].append(u"linha do muro a 2,30 m desenhada onde o muro foi ocultado")
+    RES["avisos"].append(u"fachada lateral refeita pelo robô: confira contra a planta")
+    return True
+try:
+    transacao(u"Correção prefeitura - fachada lateral de aprovação", fazer)
+    RES["mudou"] = True
+    RES["status"] = "CONFERIR"
+    RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+'''
+
+
 CODIGO = {"caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "trocar_texto": TEXTO, "data_prancha": DATA, "seta_inclinacao_calcada": SETA,
           "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA, "representante_legal_carimbo": CARIMBO,
-          "piso_tatil_centro": PISO}
+          "piso_tatil_centro": PISO, "fachada_lateral_aprovacao": FACHADA}
 
 
 def montar(rotina: str, params: dict) -> str:
