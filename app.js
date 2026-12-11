@@ -1034,6 +1034,48 @@ function _enfileirarPedido(fn, prioritario, action){
 async function chamar(payload, timeoutMs, prioritario){
   return _enfileirarPedido(()=>_chamarDireto(payload, timeoutMs), prioritario, payload && payload.action);
 }
+/* ===== AÇÕES LIGADAS (12/2026) — gravar pelo programa novo, ação por ação, com chave =====
+   Só no endereço novo. A lista de ações ligadas vem do programa novo (GET /api/acoes/ligadas), uma vez
+   por página; se ela falhar ou vier vazia, TUDO segue para o Apps Script exatamente como antes.
+   Ação ligada vai para POST /api/acao/<ação> com o mesmo corpo (sem o token: ele vai no X-Sessao).
+   Se o programa novo responder usarAntigo (ou recusar a sessão), ele NÃO gravou nada: o pedido segue
+   para o Apps Script igual a hoje. Qualquer outra resposta volta para a tela e não repete (gravaria 2x).
+   Ligar/desligar: tabela portal_api.acao_ligada no banco (antigo / teste / novo). */
+const HOST_PROGRAMA_NOVO = "portal.moraisengenhariaeconstrucao.com";
+/* 11/12/26: só as ações PORTADAS podem ir ao programa novo (o banco liga/desliga; esta lista só diz quais existem lá).
+   Não usar ehAcaoDeEscrita: o obraEndValidar sai pela implantação de LEITURA (MapaObras) e ficaria sempre no antigo. */
+const ACOES_PROGRAMA_NOVO = new Set([
+  "ligBaixa","ligExcluir","ligUpdate",                                            // Ligações
+  "docUpdate","docExcluir",                                                       // Documentos
+  "posObraAtvUpdate","posObraRetornoExcluir","posObraAtvExcluir","posObraUpdate", // Pós-obra
+  "obraAtvUpdate","obraEndValidar",                                               // Obras
+]);
+let _acoesLigadas = null;
+function acoesLigadas(){
+  if(!_acoesLigadas) _acoesLigadas = (async ()=>{
+    try{
+      const s=sessao(); if(!s||!s.token) return [];
+      const r=await fetch("/api/acoes/ligadas",{ method:"GET", headers:{ "X-Sessao":s.token }, cache:"no-store" });
+      const j=await r.json();
+      return (j&&j.ok&&Array.isArray(j.acoes)) ? j.acoes : [];
+    }catch(e){ return []; }
+  })();
+  return _acoesLigadas;
+}
+/* devolve a resposta do programa novo, ou null = "vá pelo Apps Script como sempre" */
+async function _acaoNoProgramaNovo(acao, payload, signal){
+  if(location.hostname !== HOST_PROGRAMA_NOVO || !ACOES_PROGRAMA_NOVO.has(acao)) return null;
+  if((await acoesLigadas()).indexOf(acao) < 0) return null;
+  const s=sessao(); if(!s||!s.token) return null;
+  const corpo=Object.assign({}, payload); delete corpo.token;
+  const r=await fetch("/api/acao/"+encodeURIComponent(acao),{ method:"POST",
+    headers:{ "Content-Type":"application/json", "X-Sessao":s.token }, body:JSON.stringify(corpo), signal });
+  if(r.status===401) return null;
+  let obj; try{ obj=JSON.parse(await r.text()); }catch(e){ throw new Error("RESPOSTA_INVALIDA ("+r.status+")"); }
+  if(obj && obj.usarAntigo===true) return null;
+  return obj;
+}
+/* ===== FIM AÇÕES LIGADAS ===== */
 async function _chamarDireto(payload, timeoutMs){
   const s=sessao(); if(s&&s.token&&!payload.token) payload.token=s.token;
   const ctrl=new AbortController();
@@ -1048,6 +1090,8 @@ async function _chamarDireto(payload, timeoutMs){
   const acao=String((payload&&payload.action)||"");
   const repetivel=!/(Novo|Nova|Criar|criar|Email|Enviar|Acao|Ligacoes|Link|Pdf|Distrato|distrato|Refazer|Setup|aixa|pload|Anexar|xcluir|Liberar)/.test(acao);
   try{
+    const nova=await _acaoNoProgramaNovo(acao, payload, ctrl.signal);
+    if(nova) return nova;
     for(let tent=0;;tent++){
       const r=await fetch(urlDe(acao),{ method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body:JSON.stringify(payload), signal:ctrl.signal });
       const txt=await r.text();

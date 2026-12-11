@@ -1,0 +1,189 @@
+"""12/2026 — AÇÕES LIGADAS: a gravação de uma ação vai ao programa novo (POST /api/acao/<ação>) só se
+ela estiver na lista que o programa novo devolve (GET /api/acoes/ligadas) e só no endereço novo.
+
+O que este teste trava (roda o _chamarDireto DE VERDADE do app.js, com fetch de mentira):
+  * ação desligada, lista vazia, lista que falhou ou endereço antigo = UM pedido ao Apps Script, com a
+    mesma URL, o mesmo cabeçalho e o MESMO corpo de hoje (com o token);
+  * ação ligada = POST /api/acao/<ação> com o crachá no cabeçalho X-Sessao e o corpo SEM o token;
+  * o programa novo respondeu usarAntigo (ou 401) = nada foi gravado lá: repete no Apps Script, igual a hoje;
+  * qualquer outra resposta do programa novo (inclusive erro depois de gravar) volta para a tela e NÃO
+    repete no Apps Script (gravaria duas vezes);
+  * leitura nunca consulta a lista; a lista é pedida uma vez só por página.
+"""
+import json, re, shutil, subprocess, pathlib
+import pytest
+
+RAIZ = pathlib.Path(__file__).resolve().parent.parent
+NODE = shutil.which("node")
+NOVO = "portal.moraisengenhariaeconstrucao.com"
+
+
+def _trechos():
+    src = (RAIZ / "app.js").read_text(encoding="utf-8").replace("\r\n", "\n")
+    api = re.search(r"^const API\s+=.*$", src, re.M).group(0)
+    escrita = re.search(r"^const API_ESCRITA = .*?\nfunction urlDe\(action\)\{\n.*?\n\}\n", src, re.M | re.S).group(0)
+    bloco = re.search(r"^/\* ===== AÇÕES LIGADAS.*?^/\* ===== FIM AÇÕES LIGADAS ===== \*/\n", src, re.M | re.S)
+    assert bloco, "bloco AÇÕES LIGADAS delimitado no app.js"
+    direto = re.search(r"^async function _chamarDireto\(payload, timeoutMs\)\{\n.*?^\}\n", src, re.M | re.S).group(0)
+    return api, escrita, bloco.group(0), direto
+
+
+def _rodar(host, chamadas, respostas):
+    """chamadas: lista de payloads (em ordem). respostas: {url_ou_prefixo: [status, corpo] | 'ERRO'}."""
+    api, escrita, bloco, direto = _trechos()
+    prog = f"""
+const location = {{ hostname: {json.dumps(host)} }};
+function sessao(){{ return {{ token: 'TOK.assinado', u: 'ana' }}; }}
+function atualizarToken(){{}}
+const RESP = {json.dumps(respostas)};
+const pedidos = [];
+async function fetch(url, init) {{
+  init = init || {{}};
+  pedidos.push({{ url, method: init.method || 'GET', headers: init.headers || null, body: init.body === undefined ? null : init.body,
+                  temSinal: !!init.signal }});
+  const chave = Object.keys(RESP).find(k => url === k) || Object.keys(RESP).find(k => url.startsWith(k));
+  const r = RESP[chave];
+  if (!r || r === 'ERRO') throw new TypeError('Failed to fetch');
+  return {{ ok: r[0] >= 200 && r[0] < 300, status: r[0], text: async () => JSON.stringify(r[1]), json: async () => r[1] }};
+}}
+{api}
+{escrita}
+{bloco}
+{direto}
+(async () => {{
+  const saidas = [];
+  for (const p of {json.dumps(chamadas)}) {{
+    try {{ saidas.push(await _chamarDireto(p, 5000)); }} catch (e) {{ saidas.push({{ lancou: String(e.message) }}); }}
+  }}
+  console.log(JSON.stringify({{ pedidos, saidas, API, API_ESCRITA }}));
+}})();
+"""
+    out = subprocess.run([NODE, "-e", prog], capture_output=True, text=True, timeout=30, encoding="utf-8")
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+AS_OK = {"ok": True, "prop": "OBS", "tipo": "rich_text", "veio": "apps-script"}
+NOVO_OK = {"ok": True, "prop": "OBS", "tipo": "rich_text"}
+PEDIDO = {"action": "docUpdate", "pageId": "abc", "prop": "OBS", "valor": "x"}
+
+
+def _como_hoje(r, pedido, url):
+    """o pedido ao Apps Script é byte a byte o de hoje: POST text/plain com o token no corpo"""
+    assert url == r["API_ESCRITA"]
+    esperado = dict(pedido, token="TOK.assinado")
+    return {"url": url, "method": "POST", "headers": {"Content-Type": "text/plain;charset=utf-8"},
+            "body": json.dumps(esperado, ensure_ascii=False, separators=(",", ":")), "temSinal": True}
+
+
+def _so_apps_script(r):
+    return [p for p in r["pedidos"] if not p["url"].startswith("/api/")]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+@pytest.mark.parametrize("ligadas", [
+    [200, {"ok": True, "acoes": []}],                    # nada ligado (o normal hoje)
+    [200, {"ok": True, "acoes": ["ligBaixa"]}],          # outra ação ligada
+    [401, {"erro": "NAO_AUTORIZADO"}],                   # crachá recusado
+    [500, {"erro": "x"}],
+    "ERRO",                                              # sem rede / Worker fora
+])
+def test_desligada_vai_ao_apps_script_exatamente_como_hoje(ligadas):
+    respostas = {"/api/acoes/ligadas": ligadas, "https://script.google.com/": [200, AS_OK], "/api/acao/": [200, NOVO_OK]}
+    r = _rodar(NOVO, [dict(PEDIDO)], respostas)
+    assert [p["url"] for p in r["pedidos"]] == ["/api/acoes/ligadas", r["API_ESCRITA"]]
+    assert r["pedidos"][1] == _como_hoje(r, PEDIDO, r["API_ESCRITA"])
+    assert r["saidas"] == [AS_OK]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_endereco_antigo_nunca_chama_o_programa_novo():
+    respostas = {"/api/acoes/ligadas": [200, {"ok": True, "acoes": ["docUpdate"]}], "https://script.google.com/": [200, AS_OK]}
+    r = _rodar("devmoraiseng.github.io", [dict(PEDIDO), dict(PEDIDO)], respostas)
+    assert r["pedidos"] == [_como_hoje(r, PEDIDO, r["API_ESCRITA"])] * 2
+    assert r["saidas"] == [AS_OK, AS_OK]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_ligada_vai_ao_programa_novo_sem_token_no_corpo_e_lista_uma_vez_so():
+    respostas = {"/api/acoes/ligadas": [200, {"ok": True, "acoes": ["docUpdate"]}], "/api/acao/docUpdate": [200, NOVO_OK],
+                 "https://script.google.com/": [200, AS_OK]}
+    r = _rodar(NOVO, [dict(PEDIDO), dict(PEDIDO, valor="y")], respostas)
+    assert [p["url"] for p in r["pedidos"]] == ["/api/acoes/ligadas", "/api/acao/docUpdate", "/api/acao/docUpdate"]
+    lista, nova = r["pedidos"][0], r["pedidos"][1]
+    assert lista["method"] == "GET" and lista["headers"]["X-Sessao"] == "TOK.assinado"
+    assert nova["method"] == "POST" and nova["headers"]["X-Sessao"] == "TOK.assinado" and nova["temSinal"]
+    assert json.loads(nova["body"]) == PEDIDO, "mesmo corpo da tela, sem o token"
+    assert "TOK" not in nova["body"]
+    assert r["saidas"] == [NOVO_OK, NOVO_OK]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+@pytest.mark.parametrize("resposta", [
+    [200, {"ok": False, "erro": "USAR_ANTIGO", "usarAntigo": True, "motivo": "sábado"}],
+    [404, {"ok": False, "erro": "ACAO_DESLIGADA", "usarAntigo": True}],    # desligaram depois que a página carregou
+    [401, {"ok": False, "erro": "NAO_AUTORIZADO"}],                          # sessão recusada antes de qualquer coisa
+])
+def test_usar_antigo_repete_no_apps_script_igual_a_hoje(resposta):
+    respostas = {"/api/acoes/ligadas": [200, {"ok": True, "acoes": ["docUpdate"]}], "/api/acao/docUpdate": resposta,
+                 "https://script.google.com/": [200, AS_OK]}
+    r = _rodar(NOVO, [dict(PEDIDO)], respostas)
+    assert [p["url"] for p in r["pedidos"]] == ["/api/acoes/ligadas", "/api/acao/docUpdate", r["API_ESCRITA"]]
+    assert _so_apps_script(r) == [_como_hoje(r, PEDIDO, r["API_ESCRITA"])]
+    assert r["saidas"] == [AS_OK]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+@pytest.mark.parametrize("resposta, saida", [
+    ([500, {"ok": False, "erro": "GRAVACAO_PARCIAL", "detalhe": "x"}], {"ok": False, "erro": "GRAVACAO_PARCIAL", "detalhe": "x"}),
+    ([200, {"ok": False, "erro": "APENAS_ADM"}], {"ok": False, "erro": "APENAS_ADM"}),
+    ([200, {"ok": False, "erro": "MODO_TESTE"}], {"ok": False, "erro": "MODO_TESTE"}),
+    ("ERRO", {"lancou": "Failed to fetch"}),             # não se sabe se gravou: falha como falharia hoje, sem repetir
+])
+def test_resposta_do_programa_novo_nunca_repete_no_apps_script(resposta, saida):
+    respostas = {"/api/acoes/ligadas": [200, {"ok": True, "acoes": ["docUpdate"]}], "/api/acao/docUpdate": resposta,
+                 "https://script.google.com/": [200, AS_OK]}
+    r = _rodar(NOVO, [dict(PEDIDO)], respostas)
+    assert _so_apps_script(r) == []
+    assert r["saidas"] == [saida]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_leitura_nunca_consulta_a_lista():
+    respostas = {"/api/acoes/ligadas": [200, {"ok": True, "acoes": ["agenda"]}], "https://script.google.com/": [200, {"ok": True}]}
+    r = _rodar(NOVO, [{"action": "agenda"}], respostas)
+    assert [p["url"] for p in r["pedidos"]] == [r["API"]]
+    assert r["saidas"] == [{"ok": True}]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_obra_end_validar_sai_pela_leitura_e_mesmo_assim_vai_ao_programa_novo_quando_ligada():
+    """11/12: o obraEndValidar é da implantação de LEITURA (MapaObras): desligado vai à API de leitura como hoje,
+    ligado vai ao programa novo (antes ficava preso no antigo porque o filtro era ehAcaoDeEscrita)."""
+    ped = {"action": "obraEndValidar", "pageId": "abc"}
+    ok = {"ok": True, "validado": True}
+    desl = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                     "https://script.google.com/": [200, ok]})
+    assert [p["url"] for p in desl["pedidos"]] == ["/api/acoes/ligadas", desl["API"]]
+    lig = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": ["obraEndValidar"]}],
+                                    "/api/acao/obraEndValidar": [200, ok], "https://script.google.com/": [200, {"ok": False}]})
+    assert [p["url"] for p in lig["pedidos"]] == ["/api/acoes/ligadas", "/api/acao/obraEndValidar"]
+    assert lig["saidas"] == [ok]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_acao_nao_portada_nunca_vai_ao_programa_novo_mesmo_que_a_lista_diga():
+    ped = {"action": "vendaUpdate", "pageId": "abc", "prop": "X", "valor": "1"}
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": ["vendaUpdate"]}],
+                                  "https://script.google.com/": [200, AS_OK]})
+    assert [p["url"] for p in r["pedidos"] if p["url"].startswith("/api/acao/")] == []
+    assert r["saidas"] == [AS_OK]
+
+
+def test_lista_do_portal_igual_as_acoes_do_programa_novo():
+    """a lista ACOES_PROGRAMA_NOVO do app.js = as ações da migration 0010 do PORTAL-API (11 do lote 1)"""
+    src = (RAIZ / "app.js").read_text(encoding="utf-8")
+    bloco = re.search(r"const ACOES_PROGRAMA_NOVO = new Set\(\[(.*?)\]\);", src, re.S).group(1)
+    assert sorted(re.findall(r'"(\w+)"', bloco)) == sorted([
+        "ligBaixa", "ligExcluir", "ligUpdate", "docUpdate", "docExcluir", "posObraAtvUpdate",
+        "posObraRetornoExcluir", "posObraAtvExcluir", "posObraUpdate", "obraAtvUpdate", "obraEndValidar"])
