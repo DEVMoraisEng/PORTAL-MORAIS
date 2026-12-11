@@ -1,1 +1,1 @@
-{"ok":true,"atualizado_em":"2026-12-03T11:47:53","regras":{"SC":[{"id":"C-APR-1","grupo":"Calçada","peso":2,"txt":"O sentido da inclinação transversal da calçada pública está indicado no desenho da calçada (seta de caimento). A prefeitura passou a exigir este item em parecer de correção.","desde":"2026-12-03","vezes":1}],"GYN":[]},"contagem":{"SC":{"C-REC-2":2,"C-APR-1":1,"C-COR-5":1,"C-IMP-4":1},"GYN":{}},"pedidos_lidos":1}
+{"ok":true,"regras":{"SC":[],"GYN":[]},"contagem":{"SC":{},"GYN":{}},"aviso":"regras no Supabase (agente_regra), aprovadas na página do Analista"}

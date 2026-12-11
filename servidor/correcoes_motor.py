@@ -475,6 +475,36 @@ def conversar(sessao: Sessao, chave: str, modelo: str, sistema: str, primeira: l
 
 
 # ------------------------------------------------------------------ entrada do robo_correcoes
+def regras_aprovadas(cfg: dict, prefeitura: str, urlopen=urllib.request.urlopen) -> str:
+    """10/12/2026 (fase 4 do Agente de Projetos): as regras ATIVAS da prefeitura do pedido, aprovadas pela equipe na
+    base de conhecimento (Supabase, agente_regra). Vão como contexto para a IA entender o despacho — nunca de outra
+    prefeitura. Sem Supabase, segue sem elas (o robô não para por isso)."""
+    url, chave = cfg.get("_supa_url"), cfg.get("_supa_key")
+    if not (url and chave) or prefeitura not in ("SC", "GYN"):
+        return ""
+    try:
+        req = urllib.request.Request("%s/rest/v1/agente_regra?prefeitura=eq.%s&status=eq.ativa&select=id,texto&order=id" % (url, prefeitura),
+                                     headers={"apikey": chave, "Authorization": "Bearer " + chave, "Accept": "application/json"})
+        with urlopen(req, timeout=30) as r:
+            lista = json.loads(r.read().decode("utf-8")) or []
+    except Exception:
+        return ""
+    if not lista:
+        return ""
+    return ("REGRAS DE APROVAÇÃO JÁ CONHECIDAS DESTA PREFEITURA (aprovadas pela equipe da Morais). Servem só para você "
+            "entender o que o despacho pede; NÃO crie item a partir desta lista — os itens são só os do despacho:\n" +
+            "\n".join("%s: %s" % (x.get("id"), x.get("texto")) for x in lista))
+
+
+def novo_uso():
+    """Soma dos tokens das chamadas à IA do pedido (vai para agente_tarefa.custo_usd, modo 'corrigir')."""
+    try:
+        from agente_morais import base as AB
+        return AB.Uso()
+    except Exception:
+        return None
+
+
 def rodar(ped: dict, cfg: dict, rvt: pathlib.Path, entrada: pathlib.Path, saida: pathlib.Path, log=print,
           revit: Revit | None = None, urlopen=urllib.request.urlopen, progresso=None) -> dict:
     progresso = progresso or (lambda texto, passos: None)
@@ -500,7 +530,17 @@ def rodar(ped: dict, cfg: dict, rvt: pathlib.Path, entrada: pathlib.Path, saida:
                 avisos.append("PDF não lido no servidor (falta: pip install pymupdf).")
     if not any(b["type"] == "image" for b in primeira):
         raise RuntimeError("não consegui ler o despacho anexado")
+    regras = regras_aprovadas(cfg, str(ped.get("prefeitura") or ""), urlopen=urlopen)
+    if regras:
+        primeira.append({"type": "text", "text": regras})
     primeira.append({"type": "text", "text": "Observações da equipe: %s" % (ped.get("obs") or "(nenhuma)")})
+    uso = novo_uso()
+
+    def ia(k, corpo):
+        r = chamar_ia(k, corpo, urlopen=urlopen)
+        if uso is not None and isinstance(r, dict):
+            uso.somar(str(r.get("model") or corpo.get("model") or ""), r.get("usage"))
+        return r
 
     plano = None
     if str(cfg.get("modo") or "rotinas").lower() != "livre":
@@ -508,11 +548,11 @@ def rodar(ped: dict, cfg: dict, rvt: pathlib.Path, entrada: pathlib.Path, saida:
         # nem abre (o modelo não é tocado e o relatório sai na hora, com o que a equipe tem de fazer à mão).
         progresso("lendo o despacho", [])
         modelo = cfg.get("ia_modelo") or "claude-fable-5-2"
-        plano = correcoes_rotinas.planejar(lambda k, corpo: chamar_ia(k, corpo, urlopen=urlopen), chave, modelo, primeira,
+        plano = correcoes_rotinas.planejar(ia, chave, modelo, primeira,
                                            ped.get("obra") or "", "Senador Canedo" if ped.get("prefeitura") == "SC" else "Goiânia")
         log("motor: plano com %d item(ns), %d com rotina" % (len(plano), sum(1 for i in plano if i["acao"] == "ROTINA")))
         if not any(i["acao"] == "ROTINA" for i in plano):
-            return _so_plano(ped, plano, saida, avisos)
+            return dict(_so_plano(ped, plano, saida, avisos), uso=uso.resumo() if uso else None)
 
     revit = revit or Revit(cfg, log=log)
     progresso("abrindo o Revit", [])
@@ -528,7 +568,8 @@ def rodar(ped: dict, cfg: dict, rvt: pathlib.Path, entrada: pathlib.Path, saida:
 
     try:
         if plano is not None:
-            return _trabalhar_rotinas(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso, plano=plano)
+            return dict(_trabalhar_rotinas(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso, plano=plano),
+                        uso=uso.resumo() if uso else None)
         return _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso)
     finally:
         revit.fechar()

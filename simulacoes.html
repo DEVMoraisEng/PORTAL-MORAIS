@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Simulações · Reserva do Ipês — Morais</title>
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="manifest.json" crossorigin="use-credentials">
 <style>
 :root{color-scheme:light}
 html{background:var(--bg);min-height:100%}
@@ -740,7 +740,7 @@ html[data-tema="escuro"] .sim-tot td{background:var(--azul-esc)}
           <div class="novo-bar">
             <button class="bt mp-sim" onclick="novoEscolherUn('sim')">＋ Fazer simulação</button>
             <button class="bt mp-prop" onclick="novoEscolherUn('prop')">＋ SUBIR PASTA</button>
-            <a class="bt az" style="text-decoration:none" href="https://devmoraiseng.github.io/SIMULADOR-RESERVA-DO-IP-S/tabela.html" target="_blank" rel="noopener" title="Abre a tabela numa aba nova: SIMULAR e SUBIR PASTA de cada unidade abrem em outra aba">📋 Abrir tabela de disponibilidades</a>
+            <a class="bt az" style="text-decoration:none" href="/SIMULADOR-RESERVA-DO-IP-S/tabela.html" target="_blank" rel="noopener" title="Abre a tabela numa aba nova: SIMULAR e SUBIR PASTA de cada unidade abrem em outra aba">📋 Abrir tabela de disponibilidades</a>
             <button class="bt az" id="bt-planilhaFluxo-pdf" onclick="planilhaFluxoPortal('pdf')" title="Valor, avaliação, financiamento (80% da avaliação) e o fluxo padrão de cada unidade à venda">⬇ Tabela de disponibilidades PDF</button>
             <button class="bt az" id="bt-planilhaFluxo-xlsx" onclick="planilhaFluxoPortal('xlsx')" title="Valor, avaliação, financiamento (80% da avaliação) e o fluxo padrão de cada unidade à venda">⬇ Tabela de disponibilidades Excel</button>
             <!-- 14/11/2026 (dono) — fluxo personalizado sem proposta e sem dado de cliente; só no portal (venda/fluxo-personalizado.js) -->
@@ -1269,7 +1269,7 @@ function fluxoTrocar(alvo, modo){
 /* r48 (item 9) — MAPA AO VIVO abaixo da tabela de unidades. É o mesmo SVG do
    mapa de vendas; as cores saem da lista que está na tela, então a mudança
    aparece assim que a unidade é salva. */
-const MAPA_SVG_URL = "https://devmoraiseng.github.io/SIMULADOR-RESERVA-DO-IP-S/assets/CONDOMINIO_VENDAS.svg";
+const MAPA_SVG_URL = "/SIMULADOR-RESERVA-DO-IP-S/assets/CONDOMINIO_VENDAS.svg";
 let MAPA_SVG_TXT = "";
 async function simRenderMapa(){ return pintarMapa("sim-mapa","sim-mapaLegenda", false); }
 
@@ -2053,7 +2053,7 @@ function simParaProposta(id){
     nomeCliente:String(s.cliente||""), cpfCliente:String(s.cpf||""), emailCorretor:String(s.email||"") };
   try{ localStorage.setItem("simParaProposta", JSON.stringify(d)); }
   catch(e){ alert("Não consegui guardar os dados da simulação neste navegador."); return; }
-  window.open("https://devmoraiseng.github.io/SIMULADOR-RESERVA-DO-IP-S/proposta.html?tipo="+encodeURIComponent(d.tipo)+
+  window.open("/SIMULADOR-RESERVA-DO-IP-S/proposta.html?tipo="+encodeURIComponent(d.tipo)+
     "&unidade="+encodeURIComponent(d.unidade)+"&daSimulacao=1", "_blank");
 }
 function simFecharDet(){ document.getElementById("sim-modal").classList.add("hide"); }
@@ -2070,7 +2070,7 @@ function simFecharDet(){ document.getElementById("sim-modal").classList.add("hid
  * mesmas bases, manda os mesmos e-mails e passa pelas mesmas regras.
  * Ao fechar, a lista da aba é recarregada para a nova já aparecer.
  * ------------------------------------------------------------------ */
-const SIMULADOR_URL = "https://devmoraiseng.github.io/SIMULADOR-RESERVA-DO-IP-S/";
+const SIMULADOR_URL = "/SIMULADOR-RESERVA-DO-IP-S/";
 let NOVO_MODO = "sim", NOVO_URL = "";
 function novoEstadoUn(u){
   const e = anEstadoBase(u);

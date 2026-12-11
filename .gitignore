@@ -3,3 +3,8 @@ __pycache__/
 
 # 16/11: testes rodados fora do Windows criam a pasta do _central com este nome — nunca vai para o repositório
 C:*
+# Cloudflare: pasta montada na hora do deploy
+nuvem/site/
+nuvem/.wrangler/
+nuvem/publico/site/
+nuvem/entrada/

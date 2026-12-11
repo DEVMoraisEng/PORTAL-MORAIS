@@ -1,0 +1,3 @@
+{ "name": "publico", "main": "src/index.js", "compatibility_date": "2026-11-01", "workers_dev": false, "preview_urls": false,
+  "routes": [ { "pattern": "mapas.moraisengenhariaeconstrucao.com", "custom_domain": true } ],
+  "assets": { "directory": "./site", "binding": "ASSETS", "html_handling": "none", "not_found_handling": "none" } }
