@@ -83,7 +83,7 @@ MUTANTES = [
      "pós obra: título editável"),
     ('  if(Array.isArray(v)) return v.length > 0;\n  if(_objPy(v))', '  if(Array.isArray(v)) return true;\n  if(_objPy(v))',
      "lista vazia é verdade"),
-    ('  if(/^\\/api\\/(portal|vendas|base)\\//.test(url.pathname)) return;', '', "sw.js guarda cópia do banco", SW),
+    ('  if(/^\\/api\\//.test(url.pathname)) return;', '', "sw.js guarda cópia do banco", SW),
 ]
 
 
