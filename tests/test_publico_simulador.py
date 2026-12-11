@@ -41,7 +41,7 @@ def entradas(tmp_path):
 
 
 def test_lista_sem_repeticao_e_so_com_extensao_publicavel():
-    assert len(ms.PUBLICO_SIMULADOR) == len(set(ms.PUBLICO_SIMULADOR)) == 41
+    assert len(ms.PUBLICO_SIMULADOR) == len(set(ms.PUBLICO_SIMULADOR)) == 42
     for n in ms.PUBLICO_SIMULADOR:
         assert Path(n).suffix.lower() in ms.EXT, n
         assert not n.startswith(("nuvem/", "tests/", "testes/", ".github/")), n
@@ -66,7 +66,7 @@ def test_publico_leva_so_a_lista(entradas):
 def test_faltou_arquivo_da_lista_para_e_nao_deixa_pasta(entradas):
     portal, vendas, sim, saida = entradas
     (sim / "proposta.html").unlink()
-    with pytest.raises(SystemExit, match="SIMULADOR-RESERVA-DO-IP-S: esperava 41"):
+    with pytest.raises(SystemExit, match="SIMULADOR-RESERVA-DO-IP-S: esperava 42"):
         ms.montar_publico(portal, vendas, sim, saida)
     assert not saida.exists()
 
