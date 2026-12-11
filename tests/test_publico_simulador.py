@@ -117,6 +117,8 @@ const ir = async (env, p) => (await m.default.fetch(new Request('https://mapas.x
 const r = {
   semLigacao: await ir({ ASSETS }, '/api/publico/reserva/criar'),
   ligada: await ir({ ASSETS, API }, '/api/publico/reserva/criar'),
+  servico: await ir({ ASSETS, API }, '/api/servico/reserva/fila/pegar'),
+  outroServico: await ir({ ASSETS, API }, '/api/servico/ras/x'),
   outraApi: await ir({ ASSETS, API }, '/api/vendas/dados'),
   chamadas,
 };
@@ -133,5 +135,7 @@ def test_so_a_rota_da_reserva_vai_ao_portal_api(tmp_path):
     assert out.returncode == 0, out.stderr
     r = json.loads(out.stdout.strip().splitlines()[-1])
     assert r["semLigacao"] == 404
-    assert r["ligada"] == 200 and r["chamadas"] == ["/api/publico/reserva/criar"]
+    assert r["ligada"] == 200 and r["servico"] == 200
+    assert r["chamadas"] == ["/api/publico/reserva/criar", "/api/servico/reserva/fila/pegar"]
+    assert r["outroServico"] != 200
     assert r["outraApi"] != 200          # só o prefixo da reserva atravessa; o resto da API fica atrás da porta

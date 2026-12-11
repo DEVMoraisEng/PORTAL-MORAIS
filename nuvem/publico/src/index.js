@@ -3,12 +3,14 @@
 // (não passa pela porta do Access, que cobre só portal.<DOMINIO>). A CHAVE fica no banco, por ação
 // (portal_api.reserva_chave, migration 0013 do PORTAL-API, ligada pelo comando único de virada): com a chave em
 // 'antigo' o portal-api responde USAR_ANTIGO e a tela continua no Apps Script. Sem a ligação de serviço = 404.
-const PREFIXO_API = "/api/publico/reserva/";
+// /api/servico/reserva/* (fila do worker do SIOP e do nuvemVigia do SR) também atravessa: quem chama é máquina, sem
+// login do Access; a rota exige o segredo x-reserva-segredo (RESERVA_SERVICO_SEGREDO) no próprio portal-api.
+const PREFIXOS_API = ["/api/publico/reserva/", "/api/servico/reserva/"];
 
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
-    if (u.pathname.startsWith(PREFIXO_API)) {
+    if (PREFIXOS_API.some((p) => u.pathname.startsWith(p))) {
       if (!env.API) return naoEncontrado();
       return env.API.fetch(new Request(u.toString(), req));
     }
