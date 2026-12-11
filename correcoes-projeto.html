@@ -247,7 +247,7 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="app.js?v=47"></script>
+<script src="app.js?v=48"></script>
 <script>
 "use strict";
 /* ===== CORREÇÕES DE PROJETO (30/11/26) =======================================
@@ -487,15 +487,28 @@ $("enviar").onclick=async ()=>{
   if (total>MAX_TOTAL){ aviso(MSG.ARQUIVOS_GRANDES); return; }
   S.enviando=true; pronto(); aviso("Enviando os arquivos…","at");
   try{
-    const arquivos=[];
-    for (const a of S.arqs) arquivos.push({nome:a.file.name, tipo:a.file.type, papel:a.papel, b64:await b64De(a.file)});
-    const j=await chamar({action:"corrEnviar", obra_id:S.obra.id, obra:S.obra.titulo, cidade:S.obra.cidade, prefeitura:S.pref,
-                          obs:$("obs").value.trim(), pasta:$("pasta").value.trim(), arquivos}, 180000);
+    const pedido={obra_id:S.obra.id, obra:S.obra.titulo, cidade:S.obra.cidade, prefeitura:S.pref, obs:$("obs").value.trim(), pasta:$("pasta").value.trim()};
+    let j;
+    if (await acaoNoProgramaNovo("corrEnviar") && await acaoNoProgramaNovo("corrEnviarPreparar")){
+      /* 11/12/26, programa novo: os arquivos sobem direto para o Storage (link assinado) e o pedido leva só os caminhos */
+      const prep=await chamar({action:"corrEnviarPreparar", ...pedido,
+                               arquivos:S.arqs.map(a=>({nome:a.file.name, tipo:a.file.type, papel:a.papel, bytes:a.file.size}))}, 60000);
+      if (!prep||!prep.ok) j=prep;
+      else {
+        for (let k=0;k<S.arqs.length;k++){ aviso(`Enviando o arquivo ${k+1} de ${S.arqs.length}…`,"at"); await subirPeloLink(prep.uploads[k].url, S.arqs[k].file); }
+        j=await chamar({action:"corrEnviar", id:prep.id, ...pedido,
+                        arquivos:S.arqs.map((a,k)=>({nome:a.file.name, tipo:a.file.type, papel:a.papel, caminho:prep.uploads[k].caminho}))}, 60000);
+      }
+    } else {
+      const arquivos=[];
+      for (const a of S.arqs) arquivos.push({nome:a.file.name, tipo:a.file.type, papel:a.papel, b64:await b64De(a.file)});
+      j=await chamar({action:"corrEnviar", ...pedido, arquivos}, 180000);
+    }
     if (!j||!j.ok){ if(j&&(j.erro==="SESSAO_INVALIDA"||j.erro==="NAO_AUTORIZADO")) sair(); aviso(texto(j&&j.erro)); return; }
     aviso(`Pedido de ${S.obra.titulo} na fila. O robô roda das 22h às 6h; o PDF e o relatório chegam aqui e por e-mail.`,"ok");
     S.arqs=[]; pintarArqs(); leituraVez++; S.leitura=null; $("leit").classList.add("hide"); pintarPedeEsc(); $("obs").value=""; $("pasta").value=""; $("obraLimpar").click();
     carregar();
-  }catch(e){ aviso("Sem resposta do Apps Script ("+(e&&e.message||"rede")+"). Confira na lista se o pedido entrou antes de mandar de novo."); }
+  }catch(e){ aviso("Sem resposta do servidor ("+(e&&e.message||"rede")+"). Confira na lista se o pedido entrou antes de mandar de novo."); }
   finally{ S.enviando=false; pronto(); }
 };
 
@@ -555,7 +568,7 @@ $("lista").onclick=async e=>{
     if (tipo==="refazer") $("lista").insertAdjacentHTML("afterbegin", `<div class="msg ok">Pedido de volta na fila. O servidor começa em até 1 minuto (abre o Revit sozinho); clique em Atualizar para acompanhar.</div>`);
     if (tipo==="excluir") $("lista").insertAdjacentHTML("afterbegin", `<div class="msg ok">Pedido excluído do histórico.</div>`);
     if (tipo==="ok") $("lista").insertAdjacentHTML("afterbegin", `<div class="msg ok">OK dado: o pedido foi para Prontos.</div>`);
-  }catch(err){ alertaLista("Sem resposta do Apps Script."); b.disabled=false; }
+  }catch(err){ alertaLista("Sem resposta do servidor."); b.disabled=false; }
 };
 /* 03/12: RODANDO sem sinal (o robô grava o passo de no máximo 20 em 20 s): mais de 30 min parado = caiu. */
 function semSinal(p){
@@ -574,7 +587,7 @@ async function carregar(){
     const j=await chamar({action:"corrLista"}, 60000);
     if (!j||!j.ok){ if(j&&(j.erro==="SESSAO_INVALIDA"||j.erro==="NAO_AUTORIZADO")) sair(); $("lista").innerHTML=`<div class="msg erro">${esc(texto(j&&j.erro))}</div>`; return; }
     S.pedidos=j.pedidos||[]; pintarChips(); pintarLista();
-  }catch(e){ $("lista").innerHTML=`<div class="msg erro">Sem resposta do Apps Script (${esc(e&&e.message||"rede")}).</div>`; }
+  }catch(e){ $("lista").innerHTML=`<div class="msg erro">Sem resposta do servidor (${esc(e&&e.message||"rede")}).</div>`; }
 }
 $("atualizar").onclick=carregar;
 

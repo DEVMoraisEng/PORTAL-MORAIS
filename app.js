@@ -1241,6 +1241,11 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "docBaixa",                                                                     // lote 3 (0016)
   "atvMinhas","atvOutras","atvEquipe","atvDelta",                                 // tela Atividades lendo do banco (0016)
   "atvUpdate","atvCriar","atvOp",                                                 // tela Atividades gravando (0016)
+  // Projetos e Cadastros (PORTAL-API 0020/0021): Correções de projeto, Logins e Analista de projetos
+  "corrVersao","corrLista","corrEnviarPreparar","corrEnviar","corrCancelar","corrRefazer","corrOk","corrExcluir",
+  "loginsLista","loginSalvar","loginSenha",
+  "analistaVersao","analistaRegras","analistaLer","analistaLaudo","analistaRetorno","analistaPropostas","analistaDecidir",
+  "analistaEnviarPreparar","analistaEnviar","analistaTarefa","analistaCancelar",
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */
@@ -1305,6 +1310,18 @@ async function _acaoNoProgramaNovoPost(acao, payload, signal){
   let obj; try{ obj=JSON.parse(await r.text()); }catch(e){ throw new Error("RESPOSTA_INVALIDA ("+r.status+")"); }
   if(obj && obj.usarAntigo===true) return null;
   return obj;
+}
+/* Projetos e Cadastros (11/12/26): a tela pergunta se a ação já vai pelo programa novo, para escolher o jeito de
+   mandar arquivos (no programa novo eles sobem direto para o Storage por um link assinado, em vez de base64 no pedido)
+   e o que mostrar (a senha do portal novo é a do Cognito). Fora do endereço novo ou com a chave em "antigo": false. */
+async function acaoNoProgramaNovo(acao){
+  if(location.hostname !== HOST_PROGRAMA_NOVO || !ACOES_PROGRAMA_NOVO.has(acao)) return false;
+  return (await acoesLigadas()).indexOf(acao) >= 0;
+}
+/* sobe um arquivo pelo link assinado de upload do Storage (vale 2 h, um caminho só) */
+async function subirPeloLink(url, arquivo, tipo){
+  const r=await fetch(url,{ method:"PUT", headers:{ "Content-Type": tipo||arquivo.type||"application/octet-stream", "x-upsert":"true" }, body:arquivo });
+  if(!r.ok) throw new Error("UPLOAD_"+r.status);
 }
 /* ===== FIM AÇÕES LIGADAS ===== */
 async function _chamarDireto(payload, timeoutMs){

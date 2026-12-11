@@ -100,7 +100,7 @@ footer{max-width:1200px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
 <main id="app"><div class="carregando">Carregando os logins…</div></main>
 <footer id="rodape"></footer>
 
-<script src="app.js?v=47"></script>
+<script src="app.js?v=48"></script>
 <script>
 "use strict";
 /* ===== LOGINS E ACESSOS (23/11/26) ==========================================
@@ -114,7 +114,7 @@ const SESS = exigirSessao();
 const TIPO = tipoDe(SESS);
 const $ = s => document.querySelector(s);
 const APP = $("#app");
-const ST = { D:null, busca:"", filtroTipo:"", filtroAcesso:"", mostrarSoAniv:false };
+const ST = { D:null, busca:"", filtroTipo:"", filtroAcesso:"", mostrarSoAniv:false, senhaCognito:false };
 const ERROS = {
   SEM_PERMISSAO:"Só ADM e MASTER mexem nos logins.",
   NAO_MUDA_PROPRIO_TIPO:"Você não pode mudar o seu próprio tipo (para não se trancar fora).",
@@ -123,6 +123,7 @@ const ERROS = {
   LOGIN_INVALIDO:"Login só com letras, números e . _ - @ (2 a 60 caracteres).",
   SENHA_CURTA:"A senha precisa ter pelo menos 4 caracteres.",
   DATA_INVALIDA:"Data de nascimento inválida.",
+  SENHA_PELO_COGNITO:"No portal novo a senha é a do login da Morais (Cognito); ela não muda por esta tela.",
   ACAO_DESCONHECIDA:"O Apps Script ainda não tem esta tela publicada."
 };
 const msg = c => { const b=String(c||"").split(":")[0].trim(); return ERROS[b] || (typeof erroTexto==="function"?erroTexto(c):c); };
@@ -135,6 +136,8 @@ const fmtNasc = d => d ? d.slice(8,10)+"/"+d.slice(5,7) : "";
 
 async function carregar(){
   if(TIPO!=="ADM" && TIPO!=="MASTER"){ APP.innerHTML=`<div class="aviso erro">${esc(ERROS.SEM_PERMISSAO)}</div>`; return; }
+  /* 11/12/26: com a tela no programa novo (PORTAL-API 0020), a senha é a do Cognito: some o campo de senha */
+  try{ ST.senhaCognito = (typeof acaoNoProgramaNovo==="function") && await acaoNoProgramaNovo("loginSalvar"); }catch(_){ ST.senhaCognito=false; }
   const c=(cacheGet("logins_cfg")||{}).v; if(c){ ST.D=c; pintar(); }
   const r=await api({action:"loginsLista"});
   if(!r.ok){ if(!c) APP.innerHTML=`<div class="aviso erro">${esc(msg(r.erro))}</div>`; else toast(msg(r.erro),true); return; }
@@ -193,7 +196,7 @@ function abrir(l){
       <div class="grade">
         <label class="f">Login${novo?"":" (não muda)"}<input id="iLogin" value="${esc(l.login)}" ${novo?"":"disabled"} autocomplete="off" autocapitalize="off"></label>
         <label class="f">Nome no portal<input id="iNome" value="${esc(l.nome)}" placeholder="${esc((l.pessoa&&l.pessoa.nome)||"vazio = nome da pessoa do Notion")}" autocomplete="off"></label>
-        ${novo?`<label class="f">Senha inicial<input id="iSenha" type="text" autocomplete="new-password" placeholder="mínimo 4 caracteres"></label>`:""}
+        ${novo&&!ST.senhaCognito?`<label class="f">Senha inicial<input id="iSenha" type="text" autocomplete="new-password" placeholder="mínimo 4 caracteres"></label>`:""}
         <label class="f">Tipo<select id="iTipo" ${travaTipo?"disabled":""}>${(travaTipo?[l.tipo]:tiposOk).map(t=>`<option${t===l.tipo?" selected":""}>${esc(t)}</option>`).join("")}</select>
           ${eu?'<span class="dica">Você não muda o próprio tipo.</span>':""}</label>
         <label class="f">Pessoa do Notion<select id="iPessoa"><option value="">— sem pessoa —</option>${D.pessoas.map(p=>`<option value="${esc(p.id)}"${l.pessoa&&l.pessoa.id===p.id?" selected":""}>${esc(p.nome)}</option>`).join("")}</select></label>
@@ -205,7 +208,8 @@ function abrir(l){
         <div class="acessos" id="acs"></div>
         <div class="linha2"><input id="iNovoAc" placeholder="Acesso novo (ex.: DIÁRIO DO CURSO)" autocomplete="off"><button type="button" class="btn" id="addAc">Adicionar</button></div>
       </div>
-      ${novo?"":`<hr class="sep"><div class="f">Trocar senha${TIPO==="MASTER"&&l.tipo==="ADM"?' <span class="dica">MASTER não troca senha de ADM.</span>':""}
+      ${ST.senhaCognito?`<hr class="sep"><div class="f">Senha <span class="dica">No portal novo a senha é a do login da Morais (Cognito), com o e-mail da pessoa. ${novo?"Crie também o acesso dela no login da Morais.":"Para redefinir, use o login da Morais."}</span></div>`:
+       novo?"":`<hr class="sep"><div class="f">Trocar senha${TIPO==="MASTER"&&l.tipo==="ADM"?' <span class="dica">MASTER não troca senha de ADM.</span>':""}
         <div class="linha2"><input id="iNova" type="text" autocomplete="new-password" placeholder="nova senha (mínimo 4)" ${TIPO==="MASTER"&&l.tipo==="ADM"?"disabled":""}><button type="button" class="btn" id="trocar" ${TIPO==="MASTER"&&l.tipo==="ADM"?"disabled":""}>Trocar senha</button></div>
         ${l.soAniversario?'<span class="dica">Esta linha hoje é só de aniversário: com uma senha ela passa a entrar no portal.</span>':""}</div>`}
     </div>
@@ -227,11 +231,12 @@ function abrir(l){
   $("#salvar").onclick=async()=>{
     const p={ action:"loginSalvar", nome:$("#iNome").value.trim(), acessos:[...sel], cargo:$("#iCargo").value, setor:$("#iSetor").value, nasc:$("#iNasc").value, pessoaId:$("#iPessoa").value };
     if(!travaTipo) p.tipo=$("#iTipo").value;
-    if(novo){ p.login=$("#iLogin").value.trim(); p.senha=$("#iSenha").value; } else p.id=l.id;
+    if(novo){ p.login=$("#iLogin").value.trim(); if(!ST.senhaCognito) p.senha=$("#iSenha").value; } else p.id=l.id;
     const bt=$("#salvar"); bt.disabled=true; bt.textContent="Salvando…";
     const r=await api(p);
     if(!r.ok){ bt.disabled=false; bt.textContent=novo?"Criar login":"Salvar"; toast(msg(r.erro),true); return; }
-    const i=D.linhas.findIndex(x=>x.id===r.linha.id); if(i>=0) D.linhas[i]=r.linha; else D.linhas.unshift(r.linha);
+    /* o programa novo não lê a SENHA: os avisos de senha da linha ficam como estavam */
+    const i=D.linhas.findIndex(x=>x.id===r.linha.id); if(i>=0) D.linhas[i]=Object.assign({semSenha:D.linhas[i].semSenha, soAniversario:D.linhas[i].soAniversario}, r.linha); else D.linhas.unshift(r.linha);
     r.linha.acessos.forEach(a=>{ if(D.opcoes.acessos.indexOf(a)<0) D.opcoes.acessos.push(a); });
     [["cargo","cargo"],["setor","setor"]].forEach(([k])=>{ if(r.linha[k]&&D.opcoes[k].indexOf(r.linha[k])<0) D.opcoes[k].push(r.linha[k]); });
     cacheSet("logins_cfg",D); fechar(); pintar();

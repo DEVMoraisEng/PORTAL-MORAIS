@@ -262,7 +262,7 @@ select,textarea{font-size:16px;min-height:44px}
   <section class="saida" id="out" aria-label="Laudo"></section>
 </main>
 
-<script src="app.js?v=47"></script>
+<script src="app.js?v=48"></script>
 <script>
 "use strict";
 /* ===== ANALISTA DE PROJETOS (17/11/26) =======================================
@@ -793,11 +793,22 @@ function progDe(t){
 }
 async function noServidor(signal){
   log("Mandando o PDF para o servidor…"); prog(.03);
-  let b64; try{ b64 = await b64De(S.file); }catch(_){ return false; }
-  const dados = {action:"analistaEnviar", tarefa:S.tarefa, pdf:b64, arquivo:S.file.name, modo:S.modo==="exe"?"exe":"pref",
+  const dados = {action:"analistaEnviar", tarefa:S.tarefa, arquivo:S.file.name, modo:S.modo==="exe"?"exe":"pref",
     pref:S.pref||"", auto:$("auto").checked, tipo:$("tipo").value, obs:$("obs").value.trim(),
     ant:S.modo==="exe"?"":$("ant").value.trim(), dpi:Number(S.grid)||150};
-  let j; try{ j = await chamar(dados, 150000); }catch(_){ log("O servidor não recebeu o PDF."); return false; }
+  let j;
+  if (await acaoNoProgramaNovo("analistaEnviar") && await acaoNoProgramaNovo("analistaEnviarPreparar")){
+    /* 11/12/26, programa novo: o PDF sobe direto para o Storage (link assinado); o pedido leva só os campos */
+    try{
+      const prep = await chamar({action:"analistaEnviarPreparar", tarefa:S.tarefa, bytes:S.file.size}, 60000);
+      if (!prep || !prep.ok) j = prep;
+      else { await subirPeloLink(prep.url, S.file, "application/pdf"); j = await chamar(dados, 60000); }
+    }catch(_){ log("O servidor não recebeu o PDF."); return false; }
+  } else {
+    let b64; try{ b64 = await b64De(S.file); }catch(_){ return false; }
+    dados.pdf = b64;
+    try{ j = await chamar(dados, 150000); }catch(_){ log("O servidor não recebeu o PDF."); return false; }
+  }
   if (!j || !j.ok){
     const cod = String((j&&j.erro)||"ERRO").split(":")[0];
     if (cod==="SESSAO_INVALIDA"||cod==="NAO_AUTORIZADO"){ sair(); return true; }
