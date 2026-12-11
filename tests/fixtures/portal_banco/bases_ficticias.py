@@ -19,6 +19,7 @@ LIGACOES = "313c5ab532d3801e974ced0bb656c9d5"   # ID_LIGACOES_PADRAO
 DOCS_ATV = "330c5ab532d38009b6c2d5d6b77b6926"   # ID_ATV_PADRAO (fetch_documentos.py)
 POS = "3c9c5ab532d380a0b78bdb2f421bc9f5"        # ID_POS_OBRA_PADRAO (fetch_pos_obra.py)
 POS_ATV = "3c9c5ab532d3800f8261fdab1e4ff621"    # ID_ATIVIDADES_PADRAO (fetch_pos_obra.py)
+METAS = "358c5ab532d3804fbcbfebc3656b1220"     # ID_METAS_PADRAO (fetch_vendas.py)
 TIPOS = "7f7f7f7f7f7f4f7f8f7f7f7f7f7f7f01"       # TIPOS DE CASA: o id real vem da busca pelo título
 TIPOS_TITULO = "TIPOS DE CASA (MAPA DE VENDAS)"
 
@@ -129,7 +130,7 @@ VENDAS_SCHEMA = {
     "VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)": sch("number"), "FOTOS": sch("url"), "LAYOUT": sch("url"),
     "LOCALIZAÇÃO": sch("url"), "ENTEGOU A CASA E PEGOU TERMO DE ENTREGA?": sch("select", "SIM", "NÃO"),
     "CORRETOR": sch("people"), "TAGS": sch("multi_select", "A", "B"), "CONFERIDO": sch("checkbox"),
-    "TELEFONE CORRETOR": sch("phone_number"),
+    "TELEFONE CORRETOR": sch("phone_number"), "DATA DA VENDA": sch("date"),
 }
 
 
@@ -143,7 +144,7 @@ def _venda(ref, end, casa, setor, **x):
          "LAYOUT": U(x.get("layout")), "LOCALIZAÇÃO": U(x.get("loc")),
          "ENTEGOU A CASA E PEGOU TERMO DE ENTREGA?": S(x.get("entregou")),
          "CORRETOR": PEO(*x.get("corretor", [])), "TAGS": MS(*x.get("tags", [])), "CONFERIDO": C(x.get("ok", False)),
-         "TELEFONE CORRETOR": PH(x.get("tel_corretor")),
+         "TELEFONE CORRETOR": PH(x.get("tel_corretor")), "DATA DA VENDA": D(x.get("data_venda")),
          # fora do esquema (relation para base não compartilhada: o GET /databases não lista; as páginas trazem)
          "OBRA ANTIGA": REL(*x.get("antiga", []))}
     return p
@@ -154,13 +155,14 @@ VENDAS_PAGS = [
                                    armazenou="SIM", cliente="Fulano Fictício", cpf="000.000.000-00", civil="CASADO",
                                    contrato=["c.pdf", "d.pdf"], obra=[DOC_IDS[0]], aval=300000, mao=10000, venda=310000,
                                    fotos="https://ex.invalid/f", corretor=[("u1", "Corretor A")], tags=["A"], ok=True,
-                                   tel_corretor="62 0000-0000")),
+                                   tel_corretor="62 0000-0000", data_venda="2026-03-15")),
     pagina(VENDAS, V[1], 2, _venda("RR2", "RR 02 QD 01 LT 23", 2, None, tipo="TIPO 2", cliente="Beltrano Fictício",
-                                   obra=[DOC_IDS[1], "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"], layout="https://ex.invalid/l")),
+                                   obra=[DOC_IDS[1], "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"], layout="https://ex.invalid/l",
+                                   data_venda="2026-11-02", venda=287500.25)),
     pagina(VENDAS, V[2], 3, _venda("I3", "IP 03", 1, "IPANEMA", reservada="SIM", data_res="2026-12-09T15:00:00.000-03:00",
                                    armazenou="NÃO", loc="https://ex.invalid/m", entregou="NÃO")),
     pagina(VENDAS, V[3], 4, _venda("J4", "JB 04", 1, None, armazenou="ÁGIO", cliente="Ciclano", tags=["A", "B"],
-                                   antiga=["cccccccc-0000-4000-8000-000000000001"])),
+                                   antiga=["cccccccc-0000-4000-8000-000000000001"], data_venda="2025-12-20")),
 ]
 
 # ---------------------------------------------------------------------------------------------------- LIGAÇÕES
@@ -291,6 +293,19 @@ TIPOS_PAGS = [
 ]
 
 
+# ---------------------------------------------------------------------------------------------------- METAS
+# portal.json (fetch_vendas.py): ANO (int(str()) ou a linha some) e META DE CASAS; ano sem meta fica nos "anos"
+M = [pid("3e", i) for i in range(1, 6)]
+METAS_SCHEMA = {"ANO": sch("title"), "META DE CASAS": sch("number"), "META LOTES": sch("number")}
+METAS_PAGS = [
+    pagina(METAS, M[0], 1, {"ANO": T("2025"), "META DE CASAS": N(40), "META LOTES": N(9)}),
+    pagina(METAS, M[1], 2, {"ANO": T(" 2026 "), "META DE CASAS": N(66), "META LOTES": N(None)}),
+    pagina(METAS, M[2], 3, {"ANO": T("2027"), "META DE CASAS": N(None), "META LOTES": N(1)}),
+    pagina(METAS, M[3], 4, {"ANO": T("meta antiga"), "META DE CASAS": N(99), "META LOTES": N(None)}),
+    pagina(METAS, M[4], 5, {"ANO": T("2024"), "META DE CASAS": N(0), "META LOTES": N(None)}),
+]
+
+
 def bases():
     return {
         "vendas": {"id": VENDAS, "titulo": "VENDAS", "schema": VENDAS_SCHEMA, "paginas": VENDAS_PAGS},
@@ -301,6 +316,7 @@ def bases():
         "pos_obra": {"id": POS, "titulo": "PÓS OBRA", "schema": POS_SCHEMA, "paginas": POS_PAGS},
         "pos_obra_atv": {"id": POS_ATV, "titulo": "ATIVIDADES PÓS OBRA", "schema": POS_ATV_SCHEMA, "paginas": POS_ATV_PAGS},
         "tipos_casa": {"id": TIPOS, "titulo": TIPOS_TITULO, "schema": TIPOS_SCHEMA, "paginas": TIPOS_PAGS},
+        "metas": {"id": METAS, "titulo": "METAS", "schema": METAS_SCHEMA, "paginas": METAS_PAGS},
     }
 
 

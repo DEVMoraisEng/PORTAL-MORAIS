@@ -35,7 +35,7 @@ const VARREDURA = { documentos_atv: '2026-12-10T12:00:00+00:00', pos_obra_atv: '
 const { bases } = JSON.parse(fs.readFileSync(path.join(AQUI, 'bases_notion.json'), 'utf8'));
 const db = new PGlite();
 await db.exec('create role anon; create role authenticated; create role service_role;');
-for (const m of ['0000_controle.sql', '0001_notion_espelho.sql', '0006_base_leitura.sql', '0010_base_esquema.sql'])
+for (const m of ['0000_controle.sql', '0001_notion_espelho.sql', '0006_base_leitura.sql', '0012_base_esquema.sql'])
   await db.exec(fs.readFileSync(path.join(api, 'supabase', 'migrations', m), 'utf8'));
 for (const [apelido, b] of Object.entries(bases)) {
   await db.query('insert into notion.base (id, titulo, esquema, ultima_varredura) values ($1, $2, $3, $4)',
@@ -52,7 +52,7 @@ for (const { apelido, colunas_ocultas } of linhas) {
   const d = (await db.query('select public.portal_base_dados($1) as d', [apelido])).rows[0].d;
   saida[apelido] = montarBase(apelido, d, colunas_ocultas);
 }
-const origem = 'Gerado por gerar_base.mjs de bases_notion.json com o código do PORTAL-API (simplificar.js, migrations 0006+0010, '
+const origem = 'Gerado por gerar_base.mjs de bases_notion.json com o código do PORTAL-API (simplificar.js, migrations 0006+0012, '
   + 'base.js montarBase) e o cadastro supabase/portal_base_leitura.sql. Não editar à mão.';
 fs.writeFileSync(path.join(AQUI, 'api_base.json'), JSON.stringify({ _origem: origem, respostas: saida }, null, 1) + '\n');
 fs.writeFileSync(path.join(AQUI, 'documentos_api_base.json'), JSON.stringify({ _origem: origem, resposta: saida.documentos }, null, 1) + '\n');

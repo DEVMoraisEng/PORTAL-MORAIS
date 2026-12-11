@@ -29,8 +29,20 @@
    }
   },
   "OBRA INICIADA?": {
-   "type": "checkbox",
-   "checkbox": {}
+   "type": "select",
+   "select": {
+    "options": [
+     {
+      "name": "SIM"
+     },
+     {
+      "name": "SIM SEM PRAZO"
+     },
+     {
+      "name": "NÃO"
+     }
+    ]
+   }
   },
   "Nº DE CASAS": {
    "type": "number",
@@ -142,8 +154,10 @@
      }
     },
     "OBRA INICIADA?": {
-     "type": "checkbox",
-     "checkbox": true
+     "type": "select",
+     "select": {
+      "name": "SIM"
+     }
     },
     "Nº DE CASAS": {
      "type": "number",
@@ -164,7 +178,7 @@
     "DATA DE AQUISIÇÃO DO LOTE": {
      "type": "date",
      "date": {
-      "start": "2025-11-10T10:00:00.000-03:00",
+      "start": "2026-02-10T10:00:00.000-03:00",
       "end": null,
       "time_zone": null
      }
@@ -274,8 +288,10 @@
      "select": null
     },
     "OBRA INICIADA?": {
-     "type": "checkbox",
-     "checkbox": false
+     "type": "select",
+     "select": {
+      "name": "NÃO"
+     }
     },
     "Nº DE CASAS": {
      "type": "number",
@@ -291,7 +307,11 @@
     },
     "DATA DE AQUISIÇÃO DO LOTE": {
      "type": "date",
-     "date": null
+     "date": {
+      "start": "2026-08-08",
+      "end": null,
+      "time_zone": null
+     }
     },
     "IMPLANTAÇÃO": {
      "type": "select",
@@ -364,8 +384,10 @@
      }
     },
     "OBRA INICIADA?": {
-     "type": "checkbox",
-     "checkbox": true
+     "type": "select",
+     "select": {
+      "name": "SIM"
+     }
     },
     "Nº DE CASAS": {
      "type": "number",
@@ -385,7 +407,11 @@
     },
     "DATA DE AQUISIÇÃO DO LOTE": {
      "type": "date",
-     "date": null
+     "date": {
+      "start": "2026-02-02",
+      "end": null,
+      "time_zone": null
+     }
     },
     "IMPLANTAÇÃO": {
      "type": "select",
@@ -464,8 +490,10 @@
      }
     },
     "OBRA INICIADA?": {
-     "type": "checkbox",
-     "checkbox": false
+     "type": "select",
+     "select": {
+      "name": "SIM SEM PRAZO"
+     }
     },
     "Nº DE CASAS": {
      "type": "number",
@@ -477,11 +505,19 @@
     },
     "DATA DE INÍCIO DA OBRA": {
      "type": "date",
-     "date": null
+     "date": {
+      "start": "2026-10-10",
+      "end": null,
+      "time_zone": null
+     }
     },
     "DATA DE AQUISIÇÃO DO LOTE": {
      "type": "date",
-     "date": null
+     "date": {
+      "start": "2026-12-01",
+      "end": null,
+      "time_zone": null
+     }
     },
     "IMPLANTAÇÃO": {
      "type": "select",
@@ -554,8 +590,10 @@
      "select": null
     },
     "OBRA INICIADA?": {
-     "type": "checkbox",
-     "checkbox": true
+     "type": "select",
+     "select": {
+      "name": "SIM"
+     }
     },
     "Nº DE CASAS": {
      "type": "number",
@@ -575,7 +613,11 @@
     },
     "DATA DE AQUISIÇÃO DO LOTE": {
      "type": "date",
-     "date": null
+     "date": {
+      "start": "2026-06-30",
+      "end": null,
+      "time_zone": null
+     }
     },
     "IMPLANTAÇÃO": {
      "type": "select",

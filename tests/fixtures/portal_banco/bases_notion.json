@@ -179,6 +179,10 @@
     "TELEFONE CORRETOR": {
      "type": "phone_number",
      "phone_number": {}
+    },
+    "DATA DA VENDA": {
+     "type": "date",
+     "date": {}
     }
    },
    "paginas": [
@@ -366,6 +370,14 @@
        "type": "phone_number",
        "phone_number": "62 0000-0000"
       },
+      "DATA DA VENDA": {
+       "type": "date",
+       "date": {
+        "start": "2026-03-15",
+        "end": null,
+        "time_zone": null
+       }
+      },
       "OBRA ANTIGA": {
        "type": "relation",
        "relation": [],
@@ -485,7 +497,7 @@
       },
       "VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)": {
        "type": "number",
-       "number": null
+       "number": 287500.25
       },
       "FOTOS": {
        "type": "url",
@@ -518,6 +530,14 @@
       "TELEFONE CORRETOR": {
        "type": "phone_number",
        "phone_number": null
+      },
+      "DATA DA VENDA": {
+       "type": "date",
+       "date": {
+        "start": "2026-11-02",
+        "end": null,
+        "time_zone": null
+       }
       },
       "OBRA ANTIGA": {
        "type": "relation",
@@ -666,6 +686,10 @@
       "TELEFONE CORRETOR": {
        "type": "phone_number",
        "phone_number": null
+      },
+      "DATA DA VENDA": {
+       "type": "date",
+       "date": null
       },
       "OBRA ANTIGA": {
        "type": "relation",
@@ -820,6 +844,14 @@
        "type": "phone_number",
        "phone_number": null
       },
+      "DATA DA VENDA": {
+       "type": "date",
+       "date": {
+        "start": "2025-12-20",
+        "end": null,
+        "time_zone": null
+       }
+      },
       "OBRA ANTIGA": {
        "type": "relation",
        "relation": [
@@ -865,8 +897,20 @@
      }
     },
     "OBRA INICIADA?": {
-     "type": "checkbox",
-     "checkbox": {}
+     "type": "select",
+     "select": {
+      "options": [
+       {
+        "name": "SIM"
+       },
+       {
+        "name": "SIM SEM PRAZO"
+       },
+       {
+        "name": "NÃO"
+       }
+      ]
+     }
     },
     "Nº DE CASAS": {
      "type": "number",
@@ -978,8 +1022,10 @@
        }
       },
       "OBRA INICIADA?": {
-       "type": "checkbox",
-       "checkbox": true
+       "type": "select",
+       "select": {
+        "name": "SIM"
+       }
       },
       "Nº DE CASAS": {
        "type": "number",
@@ -1000,7 +1046,7 @@
       "DATA DE AQUISIÇÃO DO LOTE": {
        "type": "date",
        "date": {
-        "start": "2025-11-10T10:00:00.000-03:00",
+        "start": "2026-02-10T10:00:00.000-03:00",
         "end": null,
         "time_zone": null
        }
@@ -1114,8 +1160,10 @@
        "select": null
       },
       "OBRA INICIADA?": {
-       "type": "checkbox",
-       "checkbox": false
+       "type": "select",
+       "select": {
+        "name": "NÃO"
+       }
       },
       "Nº DE CASAS": {
        "type": "number",
@@ -1131,7 +1179,11 @@
       },
       "DATA DE AQUISIÇÃO DO LOTE": {
        "type": "date",
-       "date": null
+       "date": {
+        "start": "2026-08-08",
+        "end": null,
+        "time_zone": null
+       }
       },
       "IMPLANTAÇÃO": {
        "type": "select",
@@ -1208,8 +1260,10 @@
        }
       },
       "OBRA INICIADA?": {
-       "type": "checkbox",
-       "checkbox": true
+       "type": "select",
+       "select": {
+        "name": "SIM"
+       }
       },
       "Nº DE CASAS": {
        "type": "number",
@@ -1229,7 +1283,11 @@
       },
       "DATA DE AQUISIÇÃO DO LOTE": {
        "type": "date",
-       "date": null
+       "date": {
+        "start": "2026-02-02",
+        "end": null,
+        "time_zone": null
+       }
       },
       "IMPLANTAÇÃO": {
        "type": "select",
@@ -1312,8 +1370,10 @@
        }
       },
       "OBRA INICIADA?": {
-       "type": "checkbox",
-       "checkbox": false
+       "type": "select",
+       "select": {
+        "name": "SIM SEM PRAZO"
+       }
       },
       "Nº DE CASAS": {
        "type": "number",
@@ -1325,11 +1385,19 @@
       },
       "DATA DE INÍCIO DA OBRA": {
        "type": "date",
-       "date": null
+       "date": {
+        "start": "2026-10-10",
+        "end": null,
+        "time_zone": null
+       }
       },
       "DATA DE AQUISIÇÃO DO LOTE": {
        "type": "date",
-       "date": null
+       "date": {
+        "start": "2026-12-01",
+        "end": null,
+        "time_zone": null
+       }
       },
       "IMPLANTAÇÃO": {
        "type": "select",
@@ -1406,8 +1474,10 @@
        "select": null
       },
       "OBRA INICIADA?": {
-       "type": "checkbox",
-       "checkbox": true
+       "type": "select",
+       "select": {
+        "name": "SIM"
+       }
       },
       "Nº DE CASAS": {
        "type": "number",
@@ -1427,7 +1497,11 @@
       },
       "DATA DE AQUISIÇÃO DO LOTE": {
        "type": "date",
-       "date": null
+       "date": {
+        "start": "2026-06-30",
+        "end": null,
+        "time_zone": null
+       }
       },
       "IMPLANTAÇÃO": {
        "type": "select",
@@ -3791,6 +3865,196 @@
        "type": "relation",
        "relation": [],
        "has_more": false
+      }
+     }
+    }
+   ]
+  },
+  "metas": {
+   "id": "358c5ab532d3804fbcbfebc3656b1220",
+   "titulo": "METAS",
+   "schema": {
+    "ANO": {
+     "type": "title",
+     "title": {}
+    },
+    "META DE CASAS": {
+     "type": "number",
+     "number": {}
+    },
+    "META LOTES": {
+     "type": "number",
+     "number": {}
+    }
+   },
+   "paginas": [
+    {
+     "object": "page",
+     "id": "3e000000-0000-0000-0000-000000000001",
+     "created_time": "2026-01-02T11:00:00.000Z",
+     "last_edited_time": "2026-12-10T10:00:00.000Z",
+     "archived": false,
+     "in_trash": false,
+     "parent": {
+      "type": "database_id",
+      "database_id": "358c5ab5-32d3-804f-bcbf-ebc3656b1220"
+     },
+     "properties": {
+      "ANO": {
+       "type": "title",
+       "title": [
+        {
+         "type": "text",
+         "plain_text": "2025",
+         "text": {
+          "content": "2025"
+         }
+        }
+       ]
+      },
+      "META DE CASAS": {
+       "type": "number",
+       "number": 40
+      },
+      "META LOTES": {
+       "type": "number",
+       "number": 9
+      }
+     }
+    },
+    {
+     "object": "page",
+     "id": "3e000000-0000-0000-0000-000000000002",
+     "created_time": "2026-01-03T12:00:00.000Z",
+     "last_edited_time": "2026-12-10T10:00:00.000Z",
+     "archived": false,
+     "in_trash": false,
+     "parent": {
+      "type": "database_id",
+      "database_id": "358c5ab5-32d3-804f-bcbf-ebc3656b1220"
+     },
+     "properties": {
+      "ANO": {
+       "type": "title",
+       "title": [
+        {
+         "type": "text",
+         "plain_text": " 2026 ",
+         "text": {
+          "content": " 2026 "
+         }
+        }
+       ]
+      },
+      "META DE CASAS": {
+       "type": "number",
+       "number": 66
+      },
+      "META LOTES": {
+       "type": "number",
+       "number": null
+      }
+     }
+    },
+    {
+     "object": "page",
+     "id": "3e000000-0000-0000-0000-000000000003",
+     "created_time": "2026-01-04T13:00:00.000Z",
+     "last_edited_time": "2026-12-10T10:00:00.000Z",
+     "archived": false,
+     "in_trash": false,
+     "parent": {
+      "type": "database_id",
+      "database_id": "358c5ab5-32d3-804f-bcbf-ebc3656b1220"
+     },
+     "properties": {
+      "ANO": {
+       "type": "title",
+       "title": [
+        {
+         "type": "text",
+         "plain_text": "2027",
+         "text": {
+          "content": "2027"
+         }
+        }
+       ]
+      },
+      "META DE CASAS": {
+       "type": "number",
+       "number": null
+      },
+      "META LOTES": {
+       "type": "number",
+       "number": 1
+      }
+     }
+    },
+    {
+     "object": "page",
+     "id": "3e000000-0000-0000-0000-000000000004",
+     "created_time": "2026-01-05T14:00:00.000Z",
+     "last_edited_time": "2026-12-10T10:00:00.000Z",
+     "archived": false,
+     "in_trash": false,
+     "parent": {
+      "type": "database_id",
+      "database_id": "358c5ab5-32d3-804f-bcbf-ebc3656b1220"
+     },
+     "properties": {
+      "ANO": {
+       "type": "title",
+       "title": [
+        {
+         "type": "text",
+         "plain_text": "meta antiga",
+         "text": {
+          "content": "meta antiga"
+         }
+        }
+       ]
+      },
+      "META DE CASAS": {
+       "type": "number",
+       "number": 99
+      },
+      "META LOTES": {
+       "type": "number",
+       "number": null
+      }
+     }
+    },
+    {
+     "object": "page",
+     "id": "3e000000-0000-0000-0000-000000000005",
+     "created_time": "2026-01-06T15:00:00.000Z",
+     "last_edited_time": "2026-12-10T10:00:00.000Z",
+     "archived": false,
+     "in_trash": false,
+     "parent": {
+      "type": "database_id",
+      "database_id": "358c5ab5-32d3-804f-bcbf-ebc3656b1220"
+     },
+     "properties": {
+      "ANO": {
+       "type": "title",
+       "title": [
+        {
+         "type": "text",
+         "plain_text": "2024",
+         "text": {
+          "content": "2024"
+         }
+        }
+       ]
+      },
+      "META DE CASAS": {
+       "type": "number",
+       "number": 0
+      },
+      "META LOTES": {
+       "type": "number",
+       "number": null
       }
      }
     }

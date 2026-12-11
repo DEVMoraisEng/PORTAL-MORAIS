@@ -11,6 +11,7 @@ import importlib.util
 import json
 import pathlib
 import re
+import time
 
 import pytest
 
@@ -131,7 +132,8 @@ def test_fixture_do_banco_saiu_das_bases_ficticias():
     """api_base.json foi gerado das mesmas bases: mesmas páginas (sem as arquivadas), na ordem de criação."""
     r, bases = respostas(), BF.bases()
     pares = {"vendas": "vendas", "documentos": "documentos", "docs": "documentos", "docs_atv": "documentos_atv",
-             "ligacoes": "ligacoes", "pos_obra": "pos_obra", "pos_obra_atv": "pos_obra_atv", "tipos_casa": "tipos_casa"}
+             "ligacoes": "ligacoes", "pos_obra": "pos_obra", "pos_obra_atv": "pos_obra_atv", "tipos_casa": "tipos_casa",
+             "metas": "metas"}
     assert sorted(r) == sorted(pares)
     for ap, b in pares.items():
         assert [p["id"] for p in r[ap]["paginas"]] == [p["id"] for p in bases[b]["paginas"] if not p.get("archived")], ap
@@ -204,10 +206,114 @@ def test_pos_obra_por_obra_igual_ao_fetch_pos_obra(dist_python):
     assert rr["dist"] is None and rr["recusa"]
 
 
+# ---------------------------------------------------------------- portal.json (KPIs do index.html), com relógio fixo
+class _RelogioFalso:
+    """o módulo time do fetch_vendas.py num instante fixo, com o fuso do runner do GitHub (UTC)"""
+    def __init__(self, t):
+        self.t = t
+
+    def time(self):
+        return self.t
+
+    def gmtime(self, t=None):
+        return time.gmtime(self.t if t is None else t)
+
+    localtime = gmtime
+
+    def strftime(self, fmt, st=None):
+        return time.strftime(fmt, st if st is not None else time.gmtime(self.t))
+
+    def sleep(self, s):
+        pass
+
+
+def _portal_python(tmp_path, instante):
+    import fetch_vendas as fv
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(fv, "api", api_falsa_de(BF.bases()))
+        mp.setattr(fv, "TOKEN", "falso")
+        mp.setattr(fv, "time", _RelogioFalso(instante))
+        mp.delenv("TIPOS_CASA_DB_ID", raising=False)
+        mp.setattr(fv, "SAIDA", str(tmp_path))
+        mp.setattr(fv, "_TITULOS_RELACAO", {})
+        mp.setattr(fv, "_BASES_JA_LIDAS", set())
+        fv.main()
+    ler = lambda n: json.loads((tmp_path / n).read_text(encoding="utf-8"))
+    return ler("portal.json"), ler("vendas.json")
+
+
+def _seg(iso):
+    import datetime as _dt
+    return _dt.datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
+
+
+INSTANTES = [
+    "2026-12-11T14:00:00Z",   # hoje: dezembro, T4 com 2 meses fechados
+    "2026-01-10T12:00:00Z",   # janeiro: nenhum mês fechado (médias None), 1º mês do T1 usa o mês em curso
+    "2026-07-01T02:00:00Z",   # UTC já é julho, Brasília ainda é junho
+    "2027-01-01T01:00:00Z",   # o ano vem do UTC (2027) e o mês de Brasília (dezembro): o gerador faz assim
+    "2026-04-15T15:00:00Z",   # 1º mês do T2
+    "2026-11-30T23:59:59Z",
+]
+
+
+@pytest.mark.parametrize("instante", INSTANTES)
+def test_portal_json_igual_ao_fetch_vendas(tmp_path, instante):
+    py, vendas = _portal_python(tmp_path, _seg(instante))
+    r = respostas()
+    js = converter_em("portal.json", int(_seg(instante) * 1000), vendas, r["documentos"], r["metas"])
+    py.pop("updated_at")
+    # a cópia mais velha: o vendas.json (gerado "agora") ou as bases do espelho (13h04 de 10/12)
+    assert js.pop("updated_at") == min(vendas["updated_at"], "2026-12-10T13:04:05")
+    if instante.startswith("2026-12-11"):
+        # o fixture alcança as regras: vendas do ano com e sem valor, obra SIM e SIM SEM PRAZO, lote Morais e investidor,
+        # meta do ano, meta do ano anterior, ano sem meta, ANO inválido fora
+        assert py["vendaCasas"]["total"] == 2 and py["vendaCasas"]["vgv"] == 597500.25
+        assert py["inicioObras"]["iniciadas"] == 7 and py["inicioObras"]["meta"] == 66
+        assert (py["lotes"]["morais"], py["lotes"]["investidores"]) == (2, 3)
+        assert py["metas"] == {"2025": 40, "2026": 66} and py["anos"] == [2024, 2025, 2026, 2027]
+        assert py["vendaCasas"]["metaAnoAnterior"] == 40
+    igual(js, py)
+
+
+def converter_em(arq, agora_ms, *resps):
+    r = T.rodar(T.NOVO, {}, ler=(), dist=arq, respostas=resps, agora=agora_ms)
+    assert r["dist"] is not None, r.get("recusa")
+    assert r["dist"].get("__sem_conversor") is None, f"{arq} sem conversor no app.js"
+    return r["dist"]
+
+
+def test_round_do_python_nos_empates_exatos():
+    """round(x, 2) do Python manda o empate exato para o par (0,125 -> 0,12); o toFixed do JS manda para cima."""
+    casos = [0.125, 0.375, 0.625, 0.875, 2.675, 1.005, -0.125, 0.25, 1234.5675, 0.1 + 0.2, 7.0, 1 / 3]
+    src = (RAIZ / "app.js").read_text(encoding="utf-8")
+    fn = re.search(r"^function roundPy\(x, nd\)\{\n.*?^\}\n", src, re.M | re.S).group(0)
+    import subprocess
+    out = subprocess.run([T.NODE, "-e", fn + f"console.log(JSON.stringify({json.dumps(casos)}.map(x => [roundPy(x, 2), roundPy(x, 1)])))"],
+                         capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [[round(x, 2), round(x, 1)] for x in casos]
+
+
+def test_portal_json_pela_tela_le_as_tres_bases_e_cai_no_dist_se_uma_falhar(tmp_path):
+    _, vendas = _portal_python(tmp_path, _seg(INSTANTES[0]))
+    r = respostas()
+    modo = "/api/portal/index/modo"
+    dist = {"ok": True, "veio": "dist"}
+    rotas = {modo: T.LIGADO, "/api/vendas/dados": vendas, "/api/base/documentos": r["documentos"],
+             "/api/base/metas": r["metas"], "dist/portal.json": dist}
+    ok = T.rodar(T.NOVO, rotas, ler=(("portal.json", "portal"),), pathname="/index.html", agora=int(_seg(INSTANTES[0]) * 1000))
+    assert T.urls(ok) == [modo, "/api/vendas/dados", "/api/base/documentos", "/api/base/metas"]
+    assert ok["lidos"][0]["ok"] is True and ok["lidos"][0]["mesAtual"] == 12 and "veio" not in ok["lidos"][0]
+    falha = T.rodar(T.NOVO, {**rotas, "/api/base/metas": {"__status": 403}}, ler=(("portal.json", "portal"),),
+                    pathname="/index.html")
+    assert falha["lidos"][0] == {"online": True, **dist}
+
+
 # ---------------------------------------------------------------- recusa -> dist/
 @pytest.mark.parametrize("arq,aps", [("schema.json", ["vendas"]), ("ligacoes.json", ["ligacoes"]),
                                      ("docs.json", ["docs", "docs_atv"]), ("pos_obra.json", ["pos_obra", "pos_obra_atv"]),
-                                     ("mapa_vendas.json", [None, "tipos_casa"])])
+                                     ("mapa_vendas.json", [None, "tipos_casa"]),
+                                     ("portal.json", [None, "documentos", "metas"])])
 @pytest.mark.parametrize("estrago", ["sem_0010", "sem_varredura", "nao_ok"])
 def test_resposta_sem_a_0010_ou_estranha_e_recusada(dist_python, arq, aps, estrago):
     r = respostas()

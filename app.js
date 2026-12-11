@@ -308,6 +308,8 @@ const BANCO_DIST = {
   "mapa_vendas.json": { urls: ["/api/vendas/dados", "/api/base/tipos_casa"], montar: mapaVendasDoBanco },  // fetch_vendas.py
   "docs.json":        { urls: ["/api/base/docs", "/api/base/docs_atv"],      montar: docsDoBanco },        // fetch_documentos.py
   "pos_obra.json":    { urls: ["/api/base/pos_obra", "/api/base/pos_obra_atv"], montar: posObraDoBanco },  // fetch_pos_obra.py
+  // KPIs do index.html: as mesmas contas do fetch_vendas.py ("portal.json: KPIs do Dashboard"), com o relógio daqui
+  "portal.json":      { urls: ["/api/vendas/dados", "/api/base/documentos", "/api/base/metas"], montar: portalDoBanco },
 };
 /* dist/pos_obra/<id da obra>.json (fetch_pos_obra.py, um por obra): as mesmas duas bases do pos_obra.json */
 function conversorDist(arquivo){
@@ -419,6 +421,192 @@ function documentosDoBanco(d){
            colunas: { endereco: c.end, habite: c.hab, obra_iniciada: c.obr, setor: c.setor, obra_finalizada: c.fim,
                       n_casas: c.ncasas, data_habite: c.dhab },
            updated_at: t.toISOString().slice(0, 19) };   // UTC sem fuso, como o time.gmtime do gerador
+}
+
+/* ---- dist/portal.json (fetch_vendas.py, blocos METAS e "portal.json: KPIs do Dashboard") ----
+   Entradas: vendas.json (/api/vendas/dados), documentos (a "lista" do documentos.json = docs_full do Python) e METAS.
+   O relógio é o do aparelho (o Python usa o do GitHub): ano pelo UTC, mês pela hora de Brasília (UTC-3), como lá. */
+/* round(x, nd) do Python: decide pelo valor binário exato; empate exato só existe quando x·2^(nd+1) é inteiro ímpar
+   (ex.: 0,125 com 2 casas) e aí vai para o par. Fora disso o toFixed (que também usa o valor exato) dá o mesmo. */
+function roundPy(x, nd){
+  if(typeof x !== "number" || !isFinite(x)) return x;
+  const m = x * Math.pow(2, nd + 1), f = Math.pow(10, nd);
+  if(Number.isInteger(m) && Math.abs(m % 2) === 1){
+    const lo = Math.floor(x * f);
+    return (lo % 2 === 0 ? lo : lo + 1) / f;
+  }
+  return Number(x.toFixed(nd));
+}
+/* str() do Python para os valores simples do espelho (lista/objeto nunca casam com data nem número) */
+function strValPy(v){
+  if(v === null || v === undefined) return "None";
+  if(typeof v === "boolean") return v ? "True" : "False";
+  if(typeof v === "number") return Number.isInteger(v) ? String(v) : (Number.isNaN(v) ? "nan" : String(v));
+  if(typeof v === "string") return v;
+  return "\u0000" + JSON.stringify(v);
+}
+/* int(texto) do Python (só dígitos ASCII); null = ValueError */
+function intPy(t){
+  const s = String(t).trim();
+  if(!/^[+-]?\d+(_\d+)*$/.test(s)) return null;
+  return parseInt(s.replace(/_/g, ""), 10);
+}
+/* float(x) do Python; exceção = o gerador quebraria (o conversor recusa e a tela lê o dist/) */
+function floatPy(v){
+  if(typeof v === "number") return v;
+  if(typeof v === "boolean") return v ? 1 : 0;
+  if(typeof v === "string"){
+    const s = v.trim().replace(/(\d)_(?=\d)/g, "$1");
+    if(/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s)) return Number(s);
+  }
+  throw new Error("float " + strValPy(v));
+}
+/* norm(x or "") do Python */
+function normOuPy(v){ return verdadePy(v) ? normPy(strValPy(v)) : ""; }
+const MESES_PT_PY = ["janeiro", "fevereiro", "março", "abril", "maio", "junho",
+                     "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const ROT_TRI_PY = ["Jan–Mar", "Abr–Jun", "Jul–Set", "Out–Dez"];
+function portalDoBanco(vj, dd, dm){
+  vendasDoBanco(vj); baseDoBanco(dm, "metas");
+  if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(String(vj.updated_at))) throw new Error("vendas sem updated_at");
+  const docsFull = documentosDoBanco(dd).lista;
+  // METAS: ANO e META DE CASAS, colunas achadas como o achar() do Python (montar_schema em ordem de norm)
+  const cm = schemaPy(dm).map(c => [c.nome, normPy(c.nome)]);
+  const achar = (...frags) => { for(const f of frags){ const a = normPy(f); for(const [real, n] of cm) if(n.indexOf(a) >= 0) return real; } return null; };
+  const cAno = achar("ANO"), cMeta = achar("META DE CASAS", "META CASAS");
+  const valor = valorDoBanco(dm);
+  const pega = (pr, col) => (col && Object.prototype.hasOwnProperty.call(pr, col)) ? valor(pr[col], tipoNoBanco(dm, col)) : null;
+  const metas = new Map();
+  for(const p of dm.paginas){
+    const pr = p.props || {};
+    const ano = intPy(strValPy(pega(pr, cAno)));
+    if(ano === null) continue;
+    metas.set(ano, pega(pr, cMeta));
+  }
+  const metaDe = a => (metas.has(a) ? metas.get(a) : null);
+  // relógio: ano UTC (time.gmtime) e mês de Brasília (localtime(time - 3h) no runner em UTC)
+  const agora = Date.now();
+  const anoAtual = new Date(agora).getUTCFullYear();
+  const mesAtual = new Date(agora - 3 * 3600 * 1000).getUTCMonth() + 1;
+  const triAtual = Math.floor((mesAtual - 1) / 3) + 1, mesIniTri = (triAtual - 1) * 3, mesesCheios = mesAtual - 1;
+  const getV = (val, nome) => {
+    if(Object.prototype.hasOwnProperty.call(val, nome)) return val[nome];
+    const a = normPy(nome);
+    for(const k of Object.keys(val)) if(normPy(k) === a) return val[k];
+    return null;
+  };
+  const ehNum = x => typeof x === "number" || typeof x === "boolean";
+  const trimestreDe = d => { const m = intPy(strValPy(d).slice(5, 7)); if(m === null) throw new Error("mês " + strValPy(d)); return Math.floor((m - 1) / 3) + 1; };
+  const cotaM = d => (d.cota_empresa === null || d.cota_empresa === undefined) ? 1.0 : floatPy(d.cota_empresa);
+  const doAno = x => verdadePy(x) && strValPy(x).slice(0, 4) === String(anoAtual);
+  // Casas Vendidas (ano vigente)
+  let casasVend = 0, vgv = 0.0;
+  const mesesV = new Set(), trimV = new Set();
+  for(const v of vj.vendas){
+    const val = v.valores || {}, dv = getV(val, "DATA DA VENDA");
+    if(doAno(dv)){
+      casasVend += 1; mesesV.add(strValPy(dv).slice(0, 7)); trimV.add(trimestreDe(dv));
+      const vlr = getV(val, "VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)");
+      if(ehNum(vlr)) vgv += +vlr;
+    }
+  }
+  // Início de Obras: soma n_casas × cota
+  let inicM = 0.0, inicI = 0.0;
+  for(const d of docsFull){
+    const oi = normOuPy(d.obra_iniciada), di = d.data_inicio_obra;
+    if((oi === "SIM" || oi === "SIM SEM PRAZO") && doAno(di)){
+      const n = floatPy(ouPy(d.n_casas, 1)), c = cotaM(d);
+      inicM += n * c; inicI += n * (1 - c);
+      trimestreDe(di);
+    }
+  }
+  const inicTotal = inicM + inicI;
+  const metaCasas = metaDe(anoAtual);
+  // Lotes Comprados (por lote)
+  let lotesM = 0, lotesI = 0;
+  for(const d of docsFull){
+    if(doAno(d.data_aquisicao_lote)){ const c = cotaM(d); if(c > 0) lotesM += 1; if(c < 1) lotesI += 1; }
+  }
+  const lotesTotal = lotesM + lotesI;
+  // séries mensais por ano
+  const sVendas = new Map(), sVgv = new Map(), sObras = new Map(), sLotes = new Map();
+  const acumular = (dest, data, quanto) => {
+    const t = strValPy(data), ano = intPy(t.slice(0, 4)), mes = intPy(t.slice(5, 7));
+    if(ano === null || mes === null) return;
+    if(!(mes >= 1 && mes <= 12) || !(ano >= 2000 && ano <= 2100)) return;
+    if(!dest.has(ano)) dest.set(ano, new Array(12).fill(0.0));
+    dest.get(ano)[mes - 1] += quanto;
+  };
+  for(const v of vj.vendas){
+    const val = v.valores || {}, dv = getV(val, "DATA DA VENDA");
+    if(!verdadePy(dv)) continue;
+    acumular(sVendas, dv, 1);
+    const vlr = getV(val, "VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)");
+    if(ehNum(vlr)) acumular(sVgv, dv, floatPy(vlr));
+  }
+  for(const d of docsFull){
+    const oi = normOuPy(d.obra_iniciada), di = d.data_inicio_obra;
+    if((oi === "SIM" || oi === "SIM SEM PRAZO") && verdadePy(di)) acumular(sObras, di, floatPy(ouPy(d.n_casas, 1)));
+    if(verdadePy(d.data_aquisicao_lote)) acumular(sLotes, d.data_aquisicao_lote, 1);
+  }
+  const ordenados = m => Array.from(m.keys()).sort((a, b) => a - b);
+  const arredondar = m => { const o = {}; for(const a of ordenados(m)) o[String(a)] = m.get(a).map(x => roundPy(x, 2)); return o; };
+  const anos = Array.from(new Set([...sVendas.keys(), ...sObras.keys(), ...sLotes.keys(), ...metas.keys()])).sort((a, b) => a - b);
+  const soma = a => a.reduce((x, y) => x + y, 0);       // sum() do Python: da esquerda para a direita, começando em 0
+  const media = (s, n) => n ? s / n : null;
+  const trimestres = (vet, metaMes) => {
+    const out = [];
+    for(let t = 0; t < 4; t++){
+      const ini = t * 3, mt = vet.slice(ini, ini + 3);
+      const iniciados = Math.max(0, Math.min(3, mesAtual - ini)), fechados = Math.max(0, Math.min(3, mesAtual - 1 - ini));
+      const emCurso = fechados === 0 && iniciados > 0, contados = emCurso ? iniciados : fechados;
+      const md = media(soma(mt.slice(0, contados)), contados);
+      out.push({ n: t + 1, rotulo: ROT_TRI_PY[t], total: roundPy(soma(mt), 2), mesesContados: contados,
+                 temMesEmCurso: (t + 1) === triAtual, mediaComMesEmCurso: emCurso,
+                 media: md !== null ? roundPy(md, 2) : null,
+                 pct: (md !== null && verdadePy(metaMes)) ? roundPy(md / metaMes * 100, 1) : null,
+                 corrente: (t + 1) === triAtual, futuro: ini >= mesAtual });
+    }
+    return out;
+  };
+  const recorte = (serie, ano, metaMes = null) => {
+    const vet = serie.get(ano) || new Array(12).fill(0.0);
+    const somaCheios = soma(vet.slice(0, mesesCheios)), md = media(somaCheios, mesesCheios);
+    return { mensal: vet.map(x => roundPy(x, 2)), total: roundPy(soma(vet), 2), mesCorrente: roundPy(vet[mesAtual - 1], 2),
+             mesAnterior: mesAtual > 1 ? roundPy(vet[mesAtual - 2], 2) : 0, totalMesesCheios: roundPy(somaCheios, 2),
+             mediaMes: md !== null ? roundPy(md, 2) : null, trimestres: trimestres(vet, metaMes) };
+  };
+  const metaAnterior = metaDe(anoAtual - 1), metaVendas = metaAnterior;
+  const rv = recorte(sVendas, anoAtual, verdadePy(metaVendas) ? metaVendas / 12.0 : null);
+  const rvg = recorte(sVgv, anoAtual);
+  const ro = recorte(sObras, anoAtual, verdadePy(metaCasas) ? metaCasas / 12.0 : null);
+  const rl = recorte(sLotes, anoAtual);
+  const metasDe = m => verdadePy(m) ? { meta: m, metaMes: m / 12.0, metaTrimestre: m / 4.0 } : { meta: m, metaMes: null, metaTrimestre: null };
+  const metasObj = {};
+  for(const a of ordenados(metas)) if(verdadePy(metas.get(a))) metasObj[String(a)] = metas.get(a);
+  return {
+    ok: true, ano: anoAtual, mesAtual: mesAtual, mesAtualNome: MESES_PT_PY[mesAtual - 1],
+    mesAnteriorNome: mesAtual > 1 ? MESES_PT_PY[mesAtual - 2] : "", trimestreAtual: triAtual,
+    mesesCheios: mesesCheios, mesesDecorridos: mesAtual, metas: metasObj, anos: anos,
+    series: { vendas: arredondar(sVendas), vgv: arredondar(sVgv), obras: arredondar(sObras), lotes: arredondar(sLotes) },
+    vendaCasas: Object.assign({
+      total: casasVend, mesCorrente: rv.mesCorrente, mesAnterior: rv.mesAnterior, mediaMes: rv.mediaMes, meses: mesesCheios,
+      totalMesesCheios: rv.totalMesesCheios, trimestres: rv.trimestres,
+      vgv: vgv, vgvMes: rvg.mesCorrente, vgvMesAnterior: rvg.mesAnterior,
+      ticket: casasVend ? vgv / casasVend : 0, ticketMes: verdadePy(rv.mesCorrente) ? rvg.mesCorrente / rv.mesCorrente : 0,
+      metaAnoAnterior: metaAnterior,
+    }, metasDe(metaVendas)),
+    inicioObras: Object.assign({
+      iniciadas: roundPy(inicTotal, 2), iniciadasMorais: roundPy(inicM, 2), iniciadasInvestidores: roundPy(inicI, 2),
+      mesCorrente: ro.mesCorrente, mesAnterior: ro.mesAnterior, mediaMes: ro.mediaMes, meses: mesesCheios,
+      totalMesesCheios: ro.totalMesesCheios, trimestres: ro.trimestres,
+      pct: verdadePy(metaCasas) ? inicTotal / metaCasas : null,
+    }, metasDe(metaCasas)),
+    lotes: { total: lotesTotal, morais: lotesM, investidores: lotesI, mesCorrente: rl.mesCorrente, mesAnterior: rl.mesAnterior,
+             mediaMes: rl.mediaMes, meses: mesesCheios, totalMesesCheios: rl.totalMesesCheios, trimestres: rl.trimestres,
+             meta: null, metaMes: null, metaTrimestre: null },
+    updated_at: carimboPy(vj.updated_at + "Z", dd.ultima_varredura, dm.ultima_varredura),
+  };
 }
 
 /* ---------- CONVERSORES DO DIST/ (11/12/26) ----------

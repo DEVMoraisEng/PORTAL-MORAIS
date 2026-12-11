@@ -23,8 +23,9 @@
 --   ligacoes.json (ligacoes, index, obras)        -> /api/base/ligacoes                               LIGAÇÕES
 --   docs.json (documentos, index, atividades)     -> /api/base/docs + /api/base/docs_atv              DOCUMENTOS
 --   pos_obra.json e pos_obra/<id>.json (pos-obra) -> /api/base/pos_obra + /api/base/pos_obra_atv      PÓS OBRA
+--   portal.json (index.html)                     -> /api/vendas/dados + /api/base/documentos + /api/base/metas  VENDAS
 --   vendas.json -> /api/vendas/dados (0005, não usa base_leitura). Quem não tem o acesso da linha recebe 403 e lê o dist/.
--- Fora (sem conversor): portal.json, data_vendas.json, obras*.json, analise_dados.json e os do ERP/robôs (ver app.js).
+-- Fora (sem conversor): data_vendas.json (lido direto pelo vendas.html e casas-vendidas.html), obras*.json, analise_dados.json e os do ERP/robôs (ver app.js).
 
 -- DOCUMENTOS OBRAS para o documentos.json do vendas.html
 insert into portal_api.base_leitura (apelido, base_id, acesso, colunas_ocultas, ativo)
@@ -113,6 +114,11 @@ from notion.base b
 where upper(btrim(b.titulo)) = 'TIPOS DE CASA (MAPA DE VENDAS)'
 order by b.visto_em desc
 limit 1
+on conflict (apelido) do nothing;
+
+-- METAS (portal.json do index.html: ANO e META DE CASAS). Mesma base do CONFIG.DB.METAS do Code.gs.
+insert into portal_api.base_leitura (apelido, base_id, acesso, colunas_ocultas, ativo)
+select 'metas', '358c5ab532d3804fbcbfebc3656b1220', 'VENDAS', array['SENHA'], false   -- ID_METAS_PADRAO do fetch_vendas.py
 on conflict (apelido) do nothing;
 
 -- Conferência antes de ligar (o que vai ficar escondido e o que vai sair):

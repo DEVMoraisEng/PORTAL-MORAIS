@@ -1,5 +1,5 @@
 {
- "_origem": "Gerado por gerar_base.mjs de bases_notion.json com o código do PORTAL-API (simplificar.js, migrations 0006+0010, base.js montarBase) e o cadastro supabase/portal_base_leitura.sql. Não editar à mão.",
+ "_origem": "Gerado por gerar_base.mjs de bases_notion.json com o código do PORTAL-API (simplificar.js, migrations 0006+0012, base.js montarBase) e o cadastro supabase/portal_base_leitura.sql. Não editar à mão.",
  "respostas": {
   "docs": {
    "ok": true,
@@ -42,7 +42,12 @@
      "tipo": "rich_text"
     },
     "OBRA INICIADA?": {
-     "tipo": "checkbox"
+     "tipo": "select",
+     "opcoes": [
+      "SIM",
+      "SIM SEM PRAZO",
+      "NÃO"
+     ]
     },
     "COTA DA EMPRESA": {
      "tipo": "number"
@@ -106,7 +111,7 @@
       ],
       "IMPLANTAÇÃO": "OK",
       "OBSERVAÇÕES": "obs 1",
-      "OBRA INICIADA?": true,
+      "OBRA INICIADA?": "SIM",
       "COTA DA EMPRESA": 0.5,
       "OBRA FINALIZADA?": "NÃO",
       "APROVOU HABITE-SE?": "SIM",
@@ -117,7 +122,7 @@
       },
       "DATA DE AQUISIÇÃO DO LOTE": {
        "end": null,
-       "start": "2025-11-10T10:00:00.000-03:00"
+       "start": "2026-02-10T10:00:00.000-03:00"
       },
       "DATA DE APROVAÇÃO DO HABITE-SE": {
        "end": null,
@@ -142,7 +147,7 @@
       "RESPONSÁVEL": [],
       "IMPLANTAÇÃO": null,
       "OBSERVAÇÕES": "",
-      "OBRA INICIADA?": false,
+      "OBRA INICIADA?": "NÃO",
       "COTA DA EMPRESA": null,
       "OBRA FINALIZADA?": null,
       "APROVOU HABITE-SE?": null,
@@ -151,7 +156,10 @@
        "start": "2026-02-02"
       },
       "DATA DE INÍCIO DA OBRA": null,
-      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE AQUISIÇÃO DO LOTE": {
+       "end": null,
+       "start": "2026-08-08"
+      },
       "DATA DE APROVAÇÃO DO HABITE-SE": null
      },
      "sens": {
@@ -172,7 +180,7 @@
       "RESPONSÁVEL": [],
       "IMPLANTAÇÃO": null,
       "OBSERVAÇÕES": "sem endereço",
-      "OBRA INICIADA?": true,
+      "OBRA INICIADA?": "SIM",
       "COTA DA EMPRESA": 1,
       "OBRA FINALIZADA?": null,
       "APROVOU HABITE-SE?": "SIM",
@@ -181,7 +189,10 @@
        "end": null,
        "start": "2026-01-01"
       },
-      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE AQUISIÇÃO DO LOTE": {
+       "end": null,
+       "start": "2026-02-02"
+      },
       "DATA DE APROVAÇÃO DO HABITE-SE": null
      },
      "sens": {
@@ -202,13 +213,19 @@
       "RESPONSÁVEL": [],
       "IMPLANTAÇÃO": null,
       "OBSERVAÇÕES": "",
-      "OBRA INICIADA?": false,
+      "OBRA INICIADA?": "SIM SEM PRAZO",
       "COTA DA EMPRESA": 0,
       "OBRA FINALIZADA?": "SIM",
       "APROVOU HABITE-SE?": "NÃO",
       "DATA DAS CERTIDÕES": null,
-      "DATA DE INÍCIO DA OBRA": null,
-      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE INÍCIO DA OBRA": {
+       "end": null,
+       "start": "2026-10-10"
+      },
+      "DATA DE AQUISIÇÃO DO LOTE": {
+       "end": null,
+       "start": "2026-12-01"
+      },
       "DATA DE APROVAÇÃO DO HABITE-SE": null
      },
      "sens": {
@@ -238,7 +255,7 @@
       ],
       "IMPLANTAÇÃO": "OK",
       "OBSERVAÇÕES": "",
-      "OBRA INICIADA?": true,
+      "OBRA INICIADA?": "SIM",
       "COTA DA EMPRESA": 0,
       "OBRA FINALIZADA?": "SIM",
       "APROVOU HABITE-SE?": null,
@@ -247,7 +264,10 @@
        "end": null,
        "start": "2026-05-05"
       },
-      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE AQUISIÇÃO DO LOTE": {
+       "end": null,
+       "start": "2026-06-30"
+      },
       "DATA DE APROVAÇÃO DO HABITE-SE": {
        "end": null,
        "start": "2026-06-06"
@@ -479,7 +499,12 @@
      "tipo": "rich_text"
     },
     "OBRA INICIADA?": {
-     "tipo": "checkbox"
+     "tipo": "select",
+     "opcoes": [
+      "SIM",
+      "SIM SEM PRAZO",
+      "NÃO"
+     ]
     },
     "COTA DA EMPRESA": {
      "tipo": "number"
@@ -543,7 +568,7 @@
       ],
       "IMPLANTAÇÃO": "OK",
       "OBSERVAÇÕES": "obs 1",
-      "OBRA INICIADA?": true,
+      "OBRA INICIADA?": "SIM",
       "COTA DA EMPRESA": 0.5,
       "OBRA FINALIZADA?": "NÃO",
       "APROVOU HABITE-SE?": "SIM",
@@ -554,7 +579,7 @@
       },
       "DATA DE AQUISIÇÃO DO LOTE": {
        "end": null,
-       "start": "2025-11-10T10:00:00.000-03:00"
+       "start": "2026-02-10T10:00:00.000-03:00"
       },
       "DATA DE APROVAÇÃO DO HABITE-SE": {
        "end": null,
@@ -579,7 +604,7 @@
       "RESPONSÁVEL": [],
       "IMPLANTAÇÃO": null,
       "OBSERVAÇÕES": "",
-      "OBRA INICIADA?": false,
+      "OBRA INICIADA?": "NÃO",
       "COTA DA EMPRESA": null,
       "OBRA FINALIZADA?": null,
       "APROVOU HABITE-SE?": null,
@@ -588,7 +613,10 @@
        "start": "2026-02-02"
       },
       "DATA DE INÍCIO DA OBRA": null,
-      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE AQUISIÇÃO DO LOTE": {
+       "end": null,
+       "start": "2026-08-08"
+      },
       "DATA DE APROVAÇÃO DO HABITE-SE": null
      },
      "sens": {
@@ -609,7 +637,7 @@
       "RESPONSÁVEL": [],
       "IMPLANTAÇÃO": null,
       "OBSERVAÇÕES": "sem endereço",
-      "OBRA INICIADA?": true,
+      "OBRA INICIADA?": "SIM",
       "COTA DA EMPRESA": 1,
       "OBRA FINALIZADA?": null,
       "APROVOU HABITE-SE?": "SIM",
@@ -618,7 +646,10 @@
        "end": null,
        "start": "2026-01-01"
       },
-      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE AQUISIÇÃO DO LOTE": {
+       "end": null,
+       "start": "2026-02-02"
+      },
       "DATA DE APROVAÇÃO DO HABITE-SE": null
      },
      "sens": {
@@ -639,13 +670,19 @@
       "RESPONSÁVEL": [],
       "IMPLANTAÇÃO": null,
       "OBSERVAÇÕES": "",
-      "OBRA INICIADA?": false,
+      "OBRA INICIADA?": "SIM SEM PRAZO",
       "COTA DA EMPRESA": 0,
       "OBRA FINALIZADA?": "SIM",
       "APROVOU HABITE-SE?": "NÃO",
       "DATA DAS CERTIDÕES": null,
-      "DATA DE INÍCIO DA OBRA": null,
-      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE INÍCIO DA OBRA": {
+       "end": null,
+       "start": "2026-10-10"
+      },
+      "DATA DE AQUISIÇÃO DO LOTE": {
+       "end": null,
+       "start": "2026-12-01"
+      },
       "DATA DE APROVAÇÃO DO HABITE-SE": null
      },
      "sens": {
@@ -675,7 +712,7 @@
       ],
       "IMPLANTAÇÃO": "OK",
       "OBSERVAÇÕES": "",
-      "OBRA INICIADA?": true,
+      "OBRA INICIADA?": "SIM",
       "COTA DA EMPRESA": 0,
       "OBRA FINALIZADA?": "SIM",
       "APROVOU HABITE-SE?": null,
@@ -684,7 +721,10 @@
        "end": null,
        "start": "2026-05-05"
       },
-      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE AQUISIÇÃO DO LOTE": {
+       "end": null,
+       "start": "2026-06-30"
+      },
       "DATA DE APROVAÇÃO DO HABITE-SE": {
        "end": null,
        "start": "2026-06-06"
@@ -815,6 +855,82 @@
       "TELEFONE": false,
       "NF MEDIDOR": 0
      }
+    }
+   ]
+  },
+  "metas": {
+   "ok": true,
+   "apelido": "metas",
+   "total": 5,
+   "ultima_varredura": "2026-12-10T13:04:05.123456+00:00",
+   "esquema": {
+    "ANO": {
+     "tipo": "title"
+    },
+    "META LOTES": {
+     "tipo": "number"
+    },
+    "META DE CASAS": {
+     "tipo": "number"
+    }
+   },
+   "ocultas": [],
+   "titulos": {},
+   "paginas": [
+    {
+     "id": "3e000000-0000-0000-0000-000000000001",
+     "criado_em": "2026-01-02T11:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "ANO": "2025",
+      "META LOTES": 9,
+      "META DE CASAS": 40
+     },
+     "sens": {}
+    },
+    {
+     "id": "3e000000-0000-0000-0000-000000000002",
+     "criado_em": "2026-01-03T12:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "ANO": " 2026 ",
+      "META LOTES": null,
+      "META DE CASAS": 66
+     },
+     "sens": {}
+    },
+    {
+     "id": "3e000000-0000-0000-0000-000000000003",
+     "criado_em": "2026-01-04T13:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "ANO": "2027",
+      "META LOTES": 1,
+      "META DE CASAS": null
+     },
+     "sens": {}
+    },
+    {
+     "id": "3e000000-0000-0000-0000-000000000004",
+     "criado_em": "2026-01-05T14:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "ANO": "meta antiga",
+      "META LOTES": null,
+      "META DE CASAS": 99
+     },
+     "sens": {}
+    },
+    {
+     "id": "3e000000-0000-0000-0000-000000000005",
+     "criado_em": "2026-01-06T15:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "ANO": "2024",
+      "META LOTES": null,
+      "META DE CASAS": 0
+     },
+     "sens": {}
     }
    ]
   },
@@ -1378,6 +1494,9 @@
     "AVALIAÇÃO": {
      "tipo": "number"
     },
+    "DATA DA VENDA": {
+     "tipo": "date"
+    },
     "LOCALIZAÇÃO": {
      "tipo": "url"
     },
@@ -1461,6 +1580,10 @@
       "RESERVADA": null,
       "AVALIAÇÃO": 300000,
       "OBRA ANTIGA": [],
+      "DATA DA VENDA": {
+       "end": null,
+       "start": "2026-03-15"
+      },
       "LOCALIZAÇÃO": null,
       "VALOR NA MÃO": 10000,
       "DATA DA RESERVA": null,
@@ -1499,13 +1622,17 @@
       "RESERVADA": null,
       "AVALIAÇÃO": null,
       "OBRA ANTIGA": [],
+      "DATA DA VENDA": {
+       "end": null,
+       "start": "2026-11-02"
+      },
       "LOCALIZAÇÃO": null,
       "VALOR NA MÃO": null,
       "DATA DA RESERVA": null,
       "TELEFONE CORRETOR": null,
       "ARMAZENOU CONTRATO COMPRA E VENDA?": null,
       "ENTEGOU A CASA E PEGOU TERMO DE ENTREGA?": null,
-      "VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)": null
+      "VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)": 287500.25
      },
      "sens": {
       "CPF": false,
@@ -1534,6 +1661,7 @@
       "RESERVADA": "SIM",
       "AVALIAÇÃO": null,
       "OBRA ANTIGA": [],
+      "DATA DA VENDA": null,
       "LOCALIZAÇÃO": "https://ex.invalid/m",
       "VALOR NA MÃO": null,
       "DATA DA RESERVA": {
@@ -1577,6 +1705,10 @@
       "OBRA ANTIGA": [
        "cccccccc000040008000000000000001"
       ],
+      "DATA DA VENDA": {
+       "end": null,
+       "start": "2025-12-20"
+      },
       "LOCALIZAÇÃO": null,
       "VALOR NA MÃO": null,
       "DATA DA RESERVA": null,

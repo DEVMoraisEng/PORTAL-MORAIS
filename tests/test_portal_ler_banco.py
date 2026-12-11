@@ -43,6 +43,11 @@ function qq(){ const f = function(){ return p; }; const p = new Proxy(f, {
   get: (t, k) => k === Symbol.toPrimitive ? (() => "") : (k === "then" ? undefined : p),
   apply: () => p, construct: () => p, has: () => true }); return p; }
 const local = armazem(E.local), sess = armazem({});
+// relógio fixo (E.agora, ms) para as contas que dependem da data (portal.json)
+const Data = E.agora == null ? Date : class extends Date {
+  constructor(...a){ if (a.length) super(...a); else super(E.agora); }
+  static now(){ return E.agora; }
+};
 const pedidos = [];
 function resposta(v){
   if (v === "rede") throw new Error("sem rede");
@@ -57,7 +62,7 @@ const ctx = {
   localStorage: local, sessionStorage: sess, navigator: { onLine: true },
   document: qq(), console: { log(){}, warn(){}, error(){}, info(){} },
   setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
-  AbortController, URL, URLSearchParams, Date, JSON, Promise, Math, encodeURIComponent, decodeURIComponent,
+  AbortController, URL, URLSearchParams, Date: Data, JSON, Promise, Math, encodeURIComponent, decodeURIComponent,
   matchMedia: () => ({ matches: false }), MutationObserver: function(){ this.observe = () => {}; },
   requestAnimationFrame: () => 0, IntersectionObserver: function(){ this.observe = () => {}; }, confirm: () => false, alert: () => {}, CustomEvent: function(){},
   atob: s => Buffer.from(s, "base64").toString("binary"), btoa: s => Buffer.from(s, "binary").toString("base64"),
@@ -124,13 +129,13 @@ _NADA = object()
 
 
 def rodar(host, rotas, ler=(("vendas.json", "vendas"),), pathname="/vendas.html", local=None, app=None, converter=_NADA,
-          dist=None, respostas=()):
+          dist=None, respostas=(), agora=None):
     if local is None:
         local = sessao_local()
     entrada = {"app": str(app or APP), "host": host, "pathname": pathname, "rotas": rotas,
                "ler": [list(x) for x in ler], "local": local,
                "converte": converter is not _NADA, "converter": None if converter is _NADA else converter,
-               "dist": dist, "respostas": list(respostas)}
+               "dist": dist, "respostas": list(respostas), "agora": agora}
     r = subprocess.run([NODE, "-e", HARNESS], input=json.dumps(entrada), capture_output=True,
                        text=True, encoding="utf-8", timeout=60)
     assert r.returncode == 0, r.stderr[-600:]
@@ -245,7 +250,7 @@ def test_modo_perguntado_uma_vez_por_carregamento_e_pela_tela_certa():
     assert api(r) == ["/api/portal/ligacoes/modo", "/api/vendas/dados", "/api/vendas/dados"]
 
 
-@pytest.mark.parametrize("arq", ["portal.json", "data_vendas.json", "pos_obra/nao-e-id.json", "pos_obra/" + "AB" * 16 + ".json"])
+@pytest.mark.parametrize("arq", ["data_vendas.json", "obras.json", "pos_obra/nao-e-id.json", "pos_obra/" + "AB" * 16 + ".json"])
 def test_arquivo_sem_conversor_nao_pergunta_o_modo(arq):
     r = rodar(NOVO, {"dist/" + arq: {"ok": True, "campos": []}, MODO: LIGADO}, ler=((arq, "x"),))
     assert api(r) == []
@@ -335,7 +340,7 @@ def test_sql_cadastra_cada_base_do_banco_dist_inativa_e_sem_senha():
     src = APP.read_text(encoding="utf-8")
     bloco = re.search(r"const BANCO_DIST = \{(.*?)\n\};", src, re.S).group(1)
     apelidos = re.findall(r'"/api/base/([a-z0-9_-]+)"', bloco)
-    assert sorted(set(apelidos)) == ["docs", "docs_atv", "documentos", "ligacoes", "pos_obra", "pos_obra_atv",
+    assert sorted(set(apelidos)) == ["docs", "docs_atv", "documentos", "ligacoes", "metas", "pos_obra", "pos_obra_atv",
                                      "tipos_casa", "vendas"]
     inserts = re.findall(r"insert into portal_api\.base_leitura.*?on conflict \(apelido\) do nothing;", sql, re.S)
     assert len(inserts) == len(set(apelidos))
@@ -346,7 +351,8 @@ def test_sql_cadastra_cada_base_do_banco_dist_inativa_e_sem_senha():
         assert re.search(r",\s*false\b", corpo) and not re.search(r"\btrue\b", corpo), f"{ap} entra inativo"
         assert "'SENHA'" in ins, ap
         # anexo fica oculto onde o dist/ oculta; no Pós Obra o dist/ publica o NOME do anexo
-        assert ("= 'files'" in ins) == (ap not in ("pos_obra", "pos_obra_atv")), ap
+        # (METAS não tem anexo nem nada além de ANO e metas)
+        assert ("= 'files'" in ins) == (ap not in ("pos_obra", "pos_obra_atv", "metas")), ap
     assert "set ativo = true" not in re.sub(r"--.*", "", sql), "ligar é manual, fora deste arquivo"
 
 

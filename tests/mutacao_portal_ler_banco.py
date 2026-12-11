@@ -84,6 +84,25 @@ MUTANTES = [
     ('  if(Array.isArray(v)) return v.length > 0;\n  if(_objPy(v))', '  if(Array.isArray(v)) return true;\n  if(_objPy(v))',
      "lista vazia é verdade"),
     ('  if(/^\\/api\\//.test(url.pathname)) return;', '', "sw.js guarda cópia do banco", SW),
+    # portal.json (KPIs do index.html)
+    ('    return (lo % 2 === 0 ? lo : lo + 1) / f;', '    return (lo + 1) / f;', "round: empate vai para cima"),
+    ('  const anoAtual = new Date(agora).getUTCFullYear();', '  const anoAtual = new Date(agora - 3 * 3600 * 1000).getUTCFullYear();',
+     "portal: ano pela hora de Brasília"),
+    ('  const mesAtual = new Date(agora - 3 * 3600 * 1000).getUTCMonth() + 1;', '  const mesAtual = new Date(agora).getUTCMonth() + 1;',
+     "portal: mês pelo UTC"),
+    ('const metaAnterior = metaDe(anoAtual - 1), metaVendas = metaAnterior;', 'const metaAnterior = metaDe(anoAtual - 1), metaVendas = metaDe(anoAtual);',
+     "portal: meta de vendas do ano corrente"),
+    ('if((oi === "SIM" || oi === "SIM SEM PRAZO") && doAno(di)){', 'if(oi === "SIM" && doAno(di)){',
+     "portal: SIM SEM PRAZO não conta"),
+    ('inicM += n * c; inicI += n * (1 - c);', 'inicM += n * c; inicI += n;', "portal: investidor sem a cota"),
+    ('if(doAno(d.data_aquisicao_lote)){ const c = cotaM(d); if(c > 0) lotesM += 1; if(c < 1) lotesI += 1; }',
+     'if(doAno(d.data_aquisicao_lote)){ const c = cotaM(d); if(c > 0) lotesM += 1; else lotesI += 1; }', "portal: lote meio a meio conta um lado só"),
+    ('const somaCheios = soma(vet.slice(0, mesesCheios))', 'const somaCheios = soma(vet.slice(0, mesAtual))', "portal: média com o mês em curso"),
+    ('const emCurso = fechados === 0 && iniciados > 0,', 'const emCurso = false,', "portal: 1º mês do trimestre sem média"),
+    ('    if(ano === null) continue;\n    metas.set(ano, pega(pr, cMeta));', '    metas.set(ano, pega(pr, cMeta));', "portal: ANO inválido entra"),
+    ('for(const a of ordenados(metas)) if(verdadePy(metas.get(a))) metasObj', 'for(const a of ordenados(metas)) metasObj', "portal: meta vazia publicada"),
+    ('    if(ehNum(vlr)) acumular(sVgv, dv, floatPy(vlr));', '    acumular(sVgv, dv, ehNum(vlr) ? floatPy(vlr) : 0);', "portal: VGV cria série sem valor"),
+    ('  vendasDoBanco(vj); baseDoBanco(dm, "metas");', '  vendasDoBanco(vj);', "portal: METAS sem a 0012 aceita"),
 ]
 
 
