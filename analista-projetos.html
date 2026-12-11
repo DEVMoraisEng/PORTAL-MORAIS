@@ -782,7 +782,9 @@ const FATAIS = ["PARADO","SEM_PERMISSAO","SEM_CHAVE_OPENAI","SEM_CHAVE_IA","CHAV
    Com o Apps Script a5 e o servidor ligado, a página só manda o PDF: o servidor corta, lê, amplia onde precisar,
    faz as contas e grava o laudo. Dá para fechar a aba (o id fica neste navegador e a página retoma ao abrir).
    Se o servidor não pegar em 2 minutos, ou parar no meio, a página faz a análise do jeito de antes. */
-const SERV_MAX = 25*1024*1024, SERV_ESPERA_FILA = 120000, SERV_PARADO = 15*60000, PEND_CHAVE = "morais_analista_servidor_v1";
+/* 11/12/26: o servidor leva até 3 min para ligar e faz 2 análises por vez (5–10 min cada). Sem notícia dele, desiste
+   em 5 min; com o servidor avisando a posição na fila, espera até 40 min. */
+const SERV_MAX = 25*1024*1024, SERV_ESPERA_FILA = 5*60000, SERV_FILA_VIVO = 40*60000, SERV_PARADO = 15*60000, PEND_CHAVE = "morais_analista_servidor_v1";
 function pendLer(){ try{ return JSON.parse(localStorage.getItem(PEND_CHAVE)||"null"); }catch(_){ return null; } }
 function pendGravar(x){ try{ localStorage.setItem(PEND_CHAVE, JSON.stringify(x)); }catch(_){} }
 function pendLimpar(){ try{ localStorage.removeItem(PEND_CHAVE); }catch(_){} }
@@ -810,7 +812,7 @@ async function noServidor(signal){
 /* true = resolvido (laudo na tela, erro definitivo mostrado ou parado); false = fazer do jeito antigo */
 async function acompanhar(id, arquivo, signal){
   const t0 = Date.now(); let ultimo = "", mudou = Date.now();
-  log("Na fila do servidor. Pode fechar esta aba: o laudo fica guardado e aparece quando você voltar a esta página.");
+  log("Na fila do servidor. A análise leva de 5 a 10 minutos. Pode fechar esta aba: o laudo fica guardado e aparece quando você voltar a esta página.");
   for(;;){
     if (signal && signal.aborted){
       let c=null; try{ c = await chamar({action:"analistaCancelar", id}, 30000); }catch(_){}
@@ -830,9 +832,10 @@ async function acompanhar(id, arquivo, signal){
     if (j.progresso && j.progresso!==ultimo){ ultimo=j.progresso; mudou=Date.now(); log("Servidor: "+j.progresso+"."); }
     if (j.situacao==="na fila"){
       prog(.05);
-      if (Date.now()-t0 > SERV_ESPERA_FILA){
+      const vivo = /^na fila/.test(j.progresso||"");     /* o servidor escreve a posição de quem espera */
+      if (Date.now()-t0 > (vivo ? SERV_FILA_VIVO : SERV_ESPERA_FILA)){
         let c=null; try{ c = await chamar({action:"analistaCancelar", id}, 30000); }catch(_){}
-        if (c && c.ok && c.cancelado){ pendLimpar(); log("O servidor não pegou a análise em 2 minutos."); return false; }
+        if (c && c.ok && c.cancelado){ pendLimpar(); log(vivo ? "A fila do servidor está longa demais." : "O servidor não pegou a análise em 5 minutos."); return false; }
       }
       continue;
     }
