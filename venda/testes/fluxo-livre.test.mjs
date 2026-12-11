@@ -275,8 +275,9 @@ test("mudar o prazo refaz pré-chaves, balões e pós-chaves igual ao simulador"
   const resumo = (ls) => ls.map((l) => [l.t, l.v, l.n, l.d]);
   assert.deepEqual(resumo(r36.linhas), [
     ["sinal", 1000, 1, "2026-10-31"], ["sinal", 29000, 1, "2026-11-10"],
-    ["pre", 1568.55, 12, "2026-11-10"], ["pre", 601.88, 12, "2027-11-10"],
-    ["balao", 18238.9, 1, "2027-12-10"], ["balao", 12767.25, 1, "2028-11-10"], ["pos", 788.33, 12, "2028-12-10"],
+    /* 10/12/2026 (r98): pós-chaves proporcional ao preço (casa de 350 mil: 904,64) e o aumento sai das pré-chaves */
+    ["pre", 1484.49, 12, "2026-11-10"], ["pre", 569.63, 12, "2027-11-10"],
+    ["balao", 18238.9, 1, "2027-12-10"], ["balao", 12767.25, 1, "2028-11-10"], ["pos", 904.64, 12, "2028-12-10"],
     ["fin", 244800, 1, ""], ["fgts", 8688.73, 1, ""]]);
   const f36 = Object.assign({}, casa24, { linhas: r36.linhas });
   assert.equal(F.validar(f36).diferenca, 0);
@@ -285,7 +286,7 @@ test("mudar o prazo refaz pré-chaves, balões e pós-chaves igual ao simulador"
   assert.deepEqual(resumo(F.mudarPrazo(f36, 24).linhas), resumo(F.normalizar(casa24).linhas));
   const r48 = F.mudarPrazo(casa24, 48);
   assert.equal(F.validar(Object.assign({}, casa24, { linhas: r48.linhas })).diferenca, 0);
-  assert.deepEqual(r48.linhas.filter((l) => l.t === "pos").map((l) => [l.v, l.n]), [[788.33, 24]]);
+  assert.deepEqual(r48.linhas.filter((l) => l.t === "pos").map((l) => [l.v, l.n]), [[904.64, 24]]);
   assert.match(F.mudarPrazo(casa24, 30).erro, /24, 36 ou 48/);
 });
 
