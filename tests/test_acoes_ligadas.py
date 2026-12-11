@@ -191,7 +191,8 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "atvUpdate", "atvCriar", "atvOp", "docAnexar", "posObraAnexar", "ligAnexar",
         "atvAbrir", "atvComentarios", "atvComentarioNovo", "atvComentarioExcluir", "atvAnexoUrl",
         "blocos", "blocoUpdate", "blocoNovo", "blocoExcluir", "blocoMover", "blocoAnexar", "blocoAnexarUrl", "blocoAnexarDoSupa",
-        "atvAlertas", "atvMural", "atvMuralCheck"])
+        "atvAlertas", "atvMural", "atvMuralCheck", "ckLista", "ckCriar", "ckMarcar", "ckExcluir",
+        "atvModelos", "atvModeloUpdate", "atvModeloExcluir", "atvModeloCriar"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"
