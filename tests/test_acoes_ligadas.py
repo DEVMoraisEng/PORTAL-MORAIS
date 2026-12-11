@@ -188,7 +188,8 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "ligBaixa", "ligExcluir", "ligUpdate", "docUpdate", "docExcluir", "posObraAtvUpdate",
         "posObraRetornoExcluir", "posObraAtvExcluir", "posObraUpdate", "obraAtvUpdate", "obraEndValidar",
         "ligCriar", "posObraServicoNovo", "opStatus", "docBaixa", "atvMinhas", "atvOutras", "atvEquipe", "atvDelta",
-        "atvUpdate", "atvCriar", "atvOp", "docAnexar", "posObraAnexar", "ligAnexar"])
+        "atvUpdate", "atvCriar", "atvOp", "docAnexar", "posObraAnexar", "ligAnexar",
+        "atvAbrir", "atvComentarios", "atvComentarioNovo", "atvComentarioExcluir", "atvAnexoUrl"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"
@@ -361,4 +362,34 @@ def test_anexo_reenviado_depois_da_destroca_pergunta_ao_novo_antes_de_anexar_de_
     r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
                                    "/api/acao/atvOp": [200, {"ok": False, "erro": "USAR_ANTIGO", "usarAntigo": True}],
                                    "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [AS_OK]
+
+
+# ---- abrir atividade e comentários (0024): ligado vai ao novo; o comentário retomado depois da destroca pergunta antes ----
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_comentario_retomado_depois_da_destroca_pergunta_ao_novo_antes_de_comentar_de_novo():
+    ped = {"action": "atvComentarioNovo", "pageId": "abc", "texto": "oi", "opId": "m1", "retomada": True}
+    feito = {"ok": True, "pageId": "abc", "id": "s9"}
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                   "/api/acao/atvOp": [200, {"ok": True, "achado": True, "resultado": feito, "andando": False}],
+                                   "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [feito] and _so_apps_script(r) == []
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                   "/api/acao/atvOp": [200, {"ok": True, "achado": False, "resultado": None, "andando": True}],
+                                   "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [{"ok": False, "erro": "EM_ANDAMENTO"}] and _so_apps_script(r) == []
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                   "/api/acao/atvOp": [200, {"ok": False, "erro": "USAR_ANTIGO", "usarAntigo": True}],
+                                   "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [AS_OK]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_abrir_atividade_ligada_vai_ao_novo_e_desligada_ao_apps_script():
+    ped = {"action": "atvAbrir", "pageId": "abc"}
+    aberta = {"ok": True, "pageId": "abc", "atividade": {"id": "abc"}, "podeEditar": True, "comentarios": [], "conteudo": {"blocos": []}}
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": ["atvAbrir"]}],
+                                   "/api/acao/atvAbrir": [200, aberta], "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [aberta] and _so_apps_script(r) == []
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}], "https://script.google.com/": [200, AS_OK]})
     assert r["saidas"] == [AS_OK]

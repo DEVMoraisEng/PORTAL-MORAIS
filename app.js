@@ -1242,6 +1242,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "atvMinhas","atvOutras","atvEquipe","atvDelta",                                 // tela Atividades lendo do banco (0016)
   "atvUpdate","atvCriar","atvOp",                                                 // tela Atividades gravando (0016)
   "docAnexar","posObraAnexar","ligAnexar",                                        // anexos: Storage -> fila -> Notion (0022)
+  "atvAbrir","atvComentarios","atvComentarioNovo","atvComentarioExcluir","atvAnexoUrl", // abrir atividade e comentários (0024)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */
@@ -1273,7 +1274,9 @@ const CRIACOES_COM_MEMORIA = { ligCriar:["opStatus","BACKEND_OCUPADO"], posObraS
                                atvCriar:["atvOp","EM_ANDAMENTO"],
                                /* anexo feito no novo e reenviado pela fila offline depois da destroca */
                                docAnexar:["atvOp","BACKEND_OCUPADO"], posObraAnexar:["atvOp","BACKEND_OCUPADO"],
-                               ligAnexar:["atvOp","BACKEND_OCUPADO"] };
+                               ligAnexar:["atvOp","BACKEND_OCUPADO"],
+                               /* comentário feito no novo e retomado pela tela depois da destroca */
+                               atvComentarioNovo:["atvOp","EM_ANDAMENTO"] };
 async function _criadaNoProgramaNovo(acao, opId, signal){
   try{
     const [pergunta, ocupado]=CRIACOES_COM_MEMORIA[acao];
