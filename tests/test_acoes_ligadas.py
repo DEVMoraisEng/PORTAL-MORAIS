@@ -188,7 +188,7 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "ligBaixa", "ligExcluir", "ligUpdate", "docUpdate", "docExcluir", "posObraAtvUpdate",
         "posObraRetornoExcluir", "posObraAtvExcluir", "posObraUpdate", "obraAtvUpdate", "obraEndValidar",
         "ligCriar", "posObraServicoNovo", "opStatus", "docBaixa", "atvMinhas", "atvOutras", "atvEquipe", "atvDelta",
-        "atvUpdate", "atvCriar", "atvOp"])
+        "atvUpdate", "atvCriar", "atvOp", "docAnexar", "posObraAnexar", "ligAnexar"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"
@@ -334,3 +334,31 @@ def test_criacao_de_atividade_com_comentario_ou_anexo_avisa_o_programa_novo():
     assert "payload.comExtras=true" in pre
     for campo in ("extra.texto", "extra.arquivos", "extra.anexosDescricao"):
         assert campo in pre
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_anexo_ligado_vai_ao_programa_novo_com_o_arquivo_e_desligado_ao_apps_script():
+    ped = {"action": "docAnexar", "pageId": "abc", "prop": "CERTIDÃO", "filename": "a.pdf", "mimeType": "application/pdf",
+           "dataBase64": "JVBERi0x"}
+    ok = {"ok": True, "enfileirado": True, "nome": "a.pdf"}
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": ["docAnexar"]}],
+                                   "/api/acao/docAnexar": [200, ok], "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [ok] and _so_apps_script(r) == []
+    enviado = json.loads([p for p in r["pedidos"] if p["url"] == "/api/acao/docAnexar"][0]["body"])
+    assert enviado["dataBase64"] == "JVBERi0x" and "token" not in enviado
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}], "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [AS_OK]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_anexo_reenviado_depois_da_destroca_pergunta_ao_novo_antes_de_anexar_de_novo():
+    ped = {"action": "posObraAnexar", "pageId": "abc", "prop": "FOTOS", "dataBase64": "eA==", "opId": "a1"}
+    feito = {"ok": True, "enfileirado": True, "nome": "f.jpg"}
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                   "/api/acao/atvOp": [200, {"ok": True, "achado": True, "resultado": feito, "andando": False}],
+                                   "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [feito] and _so_apps_script(r) == []
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                   "/api/acao/atvOp": [200, {"ok": False, "erro": "USAR_ANTIGO", "usarAntigo": True}],
+                                   "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [AS_OK]
