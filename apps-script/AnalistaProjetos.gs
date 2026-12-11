@@ -27,6 +27,14 @@
  *     desativa a regra e grava o histórico numa transação só).
  *   Requer supabase/agente_fase2.sql rodado antes.
  *
+ * a6 (11/12/2026) — aprender sozinho com trava:
+ *   - botão Parcial (o que ficou bom / o que melhorar) em agente_feedback;
+ *   - a análise do servidor lê os retornos de cada regra e trava em "conferir"
+ *     a regra com 3+ "Errou" desde a última mudança;
+ *   - proposta igual vinda de despachos de 2 obras diferentes vira regra sozinha
+ *     (agente_proposta_obra); ADM/MASTER vê e desfaz em "Aprendidas sozinho".
+ *   Requer supabase/agente_fase5.sql rodado antes.
+ *
  * a5 (10/12/2026) — Agente de Projetos, fase 3 (a análise roda no SERVIDOR):
  *   - analistaEnviar: a página manda o PDF inteiro; ele vai para o depósito
  *     privado "agente-projetos" e vira uma tarefa NA FILA em agente_tarefa.
@@ -47,9 +55,11 @@
  *   analistaRegras   regras ativas da tabela agente_regra (GYN, SC, EXE)
  *   analistaVersao   diagnóstico: versão, fornecedor, se a chave está configurada
  *                    e se o login pode aprovar propostas
- *   analistaRetorno  (a4) botão do laudo: certo | errou | obsoleta | faltou
+ *   analistaRetorno  (a5) botão do laudo: certo | parcial | errou | obsoleta | faltou
  *   analistaPropostas(a4) propostas pendentes (só ADM e MASTER)
  *   analistaDecidir  (a4) aprovar (com texto/grupo/peso ajustados) ou recusar (com motivo)
+ *   analistaAprendidas (a6) o que virou regra sozinho nos últimos 60 dias (só ADM e MASTER)
+ *   analistaDesfazer (a6) desfaz uma delas (regra nova desativada; editada volta ao texto anterior)
  *   analistaEnviar   (a5) PDF + dados do formulário → tarefa na fila do servidor
  *   analistaTarefa   (a5) andamento/laudo de uma tarefa do próprio login (ADM/MASTER: qualquer uma)
  *   analistaCancelar (a5) cancela a tarefa que o servidor ainda não pegou
@@ -75,7 +85,7 @@
  *   Teste: no rodapé do painel da página aparece "Apps Script a5 · Claude".
  *************************************************************************/
 
-var ANA_VERSAO = "a5";
+var ANA_VERSAO = "a6";
 var ANA_ACESSO = "ANALISTA DE PROJETOS";
 var ANA_MAX_IMAGENS = 6;
 var ANA_MAX_PROMPT = 320000;                     // caracteres
@@ -120,6 +130,19 @@ function anaRotear_(action, sess, p) {
   if (action === "analistaPropostas") {
     if (!anaPodeAprovar_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
     return anaPropostas_();
+  }
+  if (action === "analistaAprendidas") {
+    if (!anaPodeAprovar_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
+    return anaAprendidas_();
+  }
+  if (action === "analistaDesfazer") {
+    if (!anaPodeAprovar_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
+    var idd = parseInt((p || {}).id, 10);
+    if (!(idd > 0)) return { ok: false, erro: "PEDIDO_INVALIDO" };
+    var rd = anaSupa_("rpc/agente_desfazer", { p_id: idd, p_por: String(sess.u || "").toLowerCase() });
+    if (!rd.ok) return { ok: false, erro: "SUPABASE_FORA" };
+    if (rd.json && rd.json.ok) CacheService.getScriptCache().remove("ana_regras");
+    return rd.json || { ok: false, erro: "SUPABASE_FORA" };
   }
   if (action === "analistaDecidir") {
     if (!anaPodeAprovar_(sess)) return { ok: false, erro: "SEM_PERMISSAO" };
@@ -437,10 +460,12 @@ function anaSupa_(caminho, corpo, prefer) {
    certo   → só o retorno (conta a favor da regra, mede o acerto do modelo da análise)
    errou   → retorno + proposta "editar" a regra (quem aprova escreve o texto novo)
    obsoleta→ retorno + proposta "desativar"
-   faltou  → retorno + proposta "nova" com o texto do projetista */
+   faltou  → retorno + proposta "nova" com o texto do projetista
+   parcial → (11/12/26) retorno com "ficou bom" e "melhorar"; a próxima análise do servidor lê as duas notas.
+             Com "melhorar" escrito, vira também proposta "editar" (quem aprova escreve o texto novo). */
 function anaRetorno_(sess, p) {
   var tipo = String(p.tipo || "");
-  if (["certo", "errou", "obsoleta", "faltou"].indexOf(tipo) < 0) return { ok: false, erro: "PEDIDO_INVALIDO: tipo" };
+  if (["certo", "parcial", "errou", "obsoleta", "faltou"].indexOf(tipo) < 0) return { ok: false, erro: "PEDIDO_INVALIDO: tipo" };
   var pref = String(p.prefeitura || "").toUpperCase();
   if (!ANA_PREFS[pref]) return { ok: false, erro: "PEDIDO_INVALIDO: prefeitura" };
   var regra = String(p.regra || "").toUpperCase();
@@ -448,6 +473,11 @@ function anaRetorno_(sess, p) {
   if (tipo !== "faltou" && !regra && tipo !== "errou") return { ok: false, erro: "PEDIDO_INVALIDO: regra" };
   var nota = anaTxt_(p.nota, 600), texto = anaTxt_(p.texto, 600);
   if (tipo === "faltou" && texto.length < 15) return { ok: false, erro: "PEDIDO_INVALIDO: texto" };
+  var bom = anaTxt_(p.bom, 300), melhorar = anaTxt_(p.melhorar, 300);
+  if (tipo === "parcial") {
+    if (!bom && !melhorar) return { ok: false, erro: "PEDIDO_INVALIDO: parcial sem texto" };
+    nota = [bom ? "Ficou bom: " + bom : "", melhorar ? "Melhorar: " + melhorar : ""].filter(function (x) { return x; }).join(" · ");
+  }
   var tarefa = String(p.tarefa || "").toLowerCase();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(tarefa)) tarefa = null;
   var quem = String(sess.u || "").toLowerCase(), nome = anaTxt_(sess.n || sess.u, 80);
@@ -461,10 +491,12 @@ function anaRetorno_(sess, p) {
   }, "return=representation");
   if (!fb.ok) return { ok: false, erro: fb.status === 409 || fb.status === 400 ? "REGRA_DESCONHECIDA" : "SUPABASE_FORA" };
   var fbId = fb.json && fb.json[0] && fb.json[0].id;
-  if (tipo === "certo" || (tipo === "errou" && !regra)) return { ok: true, proposta: null };
+  if (tipo === "certo" || (tipo === "errou" && !regra) || (tipo === "parcial" && !melhorar))
+    return { ok: true, proposta: null };
 
   var acao = tipo === "faltou" ? "nova" : tipo === "obsoleta" ? "desativar" : "editar";
-  var just = (tipo === "faltou" ? "Faltou no laudo (" : tipo === "obsoleta" ? "Não é mais usual (" : "A IA errou nesta regra (") +
+  var just = (tipo === "faltou" ? "Faltou no laudo (" : tipo === "obsoleta" ? "Não é mais usual (" :
+             tipo === "parcial" ? "Parcialmente certo nesta regra (" : "A IA errou nesta regra (") +
     nome + (arquivo ? ", " + arquivo : "") + ")" + (nota ? ": " + nota : "") + (p.status_ia ? " · IA disse " + anaTxt_(p.status_ia, 20) : "");
   var r = anaSupa_("rpc/agente_propor", {
     p_acao: acao, p_regra_id: tipo === "faltou" ? null : regra, p_prefeitura: pref,
@@ -482,6 +514,14 @@ function anaPropostas_() {
     "&order=vezes.desc,criada_em.asc&limit=200");
   if (!r.ok) return { ok: false, erro: "SUPABASE_FORA" };
   return { ok: true, propostas: r.json || [] };
+}
+
+function anaAprendidas_() {
+  var desde = new Date(Date.now() - 60 * 864e5).toISOString();
+  var r = anaSupa_("agente_proposta?automatica=eq.true&desfeita=eq.false&decidida_em=gt." + encodeURIComponent(desde) +
+    "&select=id,acao,regra_id,regra_criada,prefeitura,texto_novo,obras,decidida_em,justificativa&order=decidida_em.desc&limit=100");
+  if (!r.ok) return { ok: true, aprendidas: [] };     // sem a fase 5 no banco: lista vazia, não quebra a página
+  return { ok: true, aprendidas: (r.json || []).map(function (x) { x.obras = (x.obras || []).length; return x; }) };
 }
 
 function anaDecidir_(sess, p) {
