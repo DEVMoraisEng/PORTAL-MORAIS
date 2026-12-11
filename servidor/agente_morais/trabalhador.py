@@ -3,13 +3,16 @@
 
 Quem abre é a fila do servidor (servidor/robo_fila.py, de minuto em minuto: cuidar_agente) quando há análise NA FILA e
 nenhum trabalhador vivo. Ele pega uma tarefa por vez (função agente_pegar, que nunca entrega a mesma duas vezes),
-grava o andamento a cada passo e, sem nada na fila por OCIOSO_S, sai sozinho.
+grava o andamento a cada passo e, sem nada na fila por OCIOSO_MIN, sai sozinho.
+11/12/2026: atende VAGAS análises ao mesmo tempo, fica ligado OCIOSO_MIN (carregar a biblioteca do Claude leva de 20 s
+a 3 min) e escreve no andamento de quem espera a posição na fila — a página só desiste quando ninguém responde.
 Uso:
     python -m agente_morais.trabalhador              # atende a fila (a fila do servidor chama assim)
     python -m agente_morais.trabalhador --verificar  # confere chave, Supabase e SDK; não roda nada
 """
 from __future__ import annotations
 
+import concurrent.futures as cf
 import datetime as dt
 import pathlib
 import sys
@@ -23,8 +26,10 @@ from agente_morais import analisar as A          # noqa: E402
 from agente_morais import base                   # noqa: E402
 
 TRAVA = base.CENTRAL / "agente.trava"
-OCIOSO_S = 600
+OCIOSO_MIN = 180          # 11/12: era 10 min; ligar de novo custava até 3 min e a página desistia em 2
 ESPERA_S = 5
+VAGAS = 2                 # análises ao mesmo tempo ("vagas" no bloco do agente muda)
+AVISO_S = 20              # de quanto em quanto tempo atualiza a posição de quem espera
 
 
 def _travar(f) -> bool:
@@ -129,16 +134,58 @@ def novo_cliente(cfg: dict):
     return anthropic.Anthropic(api_key=chave, max_retries=4, timeout=900)
 
 
-def laco(supa, cliente, cfg: dict, relogio=time.monotonic, dormir=time.sleep, ocioso_s: float = OCIOSO_S) -> int:
-    feitas, desde = 0, relogio()
-    while relogio() - desde < ocioso_s:
-        t = pegar(supa)
-        if not t:
+def avisar_fila(supa, texto) -> int:
+    """Escreve no andamento de cada análise NA FILA (em ordem) o texto texto(posição). Só mexe em quem ainda está
+    na fila: se o trabalhador pegou no meio, o filtro não acha e nada é sobrescrito."""
+    try:
+        fila = supa.rest("GET", "%s?select=id&modo=eq.analisar&situacao=eq.na%%20fila&order=pedido_em" % base.TABELA) or []
+    except Exception:
+        return 0
+    for i, t in enumerate(fila, 1):
+        try:
+            supa.rest("PATCH", "%s?id=eq.%s&situacao=eq.na%%20fila" % (base.TABELA, t["id"]),
+                      {"progresso": texto(i)[:300], "atualizado_em": base.agora_iso()}, "return=minimal")
+        except Exception:
+            pass
+    return len(fila)
+
+
+def texto_espera(ocupadas: int):
+    quem = "outra análise" if ocupadas == 1 else "%d análises" % ocupadas
+    return lambda i: "na fila: %dª da vez; o servidor está terminando %s (cada uma leva de 5 a 10 minutos)" % (i, quem)
+
+
+def laco(supa, cliente, cfg: dict, relogio=time.monotonic, dormir=time.sleep, ocioso_s: float | None = None) -> int:
+    """Pega da fila enquanto houver vaga; sai quando fica ocioso_s sem nada rodando nem na fila."""
+    if ocioso_s is None:
+        ocioso_s = float(cfg.get("ocioso_min") or OCIOSO_MIN) * 60
+    vagas = max(1, int(cfg.get("vagas") or VAGAS))
+    feitas, desde, aviso = 0, relogio(), None
+    rodando: list = []
+    with cf.ThreadPoolExecutor(max_workers=vagas) as ex:
+        while True:
+            for f in [f for f in rodando if f.done()]:
+                rodando.remove(f)
+                feitas += 1
+                desde = relogio()
+                if f.exception() is not None:
+                    base.log("trabalhador: análise quebrou fora do atender: %s" % f.exception())
+            t = None
+            if len(rodando) < vagas:
+                try:
+                    t = pegar(supa)
+                except Exception as e:
+                    base.log("trabalhador: não consegui ver a fila (%s)" % type(e).__name__)
+            if t:
+                rodando.append(ex.submit(atender, supa, cliente, cfg, t))
+                desde = relogio()
+                continue
+            if not rodando and relogio() - desde >= ocioso_s:
+                break
+            if rodando and (aviso is None or relogio() - aviso >= AVISO_S):
+                avisar_fila(supa, texto_espera(len(rodando)))
+                aviso = relogio()
             dormir(ESPERA_S)
-            continue
-        atender(supa, cliente, cfg, t)
-        feitas += 1
-        desde = relogio()
     return feitas
 
 
@@ -183,6 +230,7 @@ def main(argv=None) -> int:
         if n:
             base.log("trabalhador: %d análise(s) presa(s) de uma rodada que morreu → erro" % n)
         base.log("trabalhador: começou (%s)" % dt.datetime.now().strftime("%H:%M"))
+        avisar_fila(supa, lambda i: "na fila: %dª da vez; o servidor está ligando (até 3 minutos)" % i)
         feitas = laco(supa, novo_cliente(cfg), cfg)
         base.log("trabalhador: saiu ocioso depois de %d análise(s)" % feitas)
     return 0

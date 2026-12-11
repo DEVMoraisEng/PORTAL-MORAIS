@@ -290,7 +290,61 @@ def test_laco_sai_sozinho_quando_a_fila_esvazia(monkeypatch):
     agora = [0.0]
     n = T.laco(SupaFila([{"id": "1"}, {"id": "2"}]), None, {}, relogio=lambda: agora[0],
                dormir=lambda s: agora.__setitem__(0, agora[0] + s), ocioso_s=30)
-    assert n == 2 and feitas == ["1", "2"] and agora[0] >= 30
+    assert n == 2 and sorted(feitas) == ["1", "2"] and agora[0] >= 30
+
+
+def test_laco_faz_duas_ao_mesmo_tempo_e_avisa_quem_espera(monkeypatch):
+    """11/12/2026: com 1 vaga, quem pedia enquanto outra rodava (5–10 min) esperava sem notícia e a página desistia em
+    2 min. Agora são 2 vagas e quem fica na fila recebe a posição no andamento."""
+    import threading
+    juntas, maximo, solta = [0], [0], threading.Event()
+    trava = threading.Lock()
+
+    def lento(supa, cli, cfg, t):
+        with trava:
+            juntas[0] += 1
+            maximo[0] = max(maximo[0], juntas[0])
+        solta.wait(5)
+        with trava:
+            juntas[0] -= 1
+
+    class Fila(SupaFila):
+        def __init__(self, fila):
+            super().__init__(fila)
+            self.gets = 0
+
+        def rest(self, metodo, caminho, corpo=None, prefer=""):
+            if metodo == "GET" and "situacao=eq.na%20fila" in caminho:
+                self.gets += 1
+                return [{"id": x["id"]} for x in self.fila]
+            return super().rest(metodo, caminho, corpo, prefer)
+
+    monkeypatch.setattr(T, "atender", lento)
+    s = Fila([{"id": "1"}, {"id": "2"}, {"id": "3"}])
+    agora = [0.0]
+
+    def dormir(seg):
+        agora[0] += seg
+        if agora[0] >= 60:
+            solta.set()
+        else:
+            import time as _t
+            _t.sleep(0.01)
+    n = T.laco(s, None, {}, relogio=lambda: agora[0], dormir=dormir, ocioso_s=30)
+    assert n == 3 and maximo[0] == 2
+    avisos = [c for c in s.patches if "situacao=eq.na%20fila" in c[0]]
+    assert avisos and avisos[0][0].startswith("agente_tarefa?id=eq.3")
+    assert avisos[0][1]["progresso"].startswith("na fila: 1ª da vez; o servidor está terminando 2 análises")
+
+
+def test_laco_nao_morre_se_a_fila_nao_responde(monkeypatch):
+    class Caida(SupaFila):
+        def rest(self, metodo, caminho, corpo=None, prefer=""):
+            raise OSError("sem rede")
+    monkeypatch.setattr(T, "atender", lambda *a: None)
+    agora = [0.0]
+    assert T.laco(Caida(), None, {}, relogio=lambda: agora[0],
+                  dormir=lambda s: agora.__setitem__(0, agora[0] + s), ocioso_s=20) == 0
 
 
 def test_presas_de_rodada_morta_viram_erro():
