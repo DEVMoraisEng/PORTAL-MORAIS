@@ -59,7 +59,7 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-VERSAO = "c21"   # c21 (11/12/26): baixa da nuvem do OneDrive só o que vai editar e devolve depois.
+VERSAO = "c22"   # c22 (11/12/26): OneDrive parado na leitura (OSError 22) também reinicia. c21: baixa da nuvem só o que vai editar.
 # c20 (10/12/26): fase 4 do Agente de Projetos — regras aprovadas no plano e registro em agente_tarefa
 AQUI = pathlib.Path(__file__).resolve().parent
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
@@ -336,7 +336,10 @@ def baixar_da_nuvem(arquivos: list, log=None, reiniciar=None) -> list[pathlib.Pa
                 _ler_inteiro(a)
             return nuvem
         except OSError as e:
-            parado = getattr(e, "winerror", None) == ERRO_NUVEM_PARADA
+            # 11/12: a cópia (shutil) traz WinError 362; a leitura direta de um espaço reservado com o OneDrive
+            # parado chega como OSError(22, "Invalid argument") sem winerror (medido no servidor).
+            w = getattr(e, "winerror", None)
+            parado = w == ERRO_NUVEM_PARADA or (w is None and e.errno == 22)
             if parado and tentativa == 1:
                 if log:
                     log("correções: OneDrive não entregou o arquivo (WinError 362); reiniciando o OneDrive")
