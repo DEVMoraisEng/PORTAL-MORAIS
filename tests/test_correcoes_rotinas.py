@@ -391,3 +391,11 @@ def test_representante_da_obra_le_o_notion(tmp_path):
                                 urlopen=lambda req, timeout=0: Resp(paginas[req.full_url.rsplit("/", 1)[1]]))
     assert r == {"nome": "JOSÉ DA SILVA", "cpf": "000.000.000-00"}
     assert "erro" in R.representante_da_obra("", {"_notion_arq": str(tok)})
+
+
+def test_piso_tatil_no_catalogo_com_faixas_limpas(tmp_path):
+    assert "piso_tatil_centro" in R.CATALOGO and "piso_tatil_centro" in R.CODIGO
+    assert R.limpar_params("piso_tatil_centro", {"acesso": "0,80", "servico": 9, "x": 1}) == {"acesso": 0.8}
+    rv = RevitFalso(tmp_path, {"piso tátil no centro": res(feito=["piso tátil 1 movido 10 cm"], vistas=[5724134])})
+    item = R.rodar(rv, "piso_tatil_centro", {}, 7020569, pedido="Centralizar o piso tátil", saida=tmp_path)
+    assert item["status"] == "FEITO" and item["mudou"]

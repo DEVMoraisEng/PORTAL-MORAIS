@@ -39,6 +39,12 @@ CATALOGO = {
         "quando": "Apresentar o sentido da inclinação transversal da calçada pública.",
         "params": {"inclinacao": "ex.: \"3%\" (padrão: o I: X% da nota da calçada, senão 3%)"},
     },
+    "piso_tatil_centro": {
+        "quando": "Calçada: centralizar o piso tátil na faixa livre / corrigir as cotas das faixas da calçada "
+                  "(faixa de acesso junto ao lote, faixa livre com o tátil no meio, faixa de serviço com grama + meio-fio).",
+        "params": {"acesso": "largura da faixa de acesso em m (padrão 0,80)",
+                   "servico": "faixa de serviço em m, grama + meio-fio (padrão 0,80)"},
+    },
     "corte_area_descoberta": {
         "quando": "Corte mostra cobertura/laje sobre ambiente que é descoberto na planta (ex.: garagem no corte AA).",
         "params": {"corte": "letra do corte (ex.: \"A\" para CORTE A-A)", "ambiente": "nome do ambiente (ex.: \"GARAGEM\")"},
@@ -77,7 +83,8 @@ CATALOGO = {
 }
 
 # limites aceitos para parâmetros que vierem da IA (o resto é descartado)
-_FAIXAS = {"diametro": (0.4, 1.5), "altura": (0.5, 3.0), "volume_min": (0.5, 3.0)}
+_FAIXAS = {"diametro": (0.4, 1.5), "altura": (0.5, 3.0), "volume_min": (0.5, 3.0), "acesso": (0.5, 1.5),
+           "servico": (0.5, 1.5)}
 
 
 def num(v) -> float | None:
@@ -1320,8 +1327,226 @@ fim()
 '''
 
 
+# ---- 9. piso tátil no centro da faixa livre (11/12) -------------------------------------------------------------
+# Regra do Morais: faixa de acesso 0,80 junto ao lote (linha azul tracejada), faixa de serviço 0,80 junto à guia
+# (grama + meio-fio), faixa livre = o resto, com o piso tátil (família DIRECIONAL) no centro. Cotas 80 / livre / 80.
+PISO = r'''
+v = achar_vista([ViewType.FloorPlan], u"PLANTA BAIXA")
+ACESSO = float(PARAMS.get("acesso") or 0.80) * M
+SERVICO = float(PARAMS.get("servico") or 0.80) * M
+TOL = 0.01 * M
+def br(x, casas=2):
+    return ((u"%%.%df" % casas) % x).replace(u".", u",")
+def bb(e):
+    b = e.get_BoundingBox(v)
+    return b
+def tatis():
+    out = []
+    for e in FilteredElementCollector(doc, v.Id).OfClass(FamilyInstance).ToElements():
+        nm = N(e.Name) + " " + N(e.Symbol.FamilyName)
+        if ("DIRECIONAL" in nm or "TATIL" in nm) and bb(e) is not None:
+            out.append(e)
+    return out
+def paredes_centro():
+    xs, ys = [], []
+    for w in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_Walls).WhereElementIsNotElementType().ToElements():
+        b = bb(w)
+        if b is not None:
+            xs += [b.Min.X, b.Max.X]
+            ys += [b.Min.Y, b.Max.Y]
+    return XYZ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, 0)
+def fazer():
+    if v is None:
+        raise Falha(u"não achei a PLANTA BAIXA na prancha")
+    RES["vistas"].append(eid(v))
+    ts = tatis()
+    if not ts:
+        raise Falha(u"não achei o piso tátil (família DIRECIONAL/TÁTIL) na planta baixa")
+    t0 = bb(ts[0])
+    ao_longo_x = (t0.Max.X - t0.Min.X) >= (t0.Max.Y - t0.Min.Y)
+    def c(p):                       # coordenada no sentido da profundidade da calçada
+        return p.Y if ao_longo_x else p.X
+    def vet(d):
+        return XYZ(0, d, 0) if ao_longo_x else XYZ(d, 0, 0)
+    ct = (c(t0.Min) + c(t0.Max)) / 2
+    meio = (t0.Min + t0.Max) * 0.5
+    # calçada: o piso que contém o tátil
+    cal = None
+    for f in FilteredElementCollector(doc, v.Id).OfClass(Floor).ToElements():
+        b = bb(f)
+        if b and b.Min.X - TOL <= meio.X <= b.Max.X + TOL and b.Min.Y - TOL <= meio.Y <= b.Max.Y + TOL and "GRAMA" not in N(f.Name):
+            prof = c(b.Max) - c(b.Min)
+            if 1.5 * M <= prof <= 6 * M and (cal is None or prof < c(bb(cal).Max) - c(bb(cal).Min)):
+                cal = f
+    if cal is None:
+        raise Falha(u"não achei o piso da calçada embaixo do piso tátil")
+    bc = bb(cal)
+    casa = c(paredes_centro())
+    a, b_ = c(bc.Min), c(bc.Max)
+    lote, guia = (a, b_) if abs(a - casa) < abs(b_ - casa) else (b_, a)
+    s = 1.0 if guia > lote else -1.0
+    RES["diag"].append(u"calçada %d: lote %.2f guia %.2f (m)" % (eid(cal), lote / M, guia / M))
+    # grama (faixa de serviço): borda do lado do lote
+    gr = []
+    for f in FilteredElementCollector(doc, v.Id).OfClass(Floor).ToElements():
+        if "GRAMA" not in N(f.Name):
+            continue
+        sk = doc.GetElement(f.SketchId)
+        for arr in sk.Profile:
+            pts = [cv.GetEndPoint(0) for cv in arr]
+            cs = [c(p) for p in pts]
+            if all(min(lote, guia) - TOL <= x <= max(lote, guia) + TOL for x in cs):
+                gr.append(min(cs) if s > 0 else max(cs))
+    alvo_gr = guia - s * SERVICO
+    if gr:
+        borda = min(gr) if s > 0 else max(gr)
+        if abs(borda - alvo_gr) > TOL:
+            RES["avisos"].append(u"a faixa de serviço (grama + meio-fio) tem %s m; a regra é %s m — ajuste a grama à mão" % (
+                br(abs(guia - borda) / M), br(SERVICO / M)))
+    else:
+        borda = alvo_gr
+        RES["avisos"].append(u"não achei a grama na calçada; contei a faixa de serviço com %s m" % br(SERVICO / M))
+    alvo_ac = lote + s * ACESSO
+    centro = (alvo_ac + borda) / 2
+    # 1. linha da faixa de acesso
+    linhas = []
+    for e in FilteredElementCollector(doc, v.Id).OfClass(CurveElement).ToElements():
+        try:
+            cv = e.GeometryCurve
+        except Exception:
+            continue
+        if not isinstance(cv, Line):
+            continue
+        p, q = cv.GetEndPoint(0), cv.GetEndPoint(1)
+        if abs(c(p) - c(q)) > TOL or (abs(p.X - q.X) if ao_longo_x else abs(p.Y - q.Y)) < 1.0 * M:
+            continue
+        y = c(p)
+        if min(lote, ct) + TOL < y < max(lote, ct) - TOL:
+            linhas.append(e)
+    if not linhas:
+        raise Falha(u"não achei a linha da faixa de acesso entre o lote e o piso tátil")
+    for e in linhas:
+        d = alvo_ac - c(e.GeometryCurve.GetEndPoint(0))
+        if abs(d) > 1e-6:
+            ElementTransformUtils.MoveElement(doc, e.Id, vet(d))
+            RES["feito"].append(u"linha da faixa de acesso %d: %s m do lote" % (eid(e), br(ACESSO / M)))
+    # 2. piso tátil no centro da faixa livre
+    for t in ts:
+        bt = bb(t)
+        d = centro - (c(bt.Min) + c(bt.Max)) / 2
+        if abs(d) > 0.002 * M:
+            ElementTransformUtils.MoveElement(doc, t.Id, vet(d))
+            RES["feito"].append(u"piso tátil %d movido %s cm para o centro da faixa livre" % (eid(t), br(abs(d) / M * 100, 0)))
+        else:
+            RES["feito"].append(u"piso tátil %d já estava no centro da faixa livre" % eid(t))
+    # 3. texto FAIXA DE ACESSO: centrado entre a linha de cota mais próxima e a linha nova da faixa de acesso
+    #    (11/12: a linha nova passava por cima do texto; buscar "lugar livre" jogava o texto em cima dos números)
+    doc.Regenerate()
+    kc = None
+    for dm in FilteredElementCollector(doc, v.Id).OfClass(Dimension).ToElements():
+        try:
+            cv = dm.Curve
+            if abs(cv.Direction.Y if ao_longo_x else cv.Direction.X) > 0.01:
+                continue
+            k = c(cv.Origin)
+        except Exception:
+            continue
+        if min(lote, alvo_ac) < k < max(lote, alvo_ac) and (kc is None or abs(k - alvo_ac) < abs(kc - alvo_ac)):
+            kc = k
+    for tn in textos(v):
+        if "FAIXA DE ACESSO" not in N(tn.Text):
+            continue
+        btx = bb(tn)
+        cm = (c(btx.Min) + c(btx.Max)) / 2
+        try:                            # a caixa do Revit é maior que as letras: usa a altura do tipo × escala
+            meia = tn.TextNoteType.get_Parameter(BuiltInParameter.TEXT_SIZE).AsDouble() * v.Scale * 0.6
+        except Exception:
+            meia = (c(btx.Max) - c(btx.Min)) / 2
+        if kc is not None and abs(alvo_ac - kc) / 2 >= meia + 0.02 * M:
+            alvo = (kc + alvo_ac) / 2
+        else:
+            alvo = (lote + alvo_ac) / 2
+            RES["avisos"].append(u"o texto FAIXA DE ACESSO (%d) ficou no meio da faixa; confira se encosta na cota" % eid(tn))
+        if abs(alvo - cm) > 0.005 * M:
+            ElementTransformUtils.MoveElement(doc, tn.Id, vet(alvo - cm))
+        # ao longo da calçada: longe das pontas (lá ficam as notas "NÃO HAVERÁ DESNÍVEL")
+        def ao_longo(p):
+            return p.X if ao_longo_x else p.Y
+        ini, fim_ = ao_longo(bc.Min) + 1.0 * M, ao_longo(bc.Max) - 1.0 * M
+        bt2 = bb(tn)
+        a0, a1 = ao_longo(bt2.Min), ao_longo(bt2.Max)
+        d = (ini - a0) if a0 < ini else ((fim_ - a1) if a1 > fim_ else 0.0)
+        if abs(d) > 1e-6:
+            ElementTransformUtils.MoveElement(doc, tn.Id, XYZ(d, 0, 0) if ao_longo_x else XYZ(0, d, 0))
+    doc.Regenerate()
+    # 4. cotas: referências dentro da calçada só na linha de acesso, na grama e no tátil
+    opt = Options()
+    opt.ComputeReferences = True
+    opt.View = v
+    face_gr = None
+    for g in cal.get_Geometry(opt):
+        if not isinstance(g, Solid):
+            continue
+        for fc in g.Faces:
+            if isinstance(fc, PlanarFace):
+                n = fc.FaceNormal
+                if abs((n.Y if ao_longo_x else n.X)) > 0.99 and abs(c(fc.Origin) - borda) < TOL:
+                    face_gr = fc.Reference
+    ref_ac = linhas[0].GeometryCurve.Reference
+    ids_t = set(eid(t) for t in ts) | set(eid(e) for e in linhas)
+    for dm in FilteredElementCollector(doc, v.Id).OfClass(Dimension).ToElements():
+        try:
+            dl = dm.Curve.Direction
+        except Exception:
+            continue
+        if abs(dl.Y if ao_longo_x else dl.X) < 0.99 or dm.NumberOfSegments < 1:
+            continue
+        segs = list(dm.Segments)
+        pos = [segs[0].Origin - dl * (segs[0].Value / 2.0)] + [sg.Origin + dl * (sg.Value / 2.0) for sg in segs]
+        refs = list(dm.References)
+        if len(refs) != len(pos):
+            continue
+        ruins = [i for i in range(len(refs)) if min(lote, guia) + TOL < c(pos[i]) < max(lote, guia) - TOL
+                 and iv(refs[i].ElementId) not in ids_t
+                 and abs(c(pos[i]) - borda) > TOL and abs(c(pos[i]) - alvo_ac) > TOL]
+        if not ruins:
+            continue
+        if face_gr is None:
+            RES["avisos"].append(u"a cota %d mede pontos errados na calçada e não achei a borda da grama para refazer" % eid(dm))
+            continue
+        novas = ReferenceArray()
+        tem_gr = tem_ac = False
+        for i, r in enumerate(refs):
+            if i in ruins:
+                continue
+            tem_ac = tem_ac or iv(r.ElementId) in set(eid(e) for e in linhas)
+            tem_gr = tem_gr or abs(c(pos[i]) - borda) <= TOL
+            novas.Append(r)
+        if not tem_gr:
+            novas.Append(face_gr)
+        if not tem_ac:
+            novas.Append(ref_ac)
+        velha = eid(dm)
+        nova = doc.Create.NewDimension(v, dm.Curve, novas, dm.DimensionType)
+        doc.Delete(dm.Id)
+        RES["feito"].append(u"cota %d refeita (%d) medindo acesso %s / livre %s / serviço %s" % (
+            velha, eid(nova), br(ACESSO / M), br(abs(borda - alvo_ac) / M), br(abs(guia - borda) / M)))
+    return True
+try:
+    transacao(u"Correção prefeitura - piso tátil no centro da faixa livre", fazer)
+    RES["mudou"] = True
+    RES["status"] = "CONFERIR" if RES["avisos"] else "FEITO"
+    if RES["avisos"]:
+        RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+'''
+
+
 CODIGO = {"caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "trocar_texto": TEXTO, "data_prancha": DATA, "seta_inclinacao_calcada": SETA,
-          "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA, "representante_legal_carimbo": CARIMBO}
+          "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA, "representante_legal_carimbo": CARIMBO,
+          "piso_tatil_centro": PISO}
 
 
 def montar(rotina: str, params: dict) -> str:
