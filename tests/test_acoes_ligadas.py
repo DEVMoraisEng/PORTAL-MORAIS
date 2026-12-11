@@ -154,3 +154,36 @@ def test_leitura_nunca_consulta_a_lista():
     r = _rodar(NOVO, [{"action": "agenda"}], respostas)
     assert [p["url"] for p in r["pedidos"]] == [r["API"]]
     assert r["saidas"] == [{"ok": True}]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_obra_end_validar_sai_pela_leitura_e_mesmo_assim_vai_ao_programa_novo_quando_ligada():
+    """11/12: o obraEndValidar é da implantação de LEITURA (MapaObras): desligado vai à API de leitura como hoje,
+    ligado vai ao programa novo (antes ficava preso no antigo porque o filtro era ehAcaoDeEscrita)."""
+    ped = {"action": "obraEndValidar", "pageId": "abc"}
+    ok = {"ok": True, "validado": True}
+    desl = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                     "https://script.google.com/": [200, ok]})
+    assert [p["url"] for p in desl["pedidos"]] == ["/api/acoes/ligadas", desl["API"]]
+    lig = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": ["obraEndValidar"]}],
+                                    "/api/acao/obraEndValidar": [200, ok], "https://script.google.com/": [200, {"ok": False}]})
+    assert [p["url"] for p in lig["pedidos"]] == ["/api/acoes/ligadas", "/api/acao/obraEndValidar"]
+    assert lig["saidas"] == [ok]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_acao_nao_portada_nunca_vai_ao_programa_novo_mesmo_que_a_lista_diga():
+    ped = {"action": "vendaUpdate", "pageId": "abc", "prop": "X", "valor": "1"}
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": ["vendaUpdate"]}],
+                                  "https://script.google.com/": [200, AS_OK]})
+    assert [p["url"] for p in r["pedidos"] if p["url"].startswith("/api/acao/")] == []
+    assert r["saidas"] == [AS_OK]
+
+
+def test_lista_do_portal_igual_as_acoes_do_programa_novo():
+    """a lista ACOES_PROGRAMA_NOVO do app.js = as ações da migration 0010 do PORTAL-API (11 do lote 1)"""
+    src = (RAIZ / "app.js").read_text(encoding="utf-8")
+    bloco = re.search(r"const ACOES_PROGRAMA_NOVO = new Set\(\[(.*?)\]\);", src, re.S).group(1)
+    assert sorted(re.findall(r'"(\w+)"', bloco)) == sorted([
+        "ligBaixa", "ligExcluir", "ligUpdate", "docUpdate", "docExcluir", "posObraAtvUpdate",
+        "posObraRetornoExcluir", "posObraAtvExcluir", "posObraUpdate", "obraAtvUpdate", "obraEndValidar"])

@@ -371,6 +371,14 @@ async function chamar(payload, timeoutMs, prioritario){
    para o Apps Script igual a hoje. Qualquer outra resposta volta para a tela e não repete (gravaria 2x).
    Ligar/desligar: tabela portal_api.acao_ligada no banco (antigo / teste / novo). */
 const HOST_PROGRAMA_NOVO = "portal.moraisengenhariaeconstrucao.com";
+/* 11/12/26: só as ações PORTADAS podem ir ao programa novo (o banco liga/desliga; esta lista só diz quais existem lá).
+   Não usar ehAcaoDeEscrita: o obraEndValidar sai pela implantação de LEITURA (MapaObras) e ficaria sempre no antigo. */
+const ACOES_PROGRAMA_NOVO = new Set([
+  "ligBaixa","ligExcluir","ligUpdate",                                            // Ligações
+  "docUpdate","docExcluir",                                                       // Documentos
+  "posObraAtvUpdate","posObraRetornoExcluir","posObraAtvExcluir","posObraUpdate", // Pós-obra
+  "obraAtvUpdate","obraEndValidar",                                               // Obras
+]);
 let _acoesLigadas = null;
 function acoesLigadas(){
   if(!_acoesLigadas) _acoesLigadas = (async ()=>{
@@ -385,7 +393,7 @@ function acoesLigadas(){
 }
 /* devolve a resposta do programa novo, ou null = "vá pelo Apps Script como sempre" */
 async function _acaoNoProgramaNovo(acao, payload, signal){
-  if(location.hostname !== HOST_PROGRAMA_NOVO || !ehAcaoDeEscrita(acao)) return null;
+  if(location.hostname !== HOST_PROGRAMA_NOVO || !ACOES_PROGRAMA_NOVO.has(acao)) return null;
   if((await acoesLigadas()).indexOf(acao) < 0) return null;
   const s=sessao(); if(!s||!s.token) return null;
   const corpo=Object.assign({}, payload); delete corpo.token;
