@@ -4384,7 +4384,11 @@ function propDetGuardado(id){
   try{ const x=JSON.parse(localStorage.getItem(PROP_DET_KEY)||"{}")||{}; const e=x[id];
        return e&&Date.now()-e.t<50*60000?e.r:null; }catch(e){ return null; }     // links do Notion valem ~1 h
 }
+/* 11/12 — o simulador só aceita anexar com o ID ENVIO da proposta (vem em campos do detalhe) */
+const PROP_ID_ENVIO={};
+function propIdEnvio(id){ if(PROP_ID_ENVIO[id]) return PROP_ID_ENVIO[id]; const g=propDetGuardado(id); return (g&&g.campos&&g.campos["ID ENVIO"])||""; }
 function propDetGuardar(id,r){
+  try{ if(r&&r.campos&&r.campos["ID ENVIO"]) PROP_ID_ENVIO[id]=r.campos["ID ENVIO"]; }catch(e){}
   try{ const x=JSON.parse(localStorage.getItem(PROP_DET_KEY)||"{}")||{}; x[id]={t:Date.now(),r:r};
        const ks=Object.keys(x); if(ks.length>40) ks.sort((a,b)=>x[a].t-x[b].t).slice(0,ks.length-40).forEach(k=>delete x[k]);
        localStorage.setItem(PROP_DET_KEY,JSON.stringify(x)); }catch(e){}
@@ -4737,7 +4741,7 @@ async function propAnexarDoc(id, coluna, input){
   try{
     const anexos=await Promise.all(fs.map(f=>new Promise((ok,er)=>{ const rd=new FileReader();
       rd.onload=()=>ok({nome:f.name, tipo:f.type||"application/octet-stream", base64:String(rd.result).split(",")[1], rotulo:coluna}); rd.onerror=er; rd.readAsDataURL(f); })));
-    const resp=await fetch(SRV_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({acao:"anexarProposta",pageId:id,anexos:anexos})});
+    const resp=await fetch(SRV_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({acao:"anexarProposta",pageId:id,idEnvio:propIdEnvio(id),anexos:anexos})});
     const x=await resp.json();
     const ok=(x&&x.anexosNotion&&x.anexosNotion.ok)||0, falhas=(x&&x.anexosNotion&&x.anexosNotion.falhas)||[];
     if(x&&x.ok&&ok){ if(av){ av.className="sim-aviso ok"; av.innerHTML="<b>✓ "+ok+" arquivo(s) anexado(s).</b> Atualizando a lista…"; } setTimeout(()=>propCarregarDetalhe(id),800); }
