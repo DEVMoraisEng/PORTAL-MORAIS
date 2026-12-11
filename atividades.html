@@ -1716,9 +1716,14 @@ function falhou(msg,repetir){
   f.querySelector(".fx").onclick=()=>f.remove();
 }
 async function criarEmSegundoPlano(payload,extra){
-  /* 11/12/26: comentário/anexo da criação ainda vão ao Apps Script, que não conhece o id provisório do programa
-     novo; com eles, a criação inteira fica no Apps Script (o programa novo recusa com comExtras) */
-  if(extra&&((extra.texto)||(extra.arquivos&&extra.arquivos.length)||(extra.anexosDescricao&&extra.anexosDescricao.length))) payload.comExtras=true;
+  /* 11/12/26: o comentário/anexo da criação vai ao programa novo com o id provisório (atvComentarioNovo ligado).
+     O anexo da DESCRIÇÃO vai direto ao Notion e precisa do id de lá; com ele (ou com o comentário ainda no Apps
+     Script), a criação inteira fica no Apps Script (o programa novo recusa com comExtras) */
+  const temCom=!!(extra&&(extra.texto||(extra.arquivos&&extra.arquivos.length)));
+  const temDesc=!!(extra&&extra.anexosDescricao&&extra.anexosDescricao.length);
+  let comNoNovo=false;
+  if(temCom&&!temDesc&&typeof acoesLigadas==="function"){ try{ comNoNovo=(await acoesLigadas()).indexOf("atvComentarioNovo")>=0; }catch(e){} }
+  if(temDesc||(temCom&&!comNoNovo)) payload.comExtras=true;
   const tmp=temporaria(payload);
   const r=await criarRF(Object.assign({},payload));
   D.atividades=D.atividades.filter(x=>x!==tmp);

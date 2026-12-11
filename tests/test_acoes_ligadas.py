@@ -440,8 +440,35 @@ def test_upload_que_falhou_depois_do_envio_nao_repete_no_apps_script():
 
 
 @pytest.mark.skipif(not NODE, reason="node ausente")
-def test_upload_no_endereco_antigo_e_com_substituir_seguem_como_hoje():
+def test_upload_no_endereco_antigo_segue_como_hoje():
     r = _rodar("devmoraiseng.github.io", [dict(UP)], {"https://script.google.com/": [200, AS_OK]})
     assert r["saidas"] == [AS_OK] and not any(p["url"].startswith("/api/") for p in r["pedidos"])
-    r = _rodar(NOVO, [dict(UP, substituir=["velho.pdf"])], {"https://script.google.com/": [200, AS_OK]})
-    assert r["saidas"] == [AS_OK] and not any(p["url"].startswith("/api/") for p in r["pedidos"])
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_upload_com_substituir_so_com_o_servidor_que_entende():
+    fim = {"/api/upload/concluir": [200, {"ok": True, "enfileirado": True, "nome": "c.pdf", "arquivo_id": 1}],
+           "https://sb/": [200, {}], "https://script.google.com/": [200, AS_OK]}
+    # servidor com a 0027: ecoa substituir:true, a lista vai junto e o envio segue
+    r = _rodar(NOVO, [dict(UP, substituir=["velho.pdf", ""])], {"/api/upload/iniciar": [200, dict(UP_INI, substituir=True)], **fim})
+    assert r["saidas"] == [{"ok": True, "nome": "c.pdf"}]
+    ini = [p for p in r["pedidos"] if p["url"] == "/api/upload/iniciar"][0]
+    assert json.loads(ini["body"])["substituir"] == ["velho.pdf"]
+    # sem o eco: Apps Script, sem ter enviado nada ao Storage
+    r = _rodar(NOVO, [dict(UP, substituir=["velho.pdf"])], {"/api/upload/iniciar": [200, UP_INI], **fim})
+    assert r["saidas"] == [AS_OK] and not any(p["url"].startswith("https://sb/") for p in r["pedidos"])
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_criacao_com_comentario_vai_ao_novo_so_com_atvComentarioNovo_ligado_e_sem_anexo_na_descricao():
+    src = (RAIZ / "atividades.html").read_text(encoding="utf-8")
+    corpo = re.search(r"async function criarEmSegundoPlano\(payload,extra\)\{(.*?)\n\}", src, re.S).group(1)
+    trecho = corpo[corpo.index("const temCom"):corpo.index("payload.comExtras=true;") + len("payload.comExtras=true;")]
+    casos = [({"texto": "oi"}, ["atvComentarioNovo"], False), ({"texto": "oi"}, [], True),
+             ({"arquivos": [{}]}, ["atvComentarioNovo"], False), ({"texto": "oi", "anexosDescricao": [{}]}, ["atvComentarioNovo"], True),
+             ({"anexosDescricao": [{}]}, ["atvComentarioNovo"], True), ({}, [], False), (None, [], False)]
+    js = ("(async()=>{const out=[];for(const [extra,lig] of " + json.dumps([[c[0], c[1]] for c in casos]) + "){"
+          "const acoesLigadas=async()=>lig;const payload={};" + trecho + "out.push(!!payload.comExtras);}"
+          "console.log(JSON.stringify(out));})()")
+    saida = subprocess.run([NODE, "-e", js], capture_output=True, text=True, check=True).stdout
+    assert json.loads(saida) == [c[2] for c in casos]

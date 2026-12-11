@@ -1300,11 +1300,11 @@ async function _criadaNoProgramaNovo(acao, opId, signal){
 /* upload_ do Apps Script (arquivo numa coluna da VENDAS) -> /api/upload do programa novo: o arquivo vai DIRETO ao
    Storage por URL assinada (PUT) e a conclusão registra e enfileira para o Notion. A chave 'upload' desligada (404
    usarAntigo), base sem 'arquivo', coluna recusada ou qualquer falha ANTES do envio = segue pelo Apps Script como
-   hoje. Depois do PUT nada volta ao Apps Script (gravaria duas vezes). "substituir" fica no Apps Script. */
+   hoje. Depois do PUT nada volta ao Apps Script (gravaria duas vezes). "substituir" vai junto (0027). */
 const UPLOAD_APELIDO = { upload:"vendas" };
 async function _uploadNoProgramaNovo(acao, payload, signal){
   if(!payload || !payload.pageId || !payload.prop || !payload.dataBase64) return null;
-  if([].concat(payload.substituir||[]).length) return null;
+  const substituir=[].concat(payload.substituir||[]).filter(x=>typeof x==="string"&&x.trim());
   const s=sessao(); if(!s||!s.token) return null;
   let bytes;
   try{ const bin=atob(String(payload.dataBase64)); bytes=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i); }
@@ -1313,11 +1313,14 @@ async function _uploadNoProgramaNovo(acao, payload, signal){
   const tipo=payload.mimeType||"application/octet-stream";
   let j1=null;
   try{
-    const r1=await fetch("/api/upload/iniciar",{ method:"POST", headers:cab, signal, body:JSON.stringify({ apelido:UPLOAD_APELIDO[acao],
-      pagina:payload.pageId, coluna:payload.prop, nome:payload.filename||"arquivo", tamanho:bytes.length, tipo }) });
+    const r1=await fetch("/api/upload/iniciar",{ method:"POST", headers:cab, signal, body:JSON.stringify(Object.assign({ apelido:UPLOAD_APELIDO[acao],
+      pagina:payload.pageId, coluna:payload.prop, nome:payload.filename||"arquivo", tamanho:bytes.length, tipo },
+      substituir.length?{ substituir }:{})) });
     j1=JSON.parse(await r1.text());
   }catch(e){ if(e && e.name==="AbortError") throw e; return null; }
   if(!j1 || j1.ok!==true || !j1.upload_id || !j1.url) return null;
+  /* "substituir" só com o servidor que entende (0027 ecoa substituir:true); sem o eco, Apps Script (nada subiu ainda) */
+  if(substituir.length && j1.substituir!==true) return null;
   const r2=await fetch(j1.url,{ method:"PUT", headers:{ "Content-Type":tipo }, body:bytes, signal });
   if(!r2.ok) return { ok:false, erro:"UPLOAD_FALHOU ("+r2.status+")" };
   const r3=await fetch("/api/upload/concluir",{ method:"POST", headers:cab, signal, body:JSON.stringify({ upload_id:j1.upload_id }) });
