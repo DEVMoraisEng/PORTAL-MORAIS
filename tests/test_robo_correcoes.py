@@ -251,3 +251,133 @@ def test_rodar_agora_do_dono_vale_fora_da_janela_e_uma_vez(tmp_path, monkeypatch
     assert C.rodar(meio_dia()) == 0 and atendidos == ["p1"]
     assert not C.AGORA.exists() and not (tmp_path / "rodando" / "correcoes.json").exists()
     assert json.loads((tmp_path / "saude.json").read_text(encoding="utf-8"))["pedidos"] == [{"id": "p1", "situacao": "FEITO"}]
+
+
+# ---- 11/12/2026 (c21): OneDrive "só online" — baixar na hora de editar, reiniciar o OneDrive travado, devolver no fim
+def _nuvem_falsa(monkeypatch, nuvem: set):
+    monkeypatch.setattr(C, "_atributos", lambda a: (0x400000 | 0x1000 | 0x20) if pathlib.Path(a).name in nuvem else 0x20)
+
+
+def _erro_362():
+    return OSError(22, "O provedor do arquivo de nuvem não está em execução", None, 362)
+
+
+def test_so_na_nuvem_le_o_bit_do_espaco_reservado(tmp_path, monkeypatch):
+    a, b = _arvore(tmp_path, "a.rvt", "b.rvt") / "a.rvt", tmp_path / "b.rvt"
+    _nuvem_falsa(monkeypatch, {"a.rvt"})
+    assert C.so_na_nuvem(a) is True
+    assert C.so_na_nuvem(b) is False          # vizinho: arquivo já baixado não é tocado
+    assert C.so_na_nuvem(None) is False
+
+
+def test_arquivo_local_de_verdade_nao_esta_na_nuvem(tmp_path):
+    a = _arvore(tmp_path, "local.rvt") / "local.rvt"
+    assert C.so_na_nuvem(a) is False          # o stat real (sem dublê) de um arquivo comum
+
+
+def test_baixa_so_o_que_esta_na_nuvem(tmp_path, monkeypatch):
+    _arvore(tmp_path, "m.rvt", "p.pdf")
+    _nuvem_falsa(monkeypatch, {"m.rvt"})
+    lidos = []
+    monkeypatch.setattr(C, "_ler_inteiro", lambda a: lidos.append(a.name))
+    out = C.baixar_da_nuvem([tmp_path / "m.rvt", tmp_path / "p.pdf", None], reiniciar=lambda: 1 / 0)
+    assert [a.name for a in out] == ["m.rvt"] and lidos == ["m.rvt"]
+
+
+def test_onedrive_travado_reinicia_uma_vez_e_tenta_de_novo(tmp_path, monkeypatch):
+    _arvore(tmp_path, "m.rvt")
+    _nuvem_falsa(monkeypatch, {"m.rvt"})
+    chamadas, reinicios = [], []
+
+    def ler(a):
+        chamadas.append(a.name)
+        if len(chamadas) == 1:
+            raise _erro_362()
+    monkeypatch.setattr(C, "_ler_inteiro", ler)
+    out = C.baixar_da_nuvem([tmp_path / "m.rvt"], reiniciar=lambda: reinicios.append(1))
+    assert reinicios == [1] and chamadas == ["m.rvt", "m.rvt"] and [a.name for a in out] == ["m.rvt"]
+
+
+def test_onedrive_que_continua_travado_vira_erro_claro(tmp_path, monkeypatch):
+    _arvore(tmp_path, "m.rvt")
+    _nuvem_falsa(monkeypatch, {"m.rvt"})
+
+    def ler(a):
+        raise _erro_362()
+    monkeypatch.setattr(C, "_ler_inteiro", ler)
+    reinicios = []
+    try:
+        C.baixar_da_nuvem([tmp_path / "m.rvt"], reiniciar=lambda: reinicios.append(1))
+        assert False, "devia dar erro"
+    except RuntimeError as e:
+        assert "OneDrive" in str(e) and "m.rvt" in str(e)
+    assert reinicios == [1]                   # reinicia uma vez só, não fica em laço
+
+
+def test_outro_erro_de_leitura_nao_reinicia_o_onedrive(tmp_path, monkeypatch):
+    _arvore(tmp_path, "m.rvt")
+    _nuvem_falsa(monkeypatch, {"m.rvt"})
+
+    def ler(a):
+        raise PermissionError(13, "negado")
+    monkeypatch.setattr(C, "_ler_inteiro", ler)
+    reinicios = []
+    try:
+        C.baixar_da_nuvem([tmp_path / "m.rvt"], reiniciar=lambda: reinicios.append(1))
+        assert False
+    except RuntimeError:
+        pass
+    assert reinicios == []
+
+
+def _pedido_motor(tmp_path, monkeypatch, nuvem, ler):
+    monkeypatch.setattr(C, "TRABALHO", tmp_path / "trab")
+    monkeypatch.setattr(C, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(C, "marcar_rodando", lambda fase: None)
+    monkeypatch.setattr(C, "registrar_agente", lambda *a, **k: None)
+    monkeypatch.setattr(C, "reiniciar_onedrive", lambda: None)
+    base = "PROJETO/.RES TERRA BELLA/TB 17 QD 49 LT 14 (DIREITA)/ARQ/"
+    _arvore(tmp_path, base + "ARQ - TB 17 QD 49 LT 14.rvt", base + "ARQ APROVAÇÃO - TB 17 QD 49 LT 14.pdf")
+    _nuvem_falsa(monkeypatch, nuvem)
+    monkeypatch.setattr(C, "_ler_inteiro", ler)
+    attribs = []
+    monkeypatch.setattr(C, "_attrib", lambda *a: attribs.append(a))
+    s = FakeSupa()
+    ped = {"id": "3" * 8 + "-3333-3333-3333-" + "3" * 12, "obra": "TB 17 QD 49 LT 14", "prefeitura": "SC", "anexos": []}
+    sit = C.atender(s, {"projetos_raiz": [str(tmp_path / "PROJETO")], "motor_ligado": True}, ped)
+    return sit, s, attribs, tmp_path / base
+
+
+def test_pedido_com_onedrive_travado_vira_erro_sem_mexer_no_modelo(tmp_path, monkeypatch):
+    def ler(a):
+        raise _erro_362()
+    sit, s, attribs, arq = _pedido_motor(tmp_path, monkeypatch, {"ARQ - TB 17 QD 49 LT 14.rvt"}, ler)
+    assert sit == "ERRO"
+    assert any("OneDrive deste servidor" in a for a in s.patches[-1][2]["resultado"]["avisos"])
+    assert not (arq / "_backup").exists()      # parou antes da cópia de segurança
+    assert attribs == []                       # nada foi baixado, nada a devolver
+
+
+def test_pedido_baixa_o_modelo_e_devolve_tudo_a_nuvem_no_fim(tmp_path, monkeypatch):
+    import types
+    monkeypatch.setitem(sys.modules, "correcoes_motor", types.SimpleNamespace(
+        rodar=lambda **k: {"itens": [{"pedido": "x", "status": "FEITO"}], "avisos": [], "passos": [], "pdf": None}))
+    lidos = []
+    sit, s, attribs, arq = _pedido_motor(
+        tmp_path, monkeypatch, {"ARQ - TB 17 QD 49 LT 14.rvt", "ARQ APROVAÇÃO - TB 17 QD 49 LT 14.pdf"},
+        lambda a: lidos.append(a.name))
+    assert sorted(lidos) == ["ARQ - TB 17 QD 49 LT 14.rvt", "ARQ APROVAÇÃO - TB 17 QD 49 LT 14.pdf"]
+    devolvidos = sorted(pathlib.Path(a[-1]).name for a in attribs)
+    assert all(a[:2] == ("-P", "+U") for a in attribs)
+    # o modelo, o PDF e a cópia de segurança nova (mesmo nome do modelo, dentro do _backup)
+    assert devolvidos == ["ARQ - TB 17 QD 49 LT 14.rvt", "ARQ - TB 17 QD 49 LT 14.rvt", "ARQ APROVAÇÃO - TB 17 QD 49 LT 14.pdf"]
+    assert any("_backup" in a[-1] for a in attribs)
+    assert any("Baixei do OneDrive" in p for p in s.patches[-1][2]["resultado"]["passos"])
+
+
+def test_modelo_ja_baixado_nao_e_mandado_para_a_nuvem(tmp_path, monkeypatch):
+    import types
+    monkeypatch.setitem(sys.modules, "correcoes_motor", types.SimpleNamespace(
+        rodar=lambda **k: {"itens": [{"pedido": "x", "status": "FEITO"}], "avisos": [], "passos": [], "pdf": None}))
+    sit, s, attribs, arq = _pedido_motor(tmp_path, monkeypatch, set(), lambda a: 1 / 0)
+    assert [pathlib.Path(a[-1]).parent.parent.name for a in attribs] == ["_backup"]   # só a cópia de segurança
