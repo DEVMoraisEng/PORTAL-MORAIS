@@ -21,7 +21,8 @@ test("fluxo padrão de 60.200 de entrada: sinal em 4x, 23 pré-chaves a partir d
   assert.equal(r.entrada, 60200);
   assert.deepEqual(resumo(r.padrao.linhas), [
     ["sinal", 1000, 1, "2026-11-14"], ["sinal", 3000, 1, "2026-12-14"], ["sinal", 3000, 1, "2027-01-13"], ["sinal", 3000, 1, "2027-02-12"],
-    ["pre", 938.18, 11, "2026-12-10"], ["pre", 330, 12, "2027-11-10"], ["balao", 10000, 1, "2027-12-10"], ["balao", 7000.1, 1, "2028-11-10"],
+    /* 10/12/2026 (r98): em 48x a 1ª parte fica R$ 121,10 abaixo (938,18 → 817,08) e a 2ª parte recebe a diferença */
+    ["pre", 817.08, 11, "2026-12-10"], ["pre", 441.01, 12, "2027-11-10"], ["balao", 10000, 1, "2027-12-10"], ["balao", 7000.08, 1, "2028-11-10"],
     ["pos", 788.33, 24, "2028-12-10"], ["fin", 244800, 1, ""]]);
   assert.equal(r.padrao.entrega, "2028-11-10");
   const v = F.validar(r.padrao, r.padrao);
@@ -86,7 +87,7 @@ test("balão novo de 5 mil com o pós-chaves travado: sai das pré-chaves e dos 
   const g = F.guiar(f, { [kPos]: true, [kPos + 1]: true }, r.padrao);
   assert.equal(g.erro, undefined);
   f.linhas = g.linhas;
-  assert.equal(f.linhas[kPos + 1].v, 788.33);
+  assert.equal(f.linhas[kPos + 1].v, 865.87, "10/12/2026 (r98): pós-chaves proporcional — casa de 335 mil");
   assert.deepEqual(F.validar(f, r.padrao).erros, []);
 });
 
@@ -100,7 +101,7 @@ test("texto para o cliente: só unidade, valores e datas — nenhum campo de pes
   const r = gerar();
   const t = P.resumo(r.padrao, "Unidade 99 · Tipo 2", "14/11/2026").texto;
   assert.match(t, /\*Reserva do Ipês — Unidade 99 · Tipo 2\*/);
-  assert.match(t, /Pré-chaves: 11 × R\$ 938,18 — de 10\/12\/2026 a 10\/10\/2027/);
+  assert.match(t, /Pré-chaves: 11 × R\$ 817,08 — de 10\/12\/2026 a 10\/10\/2027/);
   assert.match(t, /Financiamento: R\$ 244\.800,00/);
   assert.doesNotMatch(t, /CPF|cliente:|nome/i);
 });

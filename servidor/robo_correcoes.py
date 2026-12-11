@@ -50,6 +50,7 @@ import pathlib
 import re
 import shutil
 import smtplib
+import subprocess
 import sys
 import time
 import traceback
@@ -58,7 +59,8 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-VERSAO = "c20"   # c20 (10/12/26): fase 4 do Agente de Projetos — regras aprovadas no plano e registro em agente_tarefa
+VERSAO = "c22"   # c22 (11/12/26): OneDrive parado na leitura (OSError 22) também reinicia. c21: baixa da nuvem só o que vai editar.
+# c20 (10/12/26): fase 4 do Agente de Projetos — regras aprovadas no plano e registro em agente_tarefa
 AQUI = pathlib.Path(__file__).resolve().parent
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
 CONFIG = CENTRAL / "robos-portal.json"
@@ -273,6 +275,99 @@ def achar_pdf_aprovacao(rvt: pathlib.Path) -> pathlib.Path | None:
     return cands[0] if cands else None
 
 
+# ------------------------------------------------------------------ OneDrive: baixar só o que vai editar
+# 11/12/2026: a pasta PROJETO é grande demais para ficar toda baixada no servidor; os .rvt ficam "só online"
+# (espaço reservado do OneDrive). O robô baixa o modelo e o PDF na hora de editar e, no fim, devolve para "só
+# online" o que estava assim (as cópias de segurança também). Na noite de 10/12 o OneDrive estava travado e a
+# leitura deu WinError 362 ("o provedor do arquivo de nuvem não está em execução"): o robô reinicia o OneDrive
+# uma vez e tenta de novo (decisão do dono, 11/12); se ainda falhar, ERRO com o motivo claro.
+ATRIB_NUVEM = 0x400000 | 0x40000 | 0x1000   # RECALL_ON_DATA_ACCESS | RECALL_ON_OPEN | OFFLINE
+ERRO_NUVEM_PARADA = 362
+ONEDRIVE_EXE = pathlib.Path(os.environ.get("LOCALAPPDATA") or "") / "Microsoft" / "OneDrive" / "OneDrive.exe"
+
+
+def _atributos(arq: pathlib.Path) -> int:
+    return int(getattr(arq.stat(), "st_file_attributes", 0) or 0)
+
+
+def so_na_nuvem(arq: pathlib.Path | None) -> bool:
+    """O arquivo é um espaço reservado do OneDrive (o conteúdo ainda não está neste computador)."""
+    if not arq:
+        return False
+    try:
+        return bool(_atributos(arq) & ATRIB_NUVEM)
+    except OSError:
+        return False
+
+
+def _ler_inteiro(arq: pathlib.Path) -> None:
+    """Ler o arquivo todo faz o OneDrive baixá-lo agora (e esperar terminar)."""
+    with open(arq, "rb") as f:
+        while f.read(8 * 1024 * 1024):
+            pass
+
+
+def _attrib(*args: str) -> None:
+    subprocess.run(["attrib", *args], capture_output=True, timeout=120,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def reiniciar_onedrive(espera_s: int = 90) -> None:
+    """Fecha e abre o OneDrive desta conta (o robô roda na sessão do usuário)."""
+    if not ONEDRIVE_EXE.exists():
+        return
+    try:
+        subprocess.run([str(ONEDRIVE_EXE), "/shutdown"], capture_output=True, timeout=60)
+    except Exception:
+        pass
+    time.sleep(10)
+    subprocess.Popen([str(ONEDRIVE_EXE), "/background"], close_fds=True,
+                     creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+    time.sleep(espera_s)
+
+
+def baixar_da_nuvem(arquivos: list, log=None, reiniciar=None) -> list[pathlib.Path]:
+    """Baixa agora os arquivos que estão "só online". Devolve os que estavam assim (para devolver no fim)."""
+    nuvem = [pathlib.Path(a) for a in arquivos if a and so_na_nuvem(pathlib.Path(a))]
+    reiniciar = reiniciar or reiniciar_onedrive
+    for tentativa in (1, 2):
+        try:
+            for a in nuvem:
+                _ler_inteiro(a)
+            return nuvem
+        except OSError as e:
+            # 11/12: a cópia (shutil) traz WinError 362; a leitura direta de um espaço reservado com o OneDrive
+            # parado chega como OSError(22, "Invalid argument") sem winerror (medido no servidor).
+            w = getattr(e, "winerror", None)
+            parado = w == ERRO_NUVEM_PARADA or (w is None and e.errno == 22)
+            if parado and tentativa == 1:
+                if log:
+                    log("correções: OneDrive não entregou o arquivo (WinError 362); reiniciando o OneDrive")
+                reiniciar()
+                continue
+            raise RuntimeError(
+                "O OneDrive deste servidor não baixou %s (%s). Abra o OneDrive no servidor, confira se está "
+                "conectado à conta (sem aviso de erro) e peça de novo." % (a.name, limpo(e)[:120])) from e
+    return nuvem
+
+
+def devolver_a_nuvem(arquivos: list) -> None:
+    """Volta para "só online" (libera o espaço depois de o OneDrive subir as mudanças). Falha aqui não é erro."""
+    for a in arquivos:
+        try:
+            if a and pathlib.Path(a).exists():
+                _attrib("-P", "+U", str(a))
+        except Exception:
+            pass
+
+
+def _arquivos_do_backup(rvt: pathlib.Path) -> set:
+    try:
+        return {f for f in (rvt.parent / "_backup").rglob("*") if f.is_file()}
+    except OSError:
+        return set()
+
+
 def fazer_backup(rvt: pathlib.Path, quando: dt.datetime) -> pathlib.Path:
     destino = rvt.parent / "_backup" / quando.strftime("%Y-%m-%d_%H%M")
     destino.mkdir(parents=True, exist_ok=True)
@@ -390,6 +485,9 @@ def atender(supa: Supa, cfg: dict, ped: dict) -> str:
     t0, iniciado, uso = time.time(), agora_iso(), None
     pdf_novo: pathlib.Path | None = None
     situacao = "ERRO"
+    rvt_usado: pathlib.Path | None = None
+    da_nuvem: list = []
+    backup_antes: set = set()
     try:
         # 1. anexos
         for a in ped.get("anexos") or []:
@@ -424,8 +522,13 @@ def atender(supa: Supa, cfg: dict, ped: dict) -> str:
         pdf_atual = achar_pdf_aprovacao(rvt)
         res["passos"].append("PDF de aprovação atual: %s" % (pdf_atual.name if pdf_atual else "não achei"))
 
-        # 3 e 4. backup + motor
+        # 3 e 4. baixar da nuvem + backup + motor
         if motor_ligado:
+            backup_antes = _arquivos_do_backup(rvt)
+            rvt_usado = rvt
+            da_nuvem = baixar_da_nuvem([rvt, pdf_atual], log=log)
+            if da_nuvem:
+                res["passos"].append("Baixei do OneDrive para editar: %s" % ", ".join(a.name for a in da_nuvem))
             bk = fazer_backup(rvt, dt.datetime.now())
             res["passos"].append("Cópia de segurança: %s" % str(bk.relative_to(pasta)))
             import correcoes_motor          # servidor/correcoes_motor.py (fase 2)
@@ -464,6 +567,8 @@ def atender(supa: Supa, cfg: dict, ped: dict) -> str:
         except Exception:
             pass
 
+    if rvt_usado is not None:   # 11/12 (c21): o que era "só online" volta a ser, e as cópias de segurança novas também
+        devolver_a_nuvem(da_nuvem + sorted(_arquivos_do_backup(rvt_usado) - backup_antes))
     if motor_ligado:     # 10/12 (c20): antes da entrega, que fica sendo a última gravação do pedido
         registrar_agente(supa, cfg, ped, res, situacao, iniciado, int(time.time() - t0), uso)
     try:
