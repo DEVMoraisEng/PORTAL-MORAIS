@@ -192,7 +192,7 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "atvAbrir", "atvComentarios", "atvComentarioNovo", "atvComentarioExcluir", "atvAnexoUrl",
         "blocos", "blocoUpdate", "blocoNovo", "blocoExcluir", "blocoMover", "blocoAnexar", "blocoAnexarUrl", "blocoAnexarDoSupa",
         "atvAlertas", "atvMural", "atvMuralCheck", "ckLista", "ckCriar", "ckMarcar", "ckExcluir",
-        "atvModelos", "atvModeloUpdate", "atvModeloExcluir", "atvModeloCriar", "aniversariantes", "atvLote", "ligVendaUpdate", "procLista", "procLote", "procCriar", "procUpdate"])
+        "atvModelos", "atvModeloUpdate", "atvModeloExcluir", "atvModeloCriar", "aniversariantes", "atvLote", "ligVendaUpdate", "procLista", "procLote", "procCriar", "procUpdate", "simsPropostaStatus"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"

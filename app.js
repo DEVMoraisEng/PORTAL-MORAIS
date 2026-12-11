@@ -1253,6 +1253,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "atvLote",                                                                       // pré-carga da tela Atividades (0025)
   "ligVendaUpdate",                                                                // aba Casas vendidas das Ligações (0025)
   "procLista","procLote","procCriar","procUpdate",                                 // Processos e Arquivos, direto no Notion (0025)
+  "simsPropostaStatus",                                                            // só o Reservar; o resto volta ao Apps Script (0025)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */
