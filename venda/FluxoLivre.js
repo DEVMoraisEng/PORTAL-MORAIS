@@ -27,6 +27,11 @@ var FluxoLivre = (function () {
   /* pós-chaves (regras do simulador, proposta.html): só 0, 12 ou 24 parcelas — é o prazo da entrada (24, 36 ou 48
      meses), e a comissão do corretor sai dele; a parcela base é 24 × R$ 788,33 e nunca sobe acima disso. */
   var POS_TETO = 788.33;
+  /* 10/12/2026 (dono, r98 do simulador): a parcela pós-chaves passa a ser proporcional ao preço — R$ 788,33 na casa de
+     R$ 305.000 e, nas demais, na proporção do valor; o teto acompanha (nunca abaixo de R$ 788,33). O aumento do pós sai
+     das parcelas pré-chaves e, em 48x, a 1ª parte fica R$ 121,10 abaixo da conta anterior (fluxo-calc.js, fpcGerar). */
+  var POS_REF_PRECO = 305000, RED_1A_48 = 121.10;
+  function tetoPosCasa(valor) { var v = Number(valor) || 0; return Math.max(POS_TETO, Math.round(POS_TETO * v / POS_REF_PRECO * 100) / 100); }
   var RE_ISO = /^\d{4}-\d{2}-\d{2}$/;
   var LIMITE_PRE_CHAVES = "2028-11-30";   /* 31/10/2026 (dono): fim das pré-chaves e balões do Reserva dos Ipês */
   /* 07/11/2026 (dono): "não posso ter mais parcelas do que meses" — as PARCELAS mensais pré-chaves são uma por mês
@@ -732,7 +737,7 @@ var FluxoLivre = (function () {
       if (pN === null) erros.push("Pós-chaves: só 0, 12 ou 24 parcelas no total (prazo de 24, 36 ou 48 meses) — hoje " + q);
       else if (pN !== pP && pP !== null)
         avisos.push("prazo da entrada muda de " + pP + "x para " + pN + "x — a comissão segue o prazo novo" + (!qP && q ? " e a venda passa a ter fiador" : ""));
-      var tetoPos = POS_TETO, iniPos = "";
+      var tetoPos = tetoPosCasa(f.valor), iniPos = "";
       padrao.linhas.forEach(function (l) {
         if (l.t !== "pos") return;
         tetoPos = Math.max(tetoPos, l.v, l.u || 0);
@@ -779,7 +784,8 @@ var FluxoLivre = (function () {
   /* ---- 31/10/2026 (dono): trocar o prazo da entrada (24x/36x/48x) e sugerir valores enquanto monta ----
    * A conta é a do SIMULADOR (fpcGerar, Código.js): o fluxo padrão de R$ 60.200 (sinal 10.000; 12 × 860; 12 × 330;
    * balões 10.000 e 7.000; 24 × 788,33 de pós-chaves) é a régua. Com pós-chaves, a parte do meio (pré-chaves + balões)
-   * encolhe para caber o pós; o que passa da régua aumenta só o meio (a parcela pós-chaves nunca sobe do teto).
+   * encolhe para caber o pós; o que passa da régua aumenta só o meio. 10/12/2026 (r98): depois, o pós-chaves vai para a
+   * proporção do preço (R$ 788,33 na casa de R$ 305 mil), o aumento sai das pré-chaves e, em 48x, a 1ª parte cai R$ 121,10.
    * Sinal, entrada à vista, permuta, financiamento, FGTS e subsídio ficam; pré-chaves, balões e pós-chaves são refeitos. */
   var PRAZOS = { 24: 0, 36: 12, 48: 24 };                       /* prazo da entrada → parcelas pós-chaves */
   var SIM_POS_UNIT = 788.3332806666667, SIM_M1 = 12 * 860, SIM_M13 = 12 * 330, SIM_B1 = 10000, SIM_B2 = 7000;
@@ -823,9 +829,19 @@ var FluxoLivre = (function () {
     else { g = (r - basePos) / baseMeio; tpos = basePos; }
     var n1 = pres[0] && pres[0].n > 0 ? pres[0].n : 12, n2 = pres[1] && pres[1].n > 0 ? pres[1].n : 12;
     function r2(v) { return Math.round(v * 100) / 100; }
+    /* 10/12/2026 (r98): pós-chaves proporcional ao preço; o aumento sai das pré-chaves; 48x: 1ª parte − R$ 121,10 */
+    var t12 = SIM_M1 * k * g, t1324 = SIM_M13 * k * g, t12Antes = t12, valorCasa = c(f.valor) / 100;
+    if (nPos && tpos > 0.005 && valorCasa > 0) {
+      var preAntes = t12 + t1324, aum = Math.min(tpos * valorCasa / POS_REF_PRECO - tpos, preAntes), fatia1 = preAntes ? t12 / preAntes : 0;
+      tpos += aum; t12 = (preAntes - aum) * fatia1; t1324 = (preAntes - aum) - t12;
+    }
+    if (nPos === 24 && t12Antes > 0.005) {
+      var preTot = t12 + t1324;
+      t12 = Math.min(preTot, Math.max(0, t12Antes / n1 - RED_1A_48) * n1); t1324 = preTot - t12;
+    }
     var novas = [
-      { t: "pre", v: r2(SIM_M1 * k * g / n1), n: n1, d: pres[0] ? pres[0].d : "", i: pres[0] ? pres[0].i : 1, x: pres[0] ? pres[0].x : "" },
-      { t: "pre", v: r2(SIM_M13 * k * g / n2), n: n2, d: pres[1] ? pres[1].d : "", i: pres[1] ? pres[1].i : 1, x: pres[1] ? pres[1].x : "" },
+      { t: "pre", v: r2(t12 / n1), n: n1, d: pres[0] ? pres[0].d : "", i: pres[0] ? pres[0].i : 1, x: pres[0] ? pres[0].x : "" },
+      { t: "pre", v: r2(t1324 / n2), n: n2, d: pres[1] ? pres[1].d : "", i: pres[1] ? pres[1].i : 1, x: pres[1] ? pres[1].x : "" },
       { t: "balao", v: r2(SIM_B1 * k * g), n: 1, d: bals[0] ? bals[0].d : "", i: 1, x: bals[0] ? bals[0].x : "" },
       { t: "balao", v: r2(SIM_B2 * k * g), n: 1, d: bals[1] ? bals[1].d : "", i: 1, x: bals[1] ? bals[1].x : "" }
     ];
@@ -1003,7 +1019,7 @@ var FluxoLivre = (function () {
     else if (travadas && typeof travadas === "object") Object.keys(travadas).forEach(function (k) { if (travadas[k]) trava[Number(k)] = true; });
     var D = c(f.valor) - somaC(f.linhas);
     if (!D) return { linhas: f.linhas, mudou: [], sugestao: null };
-    var teto = POS_TETO;
+    var teto = tetoPosCasa(f.valor);
     (padrao ? normalizar(padrao).linhas : []).forEach(function (l) { if (l.t === "pos") teto = Math.max(teto, l.v, l.u || 0); });
     /* o papel de cada linha na régua: ordem por data dentro do tipo (todas, travadas também — o papel não muda ao travar) */
     var papel = {};
@@ -1231,7 +1247,7 @@ var FluxoLivre = (function () {
     });
   }
 
-  return { TIPOS: TIPOS, ORDEM: ORDEM, MAX_LINHAS: MAX_LINHAS, MAX_MOTIVO: MAX_MOTIVO, POS_TETO: POS_TETO, LIMITE_PRE_CHAVES: LIMITE_PRE_CHAVES,
+  return { TIPOS: TIPOS, ORDEM: ORDEM, MAX_LINHAS: MAX_LINHAS, MAX_MOTIVO: MAX_MOTIVO, POS_TETO: POS_TETO, tetoPosCasa: tetoPosCasa, LIMITE_PRE_CHAVES: LIMITE_PRE_CHAVES,
            PRAZOS: PRAZOS, TIPOS_BEM: TIPOS_BEM, QUITA_PADRAO: QUITA_PADRAO, normalizarBem: normalizarBem, faltasBem: faltasBem, semDadosDoBem: semDadosDoBem, resumoBem: resumoBem,
            crlvDaLeitura: crlvDaLeitura, preencherBemCrlv: preencherBemCrlv,
            docValido: docValido, docFormatado: docFormatado, renavamValido: renavamValido, placaValida: placaValida, chassiValido: chassiValido, prazoDasLinhas: prazoDasLinhas, mudarPrazo: mudarPrazo, distribuir: distribuir, guiar: guiar, tetoFinanciamento: tetoFinanciamento,
