@@ -189,7 +189,8 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "posObraRetornoExcluir", "posObraAtvExcluir", "posObraUpdate", "obraAtvUpdate", "obraEndValidar",
         "ligCriar", "posObraServicoNovo", "opStatus", "docBaixa", "atvMinhas", "atvOutras", "atvEquipe", "atvDelta",
         "atvUpdate", "atvCriar", "atvOp", "docAnexar", "posObraAnexar", "ligAnexar",
-        "atvAbrir", "atvComentarios", "atvComentarioNovo", "atvComentarioExcluir", "atvAnexoUrl"])
+        "atvAbrir", "atvComentarios", "atvComentarioNovo", "atvComentarioExcluir", "atvAnexoUrl",
+        "blocos", "blocoUpdate", "blocoNovo", "blocoExcluir", "blocoMover", "blocoAnexar", "blocoAnexarUrl", "blocoAnexarDoSupa"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"
@@ -367,8 +368,11 @@ def test_anexo_reenviado_depois_da_destroca_pergunta_ao_novo_antes_de_anexar_de_
 
 # ---- abrir atividade e comentários (0024): ligado vai ao novo; o comentário retomado depois da destroca pergunta antes ----
 @pytest.mark.skipif(not NODE, reason="node ausente")
-def test_comentario_retomado_depois_da_destroca_pergunta_ao_novo_antes_de_comentar_de_novo():
-    ped = {"action": "atvComentarioNovo", "pageId": "abc", "texto": "oi", "opId": "m1", "retomada": True}
+@pytest.mark.parametrize("ped", [
+    {"action": "atvComentarioNovo", "pageId": "abc", "texto": "oi", "opId": "m1", "retomada": True},
+    {"action": "blocoAnexarDoSupa", "pageId": "abc", "arquivos": [{"nome": "a", "caminho": "notion/up/abc/a"}], "opId": "m1"},
+])
+def test_comentario_retomado_depois_da_destroca_pergunta_ao_novo_antes_de_comentar_de_novo(ped):
     feito = {"ok": True, "pageId": "abc", "id": "s9"}
     r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
                                    "/api/acao/atvOp": [200, {"ok": True, "achado": True, "resultado": feito, "andando": False}],
