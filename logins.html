@@ -118,7 +118,9 @@ const ST = { D:null, busca:"", filtroTipo:"", filtroAcesso:"", mostrarSoAniv:fal
 const ERROS = {
   SEM_PERMISSAO:"Só ADM e MASTER mexem nos logins.",
   NAO_MUDA_PROPRIO_TIPO:"Você não pode mudar o seu próprio tipo (para não se trancar fora).",
-  MASTER_NAO_MEXE_EM_ADM:"MASTER não cria ADM, não muda o tipo de um ADM e não troca a senha de um ADM.",
+  MASTER_NAO_MEXE_EM_ADM:"MASTER não cria ADM e não altera um login ADM (tipo, dados, pessoa ou senha).",
+  PESSOA_SO_ADM:"Só ADM troca a pessoa do Notion de um login (no portal novo ela é a identidade de quem entra).",
+  NAO_MUDA_PROPRIA_PESSOA:"Você não pode trocar a pessoa do Notion do seu próprio login.",
   LOGIN_JA_EXISTE:"Já existe um login com esse nome.",
   LOGIN_INVALIDO:"Login só com letras, números e . _ - @ (2 a 60 caracteres).",
   SENHA_CURTA:"A senha precisa ter pelo menos 4 caracteres.",
