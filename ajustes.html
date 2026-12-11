@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#295778">
+<script>(function(){try{var t=localStorage.getItem("morais_tema");
+  if(t!=="claro"&&t!=="escuro") t="claro";
+  document.documentElement.dataset.tema=t;}catch(e){}})();</script>
+<title>Ajustes · Morais Engenharia</title>
+<link rel="icon" href="img/logo-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --azul:#295778;--azul-esc:#1e3f58;--teal:#8FDCD2;--verde:#2a9d5c;--verde-btn:#4cd964;--verde-esc:#1a6b40;
+  --bg:#EAF1F3;--bg2:#F5F9FA;--bg3:#dceaef;--border:#b8d0da;--border2:#d0e4ec;
+  --text:#1a3347;--text3:#5a8099;--text4:#8aacbb;--sup:#fff;--sombra:rgba(20,40,55,.16);
+  --ok:#1a6b40;--ok-bg:#e6f6ec;--at:#8a5a00;--at-bg:#fff4d6;--div:#b3261e;--div-bg:#fdecea;--na:#5a8099;--na-bg:#e4edf1;
+}
+html[data-tema="escuro"]{
+  color-scheme:dark;
+  --azul:#2f6e93;--azul-esc:#122430;--teal:#79c8bf;--verde:#2f9e63;--verde-btn:#3cbf5d;--verde-esc:#17603a;
+  --bg:#0e1920;--bg2:#15222c;--bg3:#1a2c38;--border:#2d4757;--border2:#243a4a;
+  --text:#e7eff5;--text3:#9db4c4;--text4:#7794a6;--sup:#15222c;--sombra:rgba(0,0,0,.45);
+  --ok:#6fd49b;--ok-bg:#143325;--at:#f0c264;--at-bg:#3a2e12;--div:#f08a7e;--div-bg:#3b1c19;--na:#9db4c4;--na-bg:#1f3340;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font-family:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.45;min-height:100vh}
+header{background:linear-gradient(120deg,var(--azul-esc),var(--azul))}
+header::after{content:"";display:block;height:4px;background:linear-gradient(90deg,var(--verde-btn),var(--teal))}
+.hbar{display:flex;align-items:center;gap:13px;padding:10px 16px;flex-wrap:wrap}
+.logo{background:#fff;border-radius:9px;padding:4px 9px;display:inline-flex}.logo img{height:32px;display:block}
+.htitle{font-family:'Barlow Condensed';font-weight:800;font-size:22px;color:#fff;text-transform:uppercase;letter-spacing:.5px;line-height:1}
+.hsub{color:var(--teal);font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;margin-top:2px}
+.hspace{flex:1}
+.hbtn{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;border-radius:8px;padding:0 12px;min-height:44px;display:inline-flex;align-items:center;font:inherit;font-weight:700;font-size:12.5px;cursor:pointer;text-decoration:none}
+main{max-width:1200px;margin:0 auto;padding:18px 16px 56px;display:flex;flex-direction:column;gap:14px}
+main>*{min-width:0}
+.hide{display:none!important}
+.painel{background:var(--sup);border:1px solid var(--border2);border-radius:12px;padding:14px 16px;min-width:0}
+.barra{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.barra input[type=search],.barra select{flex:1 1 200px;min-width:0}
+input,select{font:inherit;font-size:16px;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:0 11px;min-height:44px;width:100%}
+.btn{font:inherit;font-weight:700;font-size:13.5px;border-radius:9px;border:1px solid var(--border);background:var(--bg2);color:var(--text);padding:0 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:var(--azul)}
+.btn.pri{background:var(--verde);border-color:var(--verde);color:#fff}
+.btn:disabled{opacity:.55;cursor:default}
+.resumo{font-size:12.5px;color:var(--text3)}
+.lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.cart{background:var(--sup);border:1px solid var(--border2);border-radius:12px;padding:12px 14px;cursor:pointer;text-align:left;font:inherit;color:inherit;display:flex;flex-direction:column;gap:6px;min-width:0}
+.cart:hover{border-color:var(--azul);box-shadow:0 4px 14px var(--sombra)}
+.cart .top{display:flex;gap:8px;align-items:center;min-width:0}
+.cart .nome{font-weight:700;font-size:15px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cart .sub{font-size:12px;color:var(--text3);overflow-wrap:anywhere}
+.tipo{font-size:11px;font-weight:800;border-radius:99px;padding:3px 9px;background:var(--bg3);color:var(--text3);flex:0 0 auto}
+.tipo.ADM{background:var(--azul);color:#fff}.tipo.MASTER{background:var(--verde);color:#fff}.tipo.TESTES{background:var(--at-bg);color:var(--at)}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chip{font-size:11px;font-weight:600;border-radius:99px;padding:2px 8px;background:var(--bg3);color:var(--text3)}
+.aviso{border-radius:10px;padding:10px 13px;font-size:13px;font-weight:600}
+.aviso.erro{background:var(--div-bg);color:var(--div)}
+.aviso.at{background:var(--at-bg);color:var(--at)}
+.carregando{padding:40px 10px;text-align:center;color:var(--text3)}
+/* janela */
+.fundo{position:fixed;inset:0;background:rgba(10,20,28,.55);z-index:40;display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;overflow-y:auto}
+.jan{background:var(--sup);border-radius:14px;width:100%;max-width:640px;box-shadow:0 20px 60px rgba(0,0,0,.35);display:flex;flex-direction:column;min-width:0}
+.jan h2{margin:0;font-family:'Barlow Condensed';font-size:22px;text-transform:uppercase;letter-spacing:.4px;padding:14px 16px;border-bottom:1px solid var(--border2);display:flex;gap:10px;align-items:center}
+.jan h2 span{flex:1;min-width:0;overflow-wrap:anywhere}
+.jan .corpo{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.jan .rod{padding:12px 16px;border-top:1px solid var(--border2);display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.f{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:12.5px;color:var(--text3);min-width:0}
+.grade{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.grade{grid-template-columns:1fr}}
+.acessos{display:flex;flex-wrap:wrap;gap:6px}
+.ac{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border);border-radius:99px;padding:0 12px;min-height:40px;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);background:var(--bg2)}
+.ac input{width:18px;height:18px;min-height:0;accent-color:var(--verde)}
+.ac.on{border-color:var(--verde);background:var(--ok-bg)}
+.linha2{display:flex;gap:8px;flex-wrap:wrap}.linha2 input{flex:1 1 180px}
+.dica{font-size:12px;color:var(--text3);margin:0;font-weight:500}
+.sep{border:0;border-top:1px dashed var(--border2);margin:4px 0}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--azul-esc);color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;font-size:13.5px;z-index:60;max-width:calc(100vw - 24px)}
+.toast.erro{background:var(--div)}
+footer{max-width:1200px;margin:0 auto;padding:0 16px 24px;color:var(--text4);font-size:11.5px}
+
+/* ===== Ajustes ===== */
+.abas{display:flex;gap:6px;flex-wrap:wrap}
+.aba{font:inherit;font-weight:700;font-size:13.5px;border-radius:99px;border:1px solid var(--border);background:var(--bg2);color:var(--text);padding:0 16px;min-height:44px;cursor:pointer}
+.aba.on{background:var(--azul);border-color:var(--azul);color:#fff}
+.sec-tit{font-family:'Barlow Condensed';font-weight:800;font-size:19px;text-transform:uppercase;letter-spacing:.5px;color:var(--azul-esc);margin:0}
+html[data-tema="escuro"] .sec-tit{color:var(--teal)}
+.prazo{font-family:'Barlow Condensed';font-weight:800;font-size:26px;line-height:1;color:var(--azul)}
+html[data-tema="escuro"] .prazo{color:var(--teal)}
+.cart{cursor:default}
+.cart.edita{cursor:pointer}
+.lista.mini{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.lista.mini .prazo{font-size:22px}
+.lista.mini .cart .sub{font-size:11.5px}
+.linhas{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--text3)}
+.linhas b{color:var(--text)}
+.hist{display:flex;flex-direction:column;gap:8px}
+.hi{border:1px solid var(--border2);border-radius:10px;padding:9px 12px;background:var(--bg2);min-width:0}
+.hi .q{font-size:12px;color:var(--text3)}
+.hi .m{font-size:13px;overflow-wrap:anywhere}
+.mud{display:flex;flex-direction:column;gap:2px;font-size:13px;margin-top:4px}
+.mud span{overflow-wrap:anywhere}
+.duas{display:flex;gap:8px}.duas>*{flex:1 1 0;min-width:0}
+textarea{font:inherit;font-size:16px;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:10px 11px;width:100%;min-height:88px;resize:vertical}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600;font-size:13.5px;color:var(--text);cursor:pointer}
+.chk input{width:22px;height:22px;min-height:0;accent-color:var(--verde);flex:0 0 auto}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--azul-esc);color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;font-size:13.5px;z-index:60;max-width:calc(100vw - 24px)}
+.toast.erro{background:var(--div)}
+footer{max-width:1200px;margin:0 auto;padding:0 16px 24px;color:var(--text4);font-size:11.5px}
+</style>
+</head>
+<body>
+<header>
+  <div class="hbar">
+    <span class="logo"><img src="img/logo.png" alt="Morais" onerror="this.parentNode.style.display='none'"></span>
+    <div style="min-width:0">
+      <div class="htitle">Ajustes</div>
+      <div class="hsub">Configurações · diretoria e gerente comercial</div>
+    </div>
+    <div class="hspace"></div>
+    <a class="hbtn" href="index.html">← Portal</a>
+    <button class="hbtn" onclick="(function(){var e=document.documentElement,t=e.dataset.tema==='escuro'?'claro':'escuro';e.dataset.tema=t;try{localStorage.setItem('morais_tema',t)}catch(x){}})()" aria-label="Alternar claro/escuro">◐</button>
+  </div>
+</header>
+<main id="app"><div class="carregando">Carregando os ajustes…</div></main>
+<footer id="rodape">Ajustes · gravado no banco do portal novo, com histórico de quem mudou</footer>
+
+<script src="app.js?v=47"></script>
+<script src="ajustes.js?v=1"></script>
+<script src="natal.js?v=4" defer></script>
+</body>
+</html>
