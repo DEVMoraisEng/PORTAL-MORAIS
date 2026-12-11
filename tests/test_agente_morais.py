@@ -199,6 +199,38 @@ def test_analise_completa_no_servidor_com_zoom_e_conta():
     assert any("leitura" in p for p in passos)
 
 
+def test_retornos_da_equipe_vao_no_laudo_e_travam_a_regra():
+    """11/12: 3 "Errou" na C-CAL-1 desde a última mudança → o laudo sai "conferir"; as notas vão no pedido do laudo."""
+    class SupaRet(SupaFake):
+        def rest(self, metodo, caminho, corpo=None, prefer=""):
+            if caminho.startswith("agente_feedback"):
+                self.escritas.append((metodo, caminho, corpo))
+                return [{"regra_id": "C-CAL-1", "tipo": "errou", "em": "2026-12-11T00:00:00+00:00",
+                         "explicacao": "a faixa está cotada no corte"}] * 3
+            return super().rest(metodo, caminho, corpo, prefer)
+
+    cli, supa = cliente_ctx(), SupaRet(pdf_de_teste())
+    r = A.Analise(tarefa(), supa, cli, dict(base.PADRAO), progresso=lambda m: None, hoje="11/12/2026").rodar()
+    laudo1 = [k for k in cli.pedidos if k.get("tools")][0]["messages"][0]["content"][0]["text"]
+    assert "RETORNOS DA EQUIPE" in laudo1 and "a faixa está cotada no corte" in laudo1
+    assert laudo1.index("RETORNOS DA EQUIPE") < laudo1.index("FERRAMENTAS (")
+    it = r["laudo"]["itens"][0]
+    assert it["regra"] == "C-CAL-1" and it["status"] == "conferir" and "Regra em revisão" in it["evidencia"]
+    assert "C-CAL-1" in r["aviso"]
+
+
+def test_retornos_fora_do_ar_nao_param_a_analise():
+    class SupaRet(SupaFake):
+        def rest(self, metodo, caminho, corpo=None, prefer=""):
+            if caminho.startswith("agente_feedback"):
+                raise RuntimeError("HTTP 503")
+            return super().rest(metodo, caminho, corpo, prefer)
+
+    r = A.Analise(tarefa(), SupaRet(pdf_de_teste()), cliente_ctx(), dict(base.PADRAO), progresso=lambda m: None,
+                  hoje="11/12/2026").rodar()
+    assert r["laudo"]["itens"] and "retornos da equipe" in r["aviso"]
+
+
 def test_prefeitura_que_a_prancha_nao_mostra_e_ninguem_escolheu():
     cli = cliente_ctx()
     cli.beta.messages.stream = lambda **kw: Ctx(resposta([bloco("text", text='{"municipio":"INDEFINIDO"}')]))
