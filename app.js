@@ -1240,6 +1240,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "ligCriar","posObraServicoNovo","opStatus",                                     // lote 2: criações (0015)
   "docBaixa",                                                                     // lote 3 (0016)
   "atvMinhas","atvOutras","atvEquipe","atvDelta",                                 // tela Atividades lendo do banco (0016)
+  "atvUpdate","atvCriar","atvOp",                                                 // tela Atividades gravando (0016)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */
@@ -1264,17 +1265,21 @@ function acoesLigadas(){
 /* Criação feita pelo programa novo e reenviada depois da destroca (a tela repetindo ou a fila offline): o Apps
    Script não conhece o opId e criaria de novo. Por isso o "criou?" (opStatus) sempre pergunta primeiro ao programa
    novo, e uma criação com opId que vai ao Apps Script pergunta antes. Qualquer falha = segue como hoje. */
-const ACOES_SEMPRE_NOVO = new Set(["opStatus"]);
-const CRIACOES_COM_MEMORIA = new Set(["ligCriar","posObraServicoNovo"]);
-async function _criadaNoProgramaNovo(opId, signal){
+const ACOES_SEMPRE_NOVO = new Set(["opStatus","atvOp"]);
+/* criação -> a quem perguntar "criou?" e o que dizer se ainda está criando (a tela Atividades usa o atvOp e o
+   EM_ANDAMENTO do rfRotear_; o opStatus exige o acesso PÓS OBRA, que nem todo mundo da tela Atividades tem) */
+const CRIACOES_COM_MEMORIA = { ligCriar:["opStatus","BACKEND_OCUPADO"], posObraServicoNovo:["opStatus","BACKEND_OCUPADO"],
+                               atvCriar:["atvOp","EM_ANDAMENTO"] };
+async function _criadaNoProgramaNovo(acao, opId, signal){
   try{
+    const [pergunta, ocupado]=CRIACOES_COM_MEMORIA[acao];
     const s=sessao(); if(!s||!s.token) return null;
-    const r=await fetch("/api/acao/opStatus",{ method:"POST",
+    const r=await fetch("/api/acao/"+pergunta,{ method:"POST",
       headers:{ "Content-Type":"application/json", "X-Sessao":s.token }, body:JSON.stringify({ opId:opId }), signal });
     if(!r.ok) return null;
     const j=JSON.parse(await r.text());
     if(j && j.ok===true && j.achado===true && j.resultado) return j.resultado;
-    if(j && j.ok===true && j.andando===true) return { ok:false, erro:"BACKEND_OCUPADO" };
+    if(j && j.ok===true && j.andando===true) return { ok:false, erro:ocupado };
   }catch(e){ if(e && e.name==="AbortError") throw e; }
   return null;
 }
@@ -1282,7 +1287,7 @@ async function _acaoNoProgramaNovo(acao, payload, signal){
   if(location.hostname !== HOST_PROGRAMA_NOVO || !ACOES_PROGRAMA_NOVO.has(acao)) return null;
   const sempre=ACOES_SEMPRE_NOVO.has(acao);
   if(!sempre && (await acoesLigadas()).indexOf(acao) < 0){
-    if(CRIACOES_COM_MEMORIA.has(acao) && payload && payload.opId) return _criadaNoProgramaNovo(payload.opId, signal);
+    if(Object.prototype.hasOwnProperty.call(CRIACOES_COM_MEMORIA, acao) && payload && payload.opId) return _criadaNoProgramaNovo(acao, payload.opId, signal);
     return null;
   }
   if(sempre){

@@ -181,13 +181,14 @@ def test_acao_nao_portada_nunca_vai_ao_programa_novo_mesmo_que_a_lista_diga():
 
 
 def test_lista_do_portal_igual_as_acoes_do_programa_novo():
-    """a lista ACOES_PROGRAMA_NOVO do app.js = as ações das migrations 0010 (11 do lote 1), 0015 (3 do lote 2) e 0016 (docBaixa e as 4 leituras de Atividades) do PORTAL-API"""
+    """a lista ACOES_PROGRAMA_NOVO do app.js = as ações das migrations 0010 (11 do lote 1), 0015 (3 do lote 2) e 0016 (docBaixa, as 4 leituras e as 3 gravações de Atividades) do PORTAL-API"""
     src = (RAIZ / "app.js").read_text(encoding="utf-8")
     bloco = re.search(r"const ACOES_PROGRAMA_NOVO = new Set\(\[(.*?)\]\);", src, re.S).group(1)
     assert sorted(re.findall(r'"(\w+)"', bloco)) == sorted([
         "ligBaixa", "ligExcluir", "ligUpdate", "docUpdate", "docExcluir", "posObraAtvUpdate",
         "posObraRetornoExcluir", "posObraAtvExcluir", "posObraUpdate", "obraAtvUpdate", "obraEndValidar",
-        "ligCriar", "posObraServicoNovo", "opStatus", "docBaixa", "atvMinhas", "atvOutras", "atvEquipe", "atvDelta"])
+        "ligCriar", "posObraServicoNovo", "opStatus", "docBaixa", "atvMinhas", "atvOutras", "atvEquipe", "atvDelta",
+        "atvUpdate", "atvCriar", "atvOp"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"
@@ -276,3 +277,60 @@ def test_leitura_de_atividades_ligada_vai_ao_programa_novo_e_desligada_ao_apps_s
     r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
                                    "https://script.google.com/": [200, AS_OK]})
     assert r["saidas"] == [AS_OK]
+
+
+# ---- tela Atividades gravando: criar pergunta ao atvOp (todo logado pode), editar segue a chave ----
+ATV_CRIADA = {"ok": True, "id": LOCAL, "pageId": LOCAL, "atividade": {"id": LOCAL, "titulo": "Nova"}}
+ATV_CRIACAO = {"action": "atvCriar", "titulo": "Nova", "resp": ["e0"], "opId": "c1"}
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_atv_criar_desligada_pergunta_ao_atv_op_antes_do_apps_script():
+    achou = {"ok": True, "achado": True, "resultado": ATV_CRIADA, "andando": False}
+    r = _rodar(NOVO, [dict(ATV_CRIACAO)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                           "/api/acao/atvOp": [200, achou], "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [ATV_CRIADA] and _so_apps_script(r) == []
+    assert [p["url"] for p in r["pedidos"] if p["url"].startswith("/api/acao/")] == ["/api/acao/atvOp"], "não usa o opStatus (acesso PÓS OBRA)"
+    andando = {"ok": True, "achado": False, "resultado": None, "andando": True}
+    r = _rodar(NOVO, [dict(ATV_CRIACAO)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                           "/api/acao/atvOp": [200, andando], "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [{"ok": False, "erro": "EM_ANDAMENTO"}] and _so_apps_script(r) == []
+    r = _rodar(NOVO, [dict(ATV_CRIACAO)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                           "/api/acao/atvOp": [200, {"ok": False, "erro": "USAR_ANTIGO", "usarAntigo": True}],
+                                           "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [AS_OK]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_atv_op_pergunta_sempre_ao_novo_e_cai_no_apps_script_se_ele_nao_souber():
+    ped = {"action": "atvOp", "opId": "c1"}
+    achou = {"ok": True, "achado": True, "resultado": ATV_CRIADA, "andando": False}
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                   "/api/acao/atvOp": [200, achou], "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [achou] and _so_apps_script(r) == []
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                   "/api/acao/atvOp": [200, {"ok": False, "erro": "USAR_ANTIGO", "usarAntigo": True}],
+                                   "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [AS_OK]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_atv_update_da_recem_criada_vai_ao_novo_quando_ligada_e_nunca_ao_apps_script():
+    ped = {"action": "atvUpdate", "pageId": LOCAL, "campo": "fim", "valor": "2026-12-31"}
+    ok = {"ok": True, "pageId": LOCAL, "atividade": {"id": LOCAL}}
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": ["atvUpdate"]}],
+                                   "/api/acao/atvUpdate": [200, ok], "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [ok] and _so_apps_script(r) == []
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                   "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [{"ok": False, "erro": "PAGINA_AINDA_NAO_COPIADA"}] and _so_apps_script(r) == []
+
+
+def test_criacao_de_atividade_com_comentario_ou_anexo_avisa_o_programa_novo():
+    """o programa novo devolve id provisório; o comentário/anexo seguinte vai ao Apps Script, que não o conhece"""
+    src = (RAIZ / "atividades.html").read_text(encoding="utf-8")
+    corpo = re.search(r"async function criarEmSegundoPlano\(payload,extra\)\{(.*?)\n\}", src, re.S).group(1)
+    pre = corpo.split("criarRF(")[0]
+    assert "payload.comExtras=true" in pre
+    for campo in ("extra.texto", "extra.arquivos", "extra.anexosDescricao"):
+        assert campo in pre

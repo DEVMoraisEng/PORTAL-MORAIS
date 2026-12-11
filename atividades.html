@@ -1716,6 +1716,9 @@ function falhou(msg,repetir){
   f.querySelector(".fx").onclick=()=>f.remove();
 }
 async function criarEmSegundoPlano(payload,extra){
+  /* 11/12/26: comentário/anexo da criação ainda vão ao Apps Script, que não conhece o id provisório do programa
+     novo; com eles, a criação inteira fica no Apps Script (o programa novo recusa com comExtras) */
+  if(extra&&((extra.texto)||(extra.arquivos&&extra.arquivos.length)||(extra.anexosDescricao&&extra.anexosDescricao.length))) payload.comExtras=true;
   const tmp=temporaria(payload);
   const r=await criarRF(Object.assign({},payload));
   D.atividades=D.atividades.filter(x=>x!==tmp);
