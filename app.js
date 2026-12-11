@@ -1245,6 +1245,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "atvAbrir","atvComentarios","atvComentarioNovo","atvComentarioExcluir","atvAnexoUrl", // abrir atividade e comentários (0025)
   "blocos","blocoUpdate","blocoNovo","blocoExcluir","blocoMover",                 // conteúdo das atividades (0025)
   "blocoAnexar","blocoAnexarUrl","blocoAnexarDoSupa",
+  "atvAlertas",                                                                   // o sino de toda tela (0025)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */
