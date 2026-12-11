@@ -2505,7 +2505,10 @@ async function gerarLink(nome){
   if(cel) cel.innerHTML='<span class="load"></span>';
   const r=await chamar({action:"docAgendaLink",resp:nome,regerar:true});
   if(!r||!r.ok){ if(cel) cel.textContent="não deu certo: "+erroTexto(r&&r.erro); return; }
-  const url=location.href.replace(/[^/]*$/,"")+"demandas.html?k="+r.chave;
+  // 11/12/26 (virada): no endereço novo o portal fica atrás do login; a tela sem login mora no público (mapas.)
+  const url=(/(^|\.)moraisengenhariaeconstrucao\.com$/i.test(location.hostname)
+    ?"https://mapas.moraisengenhariaeconstrucao.com/PORTAL-MORAIS/"
+    :location.href.replace(/[^/]*$/,""))+"demandas.html?k="+r.chave;
   if(cel) cel.innerHTML=`<input readonly value="${esc(url)}" onclick="this.select()">`;
   try{ await navigator.clipboard.writeText(url); toast("Link copiado ✓ — o anterior desta pessoa parou de valer"); }
   catch(e){ toast("Link gerado — copie do campo ao lado"); }
