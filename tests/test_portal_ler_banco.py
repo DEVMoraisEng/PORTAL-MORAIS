@@ -75,7 +75,8 @@ ctx.window = new Proxy(ctx, { get: (t, k) => (k in t ? t[k] : (k === "addEventLi
 ctx.self = ctx.window;
 vm.createContext(ctx);
 let src = fs.readFileSync(E.app, "utf8");
-src += "\n;globalThis.__T = { lerEstatico, documentosDoBanco: (typeof documentosDoBanco === 'function' ? documentosDoBanco : null) };";
+src += "\n;globalThis.__T = { lerEstatico, documentosDoBanco: (typeof documentosDoBanco === 'function' ? documentosDoBanco : null)," +
+       " conversorDist: (typeof conversorDist === 'function' ? conversorDist : null) };";
 vm.runInContext(src, ctx, { filename: "app.js" });
 const T = ctx.__T;
 (async () => {
@@ -83,6 +84,11 @@ const T = ctx.__T;
   if (E.converte) {
     if (!T.documentosDoBanco) out.convertido = { __sem_funcao: true };
     else { try { out.convertido = T.documentosDoBanco(E.converter); } catch (e) { out.convertido = null; out.recusa = String(e && e.message || e); } }
+  }
+  if (E.dist) {
+    const c = T.conversorDist ? T.conversorDist(E.dist) : null;
+    if (!c) out.dist = { __sem_conversor: true };
+    else { try { out.dist = c.montar(...E.respostas); } catch (e) { out.dist = null; out.recusa = String(e && e.message || e); } }
   }
   for (const [arq, ch] of (E.ler || [])) {
     try { out.lidos.push(await T.lerEstatico(arq, ch)); }
@@ -117,12 +123,14 @@ def sessao_local():
 _NADA = object()
 
 
-def rodar(host, rotas, ler=(("vendas.json", "vendas"),), pathname="/vendas.html", local=None, app=None, converter=_NADA):
+def rodar(host, rotas, ler=(("vendas.json", "vendas"),), pathname="/vendas.html", local=None, app=None, converter=_NADA,
+          dist=None, respostas=()):
     if local is None:
         local = sessao_local()
     entrada = {"app": str(app or APP), "host": host, "pathname": pathname, "rotas": rotas,
                "ler": [list(x) for x in ler], "local": local,
-               "converte": converter is not _NADA, "converter": None if converter is _NADA else converter}
+               "converte": converter is not _NADA, "converter": None if converter is _NADA else converter,
+               "dist": dist, "respostas": list(respostas)}
     r = subprocess.run([NODE, "-e", HARNESS], input=json.dumps(entrada), capture_output=True,
                        text=True, encoding="utf-8", timeout=60)
     assert r.returncode == 0, r.stderr[-600:]
@@ -160,7 +168,10 @@ def app_antes(tmp_path_factory):
 
 
 CENARIOS_ANTIGO = {
-    "dist ok": {"dist/vendas.json": DIST_VENDAS, "dist/documentos.json": {"ok": True, "docs": {}}},
+    "dist ok": {"dist/vendas.json": DIST_VENDAS, "dist/documentos.json": {"ok": True, "docs": {}},
+                "dist/schema.json": {"ok": True, "campos": []}, "dist/ligacoes.json": {"ok": True, "ligacoes": []},
+                "dist/mapa_vendas.json": {"ok": True, "rows": []}, "dist/docs.json": {"ok": True, "obras": []},
+                "dist/pos_obra.json": {"ok": True, "obras": []}, "dist/pos_obra/" + "ab" * 16 + ".json": {"ok": True}},
     "dist 404 sem cache": {},
     "sem rede": {"dist/vendas.json": "rede"},
     "login vencido": {"dist/vendas.json": "redirect"},
@@ -172,7 +183,9 @@ CENARIOS_ANTIGO = {
 def test_chave_antigo_resultado_identico_ao_app_de_antes(app_antes, host, nome):
     rotas = dict(CENARIOS_ANTIGO[nome])
     rotas[MODO] = DESLIGADO
-    ler = (("vendas.json", "vendas"), ("documentos.json", "documentos"), ("schema.json", "schema"))
+    ler = (("vendas.json", "vendas"), ("documentos.json", "documentos"), ("schema.json", "schema"),
+           ("ligacoes.json", "ligacoes"), ("mapa_vendas.json", "mapa_vendas"), ("docs.json", "docs"),
+           ("pos_obra.json", "pos_obra_dist"), ("pos_obra/" + "ab" * 16 + ".json", "pos_obra_obra"))
     agora = rodar(host, rotas, ler=ler)
     antes = rodar(host, rotas, ler=ler, app=app_antes)
     assert agora["lidos"] == antes["lidos"]
@@ -232,8 +245,9 @@ def test_modo_perguntado_uma_vez_por_carregamento_e_pela_tela_certa():
     assert api(r) == ["/api/portal/ligacoes/modo", "/api/vendas/dados", "/api/vendas/dados"]
 
 
-def test_arquivo_sem_conversor_nao_pergunta_o_modo():
-    r = rodar(NOVO, {"dist/schema.json": {"ok": True, "campos": []}, MODO: LIGADO}, ler=(("schema.json", "schema"),))
+@pytest.mark.parametrize("arq", ["portal.json", "data_vendas.json", "pos_obra/nao-e-id.json", "pos_obra/" + "AB" * 16 + ".json"])
+def test_arquivo_sem_conversor_nao_pergunta_o_modo(arq):
+    r = rodar(NOVO, {"dist/" + arq: {"ok": True, "campos": []}, MODO: LIGADO}, ler=((arq, "x"),))
     assert api(r) == []
     assert r["lidos"][0] == {"online": True, "ok": True, "campos": []}
 
@@ -294,7 +308,8 @@ def test_documentos_fixture_do_banco_bate_com_o_cru():
     b = _resposta_do_banco()
     assert [p["id"] for p in b["paginas"]] == [p["id"] for p in cru["paginas"]]
     for pb, pc in zip(b["paginas"], cru["paginas"]):
-        assert set(pc["properties"]) - set(pb["props"]) == {"CPF/CNPJ"}
+        # CPF/CNPJ pelo cadastro e pelo piso; ANEXOS (files) pelo cadastro, como o OCULTAR_ANEXOS do fetch
+        assert set(pc["properties"]) - set(pb["props"]) == {"CPF/CNPJ", "ANEXOS"}
 
 
 @pytest.mark.parametrize("ruim", [None, {}, {"ok": False}, {"ok": True, "paginas": "x"},
@@ -320,13 +335,18 @@ def test_sql_cadastra_cada_base_do_banco_dist_inativa_e_sem_senha():
     src = APP.read_text(encoding="utf-8")
     bloco = re.search(r"const BANCO_DIST = \{(.*?)\n\};", src, re.S).group(1)
     apelidos = re.findall(r'"/api/base/([a-z0-9_-]+)"', bloco)
-    assert apelidos == ["documentos"]
+    assert sorted(set(apelidos)) == ["docs", "docs_atv", "documentos", "ligacoes", "pos_obra", "pos_obra_atv",
+                                     "tipos_casa", "vendas"]
     inserts = re.findall(r"insert into portal_api\.base_leitura.*?on conflict \(apelido\) do nothing;", sql, re.S)
-    assert len(inserts) == len(apelidos)
-    for ap, ins in zip(apelidos, inserts):
-        assert f"select '{ap}'," in ins
-        assert re.search(r"\bfalse\s*\non conflict", ins), "entra inativo"
-        assert "'SENHA'" in ins and "= 'files'" in ins
+    assert len(inserts) == len(set(apelidos))
+    cadastrados = [re.search(r"select '([a-z0-9_-]+)',", ins).group(1) for ins in inserts]
+    assert sorted(cadastrados) == sorted(set(apelidos))
+    for ap, ins in zip(cadastrados, inserts):
+        corpo = re.sub(r"--[^\n]*", "", ins)
+        assert re.search(r",\s*false\b", corpo) and not re.search(r"\btrue\b", corpo), f"{ap} entra inativo"
+        assert "'SENHA'" in ins, ap
+        # anexo fica oculto onde o dist/ oculta; no Pós Obra o dist/ publica o NOME do anexo
+        assert ("= 'files'" in ins) == (ap not in ("pos_obra", "pos_obra_atv")), ap
     assert "set ativo = true" not in re.sub(r"--.*", "", sql), "ligar é manual, fora deste arquivo"
 
 

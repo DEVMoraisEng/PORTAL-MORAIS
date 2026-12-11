@@ -299,10 +299,22 @@ const HOST_NOVO_PORTAL = "portal.moraisengenhariaeconstrucao.com";
 const TEMPO_BANCO = 8000;               // banco lento não pode segurar a tela: cai no dist/
 const BANCO_DIST = {
   // mesmo JSON do dist/vendas.json, montado no Worker (worker/src/vendas.js, equivalência testada lá)
-  "vendas.json":     { url: "/api/vendas/dados",    montar: vendasDoBanco },
-  // base DOCUMENTOS OBRAS pela leitura genérica; o formato do fetch_vendas.py é montado aqui
-  "documentos.json": { url: "/api/base/documentos", montar: documentosDoBanco },
+  "vendas.json":      { urls: ["/api/vendas/dados"],    montar: vendasDoBanco },
+  // as demais: leitura genérica /api/base/<apelido> (com a migration 0010 do PORTAL-API: esquema, ocultas, sens,
+  // títulos); o formato de cada fetch_*.py é montado aqui (CONVERSORES DO DIST/, abaixo)
+  "documentos.json":  { urls: ["/api/base/documentos"], montar: documentosDoBanco },     // fetch_vendas.py
+  "schema.json":      { urls: ["/api/base/vendas"],     montar: schemaDoBanco },         // fetch_vendas.py
+  "ligacoes.json":    { urls: ["/api/base/ligacoes"],   montar: ligacoesDoBanco },       // fetch_vendas.py
+  "mapa_vendas.json": { urls: ["/api/vendas/dados", "/api/base/tipos_casa"], montar: mapaVendasDoBanco },  // fetch_vendas.py
+  "docs.json":        { urls: ["/api/base/docs", "/api/base/docs_atv"],      montar: docsDoBanco },        // fetch_documentos.py
+  "pos_obra.json":    { urls: ["/api/base/pos_obra", "/api/base/pos_obra_atv"], montar: posObraDoBanco },  // fetch_pos_obra.py
 };
+/* dist/pos_obra/<id da obra>.json (fetch_pos_obra.py, um por obra): as mesmas duas bases do pos_obra.json */
+function conversorDist(arquivo){
+  if(Object.prototype.hasOwnProperty.call(BANCO_DIST, arquivo)) return BANCO_DIST[arquivo];
+  const m = /^pos_obra\/([0-9a-f]{32})\.json$/.exec(String(arquivo));
+  return m ? { urls: BANCO_DIST["pos_obra.json"].urls, montar: (a, b) => posObraPaginaDoBanco(a, b, m[1]) } : null;
+}
 let _modoTela = null;                   // uma pergunta de modo por carregamento da página
 function telaPortal(){
   const t = (String(location.pathname||"").split("/").pop()||"index.html").replace(/\.html$/,"") || "index";
@@ -319,14 +331,15 @@ async function apiPortal(url, tok){
   } finally { if(t) clearTimeout(t); }
 }
 async function lerDoBanco(arquivo){
-  const conv = Object.prototype.hasOwnProperty.call(BANCO_DIST, arquivo) ? BANCO_DIST[arquivo] : null;
+  const conv = conversorDist(arquivo);
   if(!conv || location.hostname !== HOST_NOVO_PORTAL) return null;
   const tela = telaPortal(); if(!tela) return null;
   const s = sessao(); const tok = s && s.token; if(!tok) return null;
   if(!_modoTela) _modoTela = apiPortal("/api/portal/" + tela + "/modo", tok).catch(() => null);
   const m = await _modoTela;
   if(!m || m.usarNovo !== true) return null;
-  return conv.montar(await apiPortal(conv.url, tok));      // formato estranho: exceção -> dist/
+  const respostas = await Promise.all(conv.urls.map(u => apiPortal(u, tok)));
+  return conv.montar(...respostas);                         // formato estranho: exceção -> dist/
 }
 function vendasDoBanco(d){
   if(!d || d.ok !== true || !Array.isArray(d.vendas)) throw new Error("formato vendas");
@@ -406,6 +419,538 @@ function documentosDoBanco(d){
            colunas: { endereco: c.end, habite: c.hab, obra_iniciada: c.obr, setor: c.setor, obra_finalizada: c.fim,
                       n_casas: c.ncasas, data_habite: c.dhab },
            updated_at: t.toISOString().slice(0, 19) };   // UTC sem fuso, como o time.gmtime do gerador
+}
+
+/* ---------- CONVERSORES DO DIST/ (11/12/26) ----------
+   Montam, a partir de GET /api/base/<apelido> (PORTAL-API migration 0010: esquema das colunas que saem, "ocultas"
+   = nome+tipo das escondidas, por página "sens" = tem valor? e "titulos" de relation), o MESMO JSON que o fetch_*.py
+   grava no dist/. Equivalência testada contra os geradores Python de verdade em tests/test_portal_ler_banco_telas.py.
+   Diferenças CONHECIDAS (todas para o lado de mostrar menos; detalhe no teste):
+     - coluna escondida pelo piso do banco (CLIENTE, TELEFONE, CONTATO...) que o fetch publicava vira "sensível";
+     - das escondidas não vêm as opções (select): "opcoes" sai null; checkbox false/número 0 escondidos contam "vazio";
+     - ordem das colunas: a do banco (jsonb), não a do Notion — só pesa quando dois nomes casam o mesmo fragmento;
+     - coluna que só aparece nas páginas (fora do esquema) sai com tipo deduzido do formato (lista de ids = relation);
+     - updated_at = a cópia MAIS VELHA entre as bases usadas (edição local mais nova continua aplicada na tela). */
+const _objPy = x => x !== null && typeof x === "object" && !Array.isArray(x);
+const _HEX32 = /^[0-9a-f]{32}$/;
+const _TIPOS_OPCOES = ["select", "status", "multi_select"];
+/* TIPOS_EDITAVEIS do fetch_vendas.py */
+const EDITAVEIS_PY = ["title", "rich_text", "select", "status", "multi_select", "date", "checkbox", "number", "url",
+                      "email", "phone_number", "people"];
+function hifensPy(id){
+  const s = String(id == null ? "" : id).replace(/-/g, "");
+  return _HEX32.test(s) ? s.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5") : String(id);
+}
+/* verdade do Python: None, False, 0, "", [] e {} são falsos */
+function verdadePy(v){
+  if(v === null || v === undefined || v === false || v === 0 || v === "") return false;
+  if(Array.isArray(v)) return v.length > 0;
+  if(_objPy(v)) return Object.keys(v).length > 0;
+  return true;
+}
+function ordenarPorNorm(campos){
+  return campos.map((c, i) => [normPy(c.nome), i, c]).sort((a, b) => porCodigoPy(a[0], b[0]) || a[1] - b[1]).map(x => x[2]);
+}
+/* resposta de /api/base/<apelido> com a 0010; sem ela (ou estranha) recusa -> dist/ */
+function baseDoBanco(d, nome){
+  if(!d || d.ok !== true || !Array.isArray(d.paginas) || !_objPy(d.esquema) || !Array.isArray(d.ocultas) || !_objPy(d.titulos))
+    throw new Error("formato " + nome);
+  return d;
+}
+/* updated_at no formato do gerador (UTC, sem fuso): a cópia mais velha entre as bases */
+function carimboPy(...datas){
+  let menor = null;
+  for(const x of datas){
+    const t = x ? new Date(x) : null;
+    if(!t || isNaN(t)) throw new Error("sem ultima_varredura");
+    if(!menor || t < menor) menor = t;
+  }
+  return menor.toISOString().slice(0, 19);
+}
+function tipoNoBanco(d, nome){
+  const e = d.esquema[nome];
+  if(e) return e.tipo || null;
+  const o = d.ocultas.find(x => x.nome === nome);
+  return o ? o.tipo || null : null;
+}
+/* valor() do fetch_vendas.py a partir do valor simplificado do espelho + tipo do esquema (mesma regra do
+   worker/src/vendas.js do PORTAL-API); relation -> título da página ligada (titulos), senão o id com hífens */
+function valorDoBanco(d){
+  const tit = d.titulos || {};
+  const rel = id => { const k = String(id).replace(/-/g, ""); const t = tit[k]; return t ? t : hifensPy(k); };
+  const ehData = x => _objPy(x) && "start" in x && "end" in x;
+  const ehArq = x => _objPy(x) && "nome" in x && "url" in x;
+  const ehPes = x => _objPy(x) && "id" in x && "nome" in x;
+  const comFuso = v => ehData(v) ? { start: v.start ?? null, end: v.end ?? null, time_zone: null } : (v ?? null);
+  function lista(v){
+    if(v.length && v.every(x => typeof x === "string" && _HEX32.test(x))) return v.map(rel);
+    if(v.length && v.every(ehArq)) return v.map(f => ({ name: f.nome ?? null, url: f.url ?? null }));
+    if(v.length && v.every(ehPes)) return v.map(u => u.nome || u.id || null);
+    return v.map(item);
+  }
+  function item(x){
+    if(Array.isArray(x)) return lista(x);
+    if(ehData(x)) return x.start ?? null;
+    if(_objPy(x)) return null;
+    return x ?? null;
+  }
+  return function(v, tipo){
+    switch(tipo){
+      case "title": case "rich_text": return v ?? "";
+      case "select": case "status": case "number": case "url": case "email": case "phone_number":
+      case "created_time": case "last_edited_time": return v ?? null;
+      case "multi_select": return Array.isArray(v) ? v : [];
+      case "date": return _objPy(v) ? v.start ?? null : null;
+      case "checkbox": return !!v;
+      case "people": return (v || []).map(u => (u && (u.nome || u.id)) || null);
+      case "files": return (v || []).map(f => ({ name: f.nome ?? null, url: f.url ?? null }));
+      case "relation": return (v || []).map(rel);
+      case "formula": return comFuso(v);
+      case "rollup": return Array.isArray(v) ? v.map(item) : comFuso(v);
+      case null: case undefined:
+        if(Array.isArray(v)) return lista(v);
+        if(ehData(v)) return comFuso(v);
+        return _objPy(v) ? null : (v ?? null);
+      default: return null;
+    }
+  };
+}
+/* colunas de uma página no formato "props" do Python: [nome, valor do espelho, tipo, escondida?] */
+function colunasDoBanco(d, p){
+  const out = [];
+  for(const [n, v] of Object.entries((p && p.props) || {})) out.push({ nome: n, v: v, tipo: tipoNoBanco(d, n), oculta: false });
+  for(const [n, s] of Object.entries((p && p.sens) || {})) out.push({ nome: n, sens: s, tipo: tipoNoBanco(d, n), oculta: true });
+  return out;
+}
+/* montar_schema() do fetch_vendas.py: esquema (as que saem) + ocultas ("sensivel"), ordem do norm.
+   tipoExtra: colunas que só aparecem nas páginas entram também (o "extras" do fetch_vendas.py/fetch_documentos.py) */
+function schemaPy(d, { sensivel = false, extras = false, opcoesSoSel = false, editavel = c => EDITAVEIS_PY.indexOf(c) >= 0 } = {}){
+  const campos = [], vistos = new Set();
+  const poe = (nome, tipo, opcoes, oculta) => {
+    const c = { nome: nome, tipo: tipo };
+    if(opcoesSoSel){ if(_TIPOS_OPCOES.indexOf(tipo) >= 0 && opcoes) c.opcoes = opcoes; }
+    else c.opcoes = _TIPOS_OPCOES.indexOf(tipo) >= 0 && opcoes ? opcoes : null;
+    c.editavel = editavel(tipo);
+    if(sensivel && oculta) c.sensivel = true;
+    campos.push(c); vistos.add(normPy(nome));
+  };
+  for(const [n, e] of Object.entries(d.esquema)) poe(n, e.tipo || null, Array.isArray(e.opcoes) ? e.opcoes : null, false);
+  for(const o of d.ocultas) if(!vistos.has(normPy(o.nome))) poe(o.nome, o.tipo || null, null, true);
+  if(extras){
+    // tipo deduzido do formato: lista de ids em alguma página = relation (o caso de base ligada não compartilhada)
+    const ids = v => Array.isArray(v) && v.length > 0 && v.every(x => typeof x === "string" && _HEX32.test(x));
+    const novas = [];
+    for(const p of d.paginas) for(const n of Object.keys(p.props || {}))
+      if(!vistos.has(normPy(n)) && !novas.some(x => normPy(x) === normPy(n))) novas.push(n);
+    for(const n of novas)
+      poe(n, d.paginas.some(p => ids((p.props || {})[n])) ? "relation" : null, null, false);
+  }
+  return ordenarPorNorm(campos);
+}
+
+/* dist/schema.json (fetch_vendas.py: montar_schema(VENDAS, marcar_sensiveis=True) + extras das páginas) */
+function schemaDoBanco(d){
+  baseDoBanco(d, "schema");
+  return { ok: true, campos: schemaPy(d, { sensivel: true, extras: true }), updated_at: carimboPy(d.ultima_varredura) };
+}
+
+/* dist/ligacoes.json (fetch_vendas.py, bloco LIGAÇÕES) */
+function ligacoesDoBanco(d){
+  baseDoBanco(d, "ligacoes");
+  const valor = valorDoBanco(d);
+  const ligacoes = [];
+  for(const p of d.paginas){
+    const item = { id: hifensPy(p.id), obraIds: [], obra: null, uc: null, concessionaria: null, status: null, v: {}, sens: {} };
+    for(const c of colunasDoBanco(d, p)){
+      if(!c.oculta && c.tipo === "relation" && normPy(c.nome).indexOf("OBRA") >= 0) item.obraIds = (c.v || []).map(hifensPy);
+      if(!c.oculta && c.tipo === "title") item.obra = valor(c.v, c.tipo);
+    }
+    for(const c of colunasDoBanco(d, p)){
+      const n = normPy(c.nome);
+      let v;
+      if(c.oculta){
+        // anexo publica a quantidade; o resto só sim/não (bool do valor)
+        item.sens[c.nome] = c.tipo === "files" ? (typeof c.sens === "number" ? c.sens : 0)
+                                               : (typeof c.sens === "number" ? c.sens > 0 : c.sens === true);
+        v = null;
+      } else item.v[c.nome] = v = valor(c.v, c.tipo);
+      if(c.oculta) continue;
+      if(n === "UC") item.uc = v;
+      else if(n.startsWith("CONCESSIONARIA")) item.concessionaria = v;
+      else if(n === "STATUS") item.status = v;
+    }
+    if(item.obraIds.length || verdadePy(item.obra)) ligacoes.push(item);
+  }
+  return { ok: true, total: ligacoes.length, ligacoes: ligacoes, schema: schemaPy(d, { sensivel: true }), titulo: "OBRA",
+           updated_at: carimboPy(d.ultima_varredura) };
+}
+
+/* dist/mapa_vendas.json (fetch_vendas.py, REGRA TRAVADA do mapa) a partir do vendas.json do banco + TIPOS DE CASA */
+const REF_PARA_SETOR_PY = { "TB": "TERRABELA CERRADO", "RR": "RAVENA", "RPB": "PQ DOS BURITIS", "J": "JOÃO BRAZ",
+  "I": "IPANEMA", "IT": "ITAIPU", "A": "ACROPOLE", "M": "MARQUES DE ABREU", "EF": "ST EFIGÊNIA", "FE": "ST FÉ",
+  "PS": "PORTO SEGURO" };
+function situacaoMapaPy(temCliente, reservada, dataReserva, armazenou){
+  if(Array.isArray(armazenou) || _objPy(armazenou)) armazenou = "";
+  const vendida = ["SIM", "AGIO"].indexOf(normPy(armazenou || "")) >= 0;
+  if(!vendida && temCliente) return { vendida: false, reservada: "SIM", dataReserva: null, motivoReserva: "CLIENTE", reservaAte: null };
+  return { vendida: vendida, reservada: reservada, dataReserva: dataReserva, motivoReserva: "", reservaAte: null };
+}
+function mapaVendasDoBanco(vj, tc){
+  vendasDoBanco(vj); baseDoBanco(tc, "tipos_casa");
+  const simples = v => (Array.isArray(v) || _objPy(v)) ? null : (v === undefined ? null : v);
+  const campo = (v, ...frags) => {
+    for(const f of frags){ const a = normPy(f); for(const k of Object.keys(v)) if(normPy(k) === a) return v[k]; }
+    for(const f of frags){ const a = normPy(f); for(const k of Object.keys(v)) if(normPy(k).indexOf(a) >= 0) return v[k]; }
+    return null;
+  };
+  const setorPorRef = ref => {
+    if(!ref || ref === "-") return "";
+    const prefixo = Array.from(String(ref)).filter(c => !/\p{Nd}/u.test(c)).join("").trim();
+    return REF_PARA_SETOR_PY[prefixo.toUpperCase()] || "";
+  };
+  const rows = vj.vendas.map(reg => {
+    const v = reg.valores || {}, sens = reg.sens || {};
+    const comCliente = Object.keys(sens).some(k => normPy(k).startsWith("CLIENTE") && verdadePy(sens[k]));
+    const sm = situacaoMapaPy(comCliente, simples(campo(v, "RESERVADA")) || "", simples(campo(v, "DATA DA RESERVA", "DATA RESERVA")),
+                              simples(campo(v, "ARMAZENOU CONTRATO COMPRA E VENDA?", "ARMAZENOU CONTRATO")));
+    const ref = simples(campo(v, "REF")) || "";
+    return {
+      id: reg.id, endereco: simples(campo(v, "ENDEREÇO")) || "", casa: simples(campo(v, "CASA")) || "", ref: ref,
+      setor: simples(campo(v, "SETOR")) || setorPorRef(ref), tipo: simples(campo(v, "TIPO")),
+      modelo: simples(campo(v, "MODELO?", "MODELO")) || "", vendida: !!sm.vendida, comCliente: comCliente,
+      avaliacao: simples(campo(v, "AVALIAÇÃO")), valorMao: simples(campo(v, "VALOR NA MÃO")),
+      valorVenda: simples(campo(v, "VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)", "VALOR DE COMPRA E VENDA")),
+      entregou: simples(campo(v, "ENTEGOU A CASA E PEGOU TERMO DE ENTREGA?", "ENTREGOU A CASA")) || "",
+      fotos: simples(campo(v, "FOTOS")) || "", layout: simples(campo(v, "LAYOUT")) || "",
+      localizacao: simples(campo(v, "LOCALIZAÇÃO", "LOCALIZACAO")) || "",
+      reservada: sm.reservada, dataReserva: sm.dataReserva, motivoReserva: sm.motivoReserva, reservaAte: sm.reservaAte,
+    };
+  });
+  // ler_tipos_casa(): SETOR/TIPO pelo nome exato, duplicada (setor, tipo) vale a primeira
+  const valor = valorDoBanco(tc), tipos = [], vistos = new Set();
+  for(const p of tc.paginas){
+    const pr = p.props || {}, tem = n => Object.prototype.hasOwnProperty.call(pr, n);
+    const setor = String((tem("SETOR") ? valor(pr.SETOR, tipoNoBanco(tc, "SETOR")) : "") || "").trim().toUpperCase();
+    const tipo = String((tem("TIPO") ? valor(pr.TIPO, tipoNoBanco(tc, "TIPO")) : "") || "").trim();
+    if(!setor || !tipo || vistos.has(setor + "\u0000" + tipo)) continue;
+    vistos.add(setor + "\u0000" + tipo);
+    const url = n => (tem(n) && tipoNoBanco(tc, n) === "url" && pr[n]) || "";
+    const rel = tem("CASA MODELO") && tipoNoBanco(tc, "CASA MODELO") === "relation" && Array.isArray(pr["CASA MODELO"]) ? pr["CASA MODELO"] : [];
+    tipos.push({ setor: setor, tipo: tipo, layout: url("LAYOUT"), fotos: url("FOTOS"), casaModeloId: rel.length ? hifensPy(rel[0]) : "" });
+  }
+  if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(String(vj.updated_at))) throw new Error("vendas sem updated_at");
+  return { ok: true, total: rows.length, rows: rows, tipos: tipos, updated_at: carimboPy(vj.updated_at + "Z", tc.ultima_varredura) };
+}
+
+/* ---- dist/docs.json (fetch_documentos.py) ---- */
+const BAIXA_MAP_DOCS_PY = {
+  "CERTIDAO DO LOTE": "CERTIDÃO DO LOTE", "ALVARA": "TAXAS ENTRADA ALVAR", "APROVACAO DE PROJETO": "PROJETO APROVADO E ALVARA",
+  "PROJETO APROVADO": "PROJETO APROVADO E ALVARA", "INCORPORACAO": "FOI DADO ENTRADA NA INCORPORA",
+  "INCORP. FINALIZADA": "INCORPORAÇÃO FINALI", "RET": "FOI DATA A ENTRADA NO RET", "ARMAZENAR RET": "RET ARMAZENADO",
+  "ANEXAR RET": "RET ARMAZENADO", "AGENDOU HABITE-SE": "AGENDOU HABITE-SE", "ARMAZENAR HABITE-SE": "ARMAZENOU HABITE-SE",
+  "SCPO E VISTORIA": "EMITIU DOCUMENTOS DE VISTORIA E SCPO", "ART DE ACRESCIMO": "EMITIU ART DE ACRESC",
+  "CERTIDOES FINAIS": "SAIRAM AS CERTIDOES", "ISSQN": "GEROU E ARMAZENOU I", "CND + CNO": "EMITIU CNO E CND",
+  "CONTRATO MESTRE": "CONTRATO MESTRE",
+};
+const RUIDO_DOCS_PY = new Set(["DE", "DO", "DA", "DOS", "DAS", "E", "A", "O", "EM", "NA", "NO", "PARA", "COM", "?", "OBRA",
+  "DATA", "FAZER", "CONFERIR", "EMITIR", "ARMAZENAR", "PAGAR", "SOLICITAR", "ENVIAR"]);
+const TIPO_SETOR_DOCS_PY = { "CERTIDAO DO LOTE": "Departamento de Projetos" };
+const PROJETOS_PESSOAS_PY = ["José Arthur", "felipe berçan"];
+function palavrasPy(s){ return normPy(s).split(/[^A-Z0-9]+/).filter(p => p && !RUIDO_DOCS_PY.has(p)); }
+function colunaDaBaixaPy(tipo, colunasSim){
+  if(!tipo) return null;
+  const tem = k => Object.prototype.hasOwnProperty.call(BAIXA_MAP_DOCS_PY, k) ? BAIXA_MAP_DOCS_PY[k] : null;
+  const exato = tem(tipo) || tem(normPy(tipo));
+  if(exato){
+    const alvo = normPy(exato);
+    for(const c of colunasSim) if(normPy(c) === alvo) return c;
+    for(const c of colunasSim) if(normPy(c).indexOf(alvo) >= 0) return c;
+    return exato;
+  }
+  const alvo = new Set(palavrasPy(tipo));
+  if(!alvo.size) return null;
+  let melhor = null, nota = 0;
+  for(const col of colunasSim){
+    const c = new Set(palavrasPy(col));
+    if(!c.size) continue;
+    let comuns = 0; alvo.forEach(x => { if(c.has(x)) comuns++; });
+    if(!comuns) continue;
+    const n = comuns / Math.max(alvo.size, 1) + comuns / Math.max(c.size, 1) * 0.5;
+    if(n > nota){ melhor = col; nota = n; }
+  }
+  return nota >= 0.6 ? melhor : null;
+}
+/* prop_tol(): nome exato, depois igual sem acento/caixa, depois "contém" (contem=false: só os dois primeiros) */
+function propTolPy(cols, nomes, contem = true){
+  for(const n of nomes){ const c = cols.find(x => x.nome === n); if(c) return c; }
+  for(const n of nomes){ const a = normPy(n); const c = cols.find(x => normPy(x.nome) === a); if(c) return c; }
+  if(contem) for(const n of nomes){ const a = normPy(n); const c = cols.find(x => normPy(x.nome).indexOf(a) >= 0); if(c) return c; }
+  return null;
+}
+function textoValorPy(v){
+  if(v === null || v === undefined) return "";
+  if(typeof v === "boolean") return v ? "SIM" : "";
+  if(Array.isArray(v)) return v.length ? v.map(x => String(x)).join(", ") : "";
+  return String(v);
+}
+function docsDoBanco(dd, da){
+  baseDoBanco(dd, "docs"); baseDoBanco(da, "docs_atv");
+  const valor = valorDoBanco(dd), valorA = valorDoBanco(da);
+  const campos = schemaPy(dd, { sensivel: true, extras: true });
+  const ocultas = campos.filter(c => c.sensivel).map(c => c.nome).sort(porCodigoPy);
+  const colunasSim = schemaPy(dd).filter(c => (c.tipo === "select" || c.tipo === "status") && c.opcoes && c.opcoes.length &&
+                                              c.opcoes.some(o => normPy(o) === "SIM")).map(c => c.nome);
+  const obras = dd.paginas.map(p => {
+    const valores = {}, sens = {};
+    for(const c of colunasDoBanco(dd, p)){
+      if(c.oculta){
+        if(typeof c.sens === "number"){ if(c.sens > 0) sens[c.nome] = c.sens; }
+        else if(c.sens === true) sens[c.nome] = true;
+        continue;
+      }
+      valores[c.nome] = valor(c.v, c.tipo);
+    }
+    const reg = { id: hifensPy(p.id), valores: valores };
+    if(Object.keys(sens).length) reg.sens = sens;
+    return reg;
+  });
+  const obraCols = {};
+  dd.paginas.forEach(p => { obraCols[String(p.id).replace(/-/g, "")] = colunasDoBanco(dd, p).filter(c => !c.oculta); });
+  const vTol = (cols, ...nomes) => { const c = propTolPy(cols, nomes); return c ? valorA(c.v, c.tipo) : null; };
+  const feita = cols => {
+    let sinal = false;
+    for(const c of cols){
+      if(c.tipo !== "formula") continue;
+      const v = typeof c.v === "string" ? c.v : "";
+      if(v.indexOf("🟢") >= 0) return true;
+      if(v.indexOf("🔴") >= 0 || v.indexOf("🔵") >= 0) sinal = true;
+    }
+    if(sinal) return false;
+    const fin = vTol(cols, "ATIVIDADE FINALIZADA");
+    if(fin === true) return true;
+    if(!verdadePy(fin)) return false;
+    return normPy(fin).indexOf("NAO") < 0;
+  };
+  const relObra = cols => { let r = []; for(const c of cols) if(c.tipo === "relation" && normPy(c.nome).indexOf("OBRA") >= 0)
+                                                    r = (c.v || []).map(hifensPy); return r; };
+  let atividades = [];
+  for(const a of da.paginas){
+    const cols = colunasDoBanco(da, a).filter(c => !c.oculta);
+    const tipo0 = vTol(cols, "TIPO"), col0 = colunaDaBaixaPy(tipo0, colunasSim);
+    const rel0 = relObra(cols);
+    const op = rel0.length ? obraCols[rel0[0].replace(/-/g, "")] : null;
+    const pc = (op && col0) ? propTolPy(op, [col0]) : null;
+    if(pc){
+      const t = normPy(textoValorPy(valor(pc.v, pc.tipo)));
+      if(!(t === "" || t === "NAO" || t === "NO")) continue;
+    } else if(feita(cols)) continue;
+    let resp = [];
+    for(const c of cols) if(c.tipo === "people" && normPy(c.nome).indexOf("RESPONS") >= 0)
+      resp = (c.v || []).map(u => (u && (u.nome || u.id)) || null);
+    const tipo = vTol(cols, "TIPO");
+    const setor = TIPO_SETOR_DOCS_PY[normPy(tipo || "")] || null;
+    if(setor === "Departamento de Projetos") resp = PROJETOS_PESSOAS_PY.slice();
+    const titulo = cols.find(c => c.tipo === "title");
+    const rel = relObra(cols);
+    atividades.push({
+      setor: setor, criado: a.criado_em ? new Date(a.criado_em).toISOString() : "", id: hifensPy(a.id),
+      nome: titulo ? (valorA(titulo.v, "title") || "") : "", tipo: tipo, responsavel: resp, obraId: rel.length ? rel[0] : null,
+      dataInicial: vTol(cols, "DATA INICIAL"), dataFinal: vTol(cols, "DATA FINAL PREVISTA", "DATA FINAL"),
+      coluna: colunaDaBaixaPy(tipo, colunasSim),
+    });
+  }
+  // deduplicar(): uma por obra+tipo (a de prazo mais cedo); as outras em "dups"
+  const grupos = new Map();
+  for(const a of atividades){
+    const k = a.obraId ? a.obraId.replace(/-/g, "") + "|" + normPy(a.tipo || "") : "id|" + a.id;
+    if(!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(a);
+  }
+  atividades = [];
+  grupos.forEach(g => {
+    const chave = x => [String(x.dataFinal || "9999"), String(x.criado || "")];
+    const o = g.map((x, i) => [chave(x), i, x]).sort((a, b) => porCodigoPy(a[0][0], b[0][0]) || porCodigoPy(a[0][1], b[0][1]) || a[1] - b[1])
+               .map(x => x[2]);
+    o[0].dups = o.slice(1).map(x => x.id);
+    atividades.push(o[0]);
+  });
+  return { ok: true, updated_at: carimboPy(dd.ultima_varredura, da.ultima_varredura), total: obras.length, campos: campos,
+           obras: obras, ocultas: ocultas, colunasSim: colunasSim, atividades: atividades, schemaAtv: schemaPy(da),
+           atividadesOk: true };
+}
+
+/* ---- dist/pos_obra.json e dist/pos_obra/<id>.json (fetch_pos_obra.py) ---- */
+const FINALIZADO_POS_PY = normPy("SERVIÇO FINALIZADO");
+const EDITAVEIS_POS_PY = ["title", "rich_text", "number", "select", "status", "multi_select", "date", "checkbox", "url",
+                          "email", "phone_number", "files", "people"];
+const OBRIGATORIOS_POS_PY = [["SERVICO", "Serviço", "multi"], ["RESPONSAVEL", "Responsável", "sel"],
+  ["DATA AGENDAMENTO", "Data de agendamento", "data"], ["INFORMACOES SERVICO", "Informações serviço", "texto"],
+  ["ANDAMENTO DA SOLICITACAO", "Andamento da solicitação", "sel"], ["STATUS MATERIAL", "Status material", "sel"]];
+function strPy(v){ return typeof v === "boolean" ? (v ? "True" : "False") : String(v); }
+function montarPosObra(dp, da){
+  baseDoBanco(dp, "pos_obra"); baseDoBanco(da, "pos_obra_atv");
+  // o fetch_pos_obra.py não resolve o nome das páginas ligadas (relation sai como id): sem os títulos aqui também
+  const valorP = valorDoBanco(Object.assign({}, dp, { titulos: {} })), valorA = valorDoBanco(Object.assign({}, da, { titulos: {} }));
+  const nivel = nome => { const m = /(\d+)\s*$/.exec(String(nome)); return m ? m[1] : null; };
+  const mesmoNivel = (nome, n) => { const x = nivel(nome); return x !== null && parseInt(x, 10) === parseInt(n, 10); };
+  const retorno = n => n.indexOf("REMARCA") >= 0 || n.indexOf("RETORNO") >= 0;
+  const vTol = (cols, valor, nome) => { const c = propTolPy(cols, [nome], false); return c ? valor(c.v, c.tipo) : null; };
+  const valoresChamado = (cols, valor) => {
+    const out = {};
+    for(const c of cols){
+      if(c.tipo === "files") out[c.nome] = (c.v || []).map(f => ({ name: (f && f.nome) ?? null }));
+      else if(c.tipo === "rollup") out[c.nome] = "(rollup)";
+      else out[c.nome] = valor(c.v, c.tipo);
+    }
+    return out;
+  };
+  const faltando = cols => {
+    const faltas = [];
+    for(const [chave, rotulo, tipo] of OBRIGATORIOS_POS_PY){
+      let achou = false, preenchido = false;
+      for(const c of cols){
+        const n = normPy(c.nome);
+        if(n.indexOf(chave) < 0) continue;
+        if(chave === "DATA AGENDAMENTO" && /\d\s*$/.test(n)) continue;
+        achou = true;
+        const v = valorA(c.v, c.tipo);
+        preenchido = tipo === "texto" ? (verdadePy(v) && strPy(v).trim() !== "") : verdadePy(v);
+        if(preenchido) break;
+      }
+      if(achou && !preenchido) faltas.push(rotulo);
+    }
+    return faltas;
+  };
+  const infoDaColuna = (cols, col) => {
+    const n = normPy(col), nv = nivel(col);
+    if(retorno(n) && nv){
+      for(const c of cols){ const k = normPy(c.nome);
+        if(k.indexOf("INFORMAC") >= 0 && retorno(k) && mesmoNivel(c.nome, nv)) return valorA(c.v, c.tipo) || ""; }
+    }
+    return vTol(cols, valorA, "INFORMAÇÕES SERVIÇO") || "";
+  };
+  const andamentoDaColuna = (cols, col, geral) => {
+    const n = normPy(col), nv = nivel(col);
+    if(retorno(n) && nv){
+      for(const c of cols){ const k = normPy(c.nome);
+        if(k.indexOf("ANDAMENTO") >= 0 && retorno(k) && mesmoNivel(c.nome, nv)) return valorA(c.v, c.tipo); }
+      return null;
+    }
+    if(n.startsWith("DATA") && n.indexOf("SERVICO") >= 0){
+      for(const c of cols){ const k = normPy(c.nome);
+        if(k.indexOf("ANDAMENTO") >= 0 && k.indexOf("SERVICO") >= 0 && !retorno(k)) return valorA(c.v, c.tipo); }
+      return null;
+    }
+    return geral;
+  };
+  const semHifen = x => String(x == null ? "" : x).replace(/-/g, "");
+  const porObra = {}, marcacoes = [], chamados = [], porObraAtv = {}, abertos = [];
+  for(const a of da.paginas){
+    const cols = colunasDoBanco(da, a).filter(c => !c.oculta);
+    chamados.push(hifensPy(a.id));
+    const cRel = cols.find(c => c.nome === "PÓS OBRA");
+    const rel = cRel && Array.isArray(cRel.v) ? cRel.v.map(hifensPy) : [];
+    const geral = vTol(cols, valorA, "ANDAMENTO DA SOLICITAÇÃO");
+    const aberta = normPy(geral || "") !== FINALIZADO_POS_PY;
+    const faltas = aberta ? faltando(cols) : [];
+    for(const o of rel){
+      const k = semHifen(o); if(!k) continue;
+      const m = porObra[k] || (porObra[k] = { total: 0, abertas: 0, incompletos: 0 });
+      m.total++; if(aberta) m.abertas++; if(faltas.length) m.incompletos++;
+    }
+    const tc = cols.find(c => c.tipo === "title");
+    const nome = tc ? (valorA(tc.v, "title") || "") : "";
+    let servicos = vTol(cols, valorA, "SERVIÇO");
+    servicos = verdadePy(servicos) ? servicos : [];
+    if(!Array.isArray(servicos)) servicos = [servicos];
+    const base = { atividadeId: hifensPy(a.id), obraId: rel.length ? rel[0] : null, nome: nome, andamento: geral,
+                   responsavel: vTol(cols, valorA, "RESPONSÁVEL"), servico: servicos,
+                   statusMaterial: vTol(cols, valorA, "STATUS MATERIAL"), faltando: faltas };
+    for(const c of cols){
+      if(c.tipo !== "date" || normPy(c.nome).indexOf("CHAMADO") >= 0) continue;
+      const d = valorA(c.v, "date");
+      if(!verdadePy(d)) continue;
+      marcacoes.push(Object.assign({}, base, { coluna: c.nome, data: d, info: infoDaColuna(cols, c.nome),
+                                               andamentoEvento: andamentoDaColuna(cols, c.nome, geral) }));
+    }
+    if(aberta) abertos.push({ id: semHifen(a.id), obraId: rel.length ? semHifen(rel[0]) : null, nome: nome, andamento: geral,
+      responsavel: vTol(cols, valorA, "RESPONSÁVEL"), servico: servicos, dataChamado: vTol(cols, valorA, "DATA DO CHAMADO"),
+      agendamento: vTol(cols, valorA, "DATA AGENDAMENTO SERVIÇO"),
+      criado: a.criado_em ? new Date(a.criado_em).toISOString().slice(0, 10) : "" });
+    if(rel.length){
+      const k = semHifen(rel[0]);
+      (porObraAtv[k] || (porObraAtv[k] = [])).push({ id: hifensPy(a.id), nome: nome, andamento: geral, faltando: faltas,
+                                                     valores: valoresChamado(cols, valorA) });
+    }
+  }
+  marcacoes.forEach((m, i) => { m.__i = i; });
+  marcacoes.sort((x, y) => porCodigoPy(String(x.data), String(y.data)) || x.__i - y.__i);
+  marcacoes.forEach(m => { delete m.__i; });
+
+  const obras = [], obrasValores = {};
+  for(const r of dp.paginas){
+    const todas = colunasDoBanco(dp, r), cols = todas.filter(c => !c.oculta);
+    const tc = cols.find(c => c.tipo === "title");
+    const endereco = tc ? valorP(tc.v, "title") : null;
+    if(!verdadePy(endereco)) continue;
+    const cc = propTolPy(todas, ["CLIENTES"], false);
+    const temCliente = !cc ? false : cc.oculta ? (typeof cc.sens === "number" ? cc.sens > 0 : cc.sens === true)
+                                               : (verdadePy(valorP(cc.v, cc.tipo)) && strPy(valorP(cc.v, cc.tipo)).trim() !== "");
+    if(!temCliente) continue;
+    const casa = vTol(cols, valorP, "CASA");
+    const vals = valoresChamado(cols, valorP);
+    Object.keys(vals).forEach(k => { if(["CLIENTES", "CLIENTE", "TELEFONE"].indexOf(normPy(k)) >= 0) delete vals[k]; });
+    obrasValores[semHifen(r.id)] = vals;
+    const textoLivre = nome => {
+      let v = vTol(cols, valorP, nome);
+      if(Array.isArray(v)) v = v.filter(x => verdadePy(x)).map(strPy).join(", ");
+      if(v === null || v === undefined) return null;
+      v = strPy(v).trim();
+      return v || null;
+    };
+    const flex = (() => {
+      const p = propTolPy(cols, ["HORÁRIO FLEXÍVEL"], false);
+      if(!p) return null;
+      if(p.tipo === "checkbox") return p.v ? "SIM" : null;
+      let v = valorP(p.v, p.tipo);
+      if(Array.isArray(v)) v = v.filter(x => verdadePy(x)).map(strPy).join(", ");
+      return verdadePy(v) ? (strPy(v).trim() || null) : null;
+    })();
+    const c = porObra[semHifen(r.id)] || { total: 0, abertas: 0, incompletos: 0 };
+    obras.push({ id: hifensPy(r.id), endereco: endereco, casa: casa,
+      titulo: endereco + (casa === null || casa === undefined ? "" : " CS " + String(casa)),
+      dataAssinatura: vTol(cols, valorP, "DATA DE ASSINATURA DO CONTRATO"), horarioFlexivel: flex,
+      agio: vTol(cols, valorP, "ÁGIO"), cidade: textoLivre("CIDADE"), setor: textoLivre("SETOR"),
+      servicos: c.total, servicosAbertos: c.abertas, servicosIncompletos: c.incompletos,
+      status: c.abertas > 0 ? "PÓS OBRA EM ANDAMENTO" : "SEM PÓS OBRA" });
+  }
+  const ordenadas = obras.map((o, i) => [normPy(o.titulo), i, o]).sort((a, b) => porCodigoPy(a[0], b[0]) || a[1] - b[1]).map(x => x[2]);
+  // schema_da_base(): opcoes só nas de seleção; editável = TIPOS_EDITAVEIS do fetch_pos_obra.py, menos o título
+  const editavel = t => EDITAVEIS_POS_PY.indexOf(t) >= 0 && t !== "title";
+  const camposAtv = schemaPy(da, { opcoesSoSel: true, editavel: editavel });
+  let tituloProp = "Nome";
+  for(const [n, e] of Object.entries(da.esquema)) if(e.tipo === "title") tituloProp = n;
+  const camposObra = schemaPy(dp, { opcoesSoSel: true, editavel: editavel });
+  const fc = camposObra.find(c => normPy(c.nome) === normPy("HORÁRIO FLEXÍVEL"));
+  return {
+    updated_at: carimboPy(dp.ultima_varredura, da.ultima_varredura), obras: ordenadas, marcacoes: marcacoes,
+    chamados: chamados, abertos: abertos, porObraAtv: porObraAtv, obrasValores: obrasValores,
+    flexCampo: fc ? { nome: fc.nome, tipo: fc.tipo, opcoes: fc.opcoes === undefined ? null : fc.opcoes } : null,
+    schema: { ok: true, tituloProp: tituloProp, campos: camposAtv },
+  };
+}
+function posObraDoBanco(dp, da){
+  const m = montarPosObra(dp, da);
+  return { ok: true, updated_at: m.updated_at, total: m.obras.length, obras: m.obras, marcacoes: m.marcacoes,
+           chamados: m.chamados, abertos: m.abertos, flexCampo: m.flexCampo, schema: m.schema };
+}
+function posObraPaginaDoBanco(dp, da, id){
+  const m = montarPosObra(dp, da);
+  const o = m.obras.find(x => x.id.replace(/-/g, "") === id);
+  if(!o) throw new Error("obra fora do pós obra");       // o dist/ também não tem o arquivo: 404 lá
+  return { ok: true, updated_at: m.updated_at, id: o.id, endereco: o.endereco, casa: o.casa, titulo: o.titulo,
+           valores: m.obrasValores[id] || {}, horarioFlexivel: o.horarioFlexivel, agio: o.agio, cidade: o.cidade,
+           setor: o.setor, atividades: m.porObraAtv[id] || [] };
 }
 
 /* ---------- LEITURA ESTÁTICA "instantânea" (stale-while-revalidate) ----------

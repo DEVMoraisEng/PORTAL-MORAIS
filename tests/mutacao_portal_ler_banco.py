@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Controle de mutação do LER DO BANCO do app.js: estraga UMA regra por vez e exige que
-tests/test_portal_ler_banco.py FALHE POR ASSERÇÃO (FAILED num teste nomeado, nunca ERROR de ambiente).
+tests/test_portal_ler_banco.py e tests/test_portal_ler_banco_telas.py FALHEM POR ASSERÇÃO (FAILED num teste nomeado, nunca ERROR de ambiente).
 M0: a cópia SEM mutação tem de passar limpa antes de qualquer veredito.
 
 Rodar (fora da suíte; o nome não começa com test_):
@@ -14,7 +14,7 @@ import sys
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
 APP = RAIZ / "app.js"
 SW = RAIZ / "sw.js"
-TESTE = "tests/test_portal_ler_banco.py"
+TESTES = ["tests/test_portal_ler_banco.py", "tests/test_portal_ler_banco_telas.py"]
 
 MUTANTES = [
     ('if(!conv || location.hostname !== HOST_NOVO_PORTAL) return null;', 'if(!conv) return null;',
@@ -27,8 +27,8 @@ MUTANTES = [
      "erro do banco não cai no dist/"),
     ('if(!d || d.ok !== true || !Array.isArray(d.vendas)) throw new Error("formato vendas");', '',
      "vendas aceita formato estranho"),
-    ('const conv = Object.prototype.hasOwnProperty.call(BANCO_DIST, arquivo) ? BANCO_DIST[arquivo] : null;',
-     'const conv = BANCO_DIST[arquivo] || { url: "/api/base/x", montar: x => x };',
+    ('const conv = conversorDist(arquivo);',
+     'const conv = conversorDist(arquivo) || { urls: ["/api/base/x"], montar: x => x };',
      "arquivo sem conversor pergunta o modo"),
     ('if(!_modoTela) _modoTela = apiPortal', '_modoTela = apiPortal', "modo perguntado a cada leitura"),
     ('headers: { "X-Sessao": tok }, credentials', 'headers: {}, credentials', "token não vai no cabeçalho"),
@@ -40,6 +40,49 @@ MUTANTES = [
      'const cn = nomes.map(n => [n, normPy(n)]);', "achar sem a ordem do schema"),
     ('if(!ouPy(end, null)) continue;', 'if(end === null) continue;', "linha com endereço vazio entra"),
     ('updated_at: t.toISOString().slice(0, 19) };', 'updated_at: t.toISOString() };', "updated_at com Z e ms"),
+    # ---- conversores do dist/ (schema, ligacoes, mapa_vendas, docs, pos_obra) ----
+    ('const m = /^pos_obra\\/([0-9a-f]{32})\\.json$/.exec(String(arquivo));',
+     'const m = /^pos_obra\\/(.+)\\.json$/.exec(String(arquivo));', "pos_obra/<qualquer coisa>.json vira conversor"),
+    ('const respostas = await Promise.all(conv.urls.map(u => apiPortal(u, tok)));',
+     'const respostas = await Promise.all(conv.urls.slice(0, 1).map(u => apiPortal(u, tok)));', "só a 1ª base é lida"),
+    ('    throw new Error("formato " + nome);\n  return d;', '    0;\n  return d;', "resposta sem a 0010 é aceita"),
+    ('if(!menor || t < menor) menor = t;', 'if(!menor || t > menor) menor = t;', "updated_at da cópia mais nova"),
+    ('return menor.toISOString().slice(0, 19);', 'return menor.toISOString();', "updated_at com Z e ms (conversores)"),
+    ('const t = tit[k]; return t ? t : hifensPy(k); };', 'return hifensPy(k); };', "relation sem o nome da página"),
+    ('valorA = valorDoBanco(Object.assign({}, da, { titulos: {} }));', 'valorA = valorDoBanco(da);',
+     "pós obra resolve nome de relation (o Python não)"),
+    ('if(sensivel && oculta) c.sensivel = true;', '', "escondida sem \"sensivel\""),
+    ('poe(n, d.paginas.some(p => ids((p.props || {})[n])) ? "relation" : null, null, false);', '0;', "schema sem as extras"),
+    ('const o = d.ocultas.find(x => x.nome === nome);\n  return o ? o.tipo || null : null;', 'return null;', "tipo da escondida perdido"),
+    ('porCodigoPy(a[0], b[0]) || a[1] - b[1]).map(x => x[2]);\n}', 'a[1] - b[1]).map(x => x[2]);\n}', "campos fora da ordem do norm"),
+    ('item.sens[c.nome] = c.tipo === "files" ? (typeof c.sens === "number" ? c.sens : 0)', 'item.sens[c.nome] = false ? 0',
+     "ligações: anexo sem a contagem"),
+    ('if(item.obraIds.length || verdadePy(item.obra)) ligacoes.push(item);', 'ligacoes.push(item);', "ligação sem âncora entra"),
+    ('item.obraIds = (c.v || []).map(hifensPy);', 'item.obraIds = (c.v || []);', "obraIds sem hífen"),
+    ('const comCliente = Object.keys(sens).some(k => normPy(k).startsWith("CLIENTE") && verdadePy(sens[k]));',
+     'const comCliente = false;', "mapa: cliente não reserva"),
+    ('return REF_PARA_SETOR_PY[prefixo.toUpperCase()] || "";', 'return "";', "mapa: setor pelo REF some"),
+    ('if(!setor || !tipo || vistos.has(setor + "\\u0000" + tipo)) continue;', 'if(!setor || !tipo) continue;',
+     "tipos de casa duplicados entram"),
+    ('o[0].dups = o.slice(1).map(x => x.id);', 'o[0].dups = [];', "docs: duplicadas somem sem rastro"),
+    ('if(!(t === "" || t === "NAO" || t === "NO")) continue;', '', "docs: fechada pela coluna da obra aparece"),
+    ('if(v.indexOf("🟢") >= 0) return true;', '', "docs: 🟢 não fecha"),
+    ('if(setor === "Departamento de Projetos") resp = PROJETOS_PESSOAS_PY.slice();', '', "docs: responsáveis de Projetos"),
+    ('if(typeof c.sens === "number"){ if(c.sens > 0) sens[c.nome] = c.sens; }', 'if(typeof c.sens === "number"){ sens[c.nome] = c.sens; }',
+     "docs: anexo vazio vira sens 0"),
+    ('const aberta = normPy(geral || "") !== FINALIZADO_POS_PY;', 'const aberta = true;', "pós obra: finalizado conta aberto"),
+    ('if(c.tipo !== "date" || normPy(c.nome).indexOf("CHAMADO") >= 0) continue;', 'if(c.tipo !== "date") continue;',
+     "pós obra: DATA DO CHAMADO vira marcação"),
+    ('marcacoes.sort((x, y) => porCodigoPy(String(x.data), String(y.data)) || x.__i - y.__i);',
+     'marcacoes.sort((x, y) => x.__i - y.__i);', "pós obra: marcações fora da ordem de data"),
+    ('    if(!temCliente) continue;\n', '', "pós obra: obra sem cliente entra"),
+    ('if(k.indexOf("INFORMAC") >= 0 && retorno(k)', 'if(k.indexOf("XINFORMAC") >= 0 && retorno(k)', "pós obra: info do retorno errada"),
+    ('titulo: endereco + (casa === null || casa === undefined ? "" : " CS " + String(casa)),',
+     'titulo: endereco + (casa === null || casa === undefined ? "" : " CS" + String(casa)),', "pós obra: título da casa"),
+    ('const editavel = t => EDITAVEIS_POS_PY.indexOf(t) >= 0 && t !== "title";', 'const editavel = t => EDITAVEIS_POS_PY.indexOf(t) >= 0;',
+     "pós obra: título editável"),
+    ('  if(Array.isArray(v)) return v.length > 0;\n  if(_objPy(v))', '  if(Array.isArray(v)) return true;\n  if(_objPy(v))',
+     "lista vazia é verdade"),
     ('  if(/^\\/api\\/(portal|vendas|base)\\//.test(url.pathname)) return;', '', "sw.js guarda cópia do banco", SW),
 ]
 
@@ -47,7 +90,7 @@ MUTANTES = [
 def rodar(base, nome):
     pathlib.Path(base).mkdir(parents=True, exist_ok=True)   # o pytest não cria o pai do --basetemp
     r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--basetemp",
-                        str(pathlib.Path(base) / nome), "-rfE", TESTE],
+                        str(pathlib.Path(base) / nome), "-rfE", *TESTES],
                        cwd=RAIZ, capture_output=True, text=True, encoding="utf-8", errors="replace")
     saida = r.stdout + r.stderr
     falhas = re.findall(r"^FAILED (\S+)", saida, re.M)
@@ -56,6 +99,7 @@ def rodar(base, nome):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # nomes de mutante com emoji no console do Windows
     base = sys.argv[1] if len(sys.argv) > 1 else None
     if not base:
         raise SystemExit("uso: python tests/mutacao_portal_ler_banco.py <pasta-temporaria>")

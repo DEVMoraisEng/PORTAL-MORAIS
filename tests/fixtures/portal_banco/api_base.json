@@ -1,0 +1,1598 @@
+{
+ "_origem": "Gerado por gerar_base.mjs de bases_notion.json com o código do PORTAL-API (simplificar.js, migrations 0006+0010, base.js montarBase) e o cadastro supabase/portal_base_leitura.sql. Não editar à mão.",
+ "respostas": {
+  "docs": {
+   "ok": true,
+   "apelido": "docs",
+   "total": 5,
+   "ultima_varredura": "2026-12-10T13:04:05.123456+00:00",
+   "esquema": {
+    "SETOR": {
+     "tipo": "select",
+     "opcoes": [
+      "TERRABELA CERRADO",
+      "IPANEMA"
+     ]
+    },
+    "SUBSETOR": {
+     "tipo": "select",
+     "opcoes": [
+      "A"
+     ]
+    },
+    "ENDEREÇO": {
+     "tipo": "title"
+    },
+    "OBRA-AUTO": {
+     "tipo": "relation"
+    },
+    "Nº DE CASAS": {
+     "tipo": "number"
+    },
+    "RESPONSÁVEL": {
+     "tipo": "people"
+    },
+    "IMPLANTAÇÃO": {
+     "tipo": "select",
+     "opcoes": [
+      "OK"
+     ]
+    },
+    "OBSERVAÇÕES": {
+     "tipo": "rich_text"
+    },
+    "OBRA INICIADA?": {
+     "tipo": "checkbox"
+    },
+    "COTA DA EMPRESA": {
+     "tipo": "number"
+    },
+    "OBRA FINALIZADA?": {
+     "tipo": "select",
+     "opcoes": [
+      "SIM",
+      "NÃO"
+     ]
+    },
+    "APROVOU HABITE-SE?": {
+     "tipo": "select",
+     "opcoes": [
+      "SIM",
+      "NÃO"
+     ]
+    },
+    "DATA DAS CERTIDÕES": {
+     "tipo": "date"
+    },
+    "DATA DE INÍCIO DA OBRA": {
+     "tipo": "date"
+    },
+    "DATA DE AQUISIÇÃO DO LOTE": {
+     "tipo": "date"
+    },
+    "DATA DE APROVAÇÃO DO HABITE-SE": {
+     "tipo": "date"
+    }
+   },
+   "ocultas": [
+    {
+     "nome": "ANEXOS",
+     "tipo": "files"
+    },
+    {
+     "nome": "CPF/CNPJ",
+     "tipo": "rich_text"
+    }
+   ],
+   "titulos": {},
+   "paginas": [
+    {
+     "id": "11111111-2222-3333-4444-555555555551",
+     "criado_em": "2026-01-01T00:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "SETOR": "TERRABELA CERRADO",
+      "SUBSETOR": "QUADRA 0",
+      "ENDEREÇO": "TB 18 QD 49 LT 31",
+      "OBRA-AUTO": [
+       "aaaaaaaabbbbccccddddeeeeeeeeeeee"
+      ],
+      "Nº DE CASAS": 2,
+      "RESPONSÁVEL": [
+       {
+        "id": "u-0",
+        "nome": "Fulano"
+       }
+      ],
+      "IMPLANTAÇÃO": "OK",
+      "OBSERVAÇÕES": "obs 1",
+      "OBRA INICIADA?": true,
+      "COTA DA EMPRESA": 0.5,
+      "OBRA FINALIZADA?": "NÃO",
+      "APROVOU HABITE-SE?": "SIM",
+      "DATA DAS CERTIDÕES": null,
+      "DATA DE INÍCIO DA OBRA": {
+       "end": null,
+       "start": "2026-03-01"
+      },
+      "DATA DE AQUISIÇÃO DO LOTE": {
+       "end": null,
+       "start": "2025-11-10T10:00:00.000-03:00"
+      },
+      "DATA DE APROVAÇÃO DO HABITE-SE": {
+       "end": null,
+       "start": "2026-10-01"
+      }
+     },
+     "sens": {
+      "ANEXOS": 1,
+      "CPF/CNPJ": true
+     }
+    },
+    {
+     "id": "21111111-2222-3333-4444-555555555552",
+     "criado_em": "2026-02-01T00:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "SETOR": null,
+      "SUBSETOR": "QUADRA 1",
+      "ENDEREÇO": "IPANEMA Qd 2 Lt 5",
+      "OBRA-AUTO": [],
+      "Nº DE CASAS": null,
+      "RESPONSÁVEL": [],
+      "IMPLANTAÇÃO": null,
+      "OBSERVAÇÕES": "",
+      "OBRA INICIADA?": false,
+      "COTA DA EMPRESA": null,
+      "OBRA FINALIZADA?": null,
+      "APROVOU HABITE-SE?": null,
+      "DATA DAS CERTIDÕES": {
+       "end": null,
+       "start": "2026-02-02"
+      },
+      "DATA DE INÍCIO DA OBRA": null,
+      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE APROVAÇÃO DO HABITE-SE": null
+     },
+     "sens": {
+      "ANEXOS": 0,
+      "CPF/CNPJ": false
+     }
+    },
+    {
+     "id": "31111111-2222-3333-4444-555555555553",
+     "criado_em": "2026-03-01T00:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "SETOR": "IPANEMA",
+      "SUBSETOR": "QUADRA 2",
+      "ENDEREÇO": "",
+      "OBRA-AUTO": [],
+      "Nº DE CASAS": 3,
+      "RESPONSÁVEL": [],
+      "IMPLANTAÇÃO": null,
+      "OBSERVAÇÕES": "sem endereço",
+      "OBRA INICIADA?": true,
+      "COTA DA EMPRESA": 1,
+      "OBRA FINALIZADA?": null,
+      "APROVOU HABITE-SE?": "SIM",
+      "DATA DAS CERTIDÕES": null,
+      "DATA DE INÍCIO DA OBRA": {
+       "end": null,
+       "start": "2026-01-01"
+      },
+      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE APROVAÇÃO DO HABITE-SE": null
+     },
+     "sens": {
+      "ANEXOS": 0,
+      "CPF/CNPJ": false
+     }
+    },
+    {
+     "id": "41111111-2222-3333-4444-555555555554",
+     "criado_em": "2026-04-01T00:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "SETOR": null,
+      "SUBSETOR": "QUADRA 3",
+      "ENDEREÇO": "tb 18 qd 49 lt 31 ",
+      "OBRA-AUTO": [],
+      "Nº DE CASAS": 0,
+      "RESPONSÁVEL": [],
+      "IMPLANTAÇÃO": null,
+      "OBSERVAÇÕES": "",
+      "OBRA INICIADA?": false,
+      "COTA DA EMPRESA": 0,
+      "OBRA FINALIZADA?": "SIM",
+      "APROVOU HABITE-SE?": "NÃO",
+      "DATA DAS CERTIDÕES": null,
+      "DATA DE INÍCIO DA OBRA": null,
+      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE APROVAÇÃO DO HABITE-SE": null
+     },
+     "sens": {
+      "ANEXOS": 0,
+      "CPF/CNPJ": false
+     }
+    },
+    {
+     "id": "51111111-2222-3333-4444-555555555555",
+     "criado_em": "2026-05-01T00:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "SETOR": "ACROPOLE",
+      "SUBSETOR": "QUADRA 4",
+      "ENDEREÇO": "ACRÓPOLE 1",
+      "OBRA-AUTO": [],
+      "Nº DE CASAS": 4,
+      "RESPONSÁVEL": [
+       {
+        "id": "u-0",
+        "nome": "Beltrano"
+       },
+       {
+        "id": "u-1",
+        "nome": "Ciclano"
+       }
+      ],
+      "IMPLANTAÇÃO": "OK",
+      "OBSERVAÇÕES": "",
+      "OBRA INICIADA?": true,
+      "COTA DA EMPRESA": 0,
+      "OBRA FINALIZADA?": "SIM",
+      "APROVOU HABITE-SE?": null,
+      "DATA DAS CERTIDÕES": null,
+      "DATA DE INÍCIO DA OBRA": {
+       "end": null,
+       "start": "2026-05-05"
+      },
+      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE APROVAÇÃO DO HABITE-SE": {
+       "end": null,
+       "start": "2026-06-06"
+      }
+     },
+     "sens": {
+      "ANEXOS": 0,
+      "CPF/CNPJ": false
+     }
+    }
+   ]
+  },
+  "docs_atv": {
+   "ok": true,
+   "apelido": "docs_atv",
+   "total": 6,
+   "ultima_varredura": "2026-12-10T12:00:00+00:00",
+   "esquema": {
+    "NOME": {
+     "tipo": "title"
+    },
+    "OBRA": {
+     "tipo": "relation"
+    },
+    "TIPO": {
+     "tipo": "select",
+     "opcoes": [
+      "AGENDOU HABITE-SE",
+      "APROVOU HABITE",
+      "CERTIDAO DO LOTE",
+      "ALVARA"
+     ]
+    },
+    "VALIDAÇÃO": {
+     "tipo": "formula"
+    },
+    "DATA INICIAL": {
+     "tipo": "date"
+    },
+    "RESPONSÁVEL": {
+     "tipo": "people"
+    },
+    "DATA FINAL PREVISTA": {
+     "tipo": "date"
+    },
+    "ATIVIDADE FINALIZADA": {
+     "tipo": "select",
+     "opcoes": [
+      "SIM",
+      "NÃO"
+     ]
+    }
+   },
+   "ocultas": [],
+   "titulos": {
+    "11111111222233334444555555555551": "TB 18 QD 49 LT 31",
+    "21111111222233334444555555555552": "IPANEMA Qd 2 Lt 5"
+   },
+   "paginas": [
+    {
+     "id": "ad000000-0000-0000-0000-000000000001",
+     "criado_em": "2026-01-02T11:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "NOME": "Agendar habite TB",
+      "OBRA": [
+       "11111111222233334444555555555551"
+      ],
+      "TIPO": "AGENDOU HABITE-SE",
+      "VALIDAÇÃO": "🔴 NÃO",
+      "DATA INICIAL": {
+       "end": null,
+       "start": "2026-11-01"
+      },
+      "RESPONSÁVEL": [
+       {
+        "id": "u2",
+        "nome": "Ana"
+       }
+      ],
+      "DATA FINAL PREVISTA": {
+       "end": null,
+       "start": "2026-12-20"
+      },
+      "ATIVIDADE FINALIZADA": null
+     },
+     "sens": {}
+    },
+    {
+     "id": "ad000000-0000-0000-0000-000000000002",
+     "criado_em": "2026-01-03T12:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "NOME": "Habite aprovado TB",
+      "OBRA": [
+       "11111111222233334444555555555551"
+      ],
+      "TIPO": "APROVOU HABITE",
+      "VALIDAÇÃO": "",
+      "DATA INICIAL": null,
+      "RESPONSÁVEL": [],
+      "DATA FINAL PREVISTA": {
+       "end": null,
+       "start": "2026-12-01"
+      },
+      "ATIVIDADE FINALIZADA": null
+     },
+     "sens": {}
+    },
+    {
+     "id": "ad000000-0000-0000-0000-000000000003",
+     "criado_em": "2026-01-04T13:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "NOME": "Certidão RR",
+      "OBRA": [
+       "21111111222233334444555555555552"
+      ],
+      "TIPO": "CERTIDAO DO LOTE",
+      "VALIDAÇÃO": "",
+      "DATA INICIAL": null,
+      "RESPONSÁVEL": [],
+      "DATA FINAL PREVISTA": {
+       "end": null,
+       "start": "2026-12-05"
+      },
+      "ATIVIDADE FINALIZADA": null
+     },
+     "sens": {}
+    },
+    {
+     "id": "ad000000-0000-0000-0000-000000000004",
+     "criado_em": "2026-01-05T14:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "NOME": "Certidão RR (dup)",
+      "OBRA": [
+       "21111111222233334444555555555552"
+      ],
+      "TIPO": "CERTIDAO DO LOTE",
+      "VALIDAÇÃO": "",
+      "DATA INICIAL": null,
+      "RESPONSÁVEL": [],
+      "DATA FINAL PREVISTA": {
+       "end": null,
+       "start": "2026-12-03"
+      },
+      "ATIVIDADE FINALIZADA": null
+     },
+     "sens": {}
+    },
+    {
+     "id": "ad000000-0000-0000-0000-000000000005",
+     "criado_em": "2026-01-06T15:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "NOME": "Alvará feito",
+      "OBRA": [],
+      "TIPO": "ALVARA",
+      "VALIDAÇÃO": "🟢 SIM",
+      "DATA INICIAL": null,
+      "RESPONSÁVEL": [],
+      "DATA FINAL PREVISTA": null,
+      "ATIVIDADE FINALIZADA": null
+     },
+     "sens": {}
+    },
+    {
+     "id": "ad000000-0000-0000-0000-000000000006",
+     "criado_em": "2026-01-07T16:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "NOME": "Alvará solto",
+      "OBRA": [],
+      "TIPO": "ALVARA",
+      "VALIDAÇÃO": "",
+      "DATA INICIAL": null,
+      "RESPONSÁVEL": [
+       {
+        "id": "u3",
+        "nome": ""
+       }
+      ],
+      "DATA FINAL PREVISTA": null,
+      "ATIVIDADE FINALIZADA": "NÃO"
+     },
+     "sens": {}
+    }
+   ]
+  },
+  "documentos": {
+   "ok": true,
+   "apelido": "documentos",
+   "total": 5,
+   "ultima_varredura": "2026-12-10T13:04:05.123456+00:00",
+   "esquema": {
+    "SETOR": {
+     "tipo": "select",
+     "opcoes": [
+      "TERRABELA CERRADO",
+      "IPANEMA"
+     ]
+    },
+    "SUBSETOR": {
+     "tipo": "select",
+     "opcoes": [
+      "A"
+     ]
+    },
+    "ENDEREÇO": {
+     "tipo": "title"
+    },
+    "OBRA-AUTO": {
+     "tipo": "relation"
+    },
+    "Nº DE CASAS": {
+     "tipo": "number"
+    },
+    "RESPONSÁVEL": {
+     "tipo": "people"
+    },
+    "IMPLANTAÇÃO": {
+     "tipo": "select",
+     "opcoes": [
+      "OK"
+     ]
+    },
+    "OBSERVAÇÕES": {
+     "tipo": "rich_text"
+    },
+    "OBRA INICIADA?": {
+     "tipo": "checkbox"
+    },
+    "COTA DA EMPRESA": {
+     "tipo": "number"
+    },
+    "OBRA FINALIZADA?": {
+     "tipo": "select",
+     "opcoes": [
+      "SIM",
+      "NÃO"
+     ]
+    },
+    "APROVOU HABITE-SE?": {
+     "tipo": "select",
+     "opcoes": [
+      "SIM",
+      "NÃO"
+     ]
+    },
+    "DATA DAS CERTIDÕES": {
+     "tipo": "date"
+    },
+    "DATA DE INÍCIO DA OBRA": {
+     "tipo": "date"
+    },
+    "DATA DE AQUISIÇÃO DO LOTE": {
+     "tipo": "date"
+    },
+    "DATA DE APROVAÇÃO DO HABITE-SE": {
+     "tipo": "date"
+    }
+   },
+   "ocultas": [
+    {
+     "nome": "ANEXOS",
+     "tipo": "files"
+    },
+    {
+     "nome": "CPF/CNPJ",
+     "tipo": "rich_text"
+    }
+   ],
+   "titulos": {},
+   "paginas": [
+    {
+     "id": "11111111-2222-3333-4444-555555555551",
+     "criado_em": "2026-01-01T00:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "SETOR": "TERRABELA CERRADO",
+      "SUBSETOR": "QUADRA 0",
+      "ENDEREÇO": "TB 18 QD 49 LT 31",
+      "OBRA-AUTO": [
+       "aaaaaaaabbbbccccddddeeeeeeeeeeee"
+      ],
+      "Nº DE CASAS": 2,
+      "RESPONSÁVEL": [
+       {
+        "id": "u-0",
+        "nome": "Fulano"
+       }
+      ],
+      "IMPLANTAÇÃO": "OK",
+      "OBSERVAÇÕES": "obs 1",
+      "OBRA INICIADA?": true,
+      "COTA DA EMPRESA": 0.5,
+      "OBRA FINALIZADA?": "NÃO",
+      "APROVOU HABITE-SE?": "SIM",
+      "DATA DAS CERTIDÕES": null,
+      "DATA DE INÍCIO DA OBRA": {
+       "end": null,
+       "start": "2026-03-01"
+      },
+      "DATA DE AQUISIÇÃO DO LOTE": {
+       "end": null,
+       "start": "2025-11-10T10:00:00.000-03:00"
+      },
+      "DATA DE APROVAÇÃO DO HABITE-SE": {
+       "end": null,
+       "start": "2026-10-01"
+      }
+     },
+     "sens": {
+      "ANEXOS": 1,
+      "CPF/CNPJ": true
+     }
+    },
+    {
+     "id": "21111111-2222-3333-4444-555555555552",
+     "criado_em": "2026-02-01T00:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "SETOR": null,
+      "SUBSETOR": "QUADRA 1",
+      "ENDEREÇO": "IPANEMA Qd 2 Lt 5",
+      "OBRA-AUTO": [],
+      "Nº DE CASAS": null,
+      "RESPONSÁVEL": [],
+      "IMPLANTAÇÃO": null,
+      "OBSERVAÇÕES": "",
+      "OBRA INICIADA?": false,
+      "COTA DA EMPRESA": null,
+      "OBRA FINALIZADA?": null,
+      "APROVOU HABITE-SE?": null,
+      "DATA DAS CERTIDÕES": {
+       "end": null,
+       "start": "2026-02-02"
+      },
+      "DATA DE INÍCIO DA OBRA": null,
+      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE APROVAÇÃO DO HABITE-SE": null
+     },
+     "sens": {
+      "ANEXOS": 0,
+      "CPF/CNPJ": false
+     }
+    },
+    {
+     "id": "31111111-2222-3333-4444-555555555553",
+     "criado_em": "2026-03-01T00:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "SETOR": "IPANEMA",
+      "SUBSETOR": "QUADRA 2",
+      "ENDEREÇO": "",
+      "OBRA-AUTO": [],
+      "Nº DE CASAS": 3,
+      "RESPONSÁVEL": [],
+      "IMPLANTAÇÃO": null,
+      "OBSERVAÇÕES": "sem endereço",
+      "OBRA INICIADA?": true,
+      "COTA DA EMPRESA": 1,
+      "OBRA FINALIZADA?": null,
+      "APROVOU HABITE-SE?": "SIM",
+      "DATA DAS CERTIDÕES": null,
+      "DATA DE INÍCIO DA OBRA": {
+       "end": null,
+       "start": "2026-01-01"
+      },
+      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE APROVAÇÃO DO HABITE-SE": null
+     },
+     "sens": {
+      "ANEXOS": 0,
+      "CPF/CNPJ": false
+     }
+    },
+    {
+     "id": "41111111-2222-3333-4444-555555555554",
+     "criado_em": "2026-04-01T00:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "SETOR": null,
+      "SUBSETOR": "QUADRA 3",
+      "ENDEREÇO": "tb 18 qd 49 lt 31 ",
+      "OBRA-AUTO": [],
+      "Nº DE CASAS": 0,
+      "RESPONSÁVEL": [],
+      "IMPLANTAÇÃO": null,
+      "OBSERVAÇÕES": "",
+      "OBRA INICIADA?": false,
+      "COTA DA EMPRESA": 0,
+      "OBRA FINALIZADA?": "SIM",
+      "APROVOU HABITE-SE?": "NÃO",
+      "DATA DAS CERTIDÕES": null,
+      "DATA DE INÍCIO DA OBRA": null,
+      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE APROVAÇÃO DO HABITE-SE": null
+     },
+     "sens": {
+      "ANEXOS": 0,
+      "CPF/CNPJ": false
+     }
+    },
+    {
+     "id": "51111111-2222-3333-4444-555555555555",
+     "criado_em": "2026-05-01T00:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "SETOR": "ACROPOLE",
+      "SUBSETOR": "QUADRA 4",
+      "ENDEREÇO": "ACRÓPOLE 1",
+      "OBRA-AUTO": [],
+      "Nº DE CASAS": 4,
+      "RESPONSÁVEL": [
+       {
+        "id": "u-0",
+        "nome": "Beltrano"
+       },
+       {
+        "id": "u-1",
+        "nome": "Ciclano"
+       }
+      ],
+      "IMPLANTAÇÃO": "OK",
+      "OBSERVAÇÕES": "",
+      "OBRA INICIADA?": true,
+      "COTA DA EMPRESA": 0,
+      "OBRA FINALIZADA?": "SIM",
+      "APROVOU HABITE-SE?": null,
+      "DATA DAS CERTIDÕES": null,
+      "DATA DE INÍCIO DA OBRA": {
+       "end": null,
+       "start": "2026-05-05"
+      },
+      "DATA DE AQUISIÇÃO DO LOTE": null,
+      "DATA DE APROVAÇÃO DO HABITE-SE": {
+       "end": null,
+       "start": "2026-06-06"
+      }
+     },
+     "sens": {
+      "ANEXOS": 0,
+      "CPF/CNPJ": false
+     }
+    }
+   ]
+  },
+  "ligacoes": {
+   "ok": true,
+   "apelido": "ligacoes",
+   "total": 3,
+   "ultima_varredura": "2026-12-10T13:04:05.123456+00:00",
+   "esquema": {
+    "UC": {
+     "tipo": "rich_text"
+    },
+    "NOME": {
+     "tipo": "title"
+    },
+    "PRONTO": {
+     "tipo": "checkbox"
+    },
+    "STATUS": {
+     "tipo": "status",
+     "opcoes": [
+      "PEDIDO",
+      "LIGADO"
+     ]
+    },
+    "Vínculo Obra": {
+     "tipo": "relation"
+    },
+    "DATA LIGAÇÃO": {
+     "tipo": "date"
+    },
+    "CONCESSIONÁRIA": {
+     "tipo": "select",
+     "opcoes": [
+      "EQUATORIAL",
+      "SANEAGO"
+     ]
+    }
+   },
+   "ocultas": [
+    {
+     "nome": "CPF/CNPJ",
+     "tipo": "rich_text"
+    },
+    {
+     "nome": "NF MEDIDOR",
+     "tipo": "files"
+    },
+    {
+     "nome": "TELEFONE",
+     "tipo": "phone_number"
+    }
+   ],
+   "titulos": {
+    "11111111222233334444555555555551": "TB 18 QD 49 LT 31",
+    "21111111222233334444555555555552": "IPANEMA Qd 2 Lt 5"
+   },
+   "paginas": [
+    {
+     "id": "11000000-0000-0000-0000-000000000001",
+     "criado_em": "2026-01-02T11:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "UC": "123",
+      "NOME": "TB 18 QD 49 LT 31 CS 1",
+      "PRONTO": true,
+      "STATUS": "LIGADO",
+      "Vínculo Obra": [
+       "11111111222233334444555555555551"
+      ],
+      "DATA LIGAÇÃO": {
+       "end": null,
+       "start": "2026-11-01"
+      },
+      "CONCESSIONÁRIA": "EQUATORIAL"
+     },
+     "sens": {
+      "CPF/CNPJ": true,
+      "TELEFONE": false,
+      "NF MEDIDOR": 1
+     }
+    },
+    {
+     "id": "11000000-0000-0000-0000-000000000002",
+     "criado_em": "2026-01-03T12:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "UC": "",
+      "NOME": "",
+      "PRONTO": false,
+      "STATUS": null,
+      "Vínculo Obra": [
+       "21111111222233334444555555555552"
+      ],
+      "DATA LIGAÇÃO": null,
+      "CONCESSIONÁRIA": "SANEAGO"
+     },
+     "sens": {
+      "CPF/CNPJ": false,
+      "TELEFONE": true,
+      "NF MEDIDOR": 0
+     }
+    },
+    {
+     "id": "11000000-0000-0000-0000-000000000003",
+     "criado_em": "2026-01-04T13:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "UC": "x",
+      "NOME": "",
+      "PRONTO": false,
+      "STATUS": null,
+      "Vínculo Obra": [],
+      "DATA LIGAÇÃO": null,
+      "CONCESSIONÁRIA": null
+     },
+     "sens": {
+      "CPF/CNPJ": false,
+      "TELEFONE": false,
+      "NF MEDIDOR": 0
+     }
+    }
+   ]
+  },
+  "pos_obra": {
+   "ok": true,
+   "apelido": "pos_obra",
+   "total": 4,
+   "ultima_varredura": "2026-12-10T13:04:05.123456+00:00",
+   "esquema": {
+    "OBS": {
+     "tipo": "rich_text"
+    },
+    "CASA": {
+     "tipo": "number"
+    },
+    "FOTOS": {
+     "tipo": "files"
+    },
+    "SETOR": {
+     "tipo": "select",
+     "opcoes": [
+      "RAVENA",
+      "IPANEMA"
+     ]
+    },
+    "ÁGIO": {
+     "tipo": "select",
+     "opcoes": [
+      "SIM",
+      "NÃO"
+     ]
+    },
+    "CIDADE": {
+     "tipo": "formula"
+    },
+    "ENDEREÇO": {
+     "tipo": "title"
+    },
+    "HORÁRIO FLEXÍVEL": {
+     "tipo": "select",
+     "opcoes": [
+      "SIM",
+      "NÃO"
+     ]
+    },
+    "DATA DE ASSINATURA DO CONTRATO": {
+     "tipo": "date"
+    }
+   },
+   "ocultas": [
+    {
+     "nome": "CLIENTES",
+     "tipo": "rich_text"
+    },
+    {
+     "nome": "TELEFONE",
+     "tipo": "phone_number"
+    }
+   ],
+   "titulos": {},
+   "paginas": [
+    {
+     "id": "50000000-0000-0000-0000-000000000001",
+     "criado_em": "2026-01-02T11:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "OBS": "obs",
+      "CASA": 2,
+      "FOTOS": [
+       {
+        "url": "https://ex.invalid/a.jpg",
+        "nome": "a.jpg"
+       },
+       {
+        "url": "https://ex.invalid/b.jpg",
+        "nome": "b.jpg"
+       }
+      ],
+      "SETOR": "RAVENA",
+      "ÁGIO": null,
+      "CIDADE": "Goiânia ",
+      "ENDEREÇO": "TB 18 QD 49 LT 31",
+      "HORÁRIO FLEXÍVEL": "SIM",
+      "DATA DE ASSINATURA DO CONTRATO": {
+       "end": null,
+       "start": "2026-05-01"
+      }
+     },
+     "sens": {
+      "CLIENTES": true,
+      "TELEFONE": true
+     }
+    },
+    {
+     "id": "50000000-0000-0000-0000-000000000002",
+     "criado_em": "2026-01-03T12:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "OBS": "",
+      "CASA": null,
+      "FOTOS": [],
+      "SETOR": "IPANEMA",
+      "ÁGIO": "SIM",
+      "CIDADE": "",
+      "ENDEREÇO": "RR 02 QD 01 LT 23",
+      "HORÁRIO FLEXÍVEL": null,
+      "DATA DE ASSINATURA DO CONTRATO": null
+     },
+     "sens": {
+      "CLIENTES": true,
+      "TELEFONE": false
+     }
+    },
+    {
+     "id": "50000000-0000-0000-0000-000000000003",
+     "criado_em": "2026-01-04T13:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "OBS": "",
+      "CASA": 1,
+      "FOTOS": [],
+      "SETOR": null,
+      "ÁGIO": null,
+      "CIDADE": "",
+      "ENDEREÇO": "SEM CLIENTE",
+      "HORÁRIO FLEXÍVEL": null,
+      "DATA DE ASSINATURA DO CONTRATO": null
+     },
+     "sens": {
+      "CLIENTES": false,
+      "TELEFONE": false
+     }
+    },
+    {
+     "id": "50000000-0000-0000-0000-000000000004",
+     "criado_em": "2026-01-05T14:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "OBS": "",
+      "CASA": 1,
+      "FOTOS": [],
+      "SETOR": null,
+      "ÁGIO": null,
+      "CIDADE": "Trindade",
+      "ENDEREÇO": "AB 01",
+      "HORÁRIO FLEXÍVEL": "NÃO",
+      "DATA DE ASSINATURA DO CONTRATO": {
+       "end": null,
+       "start": "2026-06-01"
+      }
+     },
+     "sens": {
+      "CLIENTES": true,
+      "TELEFONE": false
+     }
+    }
+   ]
+  },
+  "pos_obra_atv": {
+   "ok": true,
+   "apelido": "pos_obra_atv",
+   "total": 5,
+   "ultima_varredura": "2026-12-10T12:30:00.5+00:00",
+   "esquema": {
+    "NOME": {
+     "tipo": "title"
+    },
+    "CUSTO": {
+     "tipo": "rollup"
+    },
+    "ANEXOS": {
+     "tipo": "files"
+    },
+    "SERVIÇO": {
+     "tipo": "multi_select",
+     "opcoes": [
+      "PINTURA",
+      "HIDRÁULICA"
+     ]
+    },
+    "PÓS OBRA": {
+     "tipo": "relation"
+    },
+    "RESPONSÁVEL": {
+     "tipo": "select",
+     "opcoes": [
+      "JOÃO",
+      "MARIA"
+     ]
+    },
+    "DATA DO CHAMADO": {
+     "tipo": "date"
+    },
+    "STATUS MATERIAL": {
+     "tipo": "select",
+     "opcoes": [
+      "OK",
+      "FALTA"
+     ]
+    },
+    "ANDAMENTO RETORNO 1": {
+     "tipo": "select",
+     "opcoes": [
+      "AGENDADO",
+      "SERVIÇO FINALIZADO",
+      "CLIENTE AUSENTE",
+      "PRESTADOR NÃO COMPARECEU"
+     ]
+    },
+    "DATA REMARCAÇÃO 1": {
+     "tipo": "date"
+    },
+    "ANDAMENTO DO SERVIÇO": {
+     "tipo": "select",
+     "opcoes": [
+      "AGENDADO",
+      "SERVIÇO FINALIZADO",
+      "CLIENTE AUSENTE",
+      "PRESTADOR NÃO COMPARECEU"
+     ]
+    },
+    "INFORMAÇÕES SERVIÇO": {
+     "tipo": "rich_text"
+    },
+    "INFORMAÇÕES RETORNO 1": {
+     "tipo": "rich_text"
+    },
+    "DATA AGENDAMENTO SERVIÇO": {
+     "tipo": "date"
+    },
+    "ANDAMENTO DA SOLICITAÇÃO": {
+     "tipo": "select",
+     "opcoes": [
+      "ABERTO",
+      "SERVIÇO FINALIZADO"
+     ]
+    }
+   },
+   "ocultas": [],
+   "titulos": {
+    "50000000000000000000000000000001": "TB 18 QD 49 LT 31",
+    "50000000000000000000000000000002": "RR 02 QD 01 LT 23"
+   },
+   "paginas": [
+    {
+     "id": "5a000000-0000-0000-0000-000000000001",
+     "criado_em": "2026-01-02T11:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "NOME": "TB 18 CS 2 - pintura",
+      "CUSTO": 100,
+      "ANEXOS": [
+       {
+        "url": "https://ex.invalid/foto.jpg",
+        "nome": "foto.jpg"
+       }
+      ],
+      "SERVIÇO": [
+       "PINTURA"
+      ],
+      "PÓS OBRA": [
+       "50000000000000000000000000000001"
+      ],
+      "RESPONSÁVEL": "JOÃO",
+      "DATA DO CHAMADO": {
+       "end": null,
+       "start": "2026-11-01"
+      },
+      "STATUS MATERIAL": "OK",
+      "ANDAMENTO RETORNO 1": "CLIENTE AUSENTE",
+      "DATA REMARCAÇÃO 1": {
+       "end": null,
+       "start": "2026-11-20"
+      },
+      "ANDAMENTO DO SERVIÇO": "AGENDADO",
+      "INFORMAÇÕES SERVIÇO": "pintar sala",
+      "INFORMAÇÕES RETORNO 1": "voltar",
+      "DATA AGENDAMENTO SERVIÇO": {
+       "end": null,
+       "start": "2026-11-10"
+      },
+      "ANDAMENTO DA SOLICITAÇÃO": "ABERTO"
+     },
+     "sens": {}
+    },
+    {
+     "id": "5a000000-0000-0000-0000-000000000002",
+     "criado_em": "2026-01-03T12:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "NOME": "TB 18 CS 2 - hidráulica",
+      "CUSTO": null,
+      "ANEXOS": [],
+      "SERVIÇO": [
+       "HIDRÁULICA"
+      ],
+      "PÓS OBRA": [
+       "50000000000000000000000000000001"
+      ],
+      "RESPONSÁVEL": "MARIA",
+      "DATA DO CHAMADO": {
+       "end": null,
+       "start": "2026-10-01"
+      },
+      "STATUS MATERIAL": null,
+      "ANDAMENTO RETORNO 1": null,
+      "DATA REMARCAÇÃO 1": null,
+      "ANDAMENTO DO SERVIÇO": "SERVIÇO FINALIZADO",
+      "INFORMAÇÕES SERVIÇO": "",
+      "INFORMAÇÕES RETORNO 1": "",
+      "DATA AGENDAMENTO SERVIÇO": {
+       "end": null,
+       "start": "2026-10-05"
+      },
+      "ANDAMENTO DA SOLICITAÇÃO": "SERVIÇO FINALIZADO"
+     },
+     "sens": {}
+    },
+    {
+     "id": "5a000000-0000-0000-0000-000000000003",
+     "criado_em": "2026-01-04T13:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "NOME": "RR 02 - incompleto",
+      "CUSTO": null,
+      "ANEXOS": [],
+      "SERVIÇO": [],
+      "PÓS OBRA": [
+       "50000000000000000000000000000002"
+      ],
+      "RESPONSÁVEL": null,
+      "DATA DO CHAMADO": {
+       "end": null,
+       "start": "2026-11-15"
+      },
+      "STATUS MATERIAL": null,
+      "ANDAMENTO RETORNO 1": null,
+      "DATA REMARCAÇÃO 1": null,
+      "ANDAMENTO DO SERVIÇO": null,
+      "INFORMAÇÕES SERVIÇO": "",
+      "INFORMAÇÕES RETORNO 1": "",
+      "DATA AGENDAMENTO SERVIÇO": null,
+      "ANDAMENTO DA SOLICITAÇÃO": "ABERTO"
+     },
+     "sens": {}
+    },
+    {
+     "id": "5a000000-0000-0000-0000-000000000004",
+     "criado_em": "2026-01-05T14:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "NOME": "Solto",
+      "CUSTO": null,
+      "ANEXOS": [],
+      "SERVIÇO": [
+       "PINTURA"
+      ],
+      "PÓS OBRA": [],
+      "RESPONSÁVEL": "JOÃO",
+      "DATA DO CHAMADO": null,
+      "STATUS MATERIAL": "FALTA",
+      "ANDAMENTO RETORNO 1": null,
+      "DATA REMARCAÇÃO 1": null,
+      "ANDAMENTO DO SERVIÇO": null,
+      "INFORMAÇÕES SERVIÇO": "x",
+      "INFORMAÇÕES RETORNO 1": "",
+      "DATA AGENDAMENTO SERVIÇO": {
+       "end": null,
+       "start": "2026-12-01"
+      },
+      "ANDAMENTO DA SOLICITAÇÃO": "ABERTO"
+     },
+     "sens": {}
+    },
+    {
+     "id": "5a000000-0000-0000-0000-000000000006",
+     "criado_em": "2026-01-07T16:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "NOME": "TB 18 CS 2 - sem serviço",
+      "CUSTO": null,
+      "ANEXOS": [],
+      "SERVIÇO": [],
+      "PÓS OBRA": [
+       "50000000000000000000000000000001"
+      ],
+      "RESPONSÁVEL": "MARIA",
+      "DATA DO CHAMADO": null,
+      "STATUS MATERIAL": "OK",
+      "ANDAMENTO RETORNO 1": null,
+      "DATA REMARCAÇÃO 1": null,
+      "ANDAMENTO DO SERVIÇO": null,
+      "INFORMAÇÕES SERVIÇO": "",
+      "INFORMAÇÕES RETORNO 1": "",
+      "DATA AGENDAMENTO SERVIÇO": null,
+      "ANDAMENTO DA SOLICITAÇÃO": "ABERTO"
+     },
+     "sens": {}
+    }
+   ]
+  },
+  "tipos_casa": {
+   "ok": true,
+   "apelido": "tipos_casa",
+   "total": 4,
+   "ultima_varredura": "2026-12-10T13:04:05.123456+00:00",
+   "esquema": {
+    "NOME": {
+     "tipo": "title"
+    },
+    "TIPO": {
+     "tipo": "rich_text"
+    },
+    "FOTOS": {
+     "tipo": "url"
+    },
+    "SETOR": {
+     "tipo": "select",
+     "opcoes": [
+      "RAVENA",
+      "IPANEMA"
+     ]
+    },
+    "LAYOUT": {
+     "tipo": "url"
+    },
+    "CASA MODELO": {
+     "tipo": "relation"
+    }
+   },
+   "ocultas": [],
+   "titulos": {
+    "be000000000000000000000000000001": "TB1"
+   },
+   "paginas": [
+    {
+     "id": "7c000000-0000-0000-0000-000000000001",
+     "criado_em": "2026-01-02T11:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "NOME": "RAVENA T1",
+      "TIPO": " TIPO 1 ",
+      "FOTOS": null,
+      "SETOR": "RAVENA",
+      "LAYOUT": "https://ex.invalid/l1",
+      "CASA MODELO": [
+       "be000000000000000000000000000001"
+      ]
+     },
+     "sens": {}
+    },
+    {
+     "id": "7c000000-0000-0000-0000-000000000002",
+     "criado_em": "2026-01-03T12:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "NOME": "dup",
+      "TIPO": "TIPO 1",
+      "FOTOS": "y",
+      "SETOR": "RAVENA",
+      "LAYOUT": "x",
+      "CASA MODELO": []
+     },
+     "sens": {}
+    },
+    {
+     "id": "7c000000-0000-0000-0000-000000000003",
+     "criado_em": "2026-01-04T13:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "NOME": "IP T2",
+      "TIPO": "TIPO 2",
+      "FOTOS": "https://ex.invalid/f2",
+      "SETOR": "IPANEMA",
+      "LAYOUT": null,
+      "CASA MODELO": []
+     },
+     "sens": {}
+    },
+    {
+     "id": "7c000000-0000-0000-0000-000000000004",
+     "criado_em": "2026-01-05T14:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "NOME": "sem setor",
+      "TIPO": "TIPO 3",
+      "FOTOS": null,
+      "SETOR": null,
+      "LAYOUT": null,
+      "CASA MODELO": []
+     },
+     "sens": {}
+    }
+   ]
+  },
+  "vendas": {
+   "ok": true,
+   "apelido": "vendas",
+   "total": 4,
+   "ultima_varredura": "2026-12-10T13:04:05.123456+00:00",
+   "esquema": {
+    "REF": {
+     "tipo": "title"
+    },
+    "CASA": {
+     "tipo": "number"
+    },
+    "TAGS": {
+     "tipo": "multi_select",
+     "opcoes": [
+      "A",
+      "B"
+     ]
+    },
+    "TIPO": {
+     "tipo": "select",
+     "opcoes": [
+      "TIPO 1",
+      "TIPO 2"
+     ]
+    },
+    "FOTOS": {
+     "tipo": "url"
+    },
+    "SETOR": {
+     "tipo": "select",
+     "opcoes": [
+      "RAVENA",
+      "IPANEMA"
+     ]
+    },
+    "LAYOUT": {
+     "tipo": "url"
+    },
+    "MODELO?": {
+     "tipo": "select",
+     "opcoes": [
+      "SIM",
+      "NÃO"
+     ]
+    },
+    "CORRETOR": {
+     "tipo": "people"
+    },
+    "CONFERIDO": {
+     "tipo": "checkbox"
+    },
+    "ENDEREÇO": {
+     "tipo": "rich_text"
+    },
+    "OBRA-AUTO": {
+     "tipo": "relation"
+    },
+    "RESERVADA": {
+     "tipo": "select",
+     "opcoes": [
+      "SIM",
+      "NÃO"
+     ]
+    },
+    "AVALIAÇÃO": {
+     "tipo": "number"
+    },
+    "LOCALIZAÇÃO": {
+     "tipo": "url"
+    },
+    "VALOR NA MÃO": {
+     "tipo": "number"
+    },
+    "DATA DA RESERVA": {
+     "tipo": "date"
+    },
+    "TELEFONE CORRETOR": {
+     "tipo": "phone_number"
+    },
+    "ARMAZENOU CONTRATO COMPRA E VENDA?": {
+     "tipo": "select",
+     "opcoes": [
+      "SIM",
+      "NÃO",
+      "ÁGIO"
+     ]
+    },
+    "ENTEGOU A CASA E PEGOU TERMO DE ENTREGA?": {
+     "tipo": "select",
+     "opcoes": [
+      "SIM",
+      "NÃO"
+     ]
+    },
+    "VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)": {
+     "tipo": "number"
+    }
+   },
+   "ocultas": [
+    {
+     "nome": "CLIENTES",
+     "tipo": "rich_text"
+    },
+    {
+     "nome": "CONTRATO",
+     "tipo": "files"
+    },
+    {
+     "nome": "CPF",
+     "tipo": "rich_text"
+    },
+    {
+     "nome": "ESTADO CIVIL",
+     "tipo": "select"
+    }
+   ],
+   "titulos": {
+    "11111111222233334444555555555551": "TB 18 QD 49 LT 31",
+    "21111111222233334444555555555552": "IPANEMA Qd 2 Lt 5"
+   },
+   "paginas": [
+    {
+     "id": "be000000-0000-0000-0000-000000000001",
+     "criado_em": "2026-01-02T11:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "REF": "TB1",
+      "CASA": 1,
+      "TAGS": [
+       "A"
+      ],
+      "TIPO": "TIPO 1",
+      "FOTOS": "https://ex.invalid/f",
+      "SETOR": "RAVENA",
+      "LAYOUT": null,
+      "MODELO?": "SIM",
+      "CORRETOR": [
+       {
+        "id": "u1",
+        "nome": "Corretor A"
+       }
+      ],
+      "CONFERIDO": true,
+      "ENDEREÇO": "TB 18 QD 49 LT 31",
+      "OBRA-AUTO": [
+       "11111111222233334444555555555551"
+      ],
+      "RESERVADA": null,
+      "AVALIAÇÃO": 300000,
+      "OBRA ANTIGA": [],
+      "LOCALIZAÇÃO": null,
+      "VALOR NA MÃO": 10000,
+      "DATA DA RESERVA": null,
+      "TELEFONE CORRETOR": "62 0000-0000",
+      "ARMAZENOU CONTRATO COMPRA E VENDA?": "SIM",
+      "ENTEGOU A CASA E PEGOU TERMO DE ENTREGA?": null,
+      "VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)": 310000
+     },
+     "sens": {
+      "CPF": true,
+      "CLIENTES": true,
+      "CONTRATO": 2,
+      "ESTADO CIVIL": true
+     }
+    },
+    {
+     "id": "be000000-0000-0000-0000-000000000002",
+     "criado_em": "2026-01-03T12:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "REF": "RR2",
+      "CASA": 2,
+      "TAGS": [],
+      "TIPO": "TIPO 2",
+      "FOTOS": null,
+      "SETOR": null,
+      "LAYOUT": "https://ex.invalid/l",
+      "MODELO?": null,
+      "CORRETOR": [],
+      "CONFERIDO": false,
+      "ENDEREÇO": "RR 02 QD 01 LT 23",
+      "OBRA-AUTO": [
+       "21111111222233334444555555555552",
+       "aaaaaaaabbbbccccddddeeeeeeeeeeee"
+      ],
+      "RESERVADA": null,
+      "AVALIAÇÃO": null,
+      "OBRA ANTIGA": [],
+      "LOCALIZAÇÃO": null,
+      "VALOR NA MÃO": null,
+      "DATA DA RESERVA": null,
+      "TELEFONE CORRETOR": null,
+      "ARMAZENOU CONTRATO COMPRA E VENDA?": null,
+      "ENTEGOU A CASA E PEGOU TERMO DE ENTREGA?": null,
+      "VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)": null
+     },
+     "sens": {
+      "CPF": false,
+      "CLIENTES": true,
+      "CONTRATO": 0,
+      "ESTADO CIVIL": false
+     }
+    },
+    {
+     "id": "be000000-0000-0000-0000-000000000003",
+     "criado_em": "2026-01-04T13:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "REF": "I3",
+      "CASA": 1,
+      "TAGS": [],
+      "TIPO": null,
+      "FOTOS": null,
+      "SETOR": "IPANEMA",
+      "LAYOUT": null,
+      "MODELO?": null,
+      "CORRETOR": [],
+      "CONFERIDO": false,
+      "ENDEREÇO": "IP 03",
+      "OBRA-AUTO": [],
+      "RESERVADA": "SIM",
+      "AVALIAÇÃO": null,
+      "OBRA ANTIGA": [],
+      "LOCALIZAÇÃO": "https://ex.invalid/m",
+      "VALOR NA MÃO": null,
+      "DATA DA RESERVA": {
+       "end": null,
+       "start": "2026-12-09T15:00:00.000-03:00"
+      },
+      "TELEFONE CORRETOR": null,
+      "ARMAZENOU CONTRATO COMPRA E VENDA?": "NÃO",
+      "ENTEGOU A CASA E PEGOU TERMO DE ENTREGA?": "NÃO",
+      "VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)": null
+     },
+     "sens": {
+      "CPF": false,
+      "CLIENTES": false,
+      "CONTRATO": 0,
+      "ESTADO CIVIL": false
+     }
+    },
+    {
+     "id": "be000000-0000-0000-0000-000000000004",
+     "criado_em": "2026-01-05T14:00:00+00:00",
+     "editado_em": "2026-12-10T10:00:00+00:00",
+     "props": {
+      "REF": "J4",
+      "CASA": 1,
+      "TAGS": [
+       "A",
+       "B"
+      ],
+      "TIPO": null,
+      "FOTOS": null,
+      "SETOR": null,
+      "LAYOUT": null,
+      "MODELO?": null,
+      "CORRETOR": [],
+      "CONFERIDO": false,
+      "ENDEREÇO": "JB 04",
+      "OBRA-AUTO": [],
+      "RESERVADA": null,
+      "AVALIAÇÃO": null,
+      "OBRA ANTIGA": [
+       "cccccccc000040008000000000000001"
+      ],
+      "LOCALIZAÇÃO": null,
+      "VALOR NA MÃO": null,
+      "DATA DA RESERVA": null,
+      "TELEFONE CORRETOR": null,
+      "ARMAZENOU CONTRATO COMPRA E VENDA?": "ÁGIO",
+      "ENTEGOU A CASA E PEGOU TERMO DE ENTREGA?": null,
+      "VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)": null
+     },
+     "sens": {
+      "CPF": false,
+      "CLIENTES": true,
+      "CONTRATO": 0,
+      "ESTADO CIVIL": false
+     }
+    }
+   ]
+  }
+ }
+}
