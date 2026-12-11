@@ -189,11 +189,16 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "posObraRetornoExcluir", "posObraAtvExcluir", "posObraUpdate", "obraAtvUpdate", "obraEndValidar",
         "ligCriar", "posObraServicoNovo", "opStatus", "docBaixa", "atvMinhas", "atvOutras", "atvEquipe", "atvDelta",
         "atvUpdate", "atvCriar", "atvOp", "docAnexar", "posObraAnexar", "ligAnexar",
+        "atvAbrir", "atvComentarios", "atvComentarioNovo", "atvComentarioExcluir", "atvAnexoUrl",
+        "blocos", "blocoUpdate", "blocoNovo", "blocoExcluir", "blocoMover", "blocoAnexar", "blocoAnexarUrl", "blocoAnexarDoSupa",
+        "atvAlertas", "atvMural", "atvMuralCheck", "ckLista", "ckCriar", "ckMarcar", "ckExcluir",
+        "atvModelos", "atvModeloUpdate", "atvModeloExcluir", "atvModeloCriar", "aniversariantes", "atvLote", "ligVendaUpdate", "procLista", "procLote", "procCriar", "procUpdate",
         # 0020 (Correções de Projeto e Logins) e 0021 (Analista de Projetos)
         "corrVersao", "corrLista", "corrEnviarPreparar", "corrEnviar", "corrCancelar", "corrRefazer", "corrOk",
         "corrExcluir", "loginsLista", "loginSalvar", "loginSenha",
         "analistaVersao", "analistaRegras", "analistaLer", "analistaLaudo", "analistaRetorno", "analistaPropostas",
-        "analistaDecidir", "analistaEnviarPreparar", "analistaEnviar", "analistaTarefa", "analistaCancelar"])
+        "analistaDecidir", "analistaEnviarPreparar", "analistaEnviar", "analistaTarefa", "analistaCancelar",
+        "analistaAprendidas", "analistaDesfazer"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"
@@ -367,3 +372,109 @@ def test_anexo_reenviado_depois_da_destroca_pergunta_ao_novo_antes_de_anexar_de_
                                    "/api/acao/atvOp": [200, {"ok": False, "erro": "USAR_ANTIGO", "usarAntigo": True}],
                                    "https://script.google.com/": [200, AS_OK]})
     assert r["saidas"] == [AS_OK]
+
+
+# ---- abrir atividade e comentários (0024): ligado vai ao novo; o comentário retomado depois da destroca pergunta antes ----
+@pytest.mark.skipif(not NODE, reason="node ausente")
+@pytest.mark.parametrize("ped", [
+    {"action": "atvComentarioNovo", "pageId": "abc", "texto": "oi", "opId": "m1", "retomada": True},
+    {"action": "blocoAnexarDoSupa", "pageId": "abc", "arquivos": [{"nome": "a", "caminho": "notion/up/abc/a"}], "opId": "m1"},
+])
+def test_comentario_retomado_depois_da_destroca_pergunta_ao_novo_antes_de_comentar_de_novo(ped):
+    feito = {"ok": True, "pageId": "abc", "id": "s9"}
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                   "/api/acao/atvOp": [200, {"ok": True, "achado": True, "resultado": feito, "andando": False}],
+                                   "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [feito] and _so_apps_script(r) == []
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                   "/api/acao/atvOp": [200, {"ok": True, "achado": False, "resultado": None, "andando": True}],
+                                   "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [{"ok": False, "erro": "EM_ANDAMENTO"}] and _so_apps_script(r) == []
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}],
+                                   "/api/acao/atvOp": [200, {"ok": False, "erro": "USAR_ANTIGO", "usarAntigo": True}],
+                                   "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [AS_OK]
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_abrir_atividade_ligada_vai_ao_novo_e_desligada_ao_apps_script():
+    ped = {"action": "atvAbrir", "pageId": "abc"}
+    aberta = {"ok": True, "pageId": "abc", "atividade": {"id": "abc"}, "podeEditar": True, "comentarios": [], "conteudo": {"blocos": []}}
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": ["atvAbrir"]}],
+                                   "/api/acao/atvAbrir": [200, aberta], "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [aberta] and _so_apps_script(r) == []
+    r = _rodar(NOVO, [dict(ped)], {"/api/acoes/ligadas": [200, {"ok": True, "acoes": []}], "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [AS_OK]
+
+
+# ---- arquivo da VENDAS (upload_) pelo /api/upload: direto ao Storage; desligado = Apps Script como hoje ----
+UP = {"action": "upload", "pageId": "abc", "prop": "CONTRATO", "filename": "c.pdf", "mimeType": "application/pdf", "dataBase64": "JVBERg=="}
+UP_INI = {"ok": True, "upload_id": "00000000-0000-4000-8000-000000000001", "url": "https://sb/storage/v1/object/upload/sign/anexos/x?token=u", "metodo": "PUT"}
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_upload_da_vendas_vai_direto_ao_storage_no_endereco_novo():
+    r = _rodar(NOVO, [dict(UP)], {"/api/upload/iniciar": [200, UP_INI], "https://sb/": [200, {}],
+                                  "/api/upload/concluir": [200, {"ok": True, "enfileirado": True, "nome": "c.pdf", "arquivo_id": 1}],
+                                  "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [{"ok": True, "nome": "c.pdf"}] and _so_apps_script(r) == [p for p in r["pedidos"] if p["url"].startswith("https://sb/")]
+    ini = [p for p in r["pedidos"] if p["url"] == "/api/upload/iniciar"][0]
+    assert json.loads(ini["body"]) == {"apelido": "vendas", "pagina": "abc", "coluna": "CONTRATO", "nome": "c.pdf", "tamanho": 4, "tipo": "application/pdf"}
+    assert ini["headers"]["X-Sessao"] == "TOK.assinado"
+    put = [p for p in r["pedidos"] if p["url"].startswith("https://sb/")][0]
+    assert put["method"] == "PUT" and put["headers"] == {"Content-Type": "application/pdf"}
+    assert json.loads([p for p in r["pedidos"] if p["url"] == "/api/upload/concluir"][0]["body"]) == {"upload_id": UP_INI["upload_id"]}
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+@pytest.mark.parametrize("iniciar", [[404, {"ok": False, "erro": "UPLOAD_DESLIGADO", "usarAntigo": True}],
+                                     [422, {"ok": False, "erro": "RECUSADO"}], "ERRO"])
+def test_upload_desligado_ou_recusado_antes_do_envio_vai_ao_apps_script(iniciar):
+    r = _rodar(NOVO, [dict(UP)], {"/api/upload/iniciar": iniciar, "https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [AS_OK]
+    assert not any(p["url"].startswith("https://sb/") for p in r["pedidos"])
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_upload_que_falhou_depois_do_envio_nao_repete_no_apps_script():
+    for put, concluir, erro in [([500, {}], None, "UPLOAD_FALHOU (500)"), ([200, {}], [409, {"ok": False, "erro": "ARQUIVO_NAO_CHEGOU"}], "ARQUIVO_NAO_CHEGOU")]:
+        resp = {"/api/upload/iniciar": [200, UP_INI], "https://sb/": put, "https://script.google.com/": [200, AS_OK]}
+        if concluir: resp["/api/upload/concluir"] = concluir
+        r = _rodar(NOVO, [dict(UP)], resp)
+        assert r["saidas"] == [{"ok": False, "erro": erro}]
+        assert not any(p["url"].startswith("https://script.google.com/") for p in r["pedidos"])
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_upload_no_endereco_antigo_segue_como_hoje():
+    r = _rodar("devmoraiseng.github.io", [dict(UP)], {"https://script.google.com/": [200, AS_OK]})
+    assert r["saidas"] == [AS_OK] and not any(p["url"].startswith("/api/") for p in r["pedidos"])
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_upload_com_substituir_so_com_o_servidor_que_entende():
+    fim = {"/api/upload/concluir": [200, {"ok": True, "enfileirado": True, "nome": "c.pdf", "arquivo_id": 1}],
+           "https://sb/": [200, {}], "https://script.google.com/": [200, AS_OK]}
+    # servidor com a 0027: ecoa substituir:true, a lista vai junto e o envio segue
+    r = _rodar(NOVO, [dict(UP, substituir=["velho.pdf", ""])], {"/api/upload/iniciar": [200, dict(UP_INI, substituir=True)], **fim})
+    assert r["saidas"] == [{"ok": True, "nome": "c.pdf"}]
+    ini = [p for p in r["pedidos"] if p["url"] == "/api/upload/iniciar"][0]
+    assert json.loads(ini["body"])["substituir"] == ["velho.pdf"]
+    # sem o eco: Apps Script, sem ter enviado nada ao Storage
+    r = _rodar(NOVO, [dict(UP, substituir=["velho.pdf"])], {"/api/upload/iniciar": [200, UP_INI], **fim})
+    assert r["saidas"] == [AS_OK] and not any(p["url"].startswith("https://sb/") for p in r["pedidos"])
+
+
+@pytest.mark.skipif(not NODE, reason="node ausente")
+def test_criacao_com_comentario_vai_ao_novo_so_com_atvComentarioNovo_ligado_e_sem_anexo_na_descricao():
+    src = (RAIZ / "atividades.html").read_text(encoding="utf-8")
+    corpo = re.search(r"async function criarEmSegundoPlano\(payload,extra\)\{(.*?)\n\}", src, re.S).group(1)
+    trecho = corpo[corpo.index("const temCom"):corpo.index("payload.comExtras=true;") + len("payload.comExtras=true;")]
+    casos = [({"texto": "oi"}, ["atvComentarioNovo"], False), ({"texto": "oi"}, [], True),
+             ({"arquivos": [{}]}, ["atvComentarioNovo"], False), ({"texto": "oi", "anexosDescricao": [{}]}, ["atvComentarioNovo"], True),
+             ({"anexosDescricao": [{}]}, ["atvComentarioNovo"], True), ({}, [], False), (None, [], False)]
+    js = ("(async()=>{const out=[];for(const [extra,lig] of " + json.dumps([[c[0], c[1]] for c in casos]) + "){"
+          "const acoesLigadas=async()=>lig;const payload={};" + trecho + "out.push(!!payload.comExtras);}"
+          "console.log(JSON.stringify(out));})()")
+    saida = subprocess.run([NODE, "-e", js], capture_output=True, text=True, check=True).stdout
+    assert json.loads(saida) == [c[2] for c in casos]

@@ -1242,11 +1242,22 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "atvMinhas","atvOutras","atvEquipe","atvDelta",                                 // tela Atividades lendo do banco (0016)
   "atvUpdate","atvCriar","atvOp",                                                 // tela Atividades gravando (0016)
   "docAnexar","posObraAnexar","ligAnexar",                                        // anexos: Storage -> fila -> Notion (0022)
+  "atvAbrir","atvComentarios","atvComentarioNovo","atvComentarioExcluir","atvAnexoUrl", // abrir atividade e comentários (0025)
+  "blocos","blocoUpdate","blocoNovo","blocoExcluir","blocoMover",                 // conteúdo das atividades (0025)
+  "blocoAnexar","blocoAnexarUrl","blocoAnexarDoSupa",
+  "atvAlertas",                                                                   // o sino de toda tela (0025)
+  "atvMural","atvMuralCheck",                                                     // MURAL do painel (0025)
+  "ckLista","ckCriar","ckMarcar","ckExcluir",                                     // checklists (0025)
+  "atvModelos","atvModeloUpdate","atvModeloExcluir","atvModeloCriar",             // checklists prontos (0025)
+  "aniversariantes",                                                               // aniversários do LOGINS (0025)
+  "atvLote",                                                                       // pré-carga da tela Atividades (0025)
+  "ligVendaUpdate",                                                                // aba Casas vendidas das Ligações (0025)
+  "procLista","procLote","procCriar","procUpdate",                                 // Processos e Arquivos, direto no Notion (0025)
   // Projetos e Cadastros (PORTAL-API 0020/0021): Correções de projeto, Logins e Analista de projetos
   "corrVersao","corrLista","corrEnviarPreparar","corrEnviar","corrCancelar","corrRefazer","corrOk","corrExcluir",
   "loginsLista","loginSalvar","loginSenha",
   "analistaVersao","analistaRegras","analistaLer","analistaLaudo","analistaRetorno","analistaPropostas","analistaDecidir",
-  "analistaEnviarPreparar","analistaEnviar","analistaTarefa","analistaCancelar",
+  "analistaEnviarPreparar","analistaEnviar","analistaTarefa","analistaCancelar","analistaAprendidas","analistaDesfazer",
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */
@@ -1278,7 +1289,10 @@ const CRIACOES_COM_MEMORIA = { ligCriar:["opStatus","BACKEND_OCUPADO"], posObraS
                                atvCriar:["atvOp","EM_ANDAMENTO"],
                                /* anexo feito no novo e reenviado pela fila offline depois da destroca */
                                docAnexar:["atvOp","BACKEND_OCUPADO"], posObraAnexar:["atvOp","BACKEND_OCUPADO"],
-                               ligAnexar:["atvOp","BACKEND_OCUPADO"] };
+                               ligAnexar:["atvOp","BACKEND_OCUPADO"],
+                               /* comentário feito no novo e retomado pela tela depois da destroca */
+                               atvComentarioNovo:["atvOp","EM_ANDAMENTO"],
+                               blocoAnexar:["atvOp","EM_ANDAMENTO"], blocoAnexarDoSupa:["atvOp","EM_ANDAMENTO"] };
 async function _criadaNoProgramaNovo(acao, opId, signal){
   try{
     const [pergunta, ocupado]=CRIACOES_COM_MEMORIA[acao];
@@ -1292,7 +1306,38 @@ async function _criadaNoProgramaNovo(acao, opId, signal){
   }catch(e){ if(e && e.name==="AbortError") throw e; }
   return null;
 }
+/* upload_ do Apps Script (arquivo numa coluna da VENDAS) -> /api/upload do programa novo: o arquivo vai DIRETO ao
+   Storage por URL assinada (PUT) e a conclusão registra e enfileira para o Notion. A chave 'upload' desligada (404
+   usarAntigo), base sem 'arquivo', coluna recusada ou qualquer falha ANTES do envio = segue pelo Apps Script como
+   hoje. Depois do PUT nada volta ao Apps Script (gravaria duas vezes). "substituir" vai junto (0027). */
+const UPLOAD_APELIDO = { upload:"vendas" };
+async function _uploadNoProgramaNovo(acao, payload, signal){
+  if(!payload || !payload.pageId || !payload.prop || !payload.dataBase64) return null;
+  const substituir=[].concat(payload.substituir||[]).filter(x=>typeof x==="string"&&x.trim());
+  const s=sessao(); if(!s||!s.token) return null;
+  let bytes;
+  try{ const bin=atob(String(payload.dataBase64)); bytes=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i); }
+  catch(e){ return null; }
+  const cab={ "Content-Type":"application/json", "X-Sessao":s.token };
+  const tipo=payload.mimeType||"application/octet-stream";
+  let j1=null;
+  try{
+    const r1=await fetch("/api/upload/iniciar",{ method:"POST", headers:cab, signal, body:JSON.stringify(Object.assign({ apelido:UPLOAD_APELIDO[acao],
+      pagina:payload.pageId, coluna:payload.prop, nome:payload.filename||"arquivo", tamanho:bytes.length, tipo },
+      substituir.length?{ substituir }:{})) });
+    j1=JSON.parse(await r1.text());
+  }catch(e){ if(e && e.name==="AbortError") throw e; return null; }
+  if(!j1 || j1.ok!==true || !j1.upload_id || !j1.url) return null;
+  /* "substituir" só com o servidor que entende (0027 ecoa substituir:true); sem o eco, Apps Script (nada subiu ainda) */
+  if(substituir.length && j1.substituir!==true) return null;
+  const r2=await fetch(j1.url,{ method:"PUT", headers:{ "Content-Type":tipo }, body:bytes, signal });
+  if(!r2.ok) return { ok:false, erro:"UPLOAD_FALHOU ("+r2.status+")" };
+  const r3=await fetch("/api/upload/concluir",{ method:"POST", headers:cab, signal, body:JSON.stringify({ upload_id:j1.upload_id }) });
+  let j3; try{ j3=JSON.parse(await r3.text()); }catch(e){ return { ok:false, erro:"RESPOSTA_INVALIDA ("+r3.status+")" }; }
+  return (j3 && j3.ok===true) ? { ok:true, nome:j3.nome } : { ok:false, erro:(j3&&j3.erro)||"UPLOAD_FALHOU" };
+}
 async function _acaoNoProgramaNovo(acao, payload, signal){
+  if(location.hostname === HOST_PROGRAMA_NOVO && Object.prototype.hasOwnProperty.call(UPLOAD_APELIDO, acao)) return _uploadNoProgramaNovo(acao, payload, signal);
   if(location.hostname !== HOST_PROGRAMA_NOVO || !ACOES_PROGRAMA_NOVO.has(acao)) return null;
   const sempre=ACOES_SEMPRE_NOVO.has(acao);
   if(!sempre && (await acoesLigadas()).indexOf(acao) < 0){
