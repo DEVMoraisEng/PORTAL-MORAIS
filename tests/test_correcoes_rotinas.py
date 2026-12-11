@@ -350,3 +350,44 @@ def test_trocar_texto_sem_trocas_nem_vai_ao_revit(tmp_path):
     assert item["status"] == "CONFERIR" and not rv.chamadas
     p = R.limpar_params("trocar_texto", {"trocas": [{"de": "HABITAÇAO", "para": "HABITAÇÃO"}, "lixo", {"de": "x"}]})
     assert p == {"trocas": [{"de": "HABITAÇAO", "para": "HABITAÇÃO"}]}
+
+
+# ------------------------------------------------------------------ 11/12: representante legal no carimbo
+def test_representante_legal_vem_do_cadastro_e_o_cpf_nao_vai_para_o_relatorio(tmp_path):
+    rv = RevitFalso(tmp_path, {"representante legal no carimbo": res(
+        feito=["carimbo: REPRESENTANTE LEGAL: FULANO e CPF (***.***.**9-00) abaixo do proprietário"], vistas=[7020569])})
+    item = R.rodar(rv, "representante_legal_carimbo", {"cpf": "inventado"}, 7020569, pedido="Responsável legal no carimbo",
+                   saida=tmp_path, ped={"obra_id": "abc"},
+                   representante=lambda obra, cfg: {"nome": "Fulano", "cpf": "123.456.789-00"} if obra == "abc" else {})
+    enviado = json.loads(rv.codigos[0].split("json.loads(")[1].split(")\n")[0].strip("'\""))
+    assert enviado["nome"] == "Fulano" and enviado["cpf"] == "123.456.789-00"   # do cadastro, não da IA
+    assert item["status"] == "FEITO" and "123.456" not in item["feito"]
+
+
+def test_representante_sem_cadastro_nem_vai_ao_revit(tmp_path):
+    rv = RevitFalso(tmp_path)
+    item = R.rodar(rv, "representante_legal_carimbo", {}, 7020569, pedido="Carimbo", ped={"obra_id": "x"},
+                   representante=lambda obra, cfg: {"erro": "a obra não está ligada a um proprietário do cadastro"})
+    assert item["status"] == "CONFERIR" and "cadastro" in item["motivo"] and not rv.chamadas
+
+
+def test_representante_da_obra_le_o_notion(tmp_path):
+    tok = tmp_path / "notion.txt"
+    tok.write_text("t", encoding="utf-8")
+    paginas = {"obra1": {"PROPRIETÁRIO (CADASTRO)": {"type": "relation", "relation": [{"id": "cad1"}]}},
+               "cad1": {"REPRESENTANTE NOME": {"type": "rich_text", "rich_text": [{"plain_text": "JOSÉ DA SILVA"}]},
+                        "REPRESENTANTE CPF": {"type": "rich_text", "rich_text": [{"plain_text": "000.000.000-00"}]}}}
+
+    class Resp:
+        def __init__(self, d):
+            self.d = d
+        def read(self):
+            return json.dumps({"properties": self.d}).encode()
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+    r = R.representante_da_obra("obra1", {"_notion_arq": str(tok)},
+                                urlopen=lambda req, timeout=0: Resp(paginas[req.full_url.rsplit("/", 1)[1]]))
+    assert r == {"nome": "JOSÉ DA SILVA", "cpf": "000.000.000-00"}
+    assert "erro" in R.representante_da_obra("", {"_notion_arq": str(tok)})

@@ -63,6 +63,12 @@ CATALOGO = {
                   "de hoje no campo de data da folha de aprovação, no mesmo formato que já está lá.",
         "params": {},
     },
+    "representante_legal_carimbo": {
+        "quando": "Proprietário é empresa: indicar no carimbo, abaixo do proprietário, o nome e o CPF do responsável/"
+                  "representante legal (sócio que assina pela empresa). O robô busca no cadastro de proprietários do "
+                  "portal (Notion); não peça nome nem CPF.",
+        "params": {},
+    },
     "area_privativa_fracao": {
         "quando": "Revisar a informação da área privativa / fração de cada unidade (planta baixa, implantação) ou a "
                   "divisa das frações.",
@@ -1196,8 +1202,126 @@ except Falha as e:
 fim()
 '''
 
+# ---- 8. representante legal no carimbo (11/12) ------------------------------------------------------------------
+# Regra do Morais: proprietário EMPRESA → abaixo de PROPRIETÁRIO/CPF-CNPJ do carimbo vão "REPRESENTANTE LEGAL: <nome>"
+# e "CPF/CNPJ: <cpf>", mesma fonte, rótulo em negrito. Nome e CPF vêm do CADASTRO DE PROPRIETÁRIOS (Notion) da obra.
+CARIMBO = r'''
+def fam_do_carimbo():
+    tbs = list(FilteredElementCollector(doc, FOLHA.Id).OfCategory(BuiltInCategory.OST_TitleBlocks).ToElements())
+    if not tbs:
+        raise Falha(u"a folha de aprovação não tem carimbo")
+    return tbs[0]
+def medir(tb):
+    """No carimbo: onde ficam o rótulo 'CPF/CNPJ:' do proprietário e a linha que fecha o quadro embaixo dele."""
+    fd = doc.EditFamily(tb.Symbol.Family)
+    try:
+        rot = [e for e in FilteredElementCollector(fd).OfClass(TextNote).ToElements() if N(e.Text).strip() in ("PROPRIETARIO:",)]
+        doc_ = [e for e in FilteredElementCollector(fd).OfClass(TextNote).ToElements() if N(e.Text).strip() in ("CPF/CNPJ:", "CPF:", "CNPJ:")]
+        if not rot or not doc_:
+            raise Falha(u"não achei os rótulos PROPRIETÁRIO:/CPF/CNPJ: no carimbo")
+        p0, p1 = rot[0].Coord, sorted(doc_, key=lambda e: abs(e.Coord.Y - rot[0].Coord.Y))[0].Coord
+        passo = p0.Y - p1.Y
+        tt = fd.GetElement(doc_[0].GetTypeId())
+        tam = tt.get_Parameter(BuiltInParameter.TEXT_SIZE).AsDouble()
+        fonte = tt.get_Parameter(BuiltInParameter.TEXT_FONT).AsString()
+        fundo = None
+        for e in FilteredElementCollector(fd).OfClass(CurveElement).ToElements():
+            c = e.GeometryCurve
+            a, b = c.GetEndPoint(0), c.GetEndPoint(1)
+            if abs(a.Y - b.Y) < 1e-6 and a.Y < p1.Y - 1e-4 and min(a.X, b.X) <= p1.X + 1e-3 <= max(a.X, b.X):
+                if fundo is None or a.Y > fundo:
+                    fundo = a.Y
+    finally:
+        fd.Close(False)
+    T = tb.GetTransform()
+    return T.OfPoint(p1), passo, tam, fonte, (T.OfPoint(XYZ(p1.X, fundo, 0)).Y if fundo is not None else None)
+def tipo_carimbo(tam, fonte):
+    nome = u"MORAIS - CARIMBO %.1fmm" % (tam * 304.8)
+    t = tipo_texto(nome)
+    if t is None:
+        base = list(FilteredElementCollector(doc).OfClass(TextNoteType).ToElements())[0]
+        t = base.Duplicate(nome)
+        t.get_Parameter(BuiltInParameter.TEXT_SIZE).Set(tam)
+        t.get_Parameter(BuiltInParameter.TEXT_FONT).Set(fonte)
+        t.get_Parameter(BuiltInParameter.TEXT_STYLE_BOLD).Set(0)
+        t.get_Parameter(BuiltInParameter.LEADER_OFFSET_SHEET).Set(0)
+        try:
+            t.get_Parameter(BuiltInParameter.TEXT_BOX_VISIBILITY).Set(0)
+            t.get_Parameter(BuiltInParameter.TEXT_BACKGROUND).Set(1)
+        except Exception:
+            pass
+    return t
+def linha(tt, pt, rotulo, valor):
+    op = TextNoteOptions(tt.Id)
+    op.HorizontalAlignment = HorizontalTextAlignment.Left
+    op.VerticalAlignment = VerticalTextAlignment.Top
+    tn = TextNote.Create(doc, FOLHA.Id, pt, rotulo + u" " + valor, op)
+    ft = tn.GetFormattedText()
+    ft.SetBoldStatus(TextRange(0, len(rotulo)), True)
+    tn.SetFormattedText(ft)
+    return tn
+def fazer():
+    nome, cpf = (PARAMS.get("nome") or u"").strip(), (PARAMS.get("cpf") or u"").strip()
+    if not nome or not cpf:
+        raise Falha(u"não achei o representante legal e o CPF no cadastro de proprietários (Notion) — preencha lá e peça de novo")
+    pi = doc.ProjectInformation
+    docp = u""
+    for p in pi.Parameters:
+        if N(p.Definition.Name) == "DOC. PROPRIETARIO":
+            docp = p.AsString() or u""
+    if len(re.sub(r"\D", "", docp)) != 14 and not PARAMS.get("forcar"):
+        raise Falha(u"o proprietário no carimbo não é empresa (documento não é CNPJ) — não precisa de representante legal")
+    velhos = [t for t in FilteredElementCollector(doc, FOLHA.Id).OfClass(TextNote).ToElements() if N(t.Text).startswith("REPRESENTANTE LEGAL")]
+    if velhos:
+        RES["avisos"].append(u"já havia REPRESENTANTE LEGAL na folha; troquei pelo do cadastro")
+        ids = set()
+        for t in velhos:
+            ids.add(eid(t))
+            for o in FilteredElementCollector(doc, FOLHA.Id).OfClass(TextNote).ToElements():
+                if eid(o) not in ids and N(o.Text).startswith("CPF") and abs(o.Coord.X - t.Coord.X) < 0.01 and 0 < t.Coord.Y - o.Coord.Y < 0.03:
+                    ids.add(eid(o))
+        doc.Delete(List[ElementId]([ElementId(i) for i in ids]))
+    p1, passo, tam, fonte, fundo = MED
+    tt = tipo_carimbo(tam, fonte)
+    y1, y2 = p1.Y - passo, p1.Y - 2 * passo
+    if fundo is not None and y2 - tam * 1.15 < fundo:
+        passo2 = (p1.Y - fundo - tam * 1.2) / 2.0
+        if passo2 < tam * 1.1:
+            raise Falha(u"não cabem duas linhas abaixo do proprietário no carimbo")
+        y1, y2 = p1.Y - passo2, p1.Y - 2 * passo2
+    a = linha(tt, XYZ(p1.X, y1, 0), u"REPRESENTANTE LEGAL:", nome.upper())
+    b = linha(tt, XYZ(p1.X, y2, 0), u"CPF/CNPJ:", cpf)
+    doc.Regenerate()
+    if fundo is not None:                      # 11/12: a caixa real do texto é maior que o tamanho da letra
+        folga = tam * 0.25
+        falta = (fundo + folga) - b.get_BoundingBox(FOLHA).Min.Y
+        if falta > 0:
+            ElementTransformUtils.MoveElement(doc, b.Id, XYZ(0, falta, 0))
+            ElementTransformUtils.MoveElement(doc, a.Id, XYZ(0, falta / 2.0, 0))
+            doc.Regenerate()
+            if a.get_BoundingBox(FOLHA).Min.Y < b.get_BoundingBox(FOLHA).Max.Y - tam * 0.1:
+                raise Falha(u"não cabem duas linhas abaixo do proprietário no carimbo")
+    bate = [x for x in colisoes(FOLHA, caixa(a, FOLHA), set([eid(a), eid(b)])) + colisoes(FOLHA, caixa(b, FOLHA), set([eid(a), eid(b)]))]
+    if bate:
+        RES["avisos"].append(u"as linhas novas encostam em %s — confira o carimbo" % sorted(set(bate))[:5])
+    RES["feito"].append(u"carimbo: REPRESENTANTE LEGAL: %s e CPF (%s) abaixo do proprietário (textos %d e %d)" % (
+        nome.upper(), re.sub(r"\d(?=\d{2})", "*", cpf), eid(a), eid(b)))
+    RES["vistas"].append(eid(FOLHA))
+try:
+    MED = medir(fam_do_carimbo())          # EditFamily não pode rodar dentro da transação
+    transacao(u"Correção prefeitura - representante legal no carimbo", fazer)
+    RES["mudou"] = True
+    RES["status"] = "CONFERIR" if RES["avisos"] else "FEITO"
+    if RES["avisos"]:
+        RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+'''
+
+
 CODIGO = {"caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "trocar_texto": TEXTO, "data_prancha": DATA, "seta_inclinacao_calcada": SETA,
-          "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA}
+          "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA, "representante_legal_carimbo": CARIMBO}
 
 
 def montar(rotina: str, params: dict) -> str:
@@ -1220,10 +1344,19 @@ def ler_res(resposta: dict) -> dict:
 
 
 def rodar(revit, rotina: str, params: dict, folha: int, pedido: str = "", saida: pathlib.Path | None = None,
-          cfg: dict | None = None) -> dict:
+          cfg: dict | None = None, ped: dict | None = None, representante=None) -> dict:
     """Roda UMA rotina e devolve o item do relatório (pedido, status, feito, motivo, rotina, imagens, mudou)."""
     cfg = cfg or {}
     p = limpar_params(rotina, params)
+    if rotina == "representante_legal_carimbo":
+        try:
+            rep = (representante or representante_da_obra)((ped or {}).get("obra_id") or "", cfg)
+        except Exception as e:
+            rep = {"erro": "não consegui ler o cadastro de proprietários (%s)" % type(e).__name__}
+        if not rep.get("nome") or not rep.get("cpf"):
+            return {"pedido": pedido, "rotina": rotina, "status": "CONFERIR", "mudou": False, "imagens": [],
+                    "motivo": rep.get("erro") or "o cadastro do proprietário não tem REPRESENTANTE NOME e CPF — preencher no portal"}
+        p.update(nome=rep["nome"], cpf=rep["cpf"])
     if rotina == "caixa_recarga_volume":
         padrao = cfg.get("caixa_recarga") or {}
         calc = caixa_recarga(float(p.get("diametro") or padrao.get("diametro") or 0.80), p.get("altura"),
@@ -1263,6 +1396,37 @@ def rodar(revit, rotina: str, params: dict, folha: int, pedido: str = "", saida:
     return item
 
 
+def representante_da_obra(obra_id: str, cfg: dict, urlopen=None) -> dict:
+    """{nome, cpf} do representante legal do proprietário da obra: página da obra › PROPRIETÁRIO (CADASTRO) ›
+    REPRESENTANTE NOME / REPRESENTANTE CPF (o mesmo cadastro que o portal mostra em Obras). Nunca vai para log."""
+    import urllib.request
+    urlopen = urlopen or urllib.request.urlopen
+    tok_arq = cfg.get("_notion_arq")
+    if not obra_id or not tok_arq or not pathlib.Path(tok_arq).exists():
+        return {"erro": "sem a obra do pedido ou sem a chave do Notion no servidor"}
+    tok = pathlib.Path(tok_arq).read_text(encoding="utf-8").strip()
+
+    def get(pid):
+        req = urllib.request.Request("https://api.notion.com/v1/pages/" + pid, headers={
+            "Authorization": "Bearer " + tok, "Notion-Version": "2022-06-28"})
+        with urlopen(req, timeout=60) as r:
+            return json.loads(r.read().decode("utf-8")).get("properties") or {}
+
+    def txt(pp):
+        if not pp:
+            return ""
+        v = pp.get(pp.get("type")) or []
+        if pp.get("type") in ("title", "rich_text"):
+            return "".join(x.get("plain_text", "") for x in v).strip()
+        return ""
+    obra = get(obra_id)
+    rel = (obra.get("PROPRIETÁRIO (CADASTRO)") or {}).get("relation") or []
+    if not rel:
+        return {"erro": "a obra não está ligada a um proprietário do cadastro (PROPRIETÁRIO (CADASTRO))"}
+    cad = get(rel[0]["id"])
+    return {"nome": txt(cad.get("REPRESENTANTE NOME")), "cpf": txt(cad.get("REPRESENTANTE CPF"))}
+
+
 # --------------------------------------------------------------------------------------------- plano da IA
 FERRAMENTA_PLANO = {
     "name": "plano",
@@ -1287,7 +1451,8 @@ def instrucoes_plano(obra: str, prefeitura: str) -> str:
             "do despacho na ordem:\n"
             "- acao ROTINA + rotina + params, quando o item é exatamente um destes casos:\n%s\n"
             "- acao NAO_E_PROJETO para item de documento (ART/RRT, taxa, assinatura, procuração, certidão, "
-            "requerimento, observação sobre assinatura no carimbo);\n"
+            "requerimento, observação sobre assinatura no carimbo) — mas indicar NOME e CPF do responsável/"
+            "representante legal no carimbo é projeto: rotina representante_legal_carimbo;\n"
             "- acao SEM_ROTINA para item de projeto que não se encaixa em nenhuma rotina (a equipe faz à mão).\n"
             "Um item do despacho que pede duas coisas resolvidas pela MESMA rotina (ex.: altura da caixa no detalhe e "
             "no memorial) vira uma linha por item, as duas com a mesma rotina. Não invente parâmetro: use só o que o "

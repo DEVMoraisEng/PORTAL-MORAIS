@@ -706,7 +706,8 @@ def _trabalhar_rotinas(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos
         else:
             progresso("rotina %s" % i["rotina"], sessao.passos)
             try:
-                item = correcoes_rotinas.rodar(revit, i["rotina"], i["params"], folha, pedido=i["pedido"], saida=saida, cfg=cfg)
+                item = correcoes_rotinas.rodar(revit, i["rotina"], i["params"], folha, pedido=i["pedido"], saida=saida, cfg=cfg,
+                                              ped=ped)
             except Exception as e:
                 item = {"pedido": i["pedido"], "rotina": i["rotina"], "status": "FALHOU",
                         "motivo": "a rotina %s parou: %s" % (i["rotina"], str(e)[:200])}

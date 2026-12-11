@@ -161,6 +161,7 @@ def ler_config() -> dict:
         c["projetos_raiz"] = achar_raiz_projeto()
     robos = cfg.get("robos") or {}
     c["_supa_url"] = str((robos.get("vars") or {}).get("SUPABASE_URL") or os.environ.get("SUPABASE_URL") or "").rstrip("/")
+    c["_notion_arq"] = robos.get("notion_token_arquivo") or ""      # 11/12: cadastro de proprietários (carimbo)
     arq = robos.get("supabase_key_arquivo")
     c["_supa_key"] = pathlib.Path(arq).read_text(encoding="utf-8").strip() if arq and pathlib.Path(arq).exists() \
         else os.environ.get("SUPABASE_SERVICE_KEY", "").strip()
