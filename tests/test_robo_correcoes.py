@@ -298,6 +298,21 @@ def test_onedrive_travado_reinicia_uma_vez_e_tenta_de_novo(tmp_path, monkeypatch
     assert reinicios == [1] and chamadas == ["m.rvt", "m.rvt"] and [a.name for a in out] == ["m.rvt"]
 
 
+def test_onedrive_parado_na_leitura_direta_tambem_reinicia(tmp_path, monkeypatch):
+    """A forma real medida no servidor em 11/12 (open + read de espaço reservado com o OneDrive parado)."""
+    _arvore(tmp_path, "m.rvt")
+    _nuvem_falsa(monkeypatch, {"m.rvt"})
+    chamadas, reinicios = [], []
+
+    def ler(a):
+        chamadas.append(a.name)
+        if len(chamadas) == 1:
+            raise OSError(22, "Invalid argument")
+    monkeypatch.setattr(C, "_ler_inteiro", ler)
+    C.baixar_da_nuvem([tmp_path / "m.rvt"], reiniciar=lambda: reinicios.append(1))
+    assert reinicios == [1] and chamadas == ["m.rvt", "m.rvt"]
+
+
 def test_onedrive_que_continua_travado_vira_erro_claro(tmp_path, monkeypatch):
     _arvore(tmp_path, "m.rvt")
     _nuvem_falsa(monkeypatch, {"m.rvt"})
