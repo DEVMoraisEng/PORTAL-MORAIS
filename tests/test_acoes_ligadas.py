@@ -204,7 +204,9 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "investidoresSensiveis", "investidorUpdate", "obraAtvCheck", "obraAtvConteudo", "obraAtvAcao",
         "updateVenda", "baixa", "obra", "excluirVenda", "posObra", "posObraSensiveis",
         "comentarios", "comentarioNovo", "usuarios", "titulos", "novaOpcao", "posObraSchema", "posObraArquivos", "posObraValidarAdm", "posObraBoot", "agendaLink",
-        "mpVersao", "mpCiclos", "mpCiclo", "mpImportarBook", "mpPessoa"])
+        "mpVersao", "mpCiclos", "mpCiclo", "mpImportarBook", "mpPessoa",
+        "bfVersao", "bfBoot", "bfSegurar", "bfAtualizar", "afVersao", "afBoot", "afHistorico", "afValidar", "afExcecao",
+        "afManualSalvar", "afManualDesativar", "afReprocessar", "adCfgLer", "adCfgSalvar"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"

@@ -1270,6 +1270,8 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "posObraBoot",                                                                   // Pós Obra: abertura da tela (0036)
   "agendaLink",                                                                     // link da agenda do responsável, chave no banco (0038; liga junto com agendaDia)
   "mpVersao","mpCiclos","mpCiclo","mpImportarBook","mpPessoa",                      // Metas e Projetos Anuais, Supabase ORÇADO/REALIZADO (0039)
+  "bfVersao","bfBoot","bfSegurar","bfAtualizar",                                    // Boletos e Financeiro (0040)
+  "afVersao","afBoot","afHistorico","afValidar","afExcecao","afManualSalvar","afManualDesativar","afReprocessar","adCfgLer","adCfgSalvar", // Auditoria Financeira e config. da Análise de Dados (0040)
   "posObraValidarAdm",                                                             // sábado: senha do ADM conferida no Cognito (0037)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
