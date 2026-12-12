@@ -1269,6 +1269,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "posObraSchema","posObraArquivos",                                               // Pós Obra: colunas e anexos, direto no Notion (0035)
   "posObraBoot",                                                                   // Pós Obra: abertura da tela (0036)
   "agendaLink",                                                                     // link da agenda do responsável, chave no banco (0038; liga junto com agendaDia)
+  "mpVersao","mpCiclos","mpCiclo","mpImportarBook","mpPessoa",                      // Metas e Projetos Anuais, Supabase ORÇADO/REALIZADO (0039)
   "posObraValidarAdm",                                                             // sábado: senha do ADM conferida no Cognito (0037)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
