@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<script src="redirecionar-novo.js" async></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#295778">
@@ -1716,6 +1717,14 @@ function falhou(msg,repetir){
   f.querySelector(".fx").onclick=()=>f.remove();
 }
 async function criarEmSegundoPlano(payload,extra){
+  /* 11/12/26: o comentário/anexo da criação vai ao programa novo com o id provisório (atvComentarioNovo ligado).
+     O anexo da DESCRIÇÃO vai direto ao Notion e precisa do id de lá; com ele (ou com o comentário ainda no Apps
+     Script), a criação inteira fica no Apps Script (o programa novo recusa com comExtras) */
+  const temCom=!!(extra&&(extra.texto||(extra.arquivos&&extra.arquivos.length)));
+  const temDesc=!!(extra&&extra.anexosDescricao&&extra.anexosDescricao.length);
+  let comNoNovo=false;
+  if(temCom&&!temDesc&&typeof acoesLigadas==="function"){ try{ comNoNovo=(await acoesLigadas()).indexOf("atvComentarioNovo")>=0; }catch(e){} }
+  if(temDesc||(temCom&&!comNoNovo)) payload.comExtras=true;
   const tmp=temporaria(payload);
   const r=await criarRF(Object.assign({},payload));
   D.atividades=D.atividades.filter(x=>x!==tmp);

@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<script src="redirecionar-novo.js" async></script>
 <meta charset="utf-8">
 <meta name="color-scheme" content="light only">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2505,7 +2506,10 @@ async function gerarLink(nome){
   if(cel) cel.innerHTML='<span class="load"></span>';
   const r=await chamar({action:"docAgendaLink",resp:nome,regerar:true});
   if(!r||!r.ok){ if(cel) cel.textContent="não deu certo: "+erroTexto(r&&r.erro); return; }
-  const url=location.href.replace(/[^/]*$/,"")+"demandas.html?k="+r.chave;
+  // 11/12/26 (virada): no endereço novo o portal fica atrás do login; a tela sem login mora no público (mapas.)
+  const url=(/(^|\.)moraisengenhariaeconstrucao\.com$/i.test(location.hostname)
+    ?"https://mapas.moraisengenhariaeconstrucao.com/PORTAL-MORAIS/"
+    :location.href.replace(/[^/]*$/,""))+"demandas.html?k="+r.chave;
   if(cel) cel.innerHTML=`<input readonly value="${esc(url)}" onclick="this.select()">`;
   try{ await navigator.clipboard.writeText(url); toast("Link copiado ✓ — o anterior desta pessoa parou de valer"); }
   catch(e){ toast("Link gerado — copie do campo ao lado"); }

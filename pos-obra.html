@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<script src="redirecionar-novo.js" async></script>
 <meta charset="utf-8">
 <meta name="color-scheme" content="light only">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -3180,8 +3181,11 @@ function gerarLinkAgenda(resp, regerar){
     if(bt) bt.disabled = false;
     if(!r || !r.ok){ if(cx) cx.innerHTML = '<div class="ag-erro">Não deu: '+esc(erroTexto(r&&r.erro))+'</div>'; return; }
     // a URL é montada AQUI a partir do endereço da própria página: se o site
-    // mudar de domínio ou de pasta, o link continua certo sem tocar no backend
-    const url = location.href.replace(/[^/]*$/, "") + "servicos.html?k=" + r.chave;
+    // mudar de domínio ou de pasta, o link continua certo sem tocar no backend.
+    // 11/12/26 (virada): no endereço novo o portal fica atrás do login; a tela sem login mora no público (mapas.)
+    const url = (/(^|\.)moraisengenhariaeconstrucao\.com$/i.test(location.hostname)
+                  ? "https://mapas.moraisengenhariaeconstrucao.com/PORTAL-MORAIS/"
+                  : location.href.replace(/[^/]*$/, "")) + "servicos.html?k=" + r.chave;
     if(!cx) return;
     cx.innerHTML =
       '<div class="ag-url" id="agu_'+r.chave.slice(0,8)+'">'+esc(url)+'</div>'+

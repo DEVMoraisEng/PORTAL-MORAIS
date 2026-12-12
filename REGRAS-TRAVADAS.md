@@ -14,6 +14,11 @@ Regra em vigor (08/12/2026, pedida e confirmada pelo próprio Morais):
     reservada **sem prazo** (`motivoReserva = "CLIENTE"`, sem `dataReserva`);
   - **reserva manual**: RESERVADA = SIM marcada no portal; vale **24 h corridas** a partir de DATA DA RESERVA
     (o vigia `verificarReservas` do Apps Script volta para NÃO; o mapa também conta as 24 h).
+    **Prazo editável (decisão do Morais em 11/12/2026):** no portal novo, o prazo da reserva manual de cada
+    loteamento fica em **Ajustes › Comercial** (banco do PORTAL-API, `reserva_empreendimento`, migration 0023),
+    começando em 24 h. **Só diretor** muda, com motivo e histórico; o gerente comercial só vê. Enquanto o mapa
+    (SITE-DE-VENDAS / MAPA-DE-VENDAS / `vendas.html`) não ler esse valor, continuam valendo as 24 h fixas. O resto
+    desta regra (VENDIDA, reservada sem prazo com cliente) **não** muda por Ajustes.
 - Nada mais decide: DATA DA VENDA não decide o mapa, e **não existem** a régua do SINAL nem a do contrato
   (CONTRATO - GERADO EM / 48 h).
 - Na planilha de Gestão de Vendas, "vendida" continua sendo "tem cliente" (contadores e médias de vendas); a regra
@@ -22,6 +27,7 @@ Regra em vigor (08/12/2026, pedida e confirmada pelo próprio Morais):
   régua própria. Não copiar regra de um para o outro.
 
 Histórico: 11/11/2026 — VENDIDA = cliente + DATA DA VENDA; RESERVADA = só o SIM de 24 h.
+11/12/2026 — o prazo da reserva manual passa a ser editável por diretor em Ajustes › Comercial (padrão 24 h).
 
 Onde está: `fetch_vendas.py` (`situacao_mapa`), `vendas.html` (`vendidaDe` / `situacoesDe`) e, no
 SITE-DE-VENDAS, `calcStatus` / `reservaAtiva` de cada mapa. Teste de guarda: `tests/test_mapa_casa_de_rua.py`.
