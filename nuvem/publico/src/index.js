@@ -5,7 +5,9 @@
 // 'antigo' o portal-api responde USAR_ANTIGO e a tela continua no Apps Script. Sem a ligação de serviço = 404.
 // /api/servico/reserva/* (fila do worker do SIOP e do nuvemVigia do SR) também atravessa: quem chama é máquina, sem
 // login do Access; a rota exige o segredo x-reserva-segredo (RESERVA_SERVICO_SEGREDO) no próprio portal-api.
-const PREFIXOS_API = ["/api/publico/reserva/", "/api/servico/reserva/"];
+// /api/publico/agenda/* (agenda do dia do responsável do pós obra, servicos.html, sem login, pela chave do link;
+// PORTAL-API #10): a chave agendaDia do banco decide; em 'antigo' o portal-api responde usarAntigo.
+const PREFIXOS_API = ["/api/publico/reserva/", "/api/servico/reserva/", "/api/publico/agenda/"];
 
 export default {
   async fetch(req, env) {
