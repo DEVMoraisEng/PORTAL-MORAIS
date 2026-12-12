@@ -522,6 +522,14 @@ STATUS_FORA = ("CANCELED", "CANCELLED", "REJECTED", "REFUSED")
 #: 04/12 (nuvem): sem MEDIDORES_LIGACOES_URL a leitura passa pelo acesso_portal (endereço antigo sem credencial; com
 #: PORTAL_ACESSO_ID/SEGREDO ou o cofre "portal-acesso", só o novo, com o token do Access).
 URL_LIGACOES = os.environ.get("MEDIDORES_LIGACOES_URL") or ""
+#: 11/12 (tarefa 8.3, robôs lendo do banco): com MEDIDORES_FONTE=banco a base de ligações vem do BANCO do portal
+#: novo (GET /api/servico/base/<LIGAÇÕES> no Worker), com o token de serviço "robo-agua-energia" da Access:
+#: PORTAL_AGUA_ID/PORTAL_AGUA_SEGREDO ou, no servidor, o cofre do Windows "agua-energia-portal" (client_id,
+#: client_secret). Sem Notion, sem dist/, sem Apps Script. DESLIGADO por padrão (sem a variável, nada muda).
+#: O banco só entrega OBRA, STATUS e FEZ A SOLICITAÇÃO? (cadastro servico_leitura_robos.sql do PORTAL-API).
+FONTE_LIGACOES = (os.environ.get("MEDIDORES_FONTE") or "").strip().lower()
+BASE_LIGACOES = (os.environ.get("LIGACOES_DB_ID") or "313c5ab532d3801e974ced0bb656c9d5").strip()
+COFRE_AGUA = "agua-energia-portal"
 #: 1º passo: a lista LEVE (sem itens), só para achar as solicitações das obras da aba.
 Q_LISTA = (
     "query ($first: Int, $after: String, $specification: PurchaseRequestSpecificationInput, "
@@ -577,11 +585,32 @@ def _validar_ligacoes(d):
     return d
 
 
+def ligacoes_do_banco(dados: dict) -> dict:
+    """Resposta do /api/servico/base (espelho: valores já simples) -> o formato do dist/ligacoes.json que
+    obras_da_aba lê ({"ok", "ligacoes": [{"id", "obra", "status", "v"}]})."""
+    titulo = next((n for n, e in (dados.get("esquema") or {}).items() if (e or {}).get("tipo") == "title"), "OBRA")
+    out = []
+    for p in dados.get("paginas") or []:
+        v = p.get("props") or {}
+        obra = v.get(titulo)
+        status = next((x for k, x in v.items() if N(k) == "STATUS"), None)
+        if obra:
+            out.append({"id": p.get("id"), "obra": obra, "status": status, "v": v})
+    return {"ok": True, "total": len(out), "ligacoes": out, "fonte": "banco"}
+
+
 def ler_ligacoes() -> dict:
     """Base de ligações do portal. FALHA FECHADA: login em HTML, JSON inválido, ok=false ou sem 'ligacoes' levanta
     erro (a rodada não confere nada), nunca vira lista vazia."""
     import urllib.request
     import acesso_portal
+    if FONTE_LIGACOES == "banco":
+        try:
+            return _validar_ligacoes(ligacoes_do_banco(acesso_portal.ler_base(
+                BASE_LIGACOES, cofre=COFRE_AGUA, var_id="PORTAL_AGUA_ID", var_seg="PORTAL_AGUA_SEGREDO",
+                timeout=60, user_agent="Mozilla/5.0 (robo medidores Morais)")))
+        except Exception as e:  # noqa: BLE001
+            raise RuntimeError("não consegui ler a base de ligações do banco (%s)" % str(e)[:120]) from None
     minuto = int(dt.datetime.now().timestamp() // 60)
     url = os.environ.get("MEDIDORES_LIGACOES_URL") or URL_LIGACOES
     try:
