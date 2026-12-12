@@ -2751,7 +2751,11 @@ function condAtualizarVendaHtml(l){
 /* 07/10 (entrega 7) — TELA DE VENDA do condomínio: os blocos CONTRATO / ASSINATURA / MAIS CONTROLE
    da tela de venda das casas, para a própria linha (venda-dossie.js desenha em #cd-venda). */
 /* 31/10/2026 (dono): PDF do fluxo para mandar ao cliente — o mesmo quadro do pro soluto numa página limpa,
-   com a impressão do navegador aberta ("Salvar como PDF"). Sem servidor: sai do que está na tela. */
+   com a impressão do navegador aberta ("Salvar como PDF"). Sem servidor: sai do que está na tela.
+   12/12/2026 (dono, pelo iPhone: "não tô conseguindo exportar em pdf"): no celular a impressão automática não abre
+   (a janela é about:blank e o iOS ignora o print) — a página agora gera o ARQUIVO PDF (html2pdf, o mesmo do simulador)
+   e mostra a barra "Baixar / Compartilhar PDF": no celular abre o compartilhar do sistema (Salvar em Arquivos,
+   WhatsApp…); no computador baixa o arquivo. No computador a impressão automática continua como era. */
 function condPdfFluxo(id){
   const l=COND&&COND.linhas.find(x=>x.id===id); if(!l) return;
   const g=n=>cdVal(l,n), fx=condFluxo(l);
@@ -2781,14 +2785,39 @@ function condPdfFluxo(id){
     'tr.tot td{background:#FBEEC8;font-weight:800;color:#7A4A16}.cd-etapa{display:none}small{color:#5a8099}'+
     '.corr{margin-top:14px;padding:9px 12px;border:1px solid #d0e4ec;border-left:3px solid #295778;font-size:12.5px;line-height:1.45}'+
     '.rod{margin-top:22px;padding-top:8px;border-top:1px solid #d0e4ec;display:flex;justify-content:space-between;gap:12px;font-size:11.5px;color:#5a8099}'+
-    '.rod b{color:#295778}@page{margin:12mm}@media print{body{margin:0}}</style></head><body>'+
+    '.rod b{color:#295778}@page{margin:12mm}@media print{body{margin:0}.pdf-bar{display:none}}'+
+    '.pdf-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:-28px -28px 18px;padding:12px 28px;background:#295778;color:#fff;font:600 14px Arial,sans-serif}'+
+    '.pdf-bar button{font:700 14px Arial,sans-serif;padding:9px 16px;border-radius:8px;border:0;cursor:pointer}.pdf-bar button:disabled{opacity:.55}'+
+    '.pdf-bar .b1{background:#8FDCD2;color:#123a52}.pdf-bar .b2{background:#fff;color:#295778}'+
+    '@media (pointer:coarse){.pdf-bar{font-size:34px;padding:24px 28px;gap:20px}.pdf-bar button{font-size:44px;padding:34px 40px;border-radius:16px}}'+
+    '</style></head><body>'+
+    '<div class="pdf-bar"><button type="button" class="b1" id="pdf-bt" disabled onclick="entregar()">⬇ Baixar / Compartilhar PDF</button>'+
+    '<button type="button" class="b2" onclick="print()">🖨 Imprimir</button>'+
+    '<span id="pdf-st" style="flex:1 1 100%">Preparando o PDF…</span></div><div id="pdf">'+
     '<div class="tim"><img id="logo" src="'+esc(logo)+'" alt="Morais Engenharia e Construção">'+
     '<div class="doc"><div class="rot">Fluxo de pagamento</div><h1>Unidade '+esc(g(COND.titulo)||"")+' · '+esc(g("CONDOMÍNIO")||"")+'</h1>'+
     '<div class="sub">'+esc(g("PROPONENTE")||"")+'</div></div></div><div class="faixa"></div>'+
     corpo.innerHTML+'<div class="corr"><b>Correção dos valores.</b> '+corr+'</div>'+
-    '<div class="rod"><span><b>Morais Engenharia e Construção</b></span><span>Valores sujeitos a reajuste conforme o contrato · gerado em '+new Date().toLocaleDateString("pt-BR")+'</span></div>'+
-    '<script>(function(){var ok=0,i=document.getElementById("logo");function p(){if(ok)return;ok=1;setTimeout(function(){window.print()},150)}'+
-    'if(i.complete)p();else{i.onload=p;i.onerror=function(){i.style.display="none";p()};setTimeout(p,2500)}})()<\/script></body></html>');
+    '<div class="rod"><span><b>Morais Engenharia e Construção</b></span><span>Valores sujeitos a reajuste conforme o contrato · gerado em '+new Date().toLocaleDateString("pt-BR")+'</span></div></div>'+
+    '<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"><\/script>'+
+    '<script>var NOME='+JSON.stringify(tit.replace(/[\\/:*?"<>|]+/g," ").replace(/\s+/g," ").trim()+".pdf").replace(/</g,"\\u003c")+';'+
+    'var toque=(window.matchMedia&&matchMedia("(pointer:coarse)").matches)||/iPhone|iPad|iPod|Android/i.test(navigator.userAgent);'+
+    'var blob=null,st=document.getElementById("pdf-st"),bt=document.getElementById("pdf-bt");'+
+    'function falhou(){st.textContent="Não consegui gerar o PDF — toque em Imprimir e escolha Salvar como PDF.";bt.disabled=false}'+
+    'function gerar(){if(typeof html2pdf!=="function")return Promise.reject(new Error("sem gerador"));'+
+      'return html2pdf().set({margin:[10,10,10,10],filename:NOME,image:{type:"jpeg",quality:0.96},'+
+      'html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff"},jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},'+
+      'pagebreak:{mode:["css","legacy"],avoid:["tr",".corr"]}}).from(document.getElementById("pdf")).outputPdf("blob").then(function(b){blob=b;return b})}'+
+    'function baixar(){var u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=NOME;document.body.appendChild(a);a.click();a.remove();'+
+      'setTimeout(function(){URL.revokeObjectURL(u)},60000);st.textContent="PDF baixado. Se precisar de novo, toque no botão."}'+
+    'function entregar(){if(!blob){st.textContent="Gerando o PDF…";gerar().then(entregar,falhou);return}'+
+      'var f=null;try{f=new File([blob],NOME,{type:"application/pdf"})}catch(e){}'+
+      'if(toque&&f&&navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:document.title}).catch(function(e){if(!e||e.name!=="AbortError")baixar()});return}'+
+      'baixar()}'+
+    'var foi=0;function pronto(){if(foi)return;foi=1;var i=document.getElementById("logo");if(i&&!(i.complete&&i.naturalWidth))i.style.display="none";'+
+      'if(!toque)window.print();'+
+      'gerar().then(function(){st.textContent=toque?"PDF pronto — toque em Baixar / Compartilhar para salvar ou mandar ao cliente.":"PDF pronto.";bt.disabled=false},falhou)}'+
+    'window.addEventListener("load",function(){setTimeout(pronto,150)});setTimeout(pronto,4000)<\/script></body></html>');
   w.document.close();
 }
 function condTelaVendaHtml(){
