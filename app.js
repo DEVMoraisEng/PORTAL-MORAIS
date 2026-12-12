@@ -1277,6 +1277,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "diarioVersao","diarioLer","diarioEquipe","diarioEnviar","diarioExcluir","diarioCheck","diarioConfig", // Diário do curso, Supabase ORÇADO/REALIZADO (0047)
   "posFeriasLer","posFeriasSalvar",                                                // férias dos empreiteiros do pós obra (0048)
   "analiseInsumoObras","analiseDetalheObra","analiseDados",                         // Análises e Análise de Dados, Supabase ORÇADO/REALIZADO (0049)
+  "escritorioVersao","escritorioBoot","escritorioRodar","escritorioPdf","escritorioResolver","escritorioReabrir", // Escritório de Robôs (0050)
   "posObraValidarAdm",                                                             // sábado: senha do ADM conferida no Cognito (0037)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
