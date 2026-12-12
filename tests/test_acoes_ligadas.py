@@ -192,13 +192,18 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "atvAbrir", "atvComentarios", "atvComentarioNovo", "atvComentarioExcluir", "atvAnexoUrl",
         "blocos", "blocoUpdate", "blocoNovo", "blocoExcluir", "blocoMover", "blocoAnexar", "blocoAnexarUrl", "blocoAnexarDoSupa",
         "atvAlertas", "atvMural", "atvMuralCheck", "ckLista", "ckCriar", "ckMarcar", "ckExcluir",
-        "atvModelos", "atvModeloUpdate", "atvModeloExcluir", "atvModeloCriar", "aniversariantes", "atvLote", "ligVendaUpdate", "procLista", "procLote", "procCriar", "procUpdate",
+        "atvModelos", "atvModeloUpdate", "atvModeloExcluir", "atvModeloCriar", "aniversariantes", "atvLote", "ligVendaUpdate", "procLista", "procLote", "procCriar", "procUpdate", "simsPropostaStatus",
         # 0020 (Correções de Projeto e Logins) e 0021 (Analista de Projetos)
         "corrVersao", "corrLista", "corrEnviarPreparar", "corrEnviar", "corrCancelar", "corrRefazer", "corrOk",
         "corrExcluir", "loginsLista", "loginSalvar", "loginSenha",
         "analistaVersao", "analistaRegras", "analistaLer", "analistaLaudo", "analistaRetorno", "analistaPropostas",
         "analistaDecidir", "analistaEnviarPreparar", "analistaEnviar", "analistaTarefa", "analistaCancelar",
-        "analistaAprendidas", "analistaDesfazer"])
+        "analistaAprendidas", "analistaDesfazer",
+        # restante sem Apps Script (PORTAL-API #10: 0032 e 0033)
+        "obraUpdate", "obraConta", "obraVivo", "contasBancarias", "contasTodas", "contaAparece", "investidores",
+        "investidoresSensiveis", "investidorUpdate", "obraAtvCheck", "obraAtvConteudo", "obraAtvAcao",
+        "updateVenda", "baixa", "obra", "excluirVenda", "posObra", "posObraSensiveis",
+        "comentarios", "comentarioNovo", "usuarios", "titulos", "novaOpcao", "posObraSchema", "posObraArquivos", "posObraValidarAdm", "posObraBoot"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"
