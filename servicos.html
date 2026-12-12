@@ -227,17 +227,30 @@ function erro(msg){
     '<button class="recarregar" title="Tenta carregar novamente" onclick="carregar()">🔄 Tentar de novo</button>';
 }
 
+/* Programa novo (PORTAL-API, rota pública /api/publico/agenda/dia, migration 0038): tenta lá primeiro e volta ao
+   Apps Script se a chave do banco ainda estiver desligada (usarAntigo/404) ou a rota não responder. Só no endereço
+   novo (*.moraisengenhariaeconstrucao.com); no endereço antigo vai direto ao Apps Script, como sempre. */
+const API_NOVA = /(^|\.)moraisengenhariaeconstrucao\.com$/.test(location.hostname) ? "/api/publico/agenda/dia" : null;
+async function agendaDoServidor(){
+  const corpo = JSON.stringify({action:"agendaDia", chave:CHAVE});
+  const cab = {"Content-Type":"text/plain;charset=utf-8"};
+  if(API_NOVA){
+    try{
+      const r = await fetch(API_NOVA, {method:"POST", headers:cab, body:corpo});
+      const d = await r.json();
+      if(d && !d.usarAntigo) return d;
+    }catch(e){ /* cai no Apps Script */ }
+  }
+  /* text/plain evita o pedido de permissão (preflight) que o Apps Script recusa — mesmo motivo do app.js. */
+  const r = await fetch(API, {method:"POST", headers:cab, body:corpo});
+  return r.json();
+}
+
 async function carregar(){
   if(!CHAVE){ erro("Este link está incompleto. Peça o link certo no escritório."); return; }
   document.getElementById("tela").innerHTML = '<div class="carregando">Carregando seus serviços…</div>';
   try{
-    /* text/plain evita o pedido de permissão (preflight) que o Apps Script
-       recusa — mesmo motivo do app.js. */
-    const r = await fetch(API, {
-      method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"},
-      body: JSON.stringify({action:"agendaDia", chave:CHAVE})
-    });
-    const d = await r.json();
+    const d = await agendaDoServidor();
     if(!d.ok){
       erro(d.erro === "CHAVE_INVALIDA"
         ? "Este link não vale mais. Peça um link novo no escritório."

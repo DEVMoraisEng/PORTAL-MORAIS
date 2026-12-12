@@ -192,7 +192,12 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "atvAbrir", "atvComentarios", "atvComentarioNovo", "atvComentarioExcluir", "atvAnexoUrl",
         "blocos", "blocoUpdate", "blocoNovo", "blocoExcluir", "blocoMover", "blocoAnexar", "blocoAnexarUrl", "blocoAnexarDoSupa",
         "atvAlertas", "atvMural", "atvMuralCheck", "ckLista", "ckCriar", "ckMarcar", "ckExcluir",
-        "atvModelos", "atvModeloUpdate", "atvModeloExcluir", "atvModeloCriar", "aniversariantes", "atvLote", "ligVendaUpdate", "procLista", "procLote", "procCriar", "procUpdate", "simsPropostaStatus"])
+        "atvModelos", "atvModeloUpdate", "atvModeloExcluir", "atvModeloCriar", "aniversariantes", "atvLote", "ligVendaUpdate", "procLista", "procLote", "procCriar", "procUpdate", "simsPropostaStatus",
+        # restante sem Apps Script (PORTAL-API #10: 0032 e 0033)
+        "obraUpdate", "obraConta", "obraVivo", "contasBancarias", "contasTodas", "contaAparece", "investidores",
+        "investidoresSensiveis", "investidorUpdate", "obraAtvCheck", "obraAtvConteudo", "obraAtvAcao",
+        "updateVenda", "baixa", "obra", "excluirVenda", "posObra", "posObraSensiveis",
+        "comentarios", "comentarioNovo", "usuarios", "titulos", "novaOpcao", "posObraSchema", "posObraArquivos", "posObraValidarAdm", "posObraBoot", "agendaLink"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"
