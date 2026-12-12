@@ -211,7 +211,8 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "orcCatalogo", "orcPreviaLer", "orcPreviaSalvar",
         "diarioVersao", "diarioLer", "diarioEquipe", "diarioEnviar", "diarioExcluir", "diarioCheck", "diarioConfig",
         "posFeriasLer", "posFeriasSalvar", "analiseInsumoObras", "analiseDetalheObra", "analiseDados",
-        "escritorioVersao", "escritorioBoot", "escritorioRodar", "escritorioPdf", "escritorioResolver", "escritorioReabrir"])
+        "escritorioVersao", "escritorioBoot", "escritorioRodar", "escritorioPdf", "escritorioResolver", "escritorioReabrir",
+        "obraNova"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"
