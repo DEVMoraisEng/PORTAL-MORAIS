@@ -192,7 +192,7 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "atvAbrir", "atvComentarios", "atvComentarioNovo", "atvComentarioExcluir", "atvAnexoUrl",
         "blocos", "blocoUpdate", "blocoNovo", "blocoExcluir", "blocoMover", "blocoAnexar", "blocoAnexarUrl", "blocoAnexarDoSupa",
         "atvAlertas", "atvMural", "atvMuralCheck", "ckLista", "ckCriar", "ckMarcar", "ckExcluir",
-        "atvModelos", "atvModeloUpdate", "atvModeloExcluir", "atvModeloCriar", "aniversariantes", "atvLote", "ligVendaUpdate", "procLista", "procLote", "procCriar", "procUpdate", "simsPropostaStatus",
+        "atvModelos", "atvModeloUpdate", "atvModeloExcluir", "atvModeloCriar", "aniversariantes", "atvLote", "ligVendaUpdate", "procLista", "procLote", "procCriar", "procUpdate", "simsPropostaStatus", "simsStatusInternoAcao",
         # 0020 (Correções de Projeto e Logins) e 0021 (Analista de Projetos)
         "corrVersao", "corrLista", "corrEnviarPreparar", "corrEnviar", "corrCancelar", "corrRefazer", "corrOk",
         "corrExcluir", "loginsLista", "loginSalvar", "loginSenha",
