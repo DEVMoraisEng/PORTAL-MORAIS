@@ -1274,6 +1274,8 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "afVersao","afBoot","afHistorico","afValidar","afExcecao","afManualSalvar","afManualDesativar","afReprocessar","adCfgLer","adCfgSalvar", // Auditoria Financeira e config. da Análise de Dados (0040)
   "simsLista","simsUnidades","simsPropostas","simsContato","simsPropostaObsNova","simsPropostaFluxo","simsPropostasSetup", // aba Simulações, Notion ao vivo (0041)
   "orcCatalogo","orcPreviaLer","orcPreviaSalvar",                                  // orçamento da obra (obras.html), Supabase ORÇADO/REALIZADO (0046)
+  "diarioVersao","diarioLer","diarioEquipe","diarioEnviar","diarioExcluir","diarioCheck","diarioConfig", // Diário do curso, Supabase ORÇADO/REALIZADO (0047)
+  "posFeriasLer","posFeriasSalvar",                                                // férias dos empreiteiros do pós obra (0048)
   "posObraValidarAdm",                                                             // sábado: senha do ADM conferida no Cognito (0037)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
