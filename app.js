@@ -1262,6 +1262,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "posObra","posObraSensiveis",                                                    // Pós Obra, leituras (0033)
   "comentarios","comentarioNovo","usuarios","titulos","novaOpcao",                 // Vendas: conversa, pessoas e opção nova (0034)
   "posObraSchema","posObraArquivos",                                               // Pós Obra: colunas e anexos, direto no Notion (0035)
+  "posObraValidarAdm",                                                             // sábado: senha do ADM conferida no Cognito (0037)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */
@@ -1917,6 +1918,8 @@ function filaPendente(){ return fila().length > 0; }
 /* ---------- textos de erro amigáveis ---------- */
 const ERROS_TEXTO = {
   OFFLINE_SEM_CACHE: "sem internet e sem dados salvos ainda",
+  /* conferência de ADM no sábado do pós obra (programa novo: senha do Cognito, PORTAL-API 0037) */
+  SENHA_PRECISA_TROCAR: "esse ADM ainda está com a senha provisória — entre no portal novo e troque a senha antes",
   SEM_DADOS_PUBLICADOS: "os dados ainda não foram publicados — rode o workflow 'Publicar site' no GitHub",
   ERRO_API: "não consegui falar com o servidor (confira se o Apps Script está publicado)",
   TEMPO_ESGOTADO: "o servidor demorou demais pra responder — tente de novo",
