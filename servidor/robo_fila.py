@@ -323,9 +323,9 @@ class Fila:
             # 18/11: rodar_com_prazo — o subprocess.run(timeout=) no Windows não soltava quando o node do Playwright do
             # pedido continuava vivo, e a rodada da fila ficava presa (11:37 → 14:07 de 18/11)
             r = rodar_com_prazo([sys.executable] + argv, PRAZO_ROBO_S, cwd=RAIZ, env=env)
-            codigo, saida = r.returncode, (r.stdout or "").strip().splitlines()
-        except subprocess.TimeoutExpired:
-            codigo, saida = 124, ['{"situacao": "ERRO", "codigo": "PRAZO_ESGOTADO"}']
+            codigo, saida, erros = r.returncode, (r.stdout or "").strip().splitlines(), r.stderr or ""
+        except subprocess.TimeoutExpired as te:
+            codigo, saida, erros = 124, ['{"situacao": "ERRO", "codigo": "PRAZO_ESGOTADO"}'], te.stderr or ""
         ultima = saida[-1] if saida else ""
         if codigo != 0:
             m = marcar_erro_argv(argv)
@@ -334,8 +334,17 @@ class Fila:
                     rodar_com_prazo([sys.executable] + m, 120, cwd=RAIZ, env=env)
                 except subprocess.TimeoutExpired:
                     pass
-        self.marcar(linha["id"], "FEITO" if codigo == 0 else "ERRO", ultima)
+        # 13/12: o resultado vai ao log ANTES de marcar a fila. No caso real do sinal (LT 12), a marcação final foi
+        # recusada pelo portal (422) e a última linha do robô — a única prova do que ele fez no MC — se perdeu.
         log("[%s] %s %s: código %s %s" % (self.nome, tipo, alvo, codigo, ultima[:200]))
+        if codigo != 0:
+            onde = onde_quebrou(erros if isinstance(erros, str) else "")
+            if onde:
+                log("[%s] %s %s: quebrou em %s" % (self.nome, tipo, alvo, onde))
+        try:
+            self.marcar(linha["id"], "FEITO" if codigo == 0 else "ERRO", ultima)
+        except Exception as e:   # noqa: BLE001 — a linha fica PEGO e volta depois do PRAZO_PEGO_S; o log já tem o resultado
+            log("[%s] %s %s: não consegui marcar a fila (%s: %s)" % (self.nome, tipo, alvo, type(e).__name__, str(e)[:160]))
         depois = apos_gravar(argv) if codigo == 0 else None
         if depois:     # best-effort: o pedido já está FEITO e assim fica, aconteça o que acontecer aqui
             try:
@@ -898,6 +907,22 @@ def matar_arvore(pid: int) -> None:
             os.kill(pid, 9)
     except Exception:
         pass
+
+
+RE_FRAME = re.compile(r'File "([^"]+)", line (\d+), in (\w+)')
+RE_EXC = re.compile(r"^([A-Za-z_][\w.]*(?:Error|Exception|Erro|Recusa|Exit)\w*)\b")
+
+
+def onde_quebrou(stderr: str) -> str:
+    """Do traceback do robô, só o lugar e o TIPO do erro (arquivo:linha função · Tipo). A mensagem fica de fora:
+    ela pode levar nome, CPF ou valor, e o log não leva dado pessoal."""
+    linhas = [l.strip() for l in str(stderr or "").splitlines() if l.strip()]
+    frames = [m for m in (RE_FRAME.search(l) for l in linhas) if m]
+    tipo = next((m.group(1) for m in (RE_EXC.match(l) for l in reversed(linhas)) if m), "")
+    if not frames and not tipo:
+        return ""
+    lugar = ("%s:%s %s" % (pathlib.Path(frames[-1].group(1)).name, frames[-1].group(2), frames[-1].group(3))) if frames else "?"
+    return lugar + (" · " + tipo if tipo else "")
 
 
 def rodar_com_prazo(argv: list, prazo_s: float, **kw) -> subprocess.CompletedProcess:

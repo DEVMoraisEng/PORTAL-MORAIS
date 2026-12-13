@@ -726,3 +726,40 @@ def test_tarefa_das_correcoes_criada_uma_vez(tmp_path, monkeypatch):
         return sp.CompletedProcess(argv, 1 if argv[0] == "schtasks" else 0, "", "")
     assert R.garantir_tarefa_correcoes(rodar) == "criada" and chamadas == ["schtasks", "powershell"]
     assert R.garantir_tarefa_correcoes(rodar) is None and len(chamadas) == 2       # marca recente: não confere de novo
+
+
+def test_13_12_resultado_vai_ao_log_antes_e_marcar_recusado_nao_derruba(tmp_path, monkeypatch):
+    """Caso real do sinal (13/12): o portal recusou a marcação final (422) e a última linha do robô se perdia."""
+    monkeypatch.setattr(R, "LOGS", tmp_path / "logs")
+    linhas_log = []
+    monkeypatch.setattr(R, "log", lambda t: linhas_log.append(t))
+
+    class Res:
+        returncode, stdout = 1, '{"situacao": "ERRO", "codigo": "X"}\n'
+        stderr = ('Traceback (most recent call last):\n  File "C:\\\\x\\\\venda\\\\mc\\\\sinal.py", line 321, in processar\n'
+                  '    raise ErpErro(nome)\nvenda.mc.erp.ErpErro: CPF 000.000.000-00 de FULANO\n')
+    monkeypatch.setattr(R, "rodar_com_prazo", lambda argv, prazo, **k: Res())
+    f = fila([], nome="producao")
+    f.pode_gravar = True
+    marcas = []
+
+    def marcar(pid, sit, res=""):
+        marcas.append(sit)
+        if sit != "PEGO":
+            raise RuntimeError("portal 422 RECUSADO em 408c5ab5")
+    monkeypatch.setattr(f, "marcar", marcar)
+    ln = linha("PENDENTE")
+    ln["properties"]["PAYLOAD"]["rich_text"][0]["plain_text"] = json.dumps({"pageId": PG, "aplicar": True, "acao": "sinal"})
+    assert f.atender(ln) == "ERRO" and marcas == ["PEGO", "ERRO"]
+    tudo = "\n".join(linhas_log)
+    assert '"codigo": "X"' in tudo                                   # a última linha do robô ficou no log
+    assert "sinal.py:321 processar · venda.mc.erp.ErpErro" in tudo   # onde e o tipo do erro
+    assert "FULANO" not in tudo and "000.000" not in tudo            # a mensagem (dado pessoal) não
+    assert "não consegui marcar a fila (RuntimeError" in tudo
+    i_res = next(i for i, t in enumerate(linhas_log) if '"codigo": "X"' in t)
+    i_marca = next(i for i, t in enumerate(linhas_log) if "não consegui marcar" in t)
+    assert i_res < i_marca
+
+
+def test_onde_quebrou_sem_traceback_e_vazio():
+    assert R.onde_quebrou("") == "" and R.onde_quebrou("só um aviso qualquer") == ""
