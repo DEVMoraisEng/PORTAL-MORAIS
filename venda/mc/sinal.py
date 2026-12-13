@@ -37,6 +37,7 @@ import traceback
 from . import recebimentos as REC
 from . import regras as R
 from .erp import ErpErro, do_ambiente, faltam_segredos
+from .porteiro import PorteiroErro
 
 VALOR_A_CONFIRMAR = 1.00
 MARCA = "VALOR A CONFIRMAR"
@@ -313,8 +314,10 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
 
     def sair(r, cod):
-        print(json.dumps({"situacao": r.get("situacao"), "codigo": r.get("codigo"), "avisos": r.get("avisos") or []},
-                         ensure_ascii=False))
+        saida = {"situacao": r.get("situacao"), "codigo": r.get("codigo"), "avisos": r.get("avisos") or []}
+        if r.get("erro"):
+            saida["erro"] = r["erro"]
+        print(json.dumps(saida, ensure_ascii=False))
         return cod
 
     if faltam_segredos(("NOTION_TOKEN",)):
@@ -332,6 +335,12 @@ def main(argv=None) -> int:
     except ErpErro as e:
         _anotar_erro(notion, a.page, "o Mais Controle recusou — " + str(e)[:250])
         return sair({"situacao": "ERRO", "codigo": "ERP_RECUSOU"}, 1)
+    except PorteiroErro as e:
+        # a aba do porteiro não completou um pedido ao MC. A mensagem só tem método, rota (sem query) e o erro da
+        # página, sem dado pessoal: vai ao log da fila (última linha do stdout) e ao Notion.
+        traceback.print_exc(file=sys.stderr)
+        _anotar_erro(notion, a.page, "a aba do Mais Controle falhou — " + str(e)[:250] + " — confira no Mais Controle antes de repetir")
+        return sair({"situacao": "ERRO", "codigo": "ABA_FALHOU", "erro": str(e)[:250]}, 1)
     except Exception as e:   # noqa: BLE001
         # 13/12 (caso real da LT 12): o "Error" sem arquivo nem linha não dizia nada. O traceback vai ao stderr, que a
         # fila lê só para anotar ONDE e QUE TIPO de erro (servidor/robo_fila.py, onde_quebrou); a mensagem não vai ao log.
