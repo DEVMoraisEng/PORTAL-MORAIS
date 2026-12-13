@@ -15,12 +15,31 @@ sys.path.insert(0, str(RAIZ))
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
 
 
-def token_notion():
-    t = (os.environ.get("NOTION_TOKEN") or "").strip()
-    if not t:
-        cfg = json.loads((CENTRAL / "robos-portal.json").read_text(encoding="utf-8"))
-        t = pathlib.Path(cfg["filas"][0]["notion_token_arquivo"]).read_text(encoding="utf-8").strip()
-    return t
+def tokens_notion():
+    """Os tokens que os robôs usam (o dos robôs e o de cada fila), na ordem; lidos, nunca mostrados."""
+    if (os.environ.get("NOTION_TOKEN") or "").strip():
+        return [os.environ["NOTION_TOKEN"].strip()]
+    cfg = json.loads((CENTRAL / "robos-portal.json").read_text(encoding="utf-8"))
+    arqs = [cfg["robos"].get("notion_token_arquivo")] + [f.get("notion_token_arquivo") for f in reversed(cfg["filas"])]
+    out = []
+    for a in arqs:
+        if a and pathlib.Path(a).exists():
+            t = pathlib.Path(a).read_text(encoding="utf-8").strip()
+            if t and t not in out:
+                out.append(t)
+    return out
+
+
+def ler_notion(base):
+    import fetch_vendas
+    for t in tokens_notion():
+        fetch_vendas.TOKEN = t
+        try:
+            return fetch_vendas.ler_banco(base, "Notion")
+        except SystemExit as e:
+            if "404" not in str(e):
+                raise
+    raise RuntimeError("nenhum token do Notion dos robôs enxerga a base %s" % base[:8])
 
 
 def normal(paginas):
@@ -46,11 +65,8 @@ def normal(paginas):
 
 
 def comparar(base):
-    os.environ["NOTION_TOKEN"] = token_notion()
     os.environ.pop("ROBOS_FONTE", None)
-    import fetch_vendas
-    fetch_vendas.TOKEN = os.environ["NOTION_TOKEN"]
-    antigo = normal(fetch_vendas.ler_banco(base, "Notion"))
+    antigo = normal(ler_notion(base))
     import notion_portal as NP
     novo = normal(NP.Portal().ler(base))
     so_a, so_n = set(antigo) - set(novo), set(novo) - set(antigo)
