@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 
 URL_CAPTURA = "https://acessar.maiscontroleerp.com.br/#/payable-installments"
@@ -37,6 +38,20 @@ class PorteiroErro(Exception):
 def _host(url: str) -> str:
     u = url.split("://", 1)[-1]
     return u.split("/", 1)[0].split("?", 1)[0].lower()
+
+
+def _rota(url: str) -> str:
+    """Só o caminho, sem host nem query (a query de /participants leva o CPF)."""
+    u = url.split("://", 1)[-1]
+    caminho = "/" + u.split("/", 1)[1] if "/" in u else "/"
+    return re.sub(r"\d{5,}", "#", caminho.split("?", 1)[0])[:80]
+
+
+def _msg_segura(e: Exception) -> str:
+    linhas = [x.strip() for x in str(e).splitlines() if x.strip()]
+    m = linhas[0] if linhas else ""
+    m = re.sub(r"https?://\S+", "<url>", m)
+    return re.sub(r"\d{5,}", "#", m)[:160]
 
 
 class AbaPorteiro:
@@ -128,9 +143,23 @@ class AbaPorteiro:
         return dict(self._cab.get(host) or {})
 
     def fetch(self, metodo: str, url: str, cabecalhos: dict, corpo=None) -> tuple[int, str]:
-        r = self._page.evaluate(_JS_FETCH, [metodo.upper(), url, cabecalhos,
-                                            None if corpo is None else json.dumps(corpo)])
-        return int(r["status"]), str(r.get("texto") or "")
+        """13/12 (caso real da LT 12): o evaluate falhava com um playwright Error sem dizer em qual pedido. Agora:
+        GET tenta mais uma vez (leitura, sem risco de duplicar); se falhar de novo, ou se for gravação, vira
+        PorteiroErro com o MÉTODO, a ROTA (sem a query, que pode ter CPF) e a 1ª linha do erro (números longos
+        mascarados). Gravação (POST/PUT) nunca repete: pode ter chegado ao ERP."""
+        metodo = metodo.upper()
+        args = [metodo, url, cabecalhos, None if corpo is None else json.dumps(corpo)]
+        for tentativa in (1, 2):
+            try:
+                r = self._page.evaluate(_JS_FETCH, args)
+                return int(r["status"]), str(r.get("texto") or "")
+            except Exception as e:   # noqa: BLE001 — erro do Playwright/da página
+                if metodo == "GET" and tentativa == 1:
+                    time.sleep(2)
+                    continue
+                raise PorteiroErro("fetch %s %s falhou na aba (%s): %s"
+                                   % (metodo, _rota(url), type(e).__name__, _msg_segura(e))) from None
+        raise PorteiroErro("fetch sem resposta")   # inalcançável
 
     def fechar(self) -> None:
         if self._fechar:
