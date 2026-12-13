@@ -214,7 +214,11 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "escritorioVersao", "escritorioBoot", "escritorioRodar", "escritorioPdf", "escritorioResolver", "escritorioReabrir",
         "obraNova",
         # Ligações: dados protegidos do banco (PORTAL-API 0056)
-        "ligSensiveis", "ligVendasSensiveis"])
+        "ligSensiveis", "ligVendasSensiveis",
+        # Reserva dos Ipês pelo emulador do Apps Script (PORTAL-API 0060)
+        "simsVendasCond", "simsVendaSalvar", "simsVendaSalvarVarios", "simsVendaLink", "simsVendaArquivos",
+        "simsVendaComparar", "simsVendaAplicar", "simsReservasVencendo", "simsReservaAdiar", "simsReservaReabrir",
+        "simsDetalheRapido", "simsLinkRapido", "tiposCasa", "tipoCasaSalvar", "vendasBuscaSens"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"
