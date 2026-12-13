@@ -1259,6 +1259,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "analistaVersao","analistaRegras","analistaLer","analistaLaudo","analistaRetorno","analistaPropostas","analistaDecidir",
   "analistaEnviarPreparar","analistaEnviar","analistaTarefa","analistaCancelar","analistaAprendidas","analistaDesfazer",
   "simsPropostaStatus",                                                            // só o Reservar; o resto volta ao Apps Script (0025)
+  "simsStatusInternoAcao",                                                         // só o DISTRATO; o resto volta ao Apps Script (PORTAL-API 0042)
   /* restante sem Apps Script (PORTAL-API #10) */
   "obraUpdate","obraConta","obraVivo","contasBancarias","contasTodas","contaAparece",  // Obras e contas (0032)
   "investidores","investidoresSensiveis","investidorUpdate",                       // investidores (0032)
