@@ -2,9 +2,21 @@
 """Notion: ler a página da venda e escrever as duas colunas de retorno."""
 from __future__ import annotations
 
+import os
+import sys
+
 import requests
 
 from . import regras as R
+
+
+def _portal(metodo, caminho, corpo=None):
+    """13/12: ROBOS_FONTE=banco = pedido de página às bases liberadas vai ao portal (notion_portal.py, na raiz do
+    clone). None = segue para o Notion (desligado ou fora do escopo). Sem a variável, nada muda."""
+    if not os.environ.get("ROBOS_FONTE"):
+        return None
+    import notion_portal
+    return notion_portal.atender(metodo, caminho, corpo, origem=os.path.basename(sys.argv[0] or "venda/mc"))
 
 API = "https://api.notion.com/v1"
 VERSAO = "2022-06-28"
@@ -20,6 +32,9 @@ class Notion:
                 "Content-Type": "application/json"}
 
     def pagina(self, page_id: str) -> dict:
+        p = _portal("GET", "/pages/" + page_id)
+        if p is not None:
+            return p
         r = self.http.get(API + "/pages/" + page_id, headers=self._cab(), timeout=60)
         if r.status_code >= 300:
             raise RuntimeError("Notion GET página -> HTTP %s: %s" % (r.status_code, r.text[:300]))
@@ -32,6 +47,13 @@ class Notion:
             corpo = {"page_size": 100}
             if cur:
                 corpo["start_cursor"] = cur
+            j = _portal("POST", "/databases/%s/query" % db_id, corpo)
+            if j is not None:
+                out += j.get("results") or []
+                if not j.get("has_more"):
+                    return out
+                cur = j.get("next_cursor")
+                continue
             r = self.http.post(API + "/databases/%s/query" % db_id, json=corpo, headers=self._cab(), timeout=60)
             if r.status_code >= 300:
                 raise RuntimeError("Notion query -> HTTP %s: %s" % (r.status_code, r.text[:300]))
@@ -57,6 +79,8 @@ class Notion:
                 faltou.append(nome)
                 continue
             props[achou[0]] = {"rich_text": [{"text": {"content": str(texto)[:1900]}}] if texto else []}
+        if props and _portal("PATCH", "/pages/" + page_id, {"properties": props}) is not None:
+            return faltou
         if props:
             r = self.http.patch(API + "/pages/" + page_id, json={"properties": props}, headers=self._cab(), timeout=60)
             if r.status_code >= 300:
@@ -73,6 +97,8 @@ class Notion:
         if len(s) > 100 * 1900:
             raise ValueError("texto grande demais para o Notion")
         pedacos = [{"text": {"content": s[i:i + 1900]}} for i in range(0, len(s), 1900)]
+        if _portal("PATCH", "/pages/" + page_id, {"properties": {achou[0]: {"rich_text": pedacos}}}) is not None:
+            return True
         r = self.http.patch(API + "/pages/" + page_id, json={"properties": {achou[0]: {"rich_text": pedacos}}},
                             headers=self._cab(), timeout=60)
         if r.status_code >= 300:

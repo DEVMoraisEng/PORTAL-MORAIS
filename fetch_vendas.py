@@ -185,7 +185,14 @@ def getV_py(valores, nome):
 
 
 def api(method, path, body=None, tentativas=4):
-    """Chamada ao Notion com retry em 429/5xx (o Actions falha feio sem isso)."""
+    """Chamada ao Notion com retry em 429/5xx (o Actions falha feio sem isso).
+    13/12: com ROBOS_FONTE=banco (robôs do servidor), pedidos de página às bases liberadas vão ao portal
+    (notion_portal.py): o portal mostra na hora e a fila copia para o Notion. Sem a variável, nada muda."""
+    if os.environ.get("ROBOS_FONTE"):
+        import notion_portal
+        r = notion_portal.atender(method, path, body, origem=os.path.basename(sys.argv[0] or "robo"))
+        if r is not None:
+            return r
     url = API + path
     dados = json.dumps(body).encode("utf-8") if body is not None else None
     for n in range(tentativas):

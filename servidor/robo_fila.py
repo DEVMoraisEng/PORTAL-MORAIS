@@ -88,6 +88,14 @@ class Notion:
         self.token = token
 
     def api(self, metodo: str, caminho: str, corpo=None) -> dict:
+        # 13/12: ROBOS_FONTE=banco = a fila lê e marca pelo portal (notion_portal.py); sem a variável, nada muda.
+        if os.environ.get("ROBOS_FONTE"):
+            if str(RAIZ) not in sys.path:
+                sys.path.insert(0, str(RAIZ))
+            import notion_portal
+            r = notion_portal.atender(metodo, caminho, corpo, origem="robo_fila")
+            if r is not None:
+                return r
         req = urllib.request.Request("https://api.notion.com/v1" + caminho, method=metodo,
                                      data=json.dumps(corpo).encode() if corpo is not None else None,
                                      headers={"Authorization": "Bearer " + self.token, "Notion-Version": "2022-06-28",
