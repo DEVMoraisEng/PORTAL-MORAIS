@@ -1282,6 +1282,10 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "escritorioVersao","escritorioBoot","escritorioRodar","escritorioPdf","escritorioResolver","escritorioReabrir", // Escritório de Robôs (0050)
   "posObraValidarAdm",                                                             // sábado: senha do ADM conferida no Cognito (0037)
   "obraNova",                                                                      // Nova obra + atividades da obra nova, direto no Notion (0052)
+  "ligResponsaveis","ligAtividades","ligArquivo",                                  // Ligações: responsáveis, atividades de transferência e anexos (0062)
+  "aoVivoConfig","forcarAtualizacao","orcSyncLerAgora",                            // ao vivo, Recarregar do ADM e "⚡ Ler o MC agora" (0062)
+  "docObra","docAtividades","docAgendaLink",                                       // Gestão de Documentos (0062/0063)
+  "posObraNovo","posObraEndereco","posObraPendencias","posObraValidar",           // Pós Obra: obra nova, endereço e validação do ADM (0064)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */

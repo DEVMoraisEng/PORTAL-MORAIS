@@ -213,6 +213,9 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "posFeriasLer", "posFeriasSalvar", "analiseInsumoObras", "analiseDetalheObra", "analiseDados",
         "escritorioVersao", "escritorioBoot", "escritorioRodar", "escritorioPdf", "escritorioResolver", "escritorioReabrir",
         "obraNova",
+        "ligResponsaveis", "ligAtividades", "ligArquivo", "aoVivoConfig", "forcarAtualizacao", "orcSyncLerAgora",
+        "docObra", "docAtividades", "docAgendaLink",
+        "posObraNovo", "posObraEndereco", "posObraPendencias", "posObraValidar",
         # Ligações: dados protegidos do banco (PORTAL-API 0056)
         "ligSensiveis", "ligVendasSensiveis"])
 
