@@ -1288,6 +1288,14 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "simsReservasVencendo","simsReservaAdiar","simsReservaReabrir",                  // prazo da reserva
   "simsDetalheRapido","simsLinkRapido",                                            // detalhe e link rápidos da proposta
   "tiposCasa","tipoCasaSalvar","vendasBuscaSens",                                  // tipos de casa e busca protegida da planilha de vendas
+  "ligResponsaveis","ligAtividades","ligArquivo",                                  // Ligações: responsáveis, atividades de transferência e anexos (0062)
+  "aoVivoConfig","forcarAtualizacao","orcSyncLerAgora",                            // ao vivo, Recarregar do ADM e "⚡ Ler o MC agora" (0062)
+  "docObra","docAtividades","docAgendaLink",                                       // Gestão de Documentos (0062/0063)
+  "posObraNovo","posObraEndereco","posObraPendencias","posObraValidar",           // Pós Obra: obra nova, endereço e validação do ADM (0064)
+  "obraProprietario","obraComentarios","obraComentarioNovo","obraAtvConteudoLote", // janela da obra: proprietário, comentários e checklists (0065)
+  "atvOutraAbrir","atvOutraGravar","atvOutraConteudo","atvOutraCheck",             // atividade de Obras/Vendas/Documentos na aba Atividades (0066)
+  "obraAtvTexto","obraAtvAnexo","obraAtvArquivos","obraAtvTirar",                 // formulários da aba Obras (0066)
+  "atvDetalhe","atvObsProjeto",                                                    // detalhe da atividade e observações de projeto (0066)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */

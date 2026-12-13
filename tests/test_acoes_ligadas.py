@@ -213,6 +213,12 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "posFeriasLer", "posFeriasSalvar", "analiseInsumoObras", "analiseDetalheObra", "analiseDados",
         "escritorioVersao", "escritorioBoot", "escritorioRodar", "escritorioPdf", "escritorioResolver", "escritorioReabrir",
         "obraNova",
+        "ligResponsaveis", "ligAtividades", "ligArquivo", "aoVivoConfig", "forcarAtualizacao", "orcSyncLerAgora",
+        "docObra", "docAtividades", "docAgendaLink",
+        "posObraNovo", "posObraEndereco", "posObraPendencias", "posObraValidar",
+        "obraProprietario", "obraComentarios", "obraComentarioNovo", "obraAtvConteudoLote",
+        "atvOutraAbrir", "atvOutraGravar", "atvOutraConteudo", "atvOutraCheck",
+        "obraAtvTexto", "obraAtvAnexo", "obraAtvArquivos", "obraAtvTirar", "atvDetalhe", "atvObsProjeto",
         # Ligações: dados protegidos do banco (PORTAL-API 0056)
         "ligSensiveis", "ligVendasSensiveis",
         # Reserva dos Ipês pelo emulador do Apps Script (PORTAL-API 0060)
