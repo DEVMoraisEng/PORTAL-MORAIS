@@ -1282,6 +1282,12 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "escritorioVersao","escritorioBoot","escritorioRodar","escritorioPdf","escritorioResolver","escritorioReabrir", // Escritório de Robôs (0050)
   "posObraValidarAdm",                                                             // sábado: senha do ADM conferida no Cognito (0037)
   "obraNova",                                                                      // Nova obra + atividades da obra nova, direto no Notion (0052)
+  /* Reserva dos Ipês: o mesmo código do PORTAL-LEITURA + SIMULADOR rodando no programa novo (PORTAL-API 0060) */
+  "simsVendasCond","simsVendaSalvar","simsVendaSalvarVarios","simsVendaLink","simsVendaArquivos", // planilha Casas Condomínio
+  "simsVendaComparar","simsVendaAplicar",                                          // atualizar venda pela proposta
+  "simsReservasVencendo","simsReservaAdiar","simsReservaReabrir",                  // prazo da reserva
+  "simsDetalheRapido","simsLinkRapido",                                            // detalhe e link rápidos da proposta
+  "tiposCasa","tipoCasaSalvar","vendasBuscaSens",                                  // tipos de casa e busca protegida da planilha de vendas
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */
