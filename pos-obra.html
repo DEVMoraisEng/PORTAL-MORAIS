@@ -172,9 +172,11 @@ html[data-tema="escuro"] .al.validar .ti{color:#f0c95f}
 .seg button{border:0;background:var(--sup);color:var(--text3);font:inherit;font-size:12.5px;font-weight:700;
   padding:8px 13px;cursor:pointer}
 .seg button.on{background:var(--azul);color:#fff}
-.cal-grade{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+/* 13/12: minmax(0,1fr) — com 1fr o cabeçalho dos dias esticava a página até 496 px no celular */
+.cal-grade{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.cal-grade>*{min-width:0}
 .cal-dia-cab{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;
-  color:var(--text3);text-align:center;padding:4px 0}
+  color:var(--text3);text-align:center;padding:4px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* A célula NÃO tem mais altura fixa nem overflow:hidden (pedido 1): o dia
    cheio estica a linha inteira da grade e mostra todos os serviços, em vez
    de cortar em 3 e esconder o resto atrás de um "+N". */
