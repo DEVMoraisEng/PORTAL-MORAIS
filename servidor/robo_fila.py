@@ -921,7 +921,12 @@ def onde_quebrou(stderr: str) -> str:
     tipo = next((m.group(1) for m in (RE_EXC.match(l) for l in reversed(linhas)) if m), "")
     if not frames and not tipo:
         return ""
-    lugar = ("%s:%s %s" % (pathlib.Path(frames[-1].group(1)).name, frames[-1].group(2), frames[-1].group(3))) if frames else "?"
+    def q(m):
+        return "%s:%s %s" % (re.split(r"[\\/]+", m.group(1))[-1], m.group(2), m.group(3))
+    nossos = [m for m in frames if not re.search(r"site-packages|[\\/]lib[\\/]python|[\\/]Lib[\\/]", m.group(1))]
+    lugar = q(nossos[-1]) if nossos else (q(frames[-1]) if frames else "?")
+    if frames and nossos and frames[-1] is not nossos[-1]:
+        lugar += " → " + q(frames[-1])    # a biblioteca onde estourou (ex.: o Playwright da aba do porteiro)
     return lugar + (" · " + tipo if tipo else "")
 
 
