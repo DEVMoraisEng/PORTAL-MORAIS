@@ -32,6 +32,7 @@ import mimetypes
 import os
 import re
 import sys
+import traceback
 
 from . import recebimentos as REC
 from . import regras as R
@@ -332,6 +333,9 @@ def main(argv=None) -> int:
         _anotar_erro(notion, a.page, "o Mais Controle recusou — " + str(e)[:250])
         return sair({"situacao": "ERRO", "codigo": "ERP_RECUSOU"}, 1)
     except Exception as e:   # noqa: BLE001
+        # 13/12 (caso real da LT 12): o "Error" sem arquivo nem linha não dizia nada. O traceback vai ao stderr, que a
+        # fila lê só para anotar ONDE e QUE TIPO de erro (servidor/robo_fila.py, onde_quebrou); a mensagem não vai ao log.
+        traceback.print_exc(file=sys.stderr)
         _anotar_erro(notion, a.page, "falha inesperada (%s) — confira no Mais Controle antes de repetir" % type(e).__name__)
         return sair({"situacao": "ERRO", "codigo": type(e).__name__}, 1)
     return sair(r, 0 if r.get("situacao") in ("PREVIA", "CRIADA", "JA_EXISTE", "JA_LANCADA") else 1)

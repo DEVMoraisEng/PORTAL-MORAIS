@@ -763,3 +763,12 @@ def test_13_12_resultado_vai_ao_log_antes_e_marcar_recusado_nao_derruba(tmp_path
 
 def test_onde_quebrou_sem_traceback_e_vazio():
     assert R.onde_quebrou("") == "" and R.onde_quebrou("só um aviso qualquer") == ""
+
+
+def test_onde_quebrou_aponta_o_nosso_codigo_e_a_biblioteca():
+    err = ('Traceback (most recent call last):\n'
+           '  File "C:\\\\a\\\\_portal\\\\venda\\\\mc\\\\sinal.py", line 230, in processar\n'
+           '  File "C:\\\\a\\\\_portal\\\\venda\\\\mc\\\\erp.py", line 255, in recebimentos\n'
+           '  File "C:\\\\Py\\\\Lib\\\\site-packages\\\\playwright\\\\_impl\\\\_connection.py", line 528, in wrap_api_call\n'
+           'playwright._impl._errors.Error: Page.evaluate: Target closed FULANO\n')
+    assert R.onde_quebrou(err) == "erp.py:255 recebimentos → _connection.py:528 wrap_api_call · playwright._impl._errors.Error"
