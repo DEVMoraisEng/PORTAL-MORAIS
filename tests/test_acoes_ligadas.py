@@ -216,6 +216,9 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "ligResponsaveis", "ligAtividades", "ligArquivo", "aoVivoConfig", "forcarAtualizacao", "orcSyncLerAgora",
         "docObra", "docAtividades", "docAgendaLink",
         "posObraNovo", "posObraEndereco", "posObraPendencias", "posObraValidar",
+        "obraProprietario", "obraComentarios", "obraComentarioNovo", "obraAtvConteudoLote",
+        "atvOutraAbrir", "atvOutraGravar", "atvOutraConteudo", "atvOutraCheck",
+        "obraAtvTexto", "obraAtvAnexo", "obraAtvArquivos", "obraAtvTirar", "atvDetalhe", "atvObsProjeto",
         # Ligações: dados protegidos do banco (PORTAL-API 0056)
         "ligSensiveis", "ligVendasSensiveis"])
 
