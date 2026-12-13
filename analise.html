@@ -73,6 +73,7 @@ html[data-tema="escuro"] .sec .cond{color:var(--teal)}
 /* 13/12: minmax(0,1fr) + min-width:0 — com 1fr um número comprido esticava a página no celular */
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:22px}
 @media(max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.kpis{grid-template-columns:minmax(0,1fr)}}
 .kpi .lab,.kpi .val,.kpi .sub{overflow-wrap:anywhere}
 .kpi{min-width:0;background:var(--sup);border:1px solid var(--border2);border-radius:12px;padding:15px 16px 14px}
 .kpi .lab{font-size:10px;letter-spacing:.4px;text-transform:uppercase;color:var(--text3);font-weight:700}
