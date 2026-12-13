@@ -294,6 +294,7 @@ class Fila:
         e.update({"NOTION_TOKEN": self.token, "MC_VIA": "porteiro", "PYTHONIOENCODING": "utf-8"})
         for n in ("MC_ROBO_EMAIL", "MC_ROBO_SENHA", "MC_ROBO_APARELHO"):   # no servidor nunca há senha
             e.pop(n, None)
+        aplicar_fonte(e, None)            # 13/12: os filhos da fila não herdam a chave da fila (cada robô tem a sua)
         return e
 
     def atender(self, linha: dict) -> str:
@@ -804,6 +805,28 @@ ARQ_MEDIDORES = "dist/medidores_mc.json"
 PRAZO_ROBO_ANTIGO_S = 40 * 60
 
 
+#: 13/12/2026: robôs lendo e gravando pelo portal (notion_portal.py), UM POR UM. Na raiz do robos-portal.json:
+#:   "fonte_banco": {"fila": ["<id da base>", ...], "<robô de ROBOS>": ["<id da base>", ...]}
+#: Quem está na lista (com bases) roda com ROBOS_FONTE=banco e ROBOS_BANCO_BASES = só aquelas bases; quem não está
+#: roda como sempre (Notion). Lista vazia = desligado (nunca "todas"). Tirar do arquivo = volta ao Notion na rodada
+#: seguinte. Os filhos da fila (robôs de venda) não herdam a chave da fila.
+def fonte_banco(quem):
+    try:
+        v = (json.loads(CONFIG.read_text(encoding="utf-8")).get("fonte_banco") or {}).get(quem)
+    except Exception:  # noqa: BLE001
+        return []
+    return [str(b).replace("-", "").strip().lower() for b in (v or []) if re.match(r"^[0-9a-fA-F-]{32,36}$", str(b).strip())]
+
+
+def aplicar_fonte(env, quem) -> None:
+    env.pop("ROBOS_FONTE", None)
+    env.pop("ROBOS_BANCO_BASES", None)
+    bases = fonte_banco(quem) if quem else []
+    if bases:
+        env["ROBOS_FONTE"] = "banco"
+        env["ROBOS_BANCO_BASES"] = ",".join(bases)
+
+
 def env_robos(cfg: dict) -> dict:
     e = dict(os.environ)
     e.update({k: str(v) for k, v in (cfg.get("vars") or {}).items()})
@@ -904,6 +927,9 @@ def robo_antigo(nome: str) -> int:
         log("[%s] sem a chave \"robos\" em %s" % (nome, CONFIG.name))
         return 2
     env, pior = env_robos(cfg), 0
+    aplicar_fonte(env, nome)
+    if env.get("ROBOS_FONTE"):
+        log("[%s] lendo e gravando pelo portal: %d base(s)" % (nome, len(env["ROBOS_BANCO_BASES"].split(","))))
     if nome == "boletos":
         try:
             atender_seguradas_pendentes()
@@ -1065,6 +1091,7 @@ def main(argv=None) -> int:
     vigia.daemon = True
     vigia.start()
     try:
+        aplicar_fonte(os.environ, "fila")     # 13/12: a fila lê e marca os pedidos pelo portal (se ligada)
         codigo = com_trava(rodada)
         atualizar_codigo()
         publicar_escritorio()

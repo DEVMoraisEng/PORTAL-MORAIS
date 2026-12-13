@@ -133,3 +133,25 @@ def test_erro_do_portal_vira_excecao_sem_segredo(portal):
     with pytest.raises(NP.ErroPortal) as e:
         p.gravar(B, "atualizar", P1, {"N": {"number": 1}}, "o")
     assert "422" in str(e.value) and "segredo-xyz" not in str(e.value)
+
+
+# ---------- 13/12: ligar um por um pelo robos-portal.json (servidor/robo_fila.py) ----------
+def test_fonte_banco_por_robo(tmp_path, monkeypatch):
+    import sys, pathlib
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "servidor"))
+    import robo_fila as RF
+    cfg = tmp_path / "robos-portal.json"
+    cfg.write_text(json.dumps({"fonte_banco": {"fila": ["408c5ab5-32d3-8184-b2d8-df1a799923bd"], "contas": [],
+                                               "bases": ["lixo"]}}), encoding="utf-8")
+    monkeypatch.setattr(RF, "CONFIG", cfg)
+    env = {"ROBOS_FONTE": "banco", "ROBOS_BANCO_BASES": "x" * 32}
+    RF.aplicar_fonte(env, "fila")
+    assert env == {"ROBOS_FONTE": "banco", "ROBOS_BANCO_BASES": "408c5ab532d38184b2d8df1a799923bd"}
+    for quem in ("contas", "bases", "medicoes", None):          # vazio, lixo, fora da lista e filhos = Notion
+        env = {"ROBOS_FONTE": "banco", "ROBOS_BANCO_BASES": "x" * 32, "OUTRA": "1"}
+        RF.aplicar_fonte(env, quem)
+        assert env == {"OUTRA": "1"}, quem
+    cfg.write_text("não é json", encoding="utf-8")
+    env = {}
+    RF.aplicar_fonte(env, "fila")
+    assert env == {}
