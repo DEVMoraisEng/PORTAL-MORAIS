@@ -1872,6 +1872,9 @@ async function boot(){
     .then(r=>{ if(r&&r.ok){ ATIV_ALL=r.atividades; atualizarBadgesSetores(); } })
     .catch(()=>{});
 
+  /* 13/12/2026: as vendas começam a vir JÁ, em paralelo com schema/documentos/ligações (antes só depois deles: no
+     endereço novo eram ~5 s de espera em série). O carregarPlanilha("hub") abaixo usa esta mesma promessa. */
+  _preVendas = lerEstatico("vendas.json","vendas");
   const [sc]=await Promise.all([ lerEstatico("schema.json","schema"), carregarDocumentos(), carregarLigacoes() ]); // só dist/ — rápido
   if(sc.ok){ SCHEMA=sc.campos; aplicarOpcoesLocais(); SCAMPO={}; SCHEMA.forEach(c=>SCAMPO[c.nome]=c); mostrarOffline(sc); }
   montarSetorSelects();
@@ -3955,8 +3958,16 @@ async function carregarPlanilha(ctx){
     if(ctx==="set") PLANILHA_SETOR=SETOR_ATUAL;   // marca de qual setor é o que está na tela
     aplicarFiltros(ctx);
   };
+  if(_preVendas){   // boot(): a leitura já saiu em paralelo; pinta a cópia salva e depois a resposta dela
+    const p=_preVendas; _preVendas=null;
+    const c=cacheGet("vendas");
+    if(c){ try{ pintar(Object.assign({online:navigator.onLine, doCache:true, _ts:c.t}, c.v)); }catch(e){} }
+    const r=await p; try{ pintar(r); }catch(e){}
+    return;
+  }
   await lerEstaticoJa("vendas.json","vendas", pintar);
 }
+let _preVendas=null;
 function celulaTexto(campo,valor){
   if(valor==null||valor==="") return "";
   if(campo.tipo==="multi_select") return Array.isArray(valor)?valor.join(", "):valor;
