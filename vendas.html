@@ -4163,10 +4163,31 @@ function ordenarPor(ctx, colNome){
   else { renumerarTabela(ctx); atualizarSetas(ctx); }
 }
 
+/* 13/12/2026 (dono: "queremos deixar o dia a dia mais ágil"): a tabela tem 465 linhas × dezenas de colunas e o navegador
+   levava ~2 s para montar tudo de uma vez. Agora (1) as linhas já saem na ordem final (vendidas pela DATA DA VENDA, depois
+   o resto, igual ao renumerarTabela), (2) as primeiras PRIMEIRA_LEVA aparecem na hora e o resto entra logo depois, num
+   segundo passo, e (3) o valor de cada célula vem de um índice por linha (o getV procurava coluna vazia varrendo todas
+   as chaves da linha, para cada célula). */
+const PRIMEIRA_LEVA=60;
+const _rodadaTabela={};
+function _indiceLinha(valores){
+  const ix=Object.create(null);
+  for(const k in valores){ const a=k.trim().toUpperCase(); if(!(a in ix)) ix[a]=valores[k]; }
+  return ix;
+}
 function renderTabela(ctx){
   const cols=ordemColunas().map(campoPorNome).filter(Boolean);
+  const colsNorm=cols.map(c=>c.nome.trim().toUpperCase());
   let html='<table><thead><tr><th>Nº</th>'+cols.map((c,i)=>thCol(c,i,ctx)).join("")+'</tr></thead><tbody>';
-  DADOS[ctx].forEach(v=>{
+  let lista=DADOS[ctx];
+  if(!ORDEM_TAB[ctx]){
+    const comData=[], semData=[];
+    lista.forEach(v=>{ const d=getV(v.valores,"DATA DA VENDA"); (d?comData:semData).push([v, String(d||"").slice(0,10)]); });
+    comData.sort((a,b)=>a[1].localeCompare(b[1]));
+    lista=comData.map(x=>x[0]).concat(semData.map(x=>x[0]));
+  }
+  const linhas=[];
+  lista.forEach(v=>{
     const dv=getV(v.valores,"DATA DA VENDA");
     const vendida=!!dv;
     const completo=processoCompleto(v.valores);
@@ -4182,22 +4203,33 @@ function renderTabela(ctx){
     const prazo=corSituacao(v.valores)||"sit0";
     const classe=[vendida?"vendida":"",corSituacao(v.valores)].filter(Boolean).join(" ");
     const gc=gcapDaLinha(v.valores);   /* 26/11/2026: vencimento do GCAP (alerta + filtro) */
-    html+=`<tr class="${classe}" data-id="${esc(v.id)}" data-b="${esc(busca)}" data-cidade="${esc(cidade)}" data-sit="${esc(sit)}" data-ano="${esc(ano)}" data-breve="${breve}" data-obra="${constr}" data-prazo="${prazo}" data-gcap="${gc?gc.chave:""}" data-dv="${esc(vendida?String(dv).slice(0,10):"")}"><td class="numcol"></td>`+cols.map((c,i)=>{
-      const val=getV(v.valores,c.nome);
+    const ix=_indiceLinha(v.valores||{});
+    linhas.push(`<tr class="${classe}" data-id="${esc(v.id)}" data-b="${esc(busca)}" data-cidade="${esc(cidade)}" data-sit="${esc(sit)}" data-ano="${esc(ano)}" data-breve="${breve}" data-obra="${constr}" data-prazo="${prazo}" data-gcap="${gc?gc.chave:""}" data-dv="${esc(vendida?String(dv).slice(0,10):"")}"><td class="numcol"></td>`+cols.map((c,i)=>{
+      const val=(v.valores[c.nome]!==undefined)?v.valores[c.nome]:ix[colsNorm[i]];
       if(i===0){ const casa=getV(v.valores,"CASA");
         return `<td class="stick"><span class="obralink" data-obra="${esc(v.id)}">${esc(val||"(sem endereço)")}</span>`+
           (casa!=null&&casa!==""?`<span class="casanum" title="Número da casa">CASA ${esc(casa)}</span>`:``)+
           (completo?`<span class="chkcompleto" title="Processo de vendas completo">✓</span>`:``)+
           (gc&&(gc.chave==="vencido"||gc.chave==="semana")?`<span class="gcap-tag ${gc.chave}" title="Pagar GCAP até ${esc(gc.venceBR)} — ${esc(gc.texto)}">GCAP ${esc(gc.venceBR.slice(0,5))}</span>`:``)+`</td>`; }
       return celulaHtml(c,val,v);
-    }).join("")+'</tr>';
+    }).join("")+'</tr>');
   });
-  html+='</tbody></table>';
+  const rodada=(_rodadaTabela[ctx]||0)+1; _rodadaTabela[ctx]=rodada;
+  html+=linhas.slice(0,PRIMEIRA_LEVA).join("")+'</tbody></table>';
   const wrap=document.getElementById(ctx+"-wrap"); wrap.innerHTML=html;
   sincronizarScroll(ctx);
   ligarTabela(ctx);
   renderLegenda(ctx);
   renumerarTabela(ctx);
+  if(linhas.length>PRIMEIRA_LEVA){
+    setTimeout(()=>{
+      if(_rodadaTabela[ctx]!==rodada) return;          // outra pintura chegou antes: esta leva já não vale
+      const tbody=wrap.querySelector("tbody"); if(!tbody) return;
+      tbody.insertAdjacentHTML("beforeend", linhas.slice(PRIMEIRA_LEVA).join(""));
+      sincronizarScroll(ctx);
+      aplicarFiltros(ctx);                              // filtros, contagem, informativo e numeração com todas as linhas
+    }, 30);
+  }
 }
 /* 26/11/2026 (dono): "essa data do GCAP põe como alerta na planilha também, como opção de filtro". Mesma conta do painel
    (venda/painel-casa.js, estadoGcap): 1º dia útil do mês seguinte à DATA DE ASSINATURA DO CONTRATO; PAGOU GCAP? = SIM = pago. */
