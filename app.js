@@ -1305,12 +1305,17 @@ function _temIdProvisorio(v){
   return false;
 }
 let _acoesLigadas = null;
+/* 13/12/26 — reserva na AWS das ações pesadas (vendas/reservas da Reserva dos Ipês): o /ligadas traz motor
+   {modo, pesadas} fora do padrão. Em "auto", ação pesada com 503 sem JSON (Cloudflare recusou por processamento, 1102)
+   repete UMA vez com "X-Motor: aws" e, nesta página, as próximas pesadas já vão com ele. Sem motor, nada muda. */
+let _acoesMotor = null, _acoesAws = false;
 function acoesLigadas(){
   if(!_acoesLigadas) _acoesLigadas = (async ()=>{
     try{
       const s=sessao(); if(!s||!s.token) return [];
       const r=await fetch("/api/acoes/ligadas",{ method:"GET", headers:{ "X-Sessao":s.token }, cache:"no-store" });
       const j=await r.json();
+      _acoesMotor=(j&&j.motor&&Array.isArray(j.motor.pesadas)) ? j.motor : null;
       return (j&&j.ok&&Array.isArray(j.acoes)) ? j.acoes : [];
     }catch(e){ return []; }
   })();
@@ -1393,12 +1398,20 @@ async function _acaoNoProgramaNovo(acao, payload, signal){
 async function _acaoNoProgramaNovoPost(acao, payload, signal){
   const s=sessao(); if(!s||!s.token) return null;
   const corpo=Object.assign({}, payload); delete corpo.token;
-  const r=await fetch("/api/acao/"+encodeURIComponent(acao),{ method:"POST",
-    headers:{ "Content-Type":"application/json", "X-Sessao":s.token }, body:JSON.stringify(corpo), signal });
+  const enviar=async aws=>{
+    const r=await fetch("/api/acao/"+encodeURIComponent(acao),{ method:"POST",
+      headers:Object.assign({ "Content-Type":"application/json", "X-Sessao":s.token }, aws?{ "X-Motor":"aws" }:{}), body:JSON.stringify(corpo), signal });
+    const texto=await r.text(); let obj;
+    try{ obj=JSON.parse(texto); }catch(e){ obj=undefined; }
+    return { status:r.status, obj };
+  };
+  const auto=!!(_acoesMotor && _acoesMotor.modo==="auto" && _acoesMotor.pesadas.indexOf(acao)>=0);
+  let r=await enviar(auto && _acoesAws);
+  if(r.obj===undefined && r.status===503 && auto && !_acoesAws){ _acoesAws=true; r=await enviar(true); }
   if(r.status===401) return null;
-  let obj; try{ obj=JSON.parse(await r.text()); }catch(e){ throw new Error("RESPOSTA_INVALIDA ("+r.status+")"); }
-  if(obj && obj.usarAntigo===true) return null;
-  return obj;
+  if(r.obj===undefined) throw new Error("RESPOSTA_INVALIDA ("+r.status+")");
+  if(r.obj && r.obj.usarAntigo===true) return null;
+  return r.obj;
 }
 /* Projetos e Cadastros (11/12/26): a tela pergunta se a ação já vai pelo programa novo, para escolher o jeito de
    mandar arquivos (no programa novo eles sobem direto para o Storage por um link assinado, em vez de base64 no pedido)

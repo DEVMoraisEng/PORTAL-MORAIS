@@ -14,7 +14,7 @@ const HOST_NOVO = "portal.moraisengenhariaeconstrucao.com";
 const SESS = exigirSessao();
 const $ = s => document.querySelector(s);
 const APP = $("#app");
-const ST = { aba:"comercial", D:null };
+const ST = { aba:"comercial", D:null, M:null };
 const ROTULO = { prazo_reserva_dias:"Prazo (dias)", prazo_reserva_horas:"Prazo (horas)", termo_define_limite:"Termo de pré-reserva manda no prazo",
                  aviso_antes_horas:"Aviso antes (horas)", adiar_max_dias:"Adiar até (dias)", reabrir_dias:"Reabrir até (dias)" };
 const ERROS = {
@@ -57,9 +57,73 @@ async function carregar(){
   if(location.hostname !== HOST_NOVO){
     APP.innerHTML = `<div class="aviso at">Os Ajustes só funcionam no endereço novo do portal (${esc(HOST_NOVO)}).</div>`; return;
   }
-  const r = await api("/api/ajustes/comercial");
-  if(!r.ok){ APP.innerHTML = `<div class="aviso ${r.erro === "DESLIGADO" ? "at" : "erro"}">${esc(msg(r.erro))}</div>`; return; }
+  const [r, m] = await Promise.all([api("/api/ajustes/comercial"), api("/api/ajustes/motor")]);
+  APP.innerHTML = `<div id="motorBox" class="hide"></div><div id="comBox" style="display:flex;flex-direction:column;gap:14px;min-width:0"></div>`;
+  ST.M = m.ok ? m : null; pintarMotor();
+  if(!r.ok){
+    /* quem só mexe no motor (ADM sem papel no comercial) não vê o erro do comercial */
+    if(!(ST.M && (r.erro === "SEM_PERMISSAO" || r.erro === "DESLIGADO")))
+      $("#comBox").innerHTML = `<div class="aviso ${r.erro === "DESLIGADO" ? "at" : "erro"}">${esc(msg(r.erro))}</div>`;
+    return;
+  }
   ST.D = r; pintar();
+}
+
+/* ===== AJUSTES › MOTOR (13/12/26) ============================================================================
+ * Onde rodam as ações pesadas (contrato, pré-reserva, conferência… da Secretaria e as vendas/reservas da Reserva dos
+ * Ipês): GET/POST /api/ajustes/motor (PORTAL-API motor_pesado.js). Só diretor ou ADM/MASTER (o servidor confere).
+ *   cloudflare  como hoje (padrão)
+ *   aws         tudo o que é pesado vai para a reserva na AWS (Lambda em São Paulo, mesmo programa)
+ *   auto        roda na Cloudflare e, se ela recusar por excesso de processamento, a tela repete uma vez na AWS
+ * ============================================================================================================= */
+const MODOS = [
+  { id:"cloudflare", nome:"Cloudflare", sub:"Padrão. Tudo roda no servidor de sempre." },
+  { id:"auto", nome:"Automático", sub:"Cloudflare; se ela recusar, repete na AWS." },
+  { id:"aws", nome:"AWS", sub:"As ações pesadas rodam na reserva da AWS." }];
+const ERROS_MOTOR = { AWS_NAO_CONFIGURADA:"A reserva na AWS ainda não foi instalada. Só dá para usar a Cloudflare.",
+                      SEM_PERMISSAO:"Só diretor ou ADM muda onde rodam as ações pesadas." };
+function pintarMotor(){
+  const box = $("#motorBox"), M = ST.M;
+  if(!box) return;
+  if(!M){ box.className = "hide"; return; }
+  box.className = "painel"; box.style.cssText = "display:flex;flex-direction:column;gap:10px";
+  const nome = (MODOS.find(x => x.id === M.modo) || MODOS[0]).nome;
+  box.innerHTML = `
+    <h2 class="sec-tit">Onde rodam as ações pesadas</h2>
+    <p class="dica">Contrato, pré-reserva, conferência e o resto da secretaria que roda pelo programa copiado (${esc(M.pesadas && M.pesadas.venda)} ações) e as vendas/reservas da Reserva dos Ipês (${esc(M.pesadas && M.pesadas.reserva)}). Se a Cloudflare começar a recusar por excesso de processamento, troque aqui. Dinheiro e o resto do portal não mudam.</p>
+    <div class="motor" role="radiogroup" aria-label="Onde rodam as ações pesadas">${MODOS.map(x => {
+      const off = x.id !== "cloudflare" && !M.aws;
+      return `<button type="button" class="mot${x.id === M.modo ? " on" : ""}" role="radio" aria-checked="${x.id === M.modo}" data-modo="${x.id}"${off ? " disabled" : ""}>
+        <span class="mn">${esc(x.nome)}</span><span class="ms">${esc(x.sub)}</span></button>`; }).join("")}</div>
+    <p class="dica">Agora: <b>${esc(nome)}</b>${M.por ? ` · mudado por <b>${esc(M.por)}</b> em ${esc(quando(M.em))}${M.motivo ? " · " + esc(M.motivo) : ""}` : ""}${M.aws ? "" : " · a reserva na AWS ainda não foi instalada"}</p>`;
+  box.querySelectorAll(".mot:not(.on):not([disabled])").forEach(b => b.onclick = () => trocarMotor(b.dataset.modo));
+}
+function trocarMotor(modo){
+  const alvo = MODOS.find(x => x.id === modo);
+  const fundo = document.createElement("div"); fundo.className = "fundo";
+  fundo.innerHTML = `<div class="jan" role="dialog" aria-modal="true" aria-label="Trocar para ${esc(alvo.nome)}">
+    <h2><span>Trocar para ${esc(alvo.nome)}</span><button type="button" class="btn" id="fechar" aria-label="Fechar">×</button></h2>
+    <div class="corpo">
+      <p class="dica">${esc(alvo.sub)} Vale na hora para todo mundo; telas já abertas passam a seguir na próxima ação (ou ao recarregar).</p>
+      <label class="f">Motivo (obrigatório)<textarea id="iMotivo" maxlength="300" placeholder="Ex.: Cloudflare recusando o contrato"></textarea></label>
+    </div>
+    <div class="rod"><button type="button" class="btn" id="cancelar">Cancelar</button><button type="button" class="btn pri" id="salvar">Trocar</button></div>
+  </div>`;
+  document.body.appendChild(fundo);
+  const fechar = () => fundo.remove();
+  fundo.querySelector("#fechar").onclick = fechar; fundo.querySelector("#cancelar").onclick = fechar;
+  fundo.onclick = ev => { if(ev.target === fundo) fechar(); };
+  fundo.querySelector("#salvar").onclick = async () => {
+    const motivo = fundo.querySelector("#iMotivo").value.trim();
+    if(motivo.length < 3){ toast(msg("SEM_MOTIVO"), true); fundo.querySelector("#iMotivo").focus(); return; }
+    const bt = fundo.querySelector("#salvar"); bt.disabled = true; bt.textContent = "Trocando…";
+    const r = await api("/api/ajustes/motor", { modo, motivo });
+    bt.disabled = false; bt.textContent = "Trocar";
+    if(!r.ok){ toast(ERROS_MOTOR[r.erro] || msg(r.erro), true); return; }
+    fechar(); toast("Pronto: " + alvo.nome + ".");
+    const m = await api("/api/ajustes/motor"); ST.M = m.ok ? m : ST.M; pintarMotor();
+  };
+  setTimeout(() => fundo.querySelector("#iMotivo").focus(), 50);
 }
 
 function cartao(e){
@@ -89,7 +153,7 @@ function pintar(){
   D.empreendimentos.forEach(e => nomes[e.id] = e.nome);
   const cond = D.empreendimentos.filter(e => e.tipo === "condominio");
   const rua = D.empreendimentos.filter(e => e.tipo === "casa_de_rua");
-  APP.innerHTML = `
+  $("#comBox").innerHTML = `
   <section class="painel"><div class="abas" role="tablist">
     <button type="button" class="aba on" role="tab" aria-selected="true">Comercial</button>
   </div>
@@ -115,7 +179,7 @@ function pintar(){
       ${h.motivo ? `<div class="m" style="margin-top:4px">Motivo: ${esc(h.motivo)}</div>` : ""}
     </div>`).join("") : '<span class="resumo">Nenhuma mudança ainda.</span>'}</div>
   </section>`;
-  APP.querySelectorAll(".cart.edita").forEach(c => c.onclick = () => abrir(D.empreendimentos.find(e => e.id === c.dataset.id)));
+  $("#comBox").querySelectorAll(".cart.edita").forEach(c => c.onclick = () => abrir(D.empreendimentos.find(e => e.id === c.dataset.id)));
 }
 
 function abrir(e){

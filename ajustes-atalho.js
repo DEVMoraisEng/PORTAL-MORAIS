@@ -1,6 +1,7 @@
 "use strict";
 /* 11/12/26 — atalho CONFIGURAÇÕES › Ajustes no painel principal. Só no endereço novo, e só para quem o servidor diz
-   que tem papel (diretor ou gerente comercial) com a tela ligada: GET /api/ajustes/eu -> { ligado, papel }.
+   que tem papel (diretor ou gerente comercial) com a tela ligada: GET /api/ajustes/eu -> { ligado, papel }; ou motor:true
+   (13/12: Ajustes › Motor, diretor ou ADM/MASTER, só com a reserva na AWS instalada).
    Fica fora do SISTEMAS do index.html de propósito: o papel não está no LOGINS, está no banco do portal novo.
    Se o painel for redesenhado (renderCards), o observador põe o botão de volta. */
 (function(){
@@ -10,7 +11,8 @@
   fetch("/api/ajustes/eu", { headers:{ "X-Sessao": s.token }, cache:"no-store", credentials:"same-origin", redirect:"manual" })
     .then(r => r.ok ? r.json() : null)
     .then(j => {
-      if(!j || j.ligado !== true || !j.papel) return;
+      /* motor:true = Ajustes › Motor (onde rodam as ações pesadas), para diretor ou ADM/MASTER, mesmo com a tela desligada */
+      if(!j || !((j.ligado === true && j.papel) || j.motor === true)) return;
       const box = document.getElementById("cards"); if(!box) return;
       const por = () => {
         if(box.querySelector('a[href="ajustes.html"]')) return;
