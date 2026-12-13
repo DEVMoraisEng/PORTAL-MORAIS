@@ -105,6 +105,13 @@ button:disabled{opacity:.6;cursor:wait}
 details.tab summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--ma)}
 .dica{position:fixed;pointer-events:none;background:var(--azul-esc);color:#fff;font-size:12.5px;border-radius:7px;padding:6px 9px;white-space:nowrap;transform:translate(-50%,-120%);z-index:8;display:none}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--azul-esc);color:#fff;padding:10px 16px;border-radius:9px;max-width:90vw;z-index:9}
+
+/* 13/12 (v542): no celular o filtro De/Até (input month) esticava a página até 450 px; campos empilham com 16 px e 44 px */
+@media(max-width:600px){
+  .filtros.analise{align-items:stretch}
+  .filtros.analise .campo{min-width:0;max-width:100%;flex:1 1 140px}
+  .filtros.analise select,.filtros.analise input[type=month]{width:100%;box-sizing:border-box;font-size:16px;min-height:44px}
+}
 </style>
 </head>
 <body>
