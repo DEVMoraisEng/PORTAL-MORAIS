@@ -692,6 +692,17 @@
         r=await pedir({action:"blocoAnexarDoSupa",pageId:pg,arquivos:tmp.prontos,opId:tmp.opId},120000); }
     }catch(err){ r={ok:false,erro:String((err&&err.message)||err)}; }
     tmp._andando=false;
+    /* 13/12: GRAVACAO_PARCIAL = o servidor já pôs o anexo no Notion e falhou depois (o Worker nunca repete
+       depois da 1ª gravação). Tentar de novo duplicava o anexo: conta como feito e relê a página. */
+    const parcial=!!(r&&!r.ok&&/GRAVACAO_PARCIAL/.test(String(r.erro||"")));
+    if(parcial){
+      ENVIANDO[pg]=(ENVIANDO[pg]||[]).filter(b=>b!==tmp); if(!ENVIANDO[pg].length) delete ENVIANDO[pg]; envGravar();
+      idb("delete",tmp.id).catch(()=>{});
+      repintarPagina(pg);
+      document.querySelectorAll(".eb-host").forEach(h=>{ const st=h._eb; if(st&&String(st.pageId).replace(/-/g,"")===String(pg).replace(/-/g,"")) carregar(st,true); });
+      aviso("Anexo adicionado (conferindo a página…)");
+      return;
+    }
     if(r&&r.ok){
       ENVIANDO[pg]=(ENVIANDO[pg]||[]).filter(b=>b!==tmp); if(!ENVIANDO[pg].length) delete ENVIANDO[pg]; envGravar();
       idb("delete",tmp.id).catch(()=>{});

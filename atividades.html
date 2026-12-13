@@ -415,7 +415,8 @@ html[data-tema="escuro"] .pchip{background:var(--bg3);color:var(--text)}
 @media(max-width:760px){ .li{grid-template-columns:1fr 1fr} .li .t{grid-column:1/-1} .af{grid-template-columns:1fr 1fr} .kb{grid-template-columns:repeat(4,240px)} }
 
 /* v2 — filtros com destaque e cartões clicáveis */
-.flts{display:inline-flex;align-items:center;gap:5px;background:var(--sup);border:1.5px solid var(--border);border-radius:12px;padding:4px 6px}
+/* 13/12: flex-wrap — a barra de Origem (7 botões) esticava a página até 668 px no celular */
+.flts{display:inline-flex;flex-wrap:wrap;max-width:100%;min-width:0;align-items:center;gap:5px;background:var(--sup);border:1.5px solid var(--border);border-radius:12px;padding:4px 6px}
 .flt-l{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--text3);padding:0 4px}
 .flt{border:2px solid transparent;background:var(--bg3);color:var(--azul-esc);border-radius:9px;padding:7px 14px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
 .flt:hover{border-color:var(--azul)}
@@ -527,7 +528,7 @@ main.wrap{padding-bottom:90px}
 <script src="rf-rotas.js?v=11"></script>
 <script src="conteudo-atv.js?v=4"></script>
 <script src="alertas-docs.js?v=1"></script>
-<script src="editor-blocos.js?v=13"></script>
+<script src="editor-blocos.js?v=14"></script>
 <script src="atv-alertas.js?v=9"></script>
 <script>
 /*POLL-INI*/
@@ -1399,6 +1400,24 @@ async function excluirComentario(cid){
 function mostrarAnexos(){
   const f=document.getElementById("pa-arq").files;
   document.getElementById("pa-anx").textContent=f.length?[...f].map(x=>x.name+" ("+Math.round(x.size/1024)+" KB)").join(" · "):"";
+}
+/* 13/12: comprimirFoto era chamada no envio de anexo do comentário, mas não existia em nenhum arquivo
+ * ("comprimirFoto is not defined": anexo do comentário não saía). Foto grande vira JPEG de até 1920 px;
+ * qualquer outro arquivo (ou erro ao ler a foto) vai como está. */
+async function comprimirFoto(f){
+  try{
+    if(!f||!/^image\/(jpeg|png|webp|heic|heif)$/i.test(f.type||"")||f.size<1.5*1024*1024) return f;
+    const url=URL.createObjectURL(f);
+    try{
+      const img=await new Promise((ok,err)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=err; i.src=url; });
+      const MAX=1920, esc=Math.min(1,MAX/Math.max(img.naturalWidth||1,img.naturalHeight||1));
+      const cv=document.createElement("canvas"); cv.width=Math.round(img.naturalWidth*esc); cv.height=Math.round(img.naturalHeight*esc);
+      cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);
+      const b=await new Promise(ok=>cv.toBlob(ok,"image/jpeg",0.85));
+      if(!b||b.size>=f.size) return f;
+      return new File([b],String(f.name||"foto").replace(/\.[^.]+$/,"")+".jpg",{type:"image/jpeg",lastModified:Date.now()});
+    }finally{ URL.revokeObjectURL(url); }
+  }catch(e){ return f; }
 }
 const lerB64=f=>new Promise((ok,err)=>{ const rd=new FileReader(); rd.onload=()=>ok(String(rd.result).split(",")[1]); rd.onerror=err; rd.readAsDataURL(f); });
 /* 28/09 (tarde) — ENVIO QUE NÃO TRAVA

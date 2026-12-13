@@ -286,6 +286,9 @@ html[data-tema="escuro"] .bt-graf:hover{color:var(--teal)}
   .user{gap:7px;margin-left:auto}
   .user .nome{display:none}
   .sair{padding:8px 10px;font-size:12px;min-height:40px}
+  /* 13/12: o cabeçalho passava da tela (379 px em 360) e cortava o Sair: os itens podem encolher e os botões quebram linha */
+  .hbar>*{min-width:0}
+  .user{flex-wrap:wrap;justify-content:flex-end;row-gap:6px;min-width:0;flex-shrink:1}
   .dash-nav{padding:12px;gap:8px}
   .nav-btn{flex:1 1 100%;min-height:48px;font-size:14px;padding:12px 14px}
   .kpis{grid-template-columns:1fr}
