@@ -1252,6 +1252,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "aniversariantes",                                                               // aniversários do LOGINS (0025)
   "atvLote",                                                                       // pré-carga da tela Atividades (0025)
   "ligVendaUpdate",                                                                // aba Casas vendidas das Ligações (0025)
+  "ligSensiveis","ligVendasSensiveis",                                             // CPF/nascimento e cliente/WhatsApp das Ligações, do banco (0056)
   "procLista","procLote","procCriar","procUpdate",                                 // Processos e Arquivos, direto no Notion (0025)
   // Projetos e Cadastros (PORTAL-API 0020/0021): Correções de projeto, Logins e Analista de projetos
   "corrVersao","corrLista","corrEnviarPreparar","corrEnviar","corrCancelar","corrRefazer","corrOk","corrExcluir",
