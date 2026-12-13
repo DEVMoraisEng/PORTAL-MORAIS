@@ -2556,26 +2556,43 @@
      vazia, tudo segue para o Apps Script PORTAL-VENDA exatamente como antes. Ação ligada vai para POST /api/venda/<ação>
      com o mesmo corpo (sem o token: ele vai no X-Sessao). Resposta usarAntigo (ou sessão recusada) = o programa novo NÃO
      gravou nada e o pedido segue para o Apps Script. Qualquer outra resposta volta para a tela e não repete. */
-  var HOST_VENDA_NOVO = "portal.moraisengenhariaeconstrucao.com", _vendaLigadas = null;
+  /* 13/12/26 — reserva na AWS das ações pesadas: o /ligadas traz motor {modo, pesadas} quando o modo não é o padrão.
+     Em "auto", ação pesada que levou 503 sem JSON (a Cloudflare recusou por processamento, erro 1102) repete UMA vez
+     com "X-Motor: aws", e daí em diante, nesta página, as pesadas já vão com o cabeçalho. Em "aws" o servidor repassa
+     sozinho. Sem motor no /ligadas, nada muda. */
+  var HOST_VENDA_NOVO = "portal.moraisengenhariaeconstrucao.com", _vendaLigadas = null, _vendaMotor = null, _vendaAws = false;
   function vendaLigadas(token) {
     if (!_vendaLigadas) _vendaLigadas = (async function () {
       try {
         var r = await fetch("/api/venda/ligadas", { method: "GET", headers: { "X-Sessao": token }, cache: "no-store" });
         var j = await r.json();
+        _vendaMotor = (j && j.motor && Array.isArray(j.motor.pesadas)) ? j.motor : null;
         return (j && j.ok && Array.isArray(j.acoes)) ? j.acoes : [];
       } catch (e) { return []; }
     })();
     return _vendaLigadas;
   }
+  function vendaPesadaAuto(acao) { return !!(_vendaMotor && _vendaMotor.modo === "auto" && _vendaMotor.pesadas.indexOf(acao) >= 0); }
   async function vendaNoProgramaNovo(payload, token, signal) {
     if (typeof location === "undefined" || location.hostname !== HOST_VENDA_NOVO || !token) return null;
     var acao = String(payload.action || "");
     if (!/^[a-z][A-Za-z0-9]{0,57}$/.test(acao) || (await vendaLigadas(token)).indexOf(acao) < 0) return null;
     var corpo = Object.assign({}, payload); delete corpo.token;
-    var r = await fetch("/api/venda/" + encodeURIComponent(acao), { method: "POST", signal: signal,
-      headers: { "Content-Type": "application/json", "X-Sessao": token }, body: JSON.stringify(corpo) });
+    var enviar = async function (aws) {
+      var cab = { "Content-Type": "application/json", "X-Sessao": token };
+      if (aws) cab["X-Motor"] = "aws";
+      var resp = await fetch("/api/venda/" + encodeURIComponent(acao), { method: "POST", signal: signal, headers: cab, body: JSON.stringify(corpo) });
+      return { status: resp.status, texto: await resp.text() };
+    };
+    var auto = vendaPesadaAuto(acao), r = await enviar(auto && _vendaAws);
+    var obj; try { obj = JSON.parse(r.texto); } catch (e) { obj = undefined; }
+    if (obj === undefined && r.status === 503 && auto && !_vendaAws) {
+      _vendaAws = true;
+      r = await enviar(true);
+      try { obj = JSON.parse(r.texto); } catch (e) { obj = undefined; }
+    }
     if (r.status === 401) return null;
-    var obj; try { obj = JSON.parse(await r.text()); } catch (e) { return { ok: false, erro: "RESPOSTA_INVALIDA (" + r.status + ")" }; }
+    if (obj === undefined) return { ok: false, erro: "RESPOSTA_INVALIDA (" + r.status + ")" };
     if (obj && obj.usarAntigo === true) return null;
     return obj;
   }
