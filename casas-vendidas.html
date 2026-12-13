@@ -373,6 +373,21 @@ html[data-tema="escuro"] .graf-tit{color:var(--teal)}
 html[data-tema="escuro"] input,html[data-tema="escuro"] select,html[data-tema="escuro"] textarea{
   background:var(--sup2);color:var(--text);border-color:var(--border)}
 html[data-tema="escuro"] .hdr-logo{background:#fff;border-radius:5px;padding:2px}
+
+/* 13/12 (v542): no celular a página esticava até 696 px (cabeçalho .hdr-right sem encolher e cartões .kpi-card de 3 colunas); a tabela rola dentro do .tbl-wrap */
+@media(max-width:600px){
+  .header{height:auto;min-height:60px;padding:8px 12px;flex-wrap:wrap;gap:8px}
+  .hdr-logo{height:30px}
+  .hdr-info{min-width:0;flex:1 1 140px}
+  .hdr-title{font-size:20px}
+  .hdr-right{flex-shrink:1;min-width:0;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+  .updated{white-space:normal}
+  .hdr-back,.btema{min-height:44px;display:inline-flex;align-items:center}
+  .kpi-row.r2,.kpi-row.r3,.kpi-row.r4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi-card{min-width:0;padding:12px}
+  .kpi-val{font-size:24px;overflow-wrap:anywhere}
+  .tbl-wrap{overflow-x:auto}
+}
 </style>
 <script src="tema-escuro.js?v=1" defer></script>
 </head>
@@ -380,7 +395,7 @@ html[data-tema="escuro"] .hdr-logo{background:#fff;border-radius:5px;padding:2px
 <div id="loading"><div class="spin"></div></div>
 
 <header class="header">
-  <img src="logo.png" class="hdr-logo" alt="Morais Engenharia">
+  <img src="img/logo.png" class="hdr-logo" alt="Morais Engenharia">
   <div class="hdr-info">
     <div class="hdr-sup">Morais Engenharia · Painel de Vendas</div>
     <div class="hdr-title">Casas Vendidas</div>
