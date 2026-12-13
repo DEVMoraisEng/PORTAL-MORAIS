@@ -1211,7 +1211,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 
       <div class="sec"><span class="cond">Planilha Geral de Vendas</span></div>
       <div class="toolbar">
-        <select id="hub-setor" onchange="carregarPlanilha('hub')"><option value="">Todos os setores</option></select>
+        <select id="hub-setor" onchange="carregarPlanilha('hub',{semRede:true})"><option value="">Todos os setores</option></select>
         <select id="hub-cidade" onchange="aplicarFiltros('hub')"><option value="">Todas as cidades</option></select>
         <select id="hub-situacao" onchange="aplicarFiltros('hub')">
           <option value="">Todas as casas</option>
@@ -1221,7 +1221,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
         </select>
         <select id="hub-ano" onchange="aplicarFiltros('hub')"><option value="">Todos os anos</option></select>
           <select id="hub-periodo" onchange="aoTrocarPeriodo('hub')"><option value="">Qualquer período</option><option value="7d">Últimos 7 dias</option><option value="30d">Últimos 30 dias</option><option value="mes">Mês (escolher)</option><option value="intervalo">Intervalo (escolher)</option></select><select id="hub-mes" style="display:none" onchange="aplicarFiltros('hub')"><option value="">Mês…</option><option value="01">Janeiro</option><option value="02">Fevereiro</option><option value="03">Março</option><option value="04">Abril</option><option value="05">Maio</option><option value="06">Junho</option><option value="07">Julho</option><option value="08">Agosto</option><option value="09">Setembro</option><option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option></select><input type="date" id="hub-de" style="display:none" title="Data inicial" onchange="aplicarFiltros('hub')"><input type="date" id="hub-ate" style="display:none" title="Data final" onchange="aplicarFiltros('hub')">
-        <input class="busca" type="search" readonly onfocus="this.removeAttribute('readonly')" id="hub-busca" name="q_planilha_hub" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="Buscar em qualquer coluna: endereço, cliente, corretor, data…" oninput="aplicarFiltros('hub')">
+        <input class="busca" type="search" readonly onfocus="this.removeAttribute('readonly')" id="hub-busca" name="q_planilha_hub" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="Buscar em qualquer coluna: endereço, cliente, corretor, data…" oninput="aplicarFiltrosLogo('hub')">
         <span class="count" id="hub-count"></span>
       </div>
       <div class="info-bar" id="hub-info"></div>
@@ -1264,7 +1264,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 
       <div id="st-planilha" style="display:none">
         <div class="toolbar">
-          <select id="set-setor" onchange="carregarPlanilha('set')"><option value="">Todos os setores</option></select>
+          <select id="set-setor" onchange="carregarPlanilha('set',{semRede:true})"><option value="">Todos os setores</option></select>
           <select id="set-cidade" onchange="aplicarFiltros('set')"><option value="">Todas as cidades</option></select>
           <select id="set-situacao" onchange="aplicarFiltros('set')">
             <option value="">Todas as casas</option>
@@ -1274,7 +1274,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
           </select>
           <select id="set-ano" onchange="aplicarFiltros('set')"><option value="">Todos os anos</option></select>
           <select id="set-periodo" onchange="aoTrocarPeriodo('set')"><option value="">Qualquer período</option><option value="7d">Últimos 7 dias</option><option value="30d">Últimos 30 dias</option><option value="mes">Mês (escolher)</option><option value="intervalo">Intervalo (escolher)</option></select><select id="set-mes" style="display:none" onchange="aplicarFiltros('set')"><option value="">Mês…</option><option value="01">Janeiro</option><option value="02">Fevereiro</option><option value="03">Março</option><option value="04">Abril</option><option value="05">Maio</option><option value="06">Junho</option><option value="07">Julho</option><option value="08">Agosto</option><option value="09">Setembro</option><option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option></select><input type="date" id="set-de" style="display:none" title="Data inicial" onchange="aplicarFiltros('set')"><input type="date" id="set-ate" style="display:none" title="Data final" onchange="aplicarFiltros('set')">
-          <input class="busca" type="search" readonly onfocus="this.removeAttribute('readonly')" id="set-busca" name="q_planilha_set" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="Buscar em qualquer coluna: endereço, cliente, corretor, data…" oninput="aplicarFiltros('set')">
+          <input class="busca" type="search" readonly onfocus="this.removeAttribute('readonly')" id="set-busca" name="q_planilha_set" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="Buscar em qualquer coluna: endereço, cliente, corretor, data…" oninput="aplicarFiltrosLogo('set')">
           <span class="count" id="set-count"></span>
         </div>
         <div class="info-bar" id="set-info"></div>
@@ -3935,15 +3935,19 @@ function ordenarPorEndereco(arr){
     return (Number(getV(a.valores,"CASA"))||0)-(Number(getV(b.valores,"CASA"))||0);
   });
 }
-async function carregarPlanilha(ctx){
+async function carregarPlanilha(ctx, op){
   const setor = document.getElementById(ctx+"-setor").value;
   const wrap=document.getElementById(ctx+"-wrap");
-  wrap.innerHTML='<div class="vazio"><span class="load"></span> Carregando…</div>';
+  /* 13/12/2026 (dono: "até quando filtra tava demorando"): trocar o setor não busca de novo na rede — o filtro de setor
+     é no cliente e os dados já vieram todos; reaproveita a última resposta. */
+  const semRede = op && op.semRede && _ULTIMA_PLANILHA[ctx];
+  if(!semRede) wrap.innerHTML='<div class="vazio"><span class="load"></span> Carregando…</div>';
   // pinta na hora com a cópia salva e repinta sozinha quando o dist/ chegar
   const pintar = r => {
     mostrarOffline(r);
     pintarAtualizado(r.updated_at, r.offline, r._ts);   // rodapé "Última atualização"
     if(!r.ok){ if(!DADOS[ctx].length) wrap.innerHTML='<div class="vazio">Erro ao carregar: '+esc(erroTexto(r.erro))+'</div>'; return; }
+    _ULTIMA_PLANILHA[ctx]=r;
     // o filtro de setor agora é no cliente — os dados já vieram todos de uma vez
     const base = setor ? r.vendas.filter(v=>getV(v.valores,"SETOR")===setor) : r.vendas;
     DADOS[ctx]=ordenarPorEndereco(base);
@@ -3958,6 +3962,7 @@ async function carregarPlanilha(ctx){
     if(ctx==="set") PLANILHA_SETOR=SETOR_ATUAL;   // marca de qual setor é o que está na tela
     aplicarFiltros(ctx);
   };
+  if(semRede){ pintar(_ULTIMA_PLANILHA[ctx]); return; }
   if(_preVendas){   // boot(): a leitura já saiu em paralelo; pinta a cópia salva e depois a resposta dela
     const p=_preVendas; _preVendas=null;
     const c=cacheGet("vendas");
@@ -3968,6 +3973,7 @@ async function carregarPlanilha(ctx){
   await lerEstaticoJa("vendas.json","vendas", pintar);
 }
 let _preVendas=null;
+const _ULTIMA_PLANILHA={};   // última resposta das vendas por contexto (troca de setor sem rede)
 function celulaTexto(campo,valor){
   if(valor==null||valor==="") return "";
   if(campo.tipo==="multi_select") return Array.isArray(valor)?valor.join(", "):valor;
@@ -4221,7 +4227,10 @@ function renumerarTabela(ctx){
   // padrão de sempre: vendidas por data primeiro, o resto mantém a ordem atual
   const numeradas=new Set(porData);
   const resto=todas.filter(tr=>!numeradas.has(tr));
-  [...porData, ...resto].forEach(tr=>tbody.appendChild(tr));
+  const nova=[...porData, ...resto];
+  /* 13/12/2026: só mexe no DOM se a ordem mudou (reanexar 465 linhas a cada filtro custava um redesenho inteiro) */
+  if(nova.every((tr,i)=>tr===todas[i])) return;
+  nova.forEach(tr=>tbody.appendChild(tr));
 }
 
 /* clique na tabela: abre a obra (coluna de endereço) ou edita a célula */
@@ -4417,6 +4426,9 @@ function buscaSensCarregar(ctx){
     } else { setTimeout(()=>{ BUSCA_SENS_PEDIDO=null; },60000); }   /* servidor sem a ação ainda / sem acesso: tenta de novo depois */
   }).catch(()=>{ setTimeout(()=>{ BUSCA_SENS_PEDIDO=null; },60000); });
 }
+/* 13/12/2026: a busca filtra a cada tecla; com 465 linhas, espera a pessoa parar de digitar (180 ms) */
+const _esperaFiltro={};
+function aplicarFiltrosLogo(ctx){ clearTimeout(_esperaFiltro[ctx]); _esperaFiltro[ctx]=setTimeout(()=>aplicarFiltros(ctx),180); }
 function aplicarFiltros(ctx){
   const qBruto=(document.getElementById(ctx+"-busca").value||"").trim();
   const termos=normBusca(qBruto).split(/\s+/).filter(Boolean);
