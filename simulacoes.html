@@ -63,9 +63,12 @@ html[data-tema="escuro"] .sec .cond{color:var(--teal)}
 .tab.on{background:var(--verde-btn);color:#1a3347;border-color:var(--verde-btn);box-shadow:0 3px 10px rgba(76,217,100,.35)}
 
 /* KPIs */
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin-bottom:22px}
-@media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}}
-.kpi{background:var(--sup);border:1px solid var(--border2);border-radius:12px;padding:15px 16px 14px}
+/* 13/12: minmax(0,1fr) + min-width:0 — com 1fr um número comprido esticava a página no celular */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:22px}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.kpis{grid-template-columns:minmax(0,1fr)}}
+.kpi .lab,.kpi .val,.kpi .sub{overflow-wrap:anywhere}
+.kpi{min-width:0;background:var(--sup);border:1px solid var(--border2);border-radius:12px;padding:15px 16px 14px}
 .kpi .lab{font-size:10px;letter-spacing:.4px;text-transform:uppercase;color:var(--text3);font-weight:700}
 .kpi .val{font-family:'Barlow Condensed';font-size:30px;font-weight:800;line-height:1;margin-top:8px;color:var(--azul-esc)}
 html[data-tema="escuro"] .kpi .val{color:var(--teal)}
@@ -127,7 +130,9 @@ html[data-tema="escuro"] .kpi .val{color:var(--teal)}
   font-size:12.5px;padding:3px 0}
 .detalhe-media .barra{background:var(--bg3);border-radius:6px;height:12px;overflow:hidden}
 .detalhe-media .barra i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),var(--azul))}
-.fluxo{display:flex;align-items:flex-end;gap:5px;height:130px}
+/* 13/12: os dias do fluxo rolam dentro do gráfico em vez de esticar a página no celular */
+.fluxo{display:flex;align-items:flex-end;gap:5px;height:130px;overflow-x:auto;overflow-y:hidden;max-width:100%}
+.fluxo .dia{min-width:22px}
 .fluxo .dia{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
 .fluxo .dia b{font-size:11px;font-weight:800;color:var(--azul-esc);min-height:14px}
 .fluxo .dia i{display:block;width:100%;max-width:34px;border-radius:5px 5px 0 0;
@@ -384,10 +389,12 @@ section > .sec:first-child{margin-top:0}
 
 /* ---- Simulações (setor novo) — só o que o portal ainda não tinha ---- */
 .sim-graf{display:flex;align-items:flex-end;gap:26px;height:180px;padding:8px 4px 0}
-.sim-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.sim-col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
 .sim-col .b{width:100%;max-width:88px;border-radius:7px 7px 0 0;background:linear-gradient(180deg,var(--teal),var(--azul))}
 .sim-col .v{font-size:12px;font-weight:800;color:var(--azul-esc);margin-bottom:5px}
 .sim-col .l{font-size:12px;color:var(--text3);margin-top:7px;text-align:center}
+.sim-col .l,.sim-col .v{overflow-wrap:anywhere;max-width:100%}
+@media(max-width:680px){.sim-graf{gap:8px}}
 .sim-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:9px;margin:14px 0}
 .sim-item{border:1px solid var(--border2);border-radius:8px;padding:9px 11px}
 .sim-item small{display:block;color:var(--text3);font-size:10px;font-weight:800;text-transform:uppercase}
