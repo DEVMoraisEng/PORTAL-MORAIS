@@ -212,7 +212,9 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "diarioVersao", "diarioLer", "diarioEquipe", "diarioEnviar", "diarioExcluir", "diarioCheck", "diarioConfig",
         "posFeriasLer", "posFeriasSalvar", "analiseInsumoObras", "analiseDetalheObra", "analiseDados",
         "escritorioVersao", "escritorioBoot", "escritorioRodar", "escritorioPdf", "escritorioResolver", "escritorioReabrir",
-        "obraNova"])
+        "obraNova",
+        # Ligações: dados protegidos do banco (PORTAL-API 0056)
+        "ligSensiveis", "ligVendasSensiveis"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"
