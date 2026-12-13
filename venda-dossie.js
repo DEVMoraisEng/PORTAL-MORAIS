@@ -2551,12 +2551,42 @@
   /* 01/11/2026 (revisão final, I3): o envio da assinatura repete a Clicksign por até 180 s no servidor (Tarefa 1) — a tela
      espera mais que isso nas ações da assinatura (enviar, atualizar, reenviar, cancelar, descartar). */
   var ESPERA_ASSINATURA = 240000;
+  /* 12/12/26 — Secretaria de vendas pelo programa novo, ação por ação, com chave (PORTAL-API /api/venda, chaves pv*).
+     Só no endereço novo. A lista das ações ligadas vem de GET /api/venda/ligadas, uma vez por página; se falhar ou vier
+     vazia, tudo segue para o Apps Script PORTAL-VENDA exatamente como antes. Ação ligada vai para POST /api/venda/<ação>
+     com o mesmo corpo (sem o token: ele vai no X-Sessao). Resposta usarAntigo (ou sessão recusada) = o programa novo NÃO
+     gravou nada e o pedido segue para o Apps Script. Qualquer outra resposta volta para a tela e não repete. */
+  var HOST_VENDA_NOVO = "portal.moraisengenhariaeconstrucao.com", _vendaLigadas = null;
+  function vendaLigadas(token) {
+    if (!_vendaLigadas) _vendaLigadas = (async function () {
+      try {
+        var r = await fetch("/api/venda/ligadas", { method: "GET", headers: { "X-Sessao": token }, cache: "no-store" });
+        var j = await r.json();
+        return (j && j.ok && Array.isArray(j.acoes)) ? j.acoes : [];
+      } catch (e) { return []; }
+    })();
+    return _vendaLigadas;
+  }
+  async function vendaNoProgramaNovo(payload, token, signal) {
+    if (typeof location === "undefined" || location.hostname !== HOST_VENDA_NOVO || !token) return null;
+    var acao = String(payload.action || "");
+    if (!/^[a-z][A-Za-z0-9]{0,57}$/.test(acao) || (await vendaLigadas(token)).indexOf(acao) < 0) return null;
+    var corpo = Object.assign({}, payload); delete corpo.token;
+    var r = await fetch("/api/venda/" + encodeURIComponent(acao), { method: "POST", signal: signal,
+      headers: { "Content-Type": "application/json", "X-Sessao": token }, body: JSON.stringify(corpo) });
+    if (r.status === 401) return null;
+    var obj; try { obj = JSON.parse(await r.text()); } catch (e) { return { ok: false, erro: "RESPOSTA_INVALIDA (" + r.status + ")" }; }
+    if (obj && obj.usarAntigo === true) return null;
+    return obj;
+  }
   async function chamarVenda(payload, ms) {
     if (!/^https:\/\/script\.google\.com\//.test(URL_PORTAL_VENDA)) return { ok: false, erro: "PORTAL_VENDA_NAO_CONFIGURADO" };
     var s = (typeof sessao === "function") ? sessao() : null;
     payload.token = s && s.token;
     var ctrl = new AbortController(), t = setTimeout(function () { ctrl.abort(); }, ms || 45000);
     try {
+      var nova = await vendaNoProgramaNovo(payload, payload.token, ctrl.signal);
+      if (nova) return nova;
       var r = await fetch(URL_PORTAL_VENDA, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
                                              body: JSON.stringify(payload), signal: ctrl.signal });
       return await r.json();
