@@ -927,7 +927,14 @@ def onde_quebrou(stderr: str) -> str:
     lugar = q(nossos[-1]) if nossos else (q(frames[-1]) if frames else "?")
     if frames and nossos and frames[-1] is not nossos[-1]:
         lugar += " → " + q(frames[-1])    # a biblioteca onde estourou (ex.: o Playwright da aba do porteiro)
-    return lugar + (" · " + tipo if tipo else "")
+    extra = ""
+    if tipo.endswith("PorteiroErro"):
+        # 14/12: a mensagem do PorteiroErro de fetch já sai limpa (método, rota sem query, 1ª linha do erro, números
+        # longos mascarados — venda/mc/porteiro.py) e diz QUAL leitura do Mais Controle falhou. Mascara de novo.
+        msg = next((l.split(":", 1)[1].strip() for l in reversed(linhas) if RE_EXC.match(l) and ":" in l), "")
+        if msg.startswith("fetch "):
+            extra = " · " + re.sub(r"\d{5,}", "#", re.sub(r"https?://\S+", "<url>", msg))[:200]
+    return lugar + (" · " + tipo if tipo else "") + extra
 
 
 def rodar_com_prazo(argv: list, prazo_s: float, **kw) -> subprocess.CompletedProcess:
