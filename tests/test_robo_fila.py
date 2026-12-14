@@ -772,3 +772,20 @@ def test_onde_quebrou_aponta_o_nosso_codigo_e_a_biblioteca():
            '  File "C:\\\\Py\\\\Lib\\\\site-packages\\\\playwright\\\\_impl\\\\_connection.py", line 528, in wrap_api_call\n'
            'playwright._impl._errors.Error: Page.evaluate: Target closed FULANO\n')
     assert R.onde_quebrou(err) == "erp.py:255 recebimentos → _connection.py:528 wrap_api_call · playwright._impl._errors.Error"
+
+
+def test_onde_quebrou_mostra_qual_leitura_do_porteiro_falhou():
+    err = ('Traceback (most recent call last):\n'
+           '  File "C:\\\\x\\\\_portal\\\\venda\\\\mc\\\\porteiro.py", line 150, in fetch\n'
+           '    raise PorteiroErro(...)\n'
+           'venda.mc.porteiro.PorteiroErro: fetch GET /receipt-installments falhou na aba (Error): TypeError: Failed to fetch 1234567\n')
+    r = R.onde_quebrou(err)
+    assert "porteiro.py:150 fetch" in r and "PorteiroErro" in r
+    assert "GET /receipt-installments" in r and "1234567" not in r
+
+
+def test_onde_quebrou_nao_mostra_mensagem_de_outros_erros():
+    err = ('Traceback (most recent call last):\n'
+           '  File "C:\\\\x\\\\venda\\\\mc\\\\sinal.py", line 9, in processar\n'
+           'ValueError: Fulano de Tal 123\n')
+    assert "Fulano" not in R.onde_quebrou(err)
