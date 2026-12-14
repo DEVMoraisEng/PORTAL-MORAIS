@@ -4028,11 +4028,53 @@ function bloqueadoParaMim(c){ return ehMaster(S) && normNome(c.nome)==="ENDERECO
 /* Resumo publicado da coluna oculta: true (preenchido), número (nº de anexos)
    ou undefined (vazio). Nunca o conteúdo. */
 function sensDe(rec,c){ return rec && rec.sens ? rec.sens[c.nome] : undefined; }
+/* 14/12/2026 (pedido do Morais): cliente, CPF, WhatsApp e e-mail aparecem na própria planilha. Vêm do banco,
+   atrás do login, uma coluna por pedido (vendasBuscaSens), e ficam SÓ na memória da aba — nada em arquivo
+   público nem no aparelho. Recusa ou falha: continua "•••" e a obra mostra o dado como antes. */
+const SENS_NA_PLANILHA=["CLIENTES","CPF","Nº WHATSAPP","EMAIL"];
+const SENS_VAL={};                      /* coluna -> {id sem hífen: valor} */
+let SENS_PEDIDO=false, SENS_QUANDO=0;
+const sensNaPlanilha=c=>SENS_NA_PLANILHA.indexOf(String(c.nome).trim().toUpperCase())>=0;
+function sensValor(c,rec){ const m=SENS_VAL[c.nome]; return m&&rec&&rec.id ? m[String(rec.id).replace(/-/g,"")] : undefined; }
+function sensPedirLogo(){
+  if(SENS_PEDIDO || Date.now()-SENS_QUANDO<5*60000) return;
+  SENS_PEDIDO=true; setTimeout(sensPlanilhaCarregar,0);
+}
+async function sensPlanilhaCarregar(){
+  if(typeof S==="undefined"||!S||!S.token){ SENS_PEDIDO=false; return; }
+  const cols=(SCHEMA||[]).filter(c=>c.sensivel&&sensNaPlanilha(c)).map(c=>c.nome);
+  let falhou=false;
+  await Promise.all(cols.map(async nome=>{
+    try{
+      const r=await ler({action:"vendasBuscaSens",colunas:[nome]});
+      if(!r||!r.ok){ falhou=true; return; }
+      const m={}; Object.keys(r.itens||{}).forEach(k=>{ m[k.replace(/-/g,"")]=String(r.itens[k]||""); });
+      SENS_VAL[nome]=m; sensPintar(nome);
+    }catch(e){ falhou=true; }
+  }));
+  SENS_PEDIDO=false;
+  SENS_QUANDO=falhou ? Date.now()-4*60000 : Date.now();   /* falhou: tenta de novo daqui a 1 minuto */
+}
+function sensPintar(nome){
+  const m=SENS_VAL[nome];
+  document.querySelectorAll("td[data-sens]").forEach(td=>{
+    if(td.dataset.sens!==nome) return;
+    const tr=td.closest("tr"), v=tr&&m[String(tr.dataset.id||"").replace(/-/g,"")];
+    if(!v) return;
+    td.textContent=v; td.title=v; td.className="";
+  });
+}
 function celulaHtml(c,val,rec){
   if(c.sensivel){
     const r=sensDe(rec,c);
     if(r===undefined) return `<td class="sens vazia" title="Campo em branco"></td>`;   // dá pra ver o que falta preencher
     if(typeof r==="number") return `<td class="sens" title="Abra a obra para ver os anexos">${r} arq.</td>`;
+    if(sensNaPlanilha(c)){
+      sensPedirLogo();
+      const v=sensValor(c,rec);
+      if(v) return `<td data-sens="${esc(c.nome)}" title="${esc(v)}">${esc(v)}</td>`;
+      return `<td class="sens" data-sens="${esc(c.nome)}" title="Dado protegido — abra a obra para ver">•••</td>`;
+    }
     return `<td class="sens" title="Dado protegido — abra a obra para ver">•••</td>`;
   }
   const editavel=editavelNaCelula(c);
@@ -4131,6 +4173,8 @@ function valOrd(reg, colNome){
   // coluna protegida cujo valor não é publicado: ordena pelo resumo "sens"
   // (preenchido / nº de anexos), não pela string mascarada
   if(c && c.sensivel && (v==null||v==="")){
+    const visto=sensValor(c,reg);                     /* já está na tela: ordena por ele */
+    if(visto) return {str:visto.toLowerCase()};
     const s=reg.sens?reg.sens[c.nome]:undefined;
     if(s===undefined) return {vazio:true};
     if(typeof s==="number") return {num:s};
