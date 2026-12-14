@@ -4129,8 +4129,8 @@ function ordenarDom(ctx){
   const tbody=document.querySelector("#"+ctx+"-wrap tbody"); if(!tbody) return false;
   const idx={}; (DADOS[ctx]||[]).forEach(v=>{ idx[v.id]=v; });
   const trs=[...tbody.querySelectorAll("tr")];
-  trs.sort((a,b)=>compararRegistros(idx[a.dataset.id], idx[b.dataset.id], ord.col, ord.dir));
-  trs.forEach(tr=>tbody.appendChild(tr));
+  const nova=[...trs].sort((a,b)=>compararRegistros(idx[a.dataset.id], idx[b.dataset.id], ord.col, ord.dir));
+  if(!nova.every((tr,i)=>tr===trs[i])) nova.forEach(tr=>tbody.appendChild(tr));   // 14/12/2026: só mexe se mudou
   return true;
 }
 function setaOrd(ctx, colNome){
@@ -4250,10 +4250,13 @@ function renumerarTabela(ctx){
   const todas=[...tbody.querySelectorAll("tr")];
   // Nº = posição na ordem de DATA DA VENDA (só visíveis e vendidas), sempre —
   // independe da ordem visual escolhida no cabeçalho
-  const vendidas=todas.filter(tr=>tr.style.display!=="none" && tr.dataset.dv);
-  const porData=[...vendidas].sort((a,b)=>a.dataset.dv.localeCompare(b.dataset.dv));
-  todas.forEach(td=>{ const c=td.querySelector(".numcol"); if(c) c.textContent="—"; });
-  porData.forEach((tr,i)=>{ const c=tr.querySelector(".numcol"); if(c) c.textContent=i+1; });
+  /* 14/12/2026: a ordem do DOM vem de TODAS as vendidas por data (visíveis ou não), e não só das visíveis. Na tela é a
+     mesma ordem (as escondidas não aparecem), mas o DOM não muda a cada filtro (antes, cada busca reanexava as 466
+     linhas e o nth-child recalculava as 71 mil células). Só o Nº olha as visíveis, e só troca o texto que mudou. */
+  const porData=todas.filter(tr=>tr.dataset.dv).sort((a,b)=>a.dataset.dv.localeCompare(b.dataset.dv));
+  let n=0; const numero=new Map();
+  porData.forEach(tr=>{ if(tr.style.display!=="none") numero.set(tr, ++n); });
+  todas.forEach(tr=>{ const c=tr.querySelector(".numcol"); if(!c) return; const t=numero.has(tr)?String(numero.get(tr)):"—"; if(c.textContent!==t) c.textContent=t; });
   // ordem do DOM: se há ordenação por clique, ela manda
   if(ordenarDom(ctx)) return;
   // padrão de sempre: vendidas por data primeiro, o resto mantém a ordem atual
