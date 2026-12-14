@@ -2088,10 +2088,11 @@ function ehColunaMoeda(nome, tipo){
 }
 /* Número -> "R$ 350.000,00" (para mostrar). Vazio continua vazio: forçar
    "R$ 0,00" num campo em branco faria a pessoa gravar zero sem querer. */
+const _MOEDA_FMT=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL",minimumFractionDigits:2,maximumFractionDigits:2});
 function moedaFormatar(v){
   if(v===null||v===undefined||v==="") return "";
   const n=Number(v); if(isNaN(n)) return "";
-  return n.toLocaleString("pt-BR",{style:"currency",currency:"BRL",minimumFractionDigits:2,maximumFractionDigits:2});
+  return _MOEDA_FMT.format(n);   // 14/12/2026: um Intl.NumberFormat só (toLocaleString com opções criava um por célula)
 }
 /* Texto digitado -> número. Aceita o que a pessoa escrever: "350000",
    "350.000", "R$ 350.000,25", "350000,25". A VÍRGULA é o decimal; ponto é
