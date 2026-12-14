@@ -1868,9 +1868,11 @@ async function boot(){
   // ATIVIDADES saíram do caminho crítico: vão pro Apps Script em segundo plano.
   // Antes estavam dentro do Promise.all e seguravam schema + documentos + tabela
   // inteira esperando o cold start do Apps Script (era a causa do "carregando").
-  const atividadesEmBackground = ler({action:"atividades"},"atividades")
-    .then(r=>{ if(r&&r.ok){ ATIV_ALL=r.atividades; atualizarBadgesSetores(); } })
-    .catch(()=>{});
+  /* 14/12/2026: a lista vem do Apps Script (~4 s). A última guardada no aparelho aparece na hora e a do
+     servidor substitui quando chegar (atualizarAtividades). */
+  const copiaAtv=cacheGet("atividades");
+  if(copiaAtv&&copiaAtv.v&&Array.isArray(copiaAtv.v.atividades)){ ATIV_ALL=copiaAtv.v.atividades; atualizarBadgesSetores(); }
+  const atividadesEmBackground = atualizarAtividades().catch(()=>{});
 
   /* 13/12/2026: as vendas começam a vir JÁ, em paralelo com schema/documentos/ligações (antes só depois deles: no
      endereço novo eram ~5 s de espera em série). O carregarPlanilha("hub") abaixo usa esta mesma promessa. */
@@ -3447,6 +3449,32 @@ function renderSemTipo(){
 }
 
 /* ---------- ATIVIDADES ---------- */
+const _atvBaixadas=new Set();   // baixas desta tela: resposta pedida antes da baixa não traz a atividade de volta
+function atualizarAtividades(){
+  return ler({action:"atividades"},"atividades").then(r=>{
+    if(!r||!r.ok) return r;
+    const nova=r.atividades.filter(a=>!_atvBaixadas.has(a.id));
+    const mudou=JSON.stringify(nova)!==JSON.stringify(ATIV_ALL);
+    ATIV_ALL=nova; atualizarBadgesSetores();
+    if(nova.length!==r.atividades.length&&!r.offline) cacheSet("atividades",Object.assign({},r,{atividades:nova}));
+    if(r.offline) mostrarOffline(r);
+    if(mudou) repintarAtividades();
+    return r;
+  });
+}
+/* redesenha só se a lista já está na tela, sem fechar os grupos abertos nem perder o que foi escolhido */
+function repintarAtividades(){
+  const box=document.getElementById("atv-lista");
+  if(!box||!box.querySelector(".atv, .vazio")) return;
+  if(box.querySelector(".atv .load, .atv.feita")){ setTimeout(repintarAtividades,1000); return; }   // baixa em andamento
+  const titulo=d=>d.querySelector("summary").firstChild.textContent;
+  const abertos=new Set([...box.querySelectorAll("details[open]")].map(titulo));
+  const escolhas=new Map([...box.querySelectorAll(".atv")].map(d=>[d.dataset.id,d.querySelector("select").value]));
+  carregarAtividades();
+  box.querySelectorAll("details").forEach(d=>{ if(abertos.has(titulo(d))) d.open=true; });
+  box.querySelectorAll(".atv").forEach(d=>{ const v=escolhas.get(d.dataset.id), s=d.querySelector("select");
+    if(v&&[...s.options].some(o=>o.value===v)) s.value=v; });
+}
 async function carregarAtividades(){
   const box=document.getElementById("atv-lista");
   if(!ATIV_ALL.length){
@@ -3481,7 +3509,7 @@ async function carregarAtividades(){
     // ainda, ou sem como conferir) caía no ":" o==='SIM'" e nascia marcado —
     // parecia que a atividade já tinha sido feita sem ninguém ter escolhido nada.
     const temAtual = atual!=null && atual!=="" && ops.indexOf(atual)>=0;
-    const d=document.createElement("div"); d.className="atv";
+    const d=document.createElement("div"); d.className="atv"; d.dataset.id=a.id;
     const nd=(a.dups||[]).length;
     d.innerHTML=`<span class="tipo">${esc(a.tipo||"—")}</span>
       <span class="nm">${esc(a.nome||"(sem nome)")}${nd?` <small title="o Notion tem ${nd} cópia(s) desta atividade; a baixa resolve todas" style="opacity:.7">(+${nd} cópia${nd>1?"s":""})</small>`:""}</span>
@@ -3516,7 +3544,9 @@ async function darBaixa(a,valor,d,btn){
       /* tira da base local (com as cópias dela) pra badges/contagens ficarem certos,
          e marca a coluna na obra em memória: a planilha já mostra o valor novo */
       const fora=new Set([a.id].concat(a.dups||[]));
+      fora.forEach(id=>_atvBaixadas.add(id));
       ATIV_ALL=ATIV_ALL.filter(x=>!fora.has(x.id));
+      const copia=cacheGet("atividades"); if(copia&&copia.v) cacheSet("atividades",Object.assign({},copia.v,{atividades:ATIV_ALL}));
       try{ const vd=vendaPorId(a.obraId), c=a.coluna?campoPorNome(a.coluna):null; if(vd&&c){ setV(vd.valores,c.nome,valor); registrarEdicao("vendas",a.obraId,c.nome,valor); } }catch(e){}
       const n=document.querySelectorAll("#atv-lista .atv").length;
       document.getElementById("atv-count").textContent=n+" atividade(s) em aberto — "+SETOR_ATUAL;
