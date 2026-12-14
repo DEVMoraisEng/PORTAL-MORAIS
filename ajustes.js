@@ -14,7 +14,13 @@ const HOST_NOVO = "portal.moraisengenhariaeconstrucao.com";
 const SESS = exigirSessao();
 const $ = s => document.querySelector(s);
 const APP = $("#app");
-const ST = { aba:"comercial", D:null, M:null };
+const ST = { aba:"comercial", D:null, M:null, U:null };
+async function carregarUsuarios(){
+  const u = await api("/api/ajustes/usuarios");
+  ST.U = u.ok ? u : ST.U;
+  window.AJ_USUARIOS && window.AJ_USUARIOS.pintar(ST.U, { api, toast, msg, quando, recarregar: carregarUsuarios });
+  return u;
+}
 const ROTULO = { prazo_reserva_dias:"Prazo (dias)", prazo_reserva_horas:"Prazo (horas)", termo_define_limite:"Termo de pré-reserva manda no prazo",
                  aviso_antes_horas:"Aviso antes (horas)", adiar_max_dias:"Adiar até (dias)", reabrir_dias:"Reabrir até (dias)" };
 const ERROS = {
@@ -57,12 +63,13 @@ async function carregar(){
   if(location.hostname !== HOST_NOVO){
     APP.innerHTML = `<div class="aviso at">Os Ajustes só funcionam no endereço novo do portal (${esc(HOST_NOVO)}).</div>`; return;
   }
-  const [r, m] = await Promise.all([api("/api/ajustes/comercial"), api("/api/ajustes/motor")]);
-  APP.innerHTML = `<div id="motorBox" class="hide"></div><div id="comBox" style="display:flex;flex-direction:column;gap:14px;min-width:0"></div>`;
+  const [r, m, u] = await Promise.all([api("/api/ajustes/comercial"), api("/api/ajustes/motor"), api("/api/ajustes/usuarios")]);
+  APP.innerHTML = `<div id="motorBox" class="hide"></div><div id="usrBox" class="hide"></div><div id="comBox" style="display:flex;flex-direction:column;gap:14px;min-width:0"></div>`;
   ST.M = m.ok ? m : null; pintarMotor();
+  ST.U = u.ok ? u : null; window.AJ_USUARIOS && window.AJ_USUARIOS.pintar(ST.U, { api, toast, msg, quando, recarregar: carregarUsuarios });
   if(!r.ok){
-    /* quem só mexe no motor (ADM sem papel no comercial) não vê o erro do comercial */
-    if(!(ST.M && (r.erro === "SEM_PERMISSAO" || r.erro === "DESLIGADO")))
+    /* quem só mexe no motor ou nos usuários (ADM sem papel no comercial) não vê o erro do comercial */
+    if(!((ST.M || ST.U) && (r.erro === "SEM_PERMISSAO" || r.erro === "DESLIGADO")))
       $("#comBox").innerHTML = `<div class="aviso ${r.erro === "DESLIGADO" ? "at" : "erro"}">${esc(msg(r.erro))}</div>`;
     return;
   }
