@@ -12,7 +12,8 @@
     .then(r => r.ok ? r.json() : null)
     .then(j => {
       /* motor:true = Ajustes › Motor (onde rodam as ações pesadas), para diretor ou ADM/MASTER, mesmo com a tela desligada */
-      if(!j || !((j.ligado === true && j.papel) || j.motor === true)) return;
+      /* usuarios:true (14/12) = Ajustes › Usuários e acessos, ADM/MASTER com a tela ligada */
+      if(!j || !((j.ligado === true && j.papel) || j.motor === true || j.usuarios === true)) return;
       const box = document.getElementById("cards"); if(!box) return;
       const por = () => {
         if(box.querySelector('a[href="ajustes.html"]')) return;

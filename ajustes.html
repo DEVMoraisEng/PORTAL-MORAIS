@@ -74,7 +74,7 @@ input,select{font:inherit;font-size:16px;color:var(--text);background:var(--bg2)
 .grade{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:560px){.grade{grid-template-columns:1fr}}
 .acessos{display:flex;flex-wrap:wrap;gap:6px}
-.ac{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border);border-radius:99px;padding:0 12px;min-height:40px;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);background:var(--bg2)}
+.ac{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border);border-radius:99px;padding:0 12px;min-height:44px;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);background:var(--bg2)}
 .ac input{width:18px;height:18px;min-height:0;accent-color:var(--verde)}
 .ac.on{border-color:var(--verde);background:var(--ok-bg)}
 .linha2{display:flex;gap:8px;flex-wrap:wrap}.linha2 input{flex:1 1 180px}
@@ -120,6 +120,13 @@ footer{max-width:1200px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
 .mot[disabled]{opacity:.5;cursor:default}
 .mot .mn{font-weight:800;font-size:14.5px}
 .mot .ms{font-size:12px;opacity:.85;overflow-wrap:anywhere}
+/* Usuários e acessos */
+.est{align-self:flex-start;font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 9px;background:var(--na-bg);color:var(--na)}
+.est.ok{background:var(--ok-bg);color:var(--ok)}.est.at{background:var(--at-bg);color:var(--at)}.est.erro{background:var(--div-bg);color:var(--div)}
+.sub-tit{margin:0;font-size:14px;font-weight:800;color:var(--text)}
+.hdet summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;color:var(--text3)}
+#uLista .cart{min-height:44px}
+.jan .dica{overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -139,7 +146,8 @@ footer{max-width:1200px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
 <footer id="rodape">Ajustes · gravado no banco do portal novo, com histórico de quem mudou</footer>
 
 <script src="app.js?v=47"></script>
-<script src="ajustes.js?v=2"></script>
+<script src="ajustes-usuarios.js?v=1"></script>
+<script src="ajustes.js?v=3"></script>
 <script src="natal.js?v=4" defer></script>
 </body>
 </html>
