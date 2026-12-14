@@ -3926,14 +3926,13 @@ function renderAtrasados(){
 }
 
 /* ---------- PLANILHA (todas as colunas, rolagem em cima e embaixo) ---------- */
+/* 14/12/2026: localeCompare com opções cria um comparador do Intl a CADA comparação; com 466 linhas eram ~4 mil
+   (2,8 s em "Todos os setores"). Agora um Intl.Collator só, e endereço/casa lidos uma vez por linha. Mesma ordem. */
+const _COLADOR_END=new Intl.Collator("pt-BR",{numeric:true,sensitivity:"base"});
 function ordenarPorEndereco(arr){
-  return arr.slice().sort((a,b)=>{
-    const ea=String(getV(a.valores,"ENDEREÇO")||""), eb=String(getV(b.valores,"ENDEREÇO")||"");
-    const c=ea.localeCompare(eb,"pt-BR",{numeric:true,sensitivity:"base"});
-    if(c!==0) return c;
-    // mesmo endereço = várias casas; ordena pelo nº da casa (1, 2, 3…)
-    return (Number(getV(a.valores,"CASA"))||0)-(Number(getV(b.valores,"CASA"))||0);
-  });
+  return arr.map(v=>[v, String(getV(v.valores,"ENDEREÇO")||""), Number(getV(v.valores,"CASA"))||0])
+    .sort((a,b)=>_COLADOR_END.compare(a[1],b[1]) || (a[2]-b[2]))   // mesmo endereço = várias casas: pelo nº da casa
+    .map(x=>x[0]);
 }
 async function carregarPlanilha(ctx, op){
   const setor = document.getElementById(ctx+"-setor").value;
@@ -4120,7 +4119,7 @@ function compararRegistros(ra, rb, colNome, dir){
   if(b.vazio) return -1;
   let cmp;
   if(a.num!=null && b.num!=null) cmp=a.num-b.num;
-  else cmp=String(a.str==null?"":a.str).localeCompare(String(b.str==null?"":b.str),"pt-BR",{numeric:true,sensitivity:"base"});
+  else cmp=_COLADOR_END.compare(String(a.str==null?"":a.str),String(b.str==null?"":b.str));   // 14/12/2026: comparador único
   return cmp*dir;
 }
 /* reordena as <tr> do tbody conforme ORDEM_TAB[ctx]. Devolve true se aplicou. */
