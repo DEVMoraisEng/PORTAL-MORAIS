@@ -134,6 +134,28 @@ def test_pedido_inteiro_na_fase_1_termina_conferido(tmp_path, monkeypatch):
     assert not (tmp_path / "PROJETO/.RES TERRA BELLA/TB 19 QD 50 LT 09 (DIREITA)/ARQ/_backup").exists()   # fase 1 não mexe
 
 
+def test_duas_pastas_com_o_nome_da_obra_usa_a_que_tem_o_modelo(tmp_path, monkeypatch):
+    """15/12: PROJETO em dois lugares do OneDrive; a cópia que não baixou tem a pasta da obra vazia."""
+    monkeypatch.setattr(C, "TRABALHO", tmp_path / "trab")
+    monkeypatch.setattr(C, "LOGS", tmp_path / "logs")
+    _arvore(tmp_path, "PROJETO/.RES TERRA BELLA/TB 17 QD 49 LT 11 (DIREITA)/ARQ/ARQ - TB 17 QD 49 LT 11.rvt")
+    (tmp_path / "ME/PROJETO/.RES TERRA BELLA/TB 17 QD 49 LT 11 (DIREITA)/ARQ").mkdir(parents=True)
+    raizes = [str(tmp_path / "ME/PROJETO"), str(tmp_path / "PROJETO")]
+    ped = {"id": "3" * 8 + "-3333-3333-3333-" + "3" * 12, "obra": "TB 17 QD 49 LT 11", "prefeitura": "SC",
+           "pedido_por": "felipe", "pedido_em": "2026-12-15T09:16", "pasta": "",
+           "anexos": [{"nome": "despacho.pdf", "caminho": "x/entrada/1-despacho.pdf", "tipo": "application/pdf"}]}
+    s = FakeSupa()
+    assert C.atender(s, {"projetos_raiz": raizes}, ped) == "CONFERIDO"
+    passos = s.patches[-1][2]["resultado"]["passos"]
+    assert any("usei a única que tem o modelo" in p for p in passos)
+    assert any("ARQ - TB 17 QD 49 LT 11.rvt" in p for p in passos)
+    # as duas com modelo: continua pedindo a pasta
+    _arvore(tmp_path, "ME/PROJETO/.RES TERRA BELLA/TB 17 QD 49 LT 11 (DIREITA)/ARQ/ARQ - TB 17 QD 49 LT 11.rvt")
+    s = FakeSupa()
+    assert C.atender(s, {"projetos_raiz": raizes}, ped) == "ERRO"
+    assert any("Achei 2 pastas" in a for a in s.patches[-1][2]["resultado"]["avisos"])
+
+
 def test_pedido_sem_pasta_vira_erro_com_motivo(tmp_path, monkeypatch):
     monkeypatch.setattr(C, "TRABALHO", tmp_path / "trab")
     monkeypatch.setattr(C, "LOGS", tmp_path / "logs")
