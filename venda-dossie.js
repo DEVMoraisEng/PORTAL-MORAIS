@@ -14,6 +14,11 @@
     { id: "C2_COMPROVANTE", rotulo: "Comprador 2 — comprovante de endereço", comprador: 2 },
     { id: "APROVACAO",      rotulo: "Aprovação da Caixa", comprador: 0 }
   ];
+  /* 15/12/2026 (dono, venda real da casa de rua): a certidão de casamento não tinha onde ficar. Só no portal novo
+     (o estado traz espacosExtra quando a base tem a coluna); só guarda, não é lida pela IA. */
+  var DOCS_EXTRA = [
+    { id: "CERTIDAO_CASAMENTO", rotulo: "Certidão de casamento ou de união estável", comprador: 0, semLeitura: true }
+  ];
   /* entrega 13: casa de rua escolhe pronta × em construção (CASA DE CONDOMÍNIO só nas páginas do condomínio;
      CASA DE RUA é o valor antigo — ainda libera os documentos, mas nenhum botão fica marcado) */
   var TIPOS_CASA = ["CASA PRONTA", "CASA EM CONSTRUÇÃO"];
@@ -46,6 +51,7 @@
     /* 05/11: Ver e Excluir cada anexo do dossiê */
     ARQUIVO_MUDOU: "A lista de arquivos mudou (alguém anexou ou excluiu) — a tela foi atualizada; confira e tente de novo.",
     ESPACO_DESCONHECIDO: "Documento desconhecido — atualize a página e tente de novo.",
+    ESPACO_SEM_LEITURA: "Esse documento só fica guardado; não tem leitura.",
     CONTRATO_ASSINADO: "O contrato já foi assinado — os documentos do dossiê não podem mais ser excluídos.",
     ENVELOPE_ABERTO: "O contrato já foi enviado para assinatura. Para mudar, cancele o envelope primeiro.",
     NOTION_OCUPADO: "O Notion está ocupado — tente de novo em 1 minuto."
@@ -126,9 +132,13 @@
       if (d.id === "C2_COMPROVANTE") {
         var n1 = Number((e.arquivos && e.arquivos.C1_COMPROVANTE) || 0) || 0;
         extra = ' <button type="button" class="bt ghost bt-mini" data-acao="copiar-comprovante"' + dis(travado || ocupado || testes || !n1) +
-          ">Usar o mesmo do comprador 1</button>";
+          (n1 ? "" : ' title="Anexe e leia o comprovante do comprador 1 primeiro"') + ">Usar o mesmo do comprador 1</button>";
       }
       c += linhaDoc(d, n, e, ui, travado, extra);
+    });
+    DOCS_EXTRA.forEach(function (d) {
+      if ((e.espacosExtra || []).indexOf(d.id) < 0) return;
+      c += linhaDoc(d, Number((e.arquivos && e.arquivos[d.id]) || 0) || 0, e, ui, travado, "");
     });
     h += cartao(ui.dois ? "Documentos dos compradores" : "Documentos do comprador", c, "dz-card-docs");
     c = htmlSituacao("Dossiê do comprador", e.dossie, "", dis(travado || ocupado || testes)) + htmlObservacao(e.observacao);
@@ -172,7 +182,7 @@
     var b = !n
       ? '<button type="button" class="bt bt-mini" data-acao="anexar" data-espaco="' + d.id + '"' + dis(travado || ocupado || testes) + ">Anexar</button>"
       : '<button type="button" class="bt ghost bt-mini" data-acao="trocar" data-espaco="' + d.id + '"' + dis(travado || ocupado || testes) + ">Trocar</button> " +
-        '<button type="button" class="bt ghost bt-mini" data-acao="reler" data-espaco="' + d.id + '"' + dis(travado || ocupado || testes) + ">Ler de novo</button> " +
+        (d.semLeitura ? "" : '<button type="button" class="bt ghost bt-mini" data-acao="reler" data-espaco="' + d.id + '"' + dis(travado || ocupado || testes) + ">Ler de novo</button> ") +
         '<button type="button" class="bt ghost bt-mini" data-acao="anexar" data-espaco="' + d.id + '" title="Somar outro arquivo (frente e verso)"' + dis(travado || ocupado || testes) + ">+ Anexar</button>";
     return '<div class="dz-linha dz-doc dz-doc-' + st + '"><span class="dz-rot"><i class="dz-st" aria-hidden="true"></i>' + esc(d.rotulo) +
       ' <small class="dz-st-txt' + (novo ? " dz-novo" : "") + '">' + txt + "</small>" +
@@ -194,7 +204,7 @@
   [{ id: "C1_IDENTIDADE", r: "Identidade do comprador 1" }, { id: "C1_COMPROVANTE", r: "Comprovante do comprador 1" },
    { id: "C2_IDENTIDADE", r: "Identidade do comprador 2" }, { id: "C2_COMPROVANTE", r: "Comprovante do comprador 2" },
    { id: "APROVACAO", r: "Aprovação da Caixa" }, { id: "IMOVEL_MATRICULA", r: "Matrícula" }, { id: "IMOVEL_CERTIDAO_MAE", r: "Certidão mãe" },
-   { id: "IMOVEL_ALVARA", r: "Alvará" }, { id: "IMOVEL_HABITESE", r: "Habite-se" }].forEach(function (x) { ROTULOS[x.id] = x.r; });
+   { id: "IMOVEL_ALVARA", r: "Alvará" }, { id: "IMOVEL_HABITESE", r: "Habite-se" }, { id: "CERTIDAO_CASAMENTO", r: "Certidão de casamento" }].forEach(function (x) { ROTULOS[x.id] = x.r; });
   /* resultado do lerDocumentos → [{ok, texto}] por espaço */
   function resultadosLote(r) {
     return ((r && r.resultados) || []).map(function (x) {
@@ -300,7 +310,7 @@
           (a.estado === "pessoa" ? (ehComprovante(a) ? " — confirme de qual comprador abaixo"
              : " de " + ((a.pessoa && a.pessoa.nome) || "nome não lido") + " — confirme o comprador abaixo")
            : a.estado === "desconhecido" ? " — diga o que é abaixo" : a.estado === "ignorado" ? " — ignorado"
-           : a.espaco ? " → guardado em " + (ROTULOS[a.espaco] || a.espaco) : "");
+           : a.espaco ? (a.duplicado ? " → já estava em " + (ROTULOS[a.espaco] || a.espaco) + " (não repeti)" : " → guardado em " + (ROTULOS[a.espaco] || a.espaco)) : "");
       return '<li class="' + (a.estado === "erro" ? "dz-erro" : "") + '">' + esc(a.nome) + " → " + esc(t) +
         (a.resultado ? " → " + esc(a.resultado) : "") + "</li>";
     }).join("") + "</ul>";
@@ -2834,7 +2844,7 @@
           if (!r.ok) { a.estado = "erro"; a.erro = mensagemDeErro(r.erro); }
           else {
             a.tipo = r.tipo; a.espaco = r.espaco || null;
-            if (r.guardado) a.estado = "guardado";
+            if (r.guardado) { a.estado = "guardado"; a.duplicado = !!r.duplicado; }
             else if (r.pessoa) { a.estado = "pessoa"; a.pessoa = r.pessoa; a.sugestao = r.sugestao || ""; prontosSoltos[a.id] = arq; }
             else { a.estado = "desconhecido"; prontosSoltos[a.id] = arq; }
           }
@@ -2870,7 +2880,7 @@
     for (var i = 0; i < destinos.length; i++) {
       var a = porId[destinos[i].id];
       var r = await chamarVenda({ action: "anexarDocumento", pageId: pageId, espaco: destinos[i].espaco, arquivo: prontosSoltos[a.id] }, 120000);
-      if (r.ok) { a.estado = "guardado"; a.espaco = destinos[i].espaco; delete prontosSoltos[a.id]; }
+      if (r.ok) { a.estado = "guardado"; a.espaco = destinos[i].espaco; a.duplicado = !!r.duplicado; delete prontosSoltos[a.id]; }
       else { a.estado = "erro"; a.erro = mensagemDeErro(r.erro); }
       if (mesmaCasa(pageId)) pintar();
     }
@@ -2904,19 +2914,26 @@
     ui.ocupado = espaco; ui.ocupadoTexto = "escolha o arquivo…"; ui.msg = ""; ui.msgGrupo = grupoEsp; ui.resultados = null; pintar();
     var lista = await escolherArquivo(true);
     if (!lista || !lista.length) { if (mesmaCasa(pageId)) { ui.ocupado = null; pintar(); } return; }
-    var r = { ok: false, erro: "SEM_ARQUIVO" }, feitos = 0;
+    var r = { ok: false, erro: "SEM_ARQUIVO" }, feitos = 0, repetidos = 0;
     for (var i = 0; i < lista.length; i++) {
       if (mesmaCasa(pageId)) { ui.ocupadoTexto = "anexando " + (i + 1) + " de " + lista.length + "…"; pintar(); }
       var arq = await prepararArquivo(lista[i]);
       if (arq.erro) { r = { ok: false, erro: arq.erro }; break; }
       r = await chamarVenda({ action: "anexarDocumento", pageId: pageId, espaco: espaco, arquivo: arq, trocar: trocar && i === 0 }, 120000);
       if (!r.ok) break;
-      feitos++;
+      if (r.duplicado) repetidos++; else feitos++;
     }
-    var texto = feitos === 1 ? "Arquivo anexado — clique em Ler documentos quando terminar de anexar." :
-      feitos + " arquivos anexados — clique em Ler documentos quando terminar de anexar.";
+    /* 15/12/2026: o mesmo arquivo que já está no espaço não entra de novo (o servidor avisa duplicado) */
+    var semLeitura = DOCS_EXTRA.some(function (d) { return d.id === espaco; });
+    var texto = (feitos === 1 ? "Arquivo anexado" : feitos + " arquivos anexados") +
+      (semLeitura || !feitos ? "." : " — clique em Ler documentos quando terminar de anexar.") +
+      (repetidos ? " " + (repetidos === 1 ? "1 arquivo já estava anexado e não foi repetido." : repetidos + " arquivos já estavam anexados e não foram repetidos.") : "");
+    if (!feitos && repetidos) texto = repetidos === 1 ? "Esse arquivo já estava anexado — não repeti." : "Esses arquivos já estavam anexados — não repeti.";
     if (feitos && !r.ok) {
       return depoisDeGravar(pageId, { ok: true }, feitos + " de " + lista.length + " anexados; o seguinte falhou: " + mensagemDeErro(r.erro), false, grupoEsp);
+    }
+    if (repetidos && !r.ok) {
+      return depoisDeGravar(pageId, { ok: true }, repetidos + " já estava(m) anexado(s); o seguinte falhou: " + mensagemDeErro(r.erro), false, grupoEsp);
     }
     return depoisDeGravar(pageId, r, texto, false, grupoEsp);
   }
