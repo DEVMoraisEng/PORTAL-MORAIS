@@ -119,6 +119,7 @@ const r = {
   ligada: await ir({ ASSETS, API }, '/api/publico/reserva/criar'),
   servico: await ir({ ASSETS, API }, '/api/servico/reserva/fila/pegar'),
   agenda: await ir({ ASSETS, API }, '/api/publico/agenda/dia'),
+  clicksign: await ir({ ASSETS, API }, '/api/publico/clicksign/webhook'),
   outroPublico: await ir({ ASSETS, API }, '/api/publico/outra/x'),
   outroServico: await ir({ ASSETS, API }, '/api/servico/ras/x'),
   outraApi: await ir({ ASSETS, API }, '/api/vendas/dados'),
@@ -139,6 +140,8 @@ def test_so_a_rota_da_reserva_vai_ao_portal_api(tmp_path):
     assert r["semLigacao"] == 404
     assert r["ligada"] == 200 and r["servico"] == 200
     assert r["agenda"] == 200 and r["outroPublico"] != 200
-    assert r["chamadas"] == ["/api/publico/reserva/criar", "/api/servico/reserva/fila/pegar", "/api/publico/agenda/dia"]
+    assert r["clicksign"] == 200       # aviso da Clicksign (o portal-api confere o HMAC)
+    assert r["chamadas"] == ["/api/publico/reserva/criar", "/api/servico/reserva/fila/pegar", "/api/publico/agenda/dia",
+                             "/api/publico/clicksign/webhook"]
     assert r["outroServico"] != 200
     assert r["outraApi"] != 200          # só o prefixo da reserva atravessa; o resto da API fica atrás da porta
