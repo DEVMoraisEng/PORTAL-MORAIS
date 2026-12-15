@@ -40,9 +40,12 @@ main{max-width:760px;margin:0 auto;padding:16px 14px;min-width:0}
 <script>
 (function(){
   "use strict";
+  // No GitHub Pages (hoje) fala com a cópia do servidor na AWS, que só aceita as rotas do corretor; no mapas., com o
+  // próprio endereço. O endereço é fixo aqui de propósito: nunca vem do link.
+  var API=(/\.github\.io$/.test(location.hostname)?"https://gwzljvb5a2feafqdxyqo5kav5e0skhvr.lambda-url.sa-east-1.on.aws":"")+"/api/publico/venda/";
   var t=(location.hash.match(/t=([A-Za-z0-9_.-]{20,120})/)||[])[1]||"", main=document.getElementById("main"), esc=EsteiraForm.esc, form=null;
   async function chamar(acao,corpo){
-    try{ var r=await fetch("/api/publico/venda/"+acao,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({t:t},corpo||{})),cache:"no-store"}); var j=await r.json();
+    try{ var r=await fetch(API+acao,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({t:t},corpo||{})),cache:"no-store"}); var j=await r.json();
       if(j&&j.ok&&j.situacao&&j.situacao!=="ABERTO"){ fim(j.situacao); return {ok:false,erro:"PROCESSO_FINALIZADO"}; } return j;
     }catch(e){ return {ok:false,erro:"REDE"}; }
   }
