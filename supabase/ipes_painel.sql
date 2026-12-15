@@ -220,6 +220,20 @@ begin
                                  'outro', 'marcou visita', 'vai pensar'));
 end $$;
 
+-- 15/12/26 (decisão do Felipe): retorno "Fechou" ou "Desistiu" (painel ou #diário) FINALIZA o lead
+-- (Fechou = motivo 'comprou'; Desistiu = 'desistiu'), para não voltar a ficar atrasado em 24 h.
+create or replace function public.ipes__fecha_pelo_status(l public.ipes_lead, q public.ipes_equipe, p_status text, p_texto text, p_origem text)
+returns void language plpgsql security definer set search_path = public as $$
+declare m text;
+begin
+  m := case when coalesce(p_status, '') ~* 'fech' then 'comprou' when coalesce(p_status, '') ~* 'desist' then 'desistiu' else null end;
+  if m is null or l.finalizado then return; end if;
+  update public.ipes_lead set finalizado = true, finalizado_em = now(), motivo_final = m,
+         motivo_obs = nullif(left(btrim(coalesce(p_texto, '')), 1000), ''), atualizado_em = now() where codigo = l.codigo;
+  insert into public.ipes_historico (lead_codigo, tipo, pessoa_id, pessoa_nome, status, texto, origem)
+  values (l.codigo, 'finalizado', q.id, q.nome, m, 'Finalizado pelo retorno "' || btrim(p_status) || '"', p_origem);
+end $$;
+revoke all on function public.ipes__fecha_pelo_status(public.ipes_lead, public.ipes_equipe, text, text, text) from public, anon, authenticated;
 create or replace function public.ipes_dar_retorno(p_codigo text, p_lead text, p_quem_id bigint, p_status text, p_texto text)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare i public.ipes_imobiliaria; l public.ipes_lead; q public.ipes_equipe;
@@ -231,6 +245,7 @@ begin
   insert into public.ipes_historico (lead_codigo, tipo, pessoa_id, pessoa_nome, status, texto, origem)
   values (l.codigo, 'retorno', q.id, q.nome, p_status, left(btrim(p_texto), 2000), 'painel');
   update public.ipes_lead set ultimo_retorno_em = now(), atualizado_em = now() where codigo = l.codigo;
+  perform public.ipes__fecha_pelo_status(l, q, p_status, p_texto, 'painel');
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -378,6 +393,7 @@ begin
   insert into public.ipes_historico (lead_codigo, tipo, pessoa_id, pessoa_nome, status, texto, origem)
   values (l.codigo, 'retorno', p.id, p.nome, nullif(btrim(coalesce(p_status, '')), ''), left(btrim(coalesce(p_texto, '')), 2000), 'diario');
   update public.ipes_lead set ultimo_retorno_em = now(), atualizado_em = now() where codigo = l.codigo;
+  perform public.ipes__fecha_pelo_status(l, p, p_status, p_texto, 'diario');
   return jsonb_build_object('ok', true);
 end $$;
 
