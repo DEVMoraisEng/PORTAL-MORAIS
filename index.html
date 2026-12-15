@@ -316,6 +316,7 @@ html[data-tema="escuro"] .logo{background:#fff}
   padding:6px 10px;font:inherit;font-size:15px;line-height:1;cursor:pointer}
 .btema:hover{background:rgba(255,255,255,.22)}
 </style>
+<link rel="stylesheet" href="venda/esteira.css?v=2">
 </head>
 <body>
   <header>
@@ -329,6 +330,7 @@ html[data-tema="escuro"] .logo{background:#fff}
     </div>
   </header>
 
+  <div id="es-entrada"></div><!-- 15/12: sirene das vendas fora das 24 h, só para o Hudson (venda/esteira-alerta.js) -->
   <div class="shell">
     <nav class="dash-nav" id="cards"><div class="vazio"><span class="load"></span> Carregando…</div></nav>
     <main class="dash-main">
@@ -1183,5 +1185,6 @@ boot();
 </script>
 <script src="ajustes-atalho.js?v=3" defer></script><!-- 11/12/26: CONFIGURAÇÕES › Ajustes (só endereço novo e com papel) -->
 <script src="natal.js?v=4" defer></script>
+<script src="venda/esteira-alerta.js?v=1" defer></script>
 </body>
 </html>
