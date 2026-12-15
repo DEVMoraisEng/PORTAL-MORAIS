@@ -365,6 +365,13 @@ function ctrUmFiador_(pageId) {
   if (!alvo) return false;
   return String(prop_("UM_FIADOR_VENDAS") || "").split(/[\s,;]+/).some(function (x) { return x.replace(/-/g, "").toLowerCase() === alvo; });
 }
+/* 15/12/2026 (diretor): exceção POR VENDA, no mesmo molde — a Propriedade SEM_CONJUGE_VENDAS lista os ids das páginas da venda
+   em que o comprador 1 é casado mas assina sozinho (o cônjuge não é qualificado nem assina). Vazia = ninguém. */
+function ctrSemConjuge_(pageId) {
+  var alvo = String(pageId || "").replace(/-/g, "").toLowerCase();
+  if (!alvo) return false;
+  return String(prop_("SEM_CONJUGE_VENDAS") || "").split(/[\s,;]+/).some(function (x) { return x.replace(/-/g, "").toLowerCase() === alvo; });
+}
 /* opts.pre (03/12/2026): pré-contrato da casa de rua — corretor com cadastro duplicado não segura (corretorDuplicado) */
 function ctrFontes_(col, pageId, opts) {
   var C = RegrasVenda.COL, CV = ContratoVenda.COL;
@@ -540,6 +547,8 @@ function ctrFontes_(col, pageId, opts) {
 
   /* 09/11/2026 (diretor): venda liberada com UM fiador só — Propriedade UM_FIADOR_VENDAS (ids das páginas da venda) */
   if (cond && cond.condominio && ctrUmFiador_(pageId)) cond.condominio.umFiador = true;
+  /* 15/12/2026 (diretor): comprador 1 casado assinando sozinho — Propriedade SEM_CONJUGE_VENDAS */
+  if (cond && cond.condominio && ctrSemConjuge_(pageId)) cond.condominio.semConjuge = true;
   return {
     fontes: { venda: venda, obra: obra, vendedor: vendedor, loteamento: loteamento, corretor: corretor,
               condominio: cond ? cond.condominio : null,
