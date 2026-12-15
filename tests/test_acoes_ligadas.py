@@ -231,7 +231,9 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "simsDetalheRapido", "simsLinkRapido", "tiposCasa", "tipoCasaSalvar", "vendasBuscaSens",
         # aba Simulações pelo emulador, PDF pelo Browser Rendering e e-mails pela Gmail API (PORTAL-API 0142)
         "simsPropostaAlterar", "simsSimAlterar", "simsUnidadeUpdate", "simsRefazer", "simsDiag",
-        "simsPropostaPdf", "simsPropostaEmail", "simsEnviarCorrespondente"])
+        "simsPropostaPdf", "simsPropostaEmail", "simsEnviarCorrespondente",
+        # Configurações › Investidores (PORTAL-MORAIS #464, PORTAL-API 0130)
+        "invLista", "invSalvar"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"
