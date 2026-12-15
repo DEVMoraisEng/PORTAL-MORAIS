@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<script src="redirecionar-novo.js" async></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#295778">
+<script>(function(){try{var t=localStorage.getItem("morais_tema");
+  if(t!=="claro"&&t!=="escuro") t="claro";
+  document.documentElement.dataset.tema=t;}catch(e){}})();</script>
+<title>Investidores · Morais Engenharia</title>
+<link rel="icon" href="img/logo-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --azul:#295778;--azul-esc:#1e3f58;--teal:#8FDCD2;--verde:#2a9d5c;--verde-btn:#4cd964;--verde-esc:#1a6b40;
+  --bg:#EAF1F3;--bg2:#F5F9FA;--bg3:#dceaef;--border:#b8d0da;--border2:#d0e4ec;
+  --text:#1a3347;--text3:#5a8099;--text4:#8aacbb;--sup:#fff;--sombra:rgba(20,40,55,.16);
+  --ok:#1a6b40;--ok-bg:#e6f6ec;--at:#8a5a00;--at-bg:#fff4d6;--div:#b3261e;--div-bg:#fdecea;--na:#5a8099;--na-bg:#e4edf1;
+}
+html[data-tema="escuro"]{
+  color-scheme:dark;
+  --azul:#2f6e93;--azul-esc:#122430;--teal:#79c8bf;--verde:#2f9e63;--verde-btn:#3cbf5d;--verde-esc:#17603a;
+  --bg:#0e1920;--bg2:#15222c;--bg3:#1a2c38;--border:#2d4757;--border2:#243a4a;
+  --text:#e7eff5;--text3:#9db4c4;--text4:#7794a6;--sup:#15222c;--sombra:rgba(0,0,0,.45);
+  --ok:#6fd49b;--ok-bg:#143325;--at:#f0c264;--at-bg:#3a2e12;--div:#f08a7e;--div-bg:#3b1c19;--na:#9db4c4;--na-bg:#1f3340;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font-family:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.45;min-height:100vh}
+header{background:linear-gradient(120deg,var(--azul-esc),var(--azul))}
+header::after{content:"";display:block;height:4px;background:linear-gradient(90deg,var(--verde-btn),var(--teal))}
+.hbar{display:flex;align-items:center;gap:13px;padding:10px 16px;flex-wrap:wrap}
+.logo{background:#fff;border-radius:9px;padding:4px 9px;display:inline-flex}.logo img{height:32px;display:block}
+.htitle{font-family:'Barlow Condensed';font-weight:800;font-size:22px;color:#fff;text-transform:uppercase;letter-spacing:.5px;line-height:1}
+.hsub{color:var(--teal);font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;margin-top:2px}
+.hspace{flex:1}
+.hbtn{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;border-radius:8px;padding:0 12px;min-height:44px;display:inline-flex;align-items:center;font:inherit;font-weight:700;font-size:12.5px;cursor:pointer;text-decoration:none}
+main{max-width:1200px;margin:0 auto;padding:18px 16px 56px;display:flex;flex-direction:column;gap:14px}
+main>*{min-width:0}
+.hide{display:none!important}
+.painel{background:var(--sup);border:1px solid var(--border2);border-radius:12px;padding:14px 16px;min-width:0}
+.barra{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.barra input[type=search],.barra select{flex:1 1 200px;min-width:0}
+input,select{font:inherit;font-size:16px;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:0 11px;min-height:44px;width:100%}
+.btn{font:inherit;font-weight:700;font-size:13.5px;border-radius:9px;border:1px solid var(--border);background:var(--bg2);color:var(--text);padding:0 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:var(--azul)}
+.btn.pri{background:var(--verde);border-color:var(--verde);color:#fff}
+.btn:disabled{opacity:.55;cursor:default}
+.resumo{font-size:12.5px;color:var(--text3)}
+.lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.cart{background:var(--sup);border:1px solid var(--border2);border-radius:12px;padding:12px 14px;cursor:pointer;text-align:left;font:inherit;color:inherit;display:flex;flex-direction:column;gap:6px;min-width:0}
+.cart:hover{border-color:var(--azul);box-shadow:0 4px 14px var(--sombra)}
+.cart .top{display:flex;gap:8px;align-items:center;min-width:0}
+.cart .nome{font-weight:700;font-size:15px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cart .sub{font-size:12px;color:var(--text3);overflow-wrap:anywhere}
+.tipo{font-size:11px;font-weight:800;border-radius:99px;padding:3px 9px;background:var(--bg3);color:var(--text3);flex:0 0 auto}
+.tipo.ADM{background:var(--azul);color:#fff}.tipo.MASTER{background:var(--verde);color:#fff}.tipo.TESTES{background:var(--at-bg);color:var(--at)}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chip{font-size:11px;font-weight:600;border-radius:99px;padding:2px 8px;background:var(--bg3);color:var(--text3)}
+.aviso{border-radius:10px;padding:10px 13px;font-size:13px;font-weight:600}
+.aviso.erro{background:var(--div-bg);color:var(--div)}
+.aviso.at{background:var(--at-bg);color:var(--at)}
+.carregando{padding:40px 10px;text-align:center;color:var(--text3)}
+/* janela */
+.fundo{position:fixed;inset:0;background:rgba(10,20,28,.55);z-index:40;display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;overflow-y:auto}
+.jan{background:var(--sup);border-radius:14px;width:100%;max-width:640px;box-shadow:0 20px 60px rgba(0,0,0,.35);display:flex;flex-direction:column;min-width:0}
+.jan h2{margin:0;font-family:'Barlow Condensed';font-size:22px;text-transform:uppercase;letter-spacing:.4px;padding:14px 16px;border-bottom:1px solid var(--border2);display:flex;gap:10px;align-items:center}
+.jan h2 span{flex:1;min-width:0;overflow-wrap:anywhere}
+.jan .corpo{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.jan .rod{padding:12px 16px;border-top:1px solid var(--border2);display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.f{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:12.5px;color:var(--text3);min-width:0}
+.grade{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.grade{grid-template-columns:1fr}}
+.acessos{display:flex;flex-wrap:wrap;gap:6px}
+.ac{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border);border-radius:99px;padding:0 12px;min-height:40px;font-size:13px;font-weight:600;cursor:pointer;color:var(--text);background:var(--bg2)}
+.ac input{width:18px;height:18px;min-height:0;accent-color:var(--verde)}
+.ac.on{border-color:var(--verde);background:var(--ok-bg)}
+.linha2{display:flex;gap:8px;flex-wrap:wrap}.linha2 input{flex:1 1 180px}
+.dica{font-size:12px;color:var(--text3);margin:0;font-weight:500}
+.sep{border:0;border-top:1px dashed var(--border2);margin:4px 0}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--azul-esc);color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;font-size:13.5px;z-index:60;max-width:calc(100vw - 24px)}
+.toast.erro{background:var(--div)}
+footer{max-width:1200px;margin:0 auto;padding:0 16px 24px;color:var(--text4);font-size:11.5px}
+.grupo{border:1px solid var(--border2);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.grupo h3{margin:0;font-family:'Barlow Condensed';font-size:17px;text-transform:uppercase;letter-spacing:.4px;color:var(--azul)}
+html[data-tema="escuro"] .grupo h3{color:var(--teal)}
+.selo{font-size:11px;font-weight:800;border-radius:99px;padding:3px 9px;flex:0 0 auto}
+.selo.ok{background:var(--ok-bg);color:var(--ok)}.selo.at{background:var(--at-bg);color:var(--at)}
+textarea{font:inherit;font-size:16px;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:10px 11px;width:100%;min-height:88px;resize:vertical}
+.alterado{border-color:var(--verde)!important;box-shadow:0 0 0 2px var(--ok-bg)}
+</style>
+</head>
+<body>
+<header>
+  <div class="hbar">
+    <span class="logo"><img src="img/logo.png" alt="Morais" onerror="this.parentNode.style.display='none'"></span>
+    <div style="min-width:0">
+      <div class="htitle">Investidores</div>
+      <div class="hsub">Proprietários das obras · dados do contrato</div>
+    </div>
+    <div class="hspace"></div>
+    <a class="hbtn" href="index.html">← Portal</a>
+    <button class="hbtn" onclick="(function(){var e=document.documentElement,t=e.dataset.tema==='escuro'?'claro':'escuro';e.dataset.tema=t;try{localStorage.setItem('morais_tema',t)}catch(x){}})()" aria-label="Alternar claro/escuro">◐</button>
+  </div>
+</header>
+<main id="app"><div class="carregando">Carregando os investidores…</div></main>
+<footer id="rodape"></footer>
+
+<script src="app.js?v=51"></script>
+<script>
+"use strict";
+/* ===== INVESTIDORES (15/12/26, pedido do dono) ===============================
+ * Cadastro dos proprietários das obras (base PROPRIETARIOS_PAI do Notion, a mesma
+ * de onde o contrato da casa de rua puxa o VENDEDOR). Tem o cônjuge: preenchido, o
+ * contrato qualifica o casal ("e seu cônjuge …, casados sob o regime de …") e o
+ * cônjuge assina na Clicksign logo depois do investidor. Só pelo programa novo
+ * (PORTAL-API invLista/invSalvar, 0130). Quem vê: ADM, MASTER, OBRAS e VENDAS.
+ * Os dados (CPF, conta) NÃO ficam guardados no navegador.
+ * ========================================================================== */
+const SESS = exigirSessao();
+const $ = s => document.querySelector(s);
+const APP = $("#app");
+const ST = { D:null, busca:"", filtro:"" };
+const GRUPOS = { dados:"Dados do investidor", conjuge:"Cônjuge (se for casado)", representante:"Representante (empresa)", conta:"Conta para receber", obs:"Observações" };
+const DICAS = {
+  conjuge:"Preencha quando o investidor for casado: o contrato sai com os dados do cônjuge e ele assina junto na Clicksign. CPF e regime de bens são obrigatórios; o e-mail é o que vai para a assinatura.",
+  representante:"Só para empresa (CNPJ): quem assina por ela.",
+  conta:"Usada quando a obra não tem conta própria. A conta da obra e a escolhida na venda valem antes desta."
+};
+const REGIMES = ["comunhão parcial de bens","comunhão universal de bens","separação total de bens","separação obrigatória de bens","participação final nos aquestos"];
+const ESTADOS = ["solteiro(a)","casado(a)","divorciado(a)","viúvo(a)","separado(a) judicialmente","união estável"];
+const ERROS = {
+  SEM_PERMISSAO:"Esta tela é de quem tem acesso a Obras ou Vendas (ou ADM/MASTER).",
+  MODO_TESTE:"O login de testes só vê; não grava.",
+  NOME_SO_ADM:"Só ADM/MASTER muda o nome: o contrato acha o investidor pelo nome igual ao da obra.",
+  NOME_JA_EXISTE:"Já existe um investidor com esse nome.",
+  FALTA_NOME:"Informe o nome completo ou a razão social.",
+  CPF_CNPJ_INVALIDO:"CPF/CNPJ precisa ter 11 ou 14 números.",
+  CPF_INVALIDO:"CPF precisa ter 11 números",
+  EMAIL_INVALIDO:"E-mail inválido",
+  ACAO_DESLIGADA:"A tela de Investidores está desligada no momento.",
+  ACAO_DESCONHECIDA:"Abra pelo endereço novo do portal (portal.moraisengenhariaeconstrucao.com)."
+};
+const msg = c => { const s=String(c||""), b=s.split(":")[0].trim(), resto=s.slice(b.length+1).trim(); return ERROS[b] ? ERROS[b]+(resto?" ("+resto.toLowerCase()+")":"") : (typeof erroTexto==="function"?erroTexto(c):c); };
+let _tt=null;
+function toast(t,erro){ let e=$(".toast"); if(!e){ e=document.createElement("div"); e.className="toast"; e.setAttribute("role","status"); document.body.appendChild(e);} e.textContent=t; e.classList.toggle("erro",!!erro); e.classList.remove("hide"); clearTimeout(_tt); _tt=setTimeout(()=>e.classList.add("hide"), erro?6000:2600); }
+async function api(p){ try{ const r=await chamar(p,90000,true); if(r&&r.ok===false&&/ACAO_?DESCONHECIDA|Unknown action|ação desconhecida/i.test(String(r.erro||""))) r.erro="ACAO_DESCONHECIDA"; return r||{ok:false,erro:"resposta vazia"}; }catch(e){ return {ok:false,erro:"Sem conexão com o servidor — tente de novo."}; } }
+const nz = x => String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const col = (rot) => (ST.D.campos.find(c=>nz(c.col)===nz(rot))||{}).col;
+const val = (l, rot) => { const c=col(rot); return c ? (l.v[c]||"") : ""; };
+const digitos = s => String(s||"").replace(/\D/g,"");
+function ehPJ(l){ return digitos(val(l,"CPF/CNPJ")).length===14; }
+function pendencias(l){
+  const f=[];
+  if(!val(l,"CPF/CNPJ")) f.push("CPF/CNPJ");
+  if(ehPJ(l)){ if(!val(l,"REPRESENTANTE NOME")) f.push("representante"); if(!val(l,"REPRESENTANTE E-MAIL")) f.push("e-mail do representante"); }
+  else {
+    if(!val(l,"E-MAIL")) f.push("e-mail");
+    if(/casad|uni[aã]o/i.test(val(l,"ESTADO CIVIL")) && !val(l,"CÔNJUGE NOME")) f.push("cônjuge");
+    if(val(l,"CÔNJUGE NOME")){ if(!val(l,"CÔNJUGE CPF")) f.push("CPF do cônjuge"); if(!val(l,"REGIME DE BENS")) f.push("regime de bens"); if(!val(l,"CÔNJUGE E-MAIL")) f.push("e-mail do cônjuge"); }
+  }
+  return f;
+}
+
+async function carregar(){
+  const r=await api({action:"invLista"});
+  if(!r.ok){ APP.innerHTML=`<div class="aviso erro">${esc(msg(r.erro))}</div>`; return; }
+  ST.D=r; pintar();
+  $("#rodape").textContent=r.linhas.length+" investidores · base PROPRIETARIOS_PAI · o contrato da casa de rua puxa daqui";
+}
+
+function pintar(){
+  const D=ST.D, b=nz(ST.busca);
+  const lista=D.linhas.filter(l=>{
+    if(ST.filtro==="pend" && !pendencias(l).length) return false;
+    if(ST.filtro==="conj" && !val(l,"CÔNJUGE NOME")) return false;
+    if(b && !nz([l.nome,val(l,"CPF/CNPJ"),val(l,"CÔNJUGE NOME"),l.obras.join(" ")].join(" ")).includes(b) && !digitos(val(l,"CPF/CNPJ")).includes(digitos(ST.busca)||"§")) return false;
+    return true;
+  });
+  const nPend=D.linhas.filter(l=>pendencias(l).length).length;
+  APP.innerHTML=`
+  <section class="painel"><div class="barra">
+    <input type="search" id="busca" placeholder="Buscar por nome, CPF/CNPJ, cônjuge ou obra…" value="${esc(ST.busca)}" autocomplete="off" aria-label="Buscar">
+    <select id="fFiltro" aria-label="Filtrar"><option value="">Todos</option><option value="pend"${ST.filtro==="pend"?" selected":""}>Com dado faltando (${nPend})</option><option value="conj"${ST.filtro==="conj"?" selected":""}>Com cônjuge</option></select>
+    ${D.podeEditar?'<button type="button" class="btn pri" id="novo">+ Novo investidor</button>':""}
+  </div>
+  <div class="barra" style="margin-top:8px"><span class="resumo">${lista.length} de ${D.linhas.length} · toque num investidor para ver e editar</span></div>
+  </section>
+  <div class="lista">${lista.map(l=>{ const p=pendencias(l), cj=val(l,"CÔNJUGE NOME"); return `<button type="button" class="cart" data-id="${esc(l.id)}">
+    <span class="top"><span class="nome">${esc(l.nome||"(sem nome)")}</span><span class="tipo">${ehPJ(l)?"EMPRESA":"PESSOA"}</span></span>
+    <span class="sub">${esc(val(l,"CPF/CNPJ")||"sem CPF/CNPJ")}${cj?` · cônjuge: ${esc(cj)}`:""}</span>
+    ${l.obras.length?`<span class="sub">${l.obras.length} obra${l.obras.length===1?"":"s"}: ${esc(l.obras.slice(0,3).join(" · "))}${l.obras.length>3?" …":""}</span>`:""}
+    <span class="chips">${p.length?`<span class="selo at">falta: ${esc(p.join(", "))}</span>`:'<span class="selo ok">completo para o contrato</span>'}</span>
+  </button>`; }).join("")}</div>`;
+  const bu=$("#busca"); bu.oninput=()=>{ ST.busca=bu.value; const pos=bu.selectionStart; pintar(); const n=$("#busca"); n.focus(); n.setSelectionRange(pos,pos); };
+  $("#fFiltro").onchange=e=>{ ST.filtro=e.target.value; pintar(); };
+  const nv=$("#novo"); if(nv) nv.onclick=()=>abrir(null);
+  APP.querySelectorAll(".cart").forEach(c=>c.onclick=()=>abrir(D.linhas.find(l=>l.id===c.dataset.id)));
+}
+
+function campoHtml(c, l, novo){
+  const v=l?(l.v[c.col]||""):"", id="c_"+ST.D.campos.indexOf(c), dis=!ST.D.podeEditar||(c.tipo==="title"&&!novo&&!ST.D.podeRenomear);
+  const n=nz(c.col), tipoIn = c.tipo==="email"?"email":"text", modo = /cpf|cnpj|agencia|conta$|operacao/.test(n)?' inputmode="numeric"':"";
+  let campo;
+  if(n==="regime de bens") campo=`<select id="${id}" ${dis?"disabled":""}><option value="">—</option>${REGIMES.concat(v&&REGIMES.indexOf(v)<0?[v]:[]).map(o=>`<option${o===v?" selected":""}>${esc(o)}</option>`).join("")}</select>`;
+  else if(n==="observacoes") campo=`<textarea id="${id}" ${dis?"disabled":""}>${esc(v)}</textarea>`;
+  else campo=`<input id="${id}" type="${tipoIn}" value="${esc(v)}" ${dis?"disabled":""} autocomplete="off"${modo}${/estado civil/.test(n)?' list="estados"':""}>`;
+  return `<label class="f"${n==="observacoes"||n==="endereco / sede"||c.tipo==="title"?' style="grid-column:1/-1"':""}>${esc(c.rotulo)}${campo}${c.tipo==="title"&&!novo&&!ST.D.podeRenomear?'<span class="dica">Só ADM/MASTER muda o nome (o contrato acha pelo nome da obra).</span>':""}</label>`;
+}
+function abrir(l){
+  const D=ST.D, novo=!l;
+  const fundo=document.createElement("div"); fundo.className="fundo";
+  const grupos=Object.keys(GRUPOS).map(g=>{ const cs=D.campos.filter(c=>c.grupo===g); if(!cs.length) return "";
+    return `<section class="grupo" data-g="${g}"><h3>${GRUPOS[g]}</h3>${DICAS[g]?`<p class="dica">${DICAS[g]}</p>`:""}<div class="grade">${cs.map(c=>campoHtml(c,l,novo)).join("")}</div></section>`; }).join("");
+  fundo.innerHTML=`<div class="jan" role="dialog" aria-modal="true" aria-label="${novo?"Novo investidor":"Investidor"}">
+    <h2><span>${novo?"Novo investidor":esc(l.nome)}</span><button type="button" class="btn" id="fechar" aria-label="Fechar">×</button></h2>
+    <div class="corpo">
+      ${!novo&&l.obras.length?`<div class="dica"><b>Obras:</b> ${esc(l.obras.join(" · "))}</div>`:""}
+      ${!novo&&pendencias(l).length?`<div class="aviso at">Falta para o contrato: ${esc(pendencias(l).join(", "))}</div>`:""}
+      ${grupos}
+      <datalist id="estados">${ESTADOS.map(o=>`<option value="${esc(o)}">`).join("")}</datalist>
+    </div>
+    <div class="rod"><button type="button" class="btn" id="cancelar">${D.podeEditar?"Cancelar":"Fechar"}</button>${D.podeEditar?`<button type="button" class="btn pri" id="salvar">${novo?"Cadastrar":"Salvar"}</button>`:""}</div>
+  </div>`;
+  document.body.appendChild(fundo);
+  const conjSec=fundo.querySelector('[data-g="conjuge"]'), repSec=fundo.querySelector('[data-g="representante"]');
+  const idDe = rot => { const c=D.campos.find(x=>nz(x.col)===nz(rot)); return c?"#c_"+D.campos.indexOf(c):null; };
+  const ajustar=()=>{ const doc=digitos((fundo.querySelector(idDe("CPF/CNPJ"))||{}).value), pj=doc.length===14;
+    if(conjSec) conjSec.classList.toggle("hide", pj); if(repSec) repSec.classList.toggle("hide", doc.length===11); };
+  const cpfIn=fundo.querySelector(idDe("CPF/CNPJ")); if(cpfIn) cpfIn.addEventListener("input",ajustar); ajustar();
+  fundo.querySelectorAll("input,select,textarea").forEach(el=>el.addEventListener("input",()=>el.classList.add("alterado")));
+  const fechar=()=>{ fundo.remove(); document.removeEventListener("keydown",esc_); };
+  const esc_=e=>{ if(e.key==="Escape") fechar(); };
+  document.addEventListener("keydown",esc_);
+  $("#fechar").onclick=fechar; $("#cancelar").onclick=fechar;
+  const sv=$("#salvar"); if(sv) sv.onclick=async()=>{
+    const campos={};
+    D.campos.forEach((c,i)=>{ const el=fundo.querySelector("#c_"+i); if(!el||el.disabled) return; const v=el.value.trim(); if(novo ? v : v!==(l.v[c.col]||"")) campos[c.col]=v; });
+    if(!Object.keys(campos).length){ fechar(); return; }
+    sv.disabled=true; sv.textContent="Salvando…";
+    const r=await api(Object.assign({action:"invSalvar", campos}, novo?{}:{id:l.id}));
+    if(!r.ok){ sv.disabled=false; sv.textContent=novo?"Cadastrar":"Salvar"; toast(msg(r.erro),true); return; }
+    r.linha.obras = novo ? [] : l.obras;
+    const i=D.linhas.findIndex(x=>x.id===r.linha.id); if(i>=0) D.linhas[i]=r.linha; else D.linhas.unshift(r.linha);
+    fechar(); pintar(); toast(novo?"Investidor cadastrado.":"Salvo. O próximo contrato já sai com estes dados.");
+  };
+  const pri=fundo.querySelector("input:not([disabled])"); if(pri) pri.focus();
+}
+carregar();
+</script>
+<script src="natal.js?v=4" defer></script>
+</body>
+</html>
