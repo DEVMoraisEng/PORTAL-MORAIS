@@ -163,6 +163,9 @@
     async function lerJson(pageId, a) {
       let txt = null;
       try { const f = await fetch(a.url); if (f.ok) txt = await f.text(); } catch (e) {}
+      if (!txt && typeof baixar3dNovo === "function") {   /* 15/12: o Worker repassa o arquivo (PORTAL-API 0088) */
+        try { const nv = await baixar3dNovo(pageId, a.nome); if (nv) txt = await nv.text(); } catch (e) { txt = null; }
+      }
       if (!txt) {
         const partes = []; let ini = 0, total = 1;
         while (ini < total) {

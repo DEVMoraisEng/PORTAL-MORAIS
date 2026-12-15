@@ -432,7 +432,17 @@ async function baixarModelo3d(obraId, a, prog) {
       for (;;) { const { done, value } = await leitor.read(); if (done) break; out.set(value, pos); pos += value.length; if (prog) prog(pos / total); }
       return out;
     }
-  } catch (e) { /* bloqueado pelo navegador: vai pelo Apps Script */ }
+  } catch (e) { /* bloqueado pelo navegador: vai pelo programa novo e, se não der, pelo Apps Script */ }
+  const nv = await baixar3dNovo(obraId, a.nome);   /* 15/12: o Worker repassa o arquivo inteiro (PORTAL-API 0088) */
+  if (nv) {
+    try {
+      const total = Number(nv.headers.get("content-length")) || 0;
+      if (!nv.body || !total) return new Uint8Array(await nv.arrayBuffer());
+      const leitor = nv.body.getReader(), out = new Uint8Array(total); let pos = 0;
+      for (;;) { const { done, value } = await leitor.read(); if (done) break; out.set(value, pos); pos += value.length; if (prog) prog(pos / total); }
+      if (pos === total) return out;
+    } catch (e) { /* caiu no meio: pedaços pelo Apps Script */ }
+  }
   const p1 = await _parte(obraId, a.nome, 0);
   const out = new Uint8Array(p1.total); out.set(_b64(p1.base64), 0);
   let feito = p1.tamanho; if (prog) prog(feito / p1.total);
@@ -706,7 +716,7 @@ window.REUNIAO_CFG = (function () {
   };
 })();
 </script>
-<script src="js/obra-orcamento.js?v=32"></script>
+<script src="js/obra-orcamento.js?v=33"></script>
 <script src="js/visualizador-3d.js?v=17"></script>
 <script>
 /* ===== 3D QUE "ESTRAGA" SOZINHO (26/11/26, dono) ==========================

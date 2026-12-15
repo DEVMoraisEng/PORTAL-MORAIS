@@ -1230,6 +1230,18 @@ async function chamar(payload, timeoutMs, prioritario){
    para o Apps Script igual a hoje. Qualquer outra resposta volta para a tela e não repete (gravaria 2x).
    Ligar/desligar: tabela portal_api.acao_ligada no banco (antigo / teste / novo). */
 const HOST_PROGRAMA_NOVO = "portal.moraisengenhariaeconstrucao.com";
+/* 15/12/26: reserva do download do 3D sem o Apps Script. Quando o navegador não baixa o link do Notion (CORS), o Worker
+   repassa o arquivo inteiro (GET /api/3d/arquivo, PORTAL-API 0088, chave modelo3dArquivo). Devolve a resposta (ok) ou
+   null = "vá pelos pedaços do Apps Script (modelo3dParte) como sempre" (endereço antigo, chave desligada, erro). */
+async function baixar3dNovo(obraId, nome){
+  if(location.hostname !== HOST_PROGRAMA_NOVO) return null;
+  const s = sessao(); if(!s || !s.token) return null;
+  try{
+    const r = await fetch("/api/3d/arquivo?obra=" + encodeURIComponent(String(obraId || "").replace(/-/g, "")) + "&nome=" + encodeURIComponent(nome),
+      { headers: { "X-Sessao": s.token }, credentials: "same-origin", redirect: "manual", cache: "no-store" });
+    return (r.ok && r.type !== "opaqueredirect") ? r : null;
+  }catch(e){ return null; }
+}
 /* 11/12/26: só as ações PORTADAS podem ir ao programa novo (o banco liga/desliga; esta lista só diz quais existem lá).
    Não usar ehAcaoDeEscrita: o obraEndValidar sai pela implantação de LEITURA (MapaObras) e ficaria sempre no antigo. */
 const ACOES_PROGRAMA_NOVO = new Set([
