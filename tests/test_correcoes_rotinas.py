@@ -503,3 +503,15 @@ def test_vaga_no_catalogo_com_limites(tmp_path):
                                                         vistas=[5724134])})
     item = R.rodar(rv, "vaga_projecao", {}, 7020569, pedido="Projeção da garagem 2,50x5,00", saida=tmp_path)
     assert item["status"] == "FEITO" and "4,80 → 2,50 x 5,00" in item["feito"]
+
+
+def test_carimbo_edita_a_linha_do_socio_e_cortes_leem_o_material_da_calha():
+    """15/12 (LT 11): o sócio errado fica num texto com CPF e TÍTULO — edita a linha, não escreve por cima;
+    o dizer da telha vinha no parâmetro MATERIAL da anotação CALHAS."""
+    cod = R.montar("representante_legal_carimbo", {"nome": "FULANO", "cpf": "000.000.000-00"})
+    assert "def editar_socio" in cod and "if editar_socio(nome, cpf, velhos):" in cod
+    assert '"PROPRIETARIO LEGAL", "SOCIO"' in cod
+    cod = R.montar("texto_corte_cobertura", {})
+    assert "class Rotulo" in cod and "OfClass(FamilyInstance)" in cod
+    assert "TELHA + LAJE" in R.CATALOGO["texto_corte_cobertura"]["quando"] or "LAJE" in R.CATALOGO["texto_corte_cobertura"]["quando"]
+    assert "sócio/representante errado" in R.CATALOGO["representante_legal_carimbo"]["quando"]
