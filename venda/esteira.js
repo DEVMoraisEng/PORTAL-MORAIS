@@ -264,7 +264,7 @@
       if (!e) return;
       var nome = nomeCasa(rec); if (b && norm(nome + " " + (getV(rec.valores, "SETOR") || "") + " " + (getV(rec.valores, "CORRETOR") || "")).indexOf(b) < 0) return;
       var sit = !p || p.situacao !== "ABERTO" ? corSituacao(rec.valores) : "", dv = getV(rec.valores, "DATA DA VENDA");
-      out[e.etapa].push({ id: rec.id, na: naEtapa(PASSAGENS[semT(rec.id)], e.etapa, p, Date.now()), nome: nome, p: p, pend: e.pendencias, atrasado: !!(p && p.atrasado) || (sit === "sit2" || sit === "sit3") && e.etapa !== "formulario", sit: sit,
+      out[e.etapa].push({ id: rec.id, end: String(getV(rec.valores, "ENDEREÇO") || "Casa").trim(), casa: String(getV(rec.valores, "CASA") == null ? "" : getV(rec.valores, "CASA")), dv: dv ? dm(Date.parse(String(dv).slice(0, 10) + "T12:00:00Z"), Date.now()) : "", na: naEtapa(PASSAGENS[semT(rec.id)], e.etapa, p, Date.now()), nome: nome, p: p, pend: e.pendencias, atrasado: !!(p && p.atrasado) || (sit === "sit2" || sit === "sit3") && e.etapa !== "formulario", sit: sit,
         dias: dv ? Math.max(0, Math.floor((Date.now() - Date.parse(String(dv).slice(0, 10) + "T12:00:00Z")) / 864e5)) : null });
     });
     Object.keys(out).forEach(function (k) { out[k].sort(function (a, c) { return (c.atrasado - a.atrasado) || ((c.dias || 0) - (a.dias || 0)); }); });
@@ -285,10 +285,14 @@
       var l = c[et[0]], a = l.filter(function (k) { return k.atrasado; }).length; total += l.length; atr += a;
       return '<section class="es-col"><header><div><div class="t">' + esc(et[1]) + '</div><div class="q">' + esc(et[2]) + '</div></div><span class="n' + (a ? " atr" : "") + '" title="' + (a ? a + " em atraso" : "") + '">' + l.length + '</span></header><div class="es-lista">' +
         (l.length ? l.map(function (k) {
-          var t = textoPrazo(k.p);
-          return '<button type="button" class="es-cart' + (k.atrasado ? " atr" : "") + '" data-id="' + esc(k.id) + '"><div class="e">' + esc(k.nome) + '</div><div class="p">' + (k.pend.length ? esc(k.pend[0]) + (k.pend.length > 1 ? " e mais " + (k.pend.length - 1) : "") : "Nada pendente") + '</div><div class="p et">Entrou ' + esc(k.na.data) + (k.na.tempo ? " · <b>" + esc(k.na.tempo) + "</b> nesta etapa" : "") + '</div><div class="d">' +
-            (t ? '<span class="es-tag ' + (k.atrasado ? "atr" : "am") + '">' + esc(t) + "</span>" : "") + (k.dias != null ? '<span class="es-tag ' + (k.sit === "sit3" || k.sit === "sit2" ? "atr" : k.sit === "sit1" ? "am" : "") + '">' + (k.dias === 0 ? "vendida hoje" : "vendida há " + k.dias + (k.dias === 1 ? " dia" : " dias")) + "</span>" : "") +
-            (k.p && k.p.devolvido && k.p.situacao === "ABERTO" ? '<span class="es-tag am">Devolvida</span>' : "") + "</div></button>"; }).join("") : '<div class="es-vazio">Nenhuma casa nesta etapa</div>') + "</div></section>";
+          // três blocos (pedido do Morais, 15/12): a casa | o que falta na etapa | as datas
+          var t = textoPrazo(k.p), na = k.na, devolvida = k.p && k.p.devolvido && k.p.situacao === "ABERTO";
+          var data = function (rot, dia, tempo, cor) { return '<span class="dt"><small>' + rot + "</small><span>" + esc(dia) + "</span>" + (tempo ? '<b class="' + cor + '">' + esc(tempo) + "</b>" : "") + "</span>"; };
+          return '<button type="button" class="es-cart' + (k.atrasado ? " atr" : "") + '" data-id="' + esc(k.id) + '"><span class="cs"><span class="e">' + esc(k.end) + "</span>" + (k.casa ? '<span class="c">Casa ' + esc(k.casa) + "</span>" : "") + '</span><span class="ft"><small>' + (k.pend.length ? "Falta" : "Nesta etapa") + (devolvida ? '<span class="es-tag am">Devolvida</span>' : "") + "</small><span>" +
+            (k.pend.length ? esc(k.pend[0]) : "Nada pendente") + "</span>" + (k.pend.length > 1 ? "<em>mais " + (k.pend.length - 1) + (k.pend.length > 2 ? " pendências" : " pendência") + "</em>" : "") + '</span><span class="ds">' +
+            data("Entrou na etapa", na.data.replace(/^em /, "").replace(/ \(aprox\.\)$/, " aprox."), na.tempo.replace("há menos", "menos").replace("há mais", "mais"), "") +
+            (t ? data("Prazo", quando(k.p.venceEm).replace(",", ""), t.replace(" para finalizar", ""), k.atrasado ? "atr" : "am")
+              : k.dv ? data("Vendida em", k.dv, k.dias === 0 ? "hoje" : "há " + k.dias + (k.dias === 1 ? " dia" : " dias"), k.sit === "sit3" || k.sit === "sit2" ? "atr" : k.sit === "sit1" ? "am" : "") : "") + "</span></button>"; }).join("") : '<div class="es-vazio">Nenhuma casa nesta etapa</div>') + "</div></section>";
     }).join("");
     kb.scrollLeft = x; document.getElementById("es-tot").textContent = total + (total === 1 ? " venda em andamento" : " vendas em andamento") + (atr ? ", " + atr + " em atraso" : "");
   }
