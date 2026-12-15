@@ -469,6 +469,8 @@ def achar(campos_norm, *fragmentos):
 #                   (motivoReserva = "CLIENTE", sem dataReserva: não vence);
 #               (b) RESERVADA = SIM marcada no portal (reserva manual), vale 24 h corridas a partir de
 #                   DATA DA RESERVA (o vigia verificarReservas do Apps Script volta para NÃO; o mapa conta as 24 h).
+#               15/12/2026 (Morais): (a) vale também desde o clique em CASA VENDIDA (PROCESSO DA VENDA = INICIADO ou
+#                   FINALIZADO), mesmo antes de ter cliente, até o contrato ser assinado e armazenado.
 #   Não existem a régua do SINAL nem a do CONTRATO - GERADO EM / 48 h. DATA DA VENDA não decide mais nada no mapa.
 #   Este mapa NÃO é o mapa do condomínio (Reserva dos Ipês, venda/contrato-vendida.js) — lá a régua é outra.
 #   NÃO ALTERAR sem pedido do próprio Morais. Ver REGRAS-TRAVADAS.md e tests/test_mapa_casa_de_rua.py.
@@ -482,12 +484,20 @@ def _tem_data(x) -> bool:
     return bool(str(x or "").strip())
 
 
-def situacao_mapa(tem_cliente, reservada, data_reserva, armazenou):
+PROCESSO_EM_CURSO = ("INICIADO", "FINALIZADO")     # 15/12/2026 (Morais): coluna PROCESSO DA VENDA, gravada pela esteira
+
+
+def em_processo(processo) -> bool:
+    """Clicaram em CASA VENDIDA e o processo da venda está de pé (some no distrato ou no cancelamento)."""
+    return isinstance(processo, str) and norm(processo) in PROCESSO_EM_CURSO
+
+
+def situacao_mapa(tem_cliente, reservada, data_reserva, armazenou, processo=""):
     """Situação de uma casa de rua no mapa_vendas.json (REGRA TRAVADA, ver acima)."""
     if isinstance(armazenou, (list, dict)):
         armazenou = ""
     vendida = norm(armazenou or "") in ARMAZENOU_VENDIDA
-    if not vendida and tem_cliente:
+    if not vendida and (tem_cliente or em_processo(processo)):
         return {"vendida": False, "reservada": "SIM", "dataReserva": None,
                 "motivoReserva": "CLIENTE", "reservaAte": None}
     return {"vendida": vendida, "reservada": reservada, "dataReserva": data_reserva,
@@ -708,11 +718,12 @@ def main():
         vendida = any(norm(k).startswith("CLIENTE") and sens[k] for k in sens)
         reservada = simples(campo_mv(v, "RESERVADA")) or ""
         data_reserva = simples(campo_mv(v, "DATA DA RESERVA", "DATA RESERVA"))
-        com_cliente = bool(vendida)
+        processo = simples(campo_mv(v, "PROCESSO DA VENDA"))
+        com_cliente = bool(vendida) or em_processo(processo)
         # REGRA TRAVADA (08/12/2026): vendida = ARMAZENOU CONTRATO COMPRA E VENDA? = SIM/ÁGIO; com cliente e sem
         # contrato armazenado = RESERVADA (sem prazo); reserva manual = SIM por 24 h. Ver situacao_mapa.
         sm = situacao_mapa(com_cliente, reservada, data_reserva,
-                           simples(campo_mv(v, "ARMAZENOU CONTRATO COMPRA E VENDA?", "ARMAZENOU CONTRATO")))
+                           simples(campo_mv(v, "ARMAZENOU CONTRATO COMPRA E VENDA?", "ARMAZENOU CONTRATO")), processo)
         vendida, reservada, data_reserva = sm["vendida"], sm["reservada"], sm["dataReserva"]
         motivo_reserva, reserva_ate = sm["motivoReserva"], sm["reservaAte"]
         ref = simples(campo_mv(v, "REF")) or ""

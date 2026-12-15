@@ -41,7 +41,7 @@ def test_endereco_antigo_continua_no_proprio_site():
 
 
 def test_telas_sem_login_e_o_que_elas_carregam_estao_no_publico():
-    for tela in ("servicos.html", "demandas.html"):
+    for tela in ("servicos.html", "demandas.html", "venda-corretor.html"):
         assert tela in montar_site.PUBLICO_PORTAL
         html = (RAIZ / tela).read_text(encoding="utf-8")
         for ref in re.findall(r'<(?:script|link)[^>]*?(?:src|href)="([^"#?]+)', html):

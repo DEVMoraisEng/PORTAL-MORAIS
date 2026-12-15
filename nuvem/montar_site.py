@@ -21,7 +21,9 @@ FORA_REL = ("venda/mc/",)
 TETO = 25 * 1024 * 1024          # limite da Cloudflare por arquivo
 # Lista fechada: arquivo novo do portal NUNCA fica público sem alguém acrescentar aqui.
 PUBLICO_PORTAL = ("servicos.html", "demandas.html", "natal.js", "manifest.json", "img/logo.png", "img/logo-192.png",
-                  "img/logo-512.png", "dist/mapa_vendas.json")
+                  "img/logo-512.png", "dist/mapa_vendas.json",
+                  # 15/12/2026: formulário do corretor (link assinado de cada venda; sem dado no arquivo)
+                  "venda-corretor.html", "venda/esteira-form.js", "venda/esteira.css")
 # Lista fechada do simulador da Reserva dos Ipês (11/12/2026, reserva-dos-ipes.md §4.1): só o que corretor e cliente
 # abrem. Fora de propósito: mapa.html e offline.html (equipe), simulacoes.html e obras.html (cópias quebradas do
 # portal), assets/plantas/sem-cotas/ e fontes.json (material de trabalho), o .docx do timbrado e os fetch_*.py.

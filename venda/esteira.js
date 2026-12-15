@@ -1,0 +1,298 @@
+/* Esteira da venda na Gestão de Vendas (15/12/2026, pedido do Morais): botão CASA VENDIDA na planilha do Gestor de
+   Vendas, formulário do Hudson, sirene das vendas fora do prazo e o kanban (Hudson e Juliana). O servidor é o PORTAL-API
+   (/api/esteira/*); chave desligada, endereço antigo ou sem internet = ATIVA fica false e a tela é a de sempre. */
+(function (raiz) {
+  "use strict";
+  var F = raiz.EsteiraForm, esc = F ? F.esc : String;
+  var HOST = "portal.moraisengenhariaeconstrucao.com";
+  var norm = function (s) { return String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim(); };
+  var semT = function (x) { return String(x || "").replace(/-/g, "").toLowerCase(); };
+
+  // ---------- puro: em que etapa a venda está, o que falta nela (testado em tests/test_esteira_etapas.py) ----------
+  var ETAPAS = [
+    ["formulario", "Processo iniciado (formulário)", "Hudson e corretor"],
+    ["contrato", "Geração do contrato", "Juliana"],
+    ["assinatura", "Contrato pendente de assinatura", "Juliana"],
+    ["conformidade", "Documentos e conformidade", "Juliana e correspondente"],
+    ["banco", "Contrato do banco", "Juliana e correspondente"],
+    ["registro", "Taxas, ITBI e registro", "Juliana"],
+    ["entrega", "Vistoria e entrega da casa", "Juliana e obra"]];
+  // pendências de cada etapa: [coluna (como começa, sem acento), o que mostrar]
+  var PENDENCIAS = {
+    conformidade: [["EMITIU RCPM", "Emitir RCPM"], ["MANDOU TODOS OS DOC", "Mandar todos os documentos ao correspondente"], ["MANDOU P/ CONFORMIDADE", "Mandar para conformidade"], ["PROCESSO CONFORME", "Processo conforme"]],
+    banco: [["ASSINOU E ARMAZENOU CONTRATO DO BANCO", "Assinar e armazenar o contrato do banco"]],
+    registro: [["RECEBEU TAXA VISTORIA", "Receber a taxa de vistoria"], ["TEM NUMERO DE CADASTRO", "Número de cadastro na prefeitura"], ["ITBI GERADO", "Gerar o ITBI"], ["ITBI PAGO", "Pagar o ITBI"],
+      ["DEU ENTRADA NO CARTORIO", "Dar entrada no cartório"], ["FICOU PRONTO O REGISTRO", "Registro pronto"]],
+    entrega: [["DEVOLVEU NO BANCO", "Devolver o contrato registrado ao banco"], ["RECEBEU?", "Receber do banco"], ["TEM MANUAL DE OBRA", "Manual da casa"], ["CASA APTA", "Casa apta para a vistoria"],
+      ["AGENDOU PRE VISTORIA", "Agendar a pré-vistoria"], ["REPAROS PRE VISTORIA", "Reparos da pré-vistoria"], ["ENTREGOU A CASA", "Entregar a casa e pegar o termo"]]
+  };
+  function lerCol(valores, inicio) {
+    for (var k in valores) { var n = norm(k); if (n === inicio || (inicio.slice(-1) !== "?" && n.indexOf(inicio) === 0)) return { tem: true, v: valores[k] }; }
+    return { tem: false, v: null };
+  }
+  var sim = function (valores, ini) { return norm(lerCol(valores, ini).v) === "SIM"; };
+  /* d = { valores, cliente: bool, geradoPorFora: bool, processo: item da lista do servidor ou null } -> { etapa, pendencias } | null */
+  function etapaDe(d) {
+    var v = d.valores || {}, p = d.processo, arm = norm(lerCol(v, "ARMAZENOU CONTRATO COMPRA").v);
+    var guardado = arm === "SIM" || arm === "AGIO" || !!(p && p.assinadoEm);
+    if (p && p.situacao === "ABERTO") return { etapa: "formulario", pendencias: (p.faltas || []).map(function (f) { return (f.quem === "HUDSON" ? "Hudson: " : "Corretor: ") + f.texto; }) };
+    if (!p && !d.cliente && !guardado) return null;
+    if (sim(v, "ENTREGOU A CASA") || sim(v, "ENTEGOU A CASA")) return null;                    // entregue: saiu da esteira
+    if (!guardado) {
+      var g = (p && p.contratoEm) || d.geradoPorFora;
+      return g ? { etapa: "assinatura", pendencias: ["Todos assinarem o contrato"] } : { etapa: "contrato", pendencias: ["Conferir os documentos e gerar o contrato"] };
+    }
+    var e = !sim(v, "PROCESSO CONFORME") ? "conformidade" : !sim(v, "ASSINOU E ARMAZENOU CONTRATO DO BANCO") ? "banco" : !sim(v, "FICOU PRONTO O REGISTRO") ? "registro" : "entrega";
+    return { etapa: e, pendencias: PENDENCIAS[e].filter(function (x) { var c = lerCol(v, x[0]); return c.tem && norm(c.v) !== "SIM"; }).map(function (x) { return x[1]; }) };
+  }
+  var AUTOMATICAS = ["CLIENTES", "CPF", "Nº WHATSAPP", "EMAIL", "DATA DA VENDA"].map(norm);
+  var api = { ETAPAS: ETAPAS, etapaDe: etapaDe, AUTOMATICAS: AUTOMATICAS };
+  if (typeof module !== "undefined" && module.exports) { module.exports = api; return; }
+
+  // ---------- servidor ----------
+  var ATIVA = false, MAPA = {}, TOKEN = function () { var s = typeof S !== "undefined" ? S : null; return s && s.token; };
+  async function pedir(acao, corpo) {
+    try {
+      var r = await fetch("/api/esteira/" + acao, { method: corpo ? "POST" : "GET", headers: Object.assign({ "X-Sessao": TOKEN() || "" }, corpo ? { "Content-Type": "application/json" } : {}),
+        body: corpo ? JSON.stringify(corpo) : undefined, cache: "no-store", credentials: "same-origin", redirect: "manual" });
+      return await r.json();
+    } catch (e) { return { ok: false, erro: "REDE" }; }
+  }
+  async function carregar() {
+    if (location.hostname !== HOST && !raiz.ESTEIRA_TESTE) return;
+    if (!TOKEN()) return;
+    var r = await pedir("lista");
+    if (!r || !r.ok) return;                                  // desligada ou sem rede: fica como estava
+    MAPA = {}; r.processos.forEach(function (p) { MAPA[semT(p.pageId)] = p; });
+    var nova = !ATIVA; ATIVA = true;
+    repintar(nova);
+  }
+  var procDe = function (id) { return MAPA[semT(id)] || null; };
+  function guardar(pageId, e) {                               // resposta do formulário atualiza botão, sirene e kanban na hora
+    if (!e || !e.ok) return;
+    if (e.cancelado) delete MAPA[semT(pageId)];
+    else MAPA[semT(pageId)] = { pageId: pageId, situacao: e.situacao, venceEm: e.venceEm, atrasado: e.atrasado, iniciadoEm: e.iniciadoEm, finalizadoEm: e.finalizadoEm,
+      faltas: e.situacao === "ABERTO" ? e.faltas : [], devolvido: e.devolvidoMotivo, contratoEm: e.contratoEm, assinadoEm: e.assinadoEm };
+    repintar(false);
+  }
+
+  // ---------- planilha ----------
+  var armazenado = function (rec) { var a = norm(lerCol((rec && rec.valores) || {}, "ARMAZENOU CONTRATO COMPRA").v); return a === "SIM" || a === "AGIO"; };
+  function botao(rec) {
+    var p = procDe(rec.id), id = esc(rec.id);
+    if (armazenado(rec) || (p && p.assinadoEm) || (!p && temCliente(rec))) return '<span class="es-vendida">VENDIDA</span>';
+    if (p) {
+      var dica = p.situacao === "ABERTO" ? (p.atrasado ? "Passou das 24 h: abra e veja o que falta" : "Abrir o formulário da venda") : "Formulário finalizado: aguardando o contrato";
+      return '<button type="button" class="es-btcasa ' + (p.atrasado ? "atr" : "and") + '" data-esteira="' + id + '" title="' + dica + '">' + (p.atrasado ? "🚨 " : "") + "Processo da venda iniciado</button>";
+    }
+    return '<button type="button" class="es-btcasa" data-esteira="' + id + '" title="Começar o processo da venda desta casa">Casa vendida</button>';
+  }
+  function naPlanilha(ctx) { return ATIVA && ctx === "set" && SETOR_ATUAL === "Gestor de Vendas"; }
+  /* cliente, documento, contatos e data da venda vêm do formulário e do contrato: livres só na venda que já existia */
+  function travado(nome, pageId) {
+    if (!ATIVA || AUTOMATICAS.indexOf(norm(nome)) < 0) return false;
+    var p = procDe(pageId), rec = typeof vendaPorId === "function" ? vendaPorId(pageId) : null;
+    if (p) return !p.assinadoEm;
+    return !!rec && !temCliente(rec) && !armazenado(rec);
+  }
+  var AVISO_TRAVA = "Preenchido pelo formulário da venda";
+  function clicar(pageId) {
+    if (procDe(pageId)) return procDe(pageId).situacao === "ABERTO" ? abrirFormulario(pageId) : abrirCartao(pageId);
+    var rec = vendaPorId(pageId), nome = nomeCasa(rec);
+    janela({ titulo: nome, sub: "Começar o processo da venda", corpo: '<div class="es-bloco"><h3>Esta casa foi vendida?</h3><div class="es-passos"><div><span>1</span><span>Ela fica <b>reservada no mapa</b> até todos assinarem o contrato.</span></div>' +
+      '<div><span>2</span><span>Abre o formulário da venda. Você preenche a sua parte e manda o link para o corretor.</span></div><div><span>3</span><span>O prazo para ficar tudo pronto é de <b>24 horas</b>.</span></div></div><p class="es-erro" id="es-ini-erro" role="alert" style="color:#C0392B;font-weight:600"></p></div>',
+      pe: '<button type="button" class="es-bt claro" data-ac="fechar">Voltar</button><button type="button" class="es-bt" data-ac="iniciar">Sim, casa vendida</button>',
+      acoes: { iniciar: async function (b) {
+        b.disabled = true; var r = await pedir("iniciar", { pageId: pageId });
+        if (!r || !r.ok) { b.disabled = false; document.getElementById("es-ini-erro").textContent = F.erroTxt(r && r.erro); return; }
+        guardar(pageId, r); abrirFormulario(pageId, r);
+      } } });
+  }
+  function nomeCasa(rec) { var v = (rec && rec.valores) || {}, c = getV(v, "CASA"); return String(getV(v, "ENDEREÇO") || "Casa").trim() + (c != null && c !== "" ? " · CASA " + c : ""); }
+
+  // ---------- janela (uma só) ----------
+  var JAN = null, VOLTA = null;
+  function janela(op) {
+    var ov = document.getElementById("es-ov");
+    if (!ov) {
+      ov = document.createElement("div"); ov.id = "es-ov"; ov.className = "es-ov"; document.body.appendChild(ov);
+      ov.addEventListener("click", function (ev) {
+        if (ev.target === ov) return fechar();
+        var b = ev.target.closest("[data-ac]"); if (!b || b.disabled) return;
+        if (b.dataset.ac === "fechar") return fechar();
+        if (JAN && JAN.acoes && JAN.acoes[b.dataset.ac]) JAN.acoes[b.dataset.ac](b);
+      });
+      document.addEventListener("keydown", function (ev) {
+        if (!ov.classList.contains("on")) return;
+        if (ev.key === "Escape") { ev.stopPropagation(); fechar(); }
+        if (ev.key === "Tab") { var l = [].filter.call(ov.querySelectorAll("button,input,a[href],select"), function (x) { return !x.disabled && x.offsetParent; }); if (!l.length) return;
+          if (ev.shiftKey && document.activeElement === l[0]) { ev.preventDefault(); l[l.length - 1].focus(); } else if (!ev.shiftKey && document.activeElement === l[l.length - 1]) { ev.preventDefault(); l[0].focus(); } }
+      }, true);
+    }
+    if (!ov.classList.contains("on")) VOLTA = document.activeElement;
+    JAN = op;
+    ov.innerHTML = '<div class="es-jan" role="dialog" aria-modal="true" aria-label="' + esc(op.titulo) + '"><div class="cab"><div><div class="t">' + esc(op.titulo) + '</div><div class="s">' + esc(op.sub || "") + '</div></div><button type="button" class="x" data-ac="fechar" aria-label="Fechar">✕</button></div><div class="corpo">' + op.corpo + '</div><div class="pe">' + (op.pe || "") + "</div></div>";
+    ov.classList.add("on"); document.body.style.overflow = "hidden"; ov.querySelector(".x").focus();
+    return ov.querySelector(".corpo");
+  }
+  function fechar() {
+    var ov = document.getElementById("es-ov"); if (!ov || !ov.classList.contains("on")) return;
+    var f = JAN && JAN.aoFechar; JAN = null; ov.classList.remove("on"); ov.innerHTML = ""; document.body.style.overflow = "";
+    if (VOLTA && VOLTA.isConnected) VOLTA.focus(); VOLTA = null; if (f) f();
+  }
+  var quando = function (iso) { return iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""; };
+  function textoPrazo(p) {
+    if (!p || p.situacao !== "ABERTO") return "";
+    var h = Math.round((Date.parse(p.venceEm) - Date.now()) / 36e5), a = Math.abs(h);
+    return h < 0 || p.atrasado ? "Atrasado há " + (a >= 48 ? Math.round(a / 24) + " dias" : Math.max(a, 1) + " h") : h < 1 ? "Vence em menos de 1 h" : "Faltam " + h + " h do prazo";
+  }
+
+  // ---------- formulário do Hudson ----------
+  async function abrirFormulario(pageId, pronto) {
+    var rec = vendaPorId(pageId), nome = nomeCasa(rec), form = null;
+    var corpo = janela({ titulo: nome, sub: "Formulário da venda", corpo: '<span class="es-lendo">Carregando…</span>', pe: "", aoFechar: function () { if (typeof recarregarCamposCasa === "function") recarregarCamposCasa(pageId); }, acoes: {
+      copiar: async function (b) { var i = document.getElementById("es-link-i"); try { await navigator.clipboard.writeText(i.value); } catch (x) { i.select(); document.execCommand("copy"); } b.textContent = "Copiado"; setTimeout(function () { b.textContent = "Copiar link"; }, 1800); },
+      novo: async function (b) { if (!confirm("Criar um link novo? O link antigo para de funcionar na hora.")) return; b.disabled = true; var r = await pedir("link", { pageId: pageId, novo: true }); b.disabled = false; if (r.ok) document.getElementById("es-link-i").value = r.link; else toast(F.erroTxt(r.erro)); },
+      finalizar: async function (b) {
+        if (form) await form.esperar();
+        b.disabled = true; b.textContent = "Finalizando…"; var r = await pedir("finalizar", { pageId: pageId });
+        if (!r || !r.ok) { b.textContent = "Finalizar"; b.disabled = false; toast(F.erroTxt(r && r.erro)); return; }
+        guardar(pageId, r); fechar(); toast("Venda finalizada ✓ A Juliana já pode gerar o contrato.");
+      },
+      cancelar: function () { pedirMotivo(pageId, "Cancelar a venda", "A casa volta a ficar disponível no mapa e tudo o que foi preenchido e anexado nesta venda é limpo da planilha.", "cancelar", "Cancelar a venda"); } } });
+    var e = pronto || await pedir("ver", { pageId: pageId });
+    if (!JAN || !corpo.isConnected) return;
+    if (!e || !e.ok) { corpo.innerHTML = '<div class="es-bloco">' + esc(F.erroTxt(e && e.erro)) + "</div>"; return; }
+    var aberto = e.situacao === "ABERTO";
+    corpo.innerHTML = (e.devolvidoMotivo ? '<div class="es-obs" style="margin:0"><b>A Juliana devolveu:</b> ' + esc(e.devolvidoMotivo) + "</div>" : "") +
+      (aberto ? '<section class="es-bloco"><h3>Link do corretor</h3><p class="es-sub">Copie e mande ao corretor. Ele só vê a parte dele e não precisa de login.</p><div class="es-link"><input id="es-link-i" readonly aria-label="Link do corretor" value="Gerando…"><button type="button" class="es-bt" data-ac="copiar">Copiar link</button><button type="button" class="es-bt claro" data-ac="novo">Link novo</button></div></section>' : "") + '<div id="es-form"></div>';
+    var sub = document.querySelector("#es-ov .cab .s"), pe = document.querySelector("#es-ov .pe");
+    var rodape = function (x) {
+      if (!pe.isConnected) return; sub.textContent = "Formulário da venda" + (textoPrazo(procDe(pageId)) ? " · " + textoPrazo(procDe(pageId)) : "");
+      pe.innerHTML = x.situacao !== "ABERTO" ? '<button type="button" class="es-bt claro" data-ac="fechar">Fechar</button>' :
+        '<button type="button" class="es-bt claro" data-ac="cancelar">Cancelar a venda</button><button type="button" class="es-bt" data-ac="finalizar"' + (x.podeFinalizar ? "" : " disabled") + ">Finalizar</button>";
+    };
+    guardar(pageId, e); rodape(e);
+    form = F.montar(document.getElementById("es-form"), { estado: e, interno: true, chamar: function (a, c) { return pedir(a, Object.assign({ pageId: pageId }, c)); },
+      aoMudar: function (x) { guardar(pageId, x); rodape(x); }, verArquivo: function (esp, n) { verArquivo(pageId, esp, n); } });
+    if (aberto) pedir("link", { pageId: pageId }).then(function (r) { var i = document.getElementById("es-link-i"); if (i) i.value = r && r.ok ? r.link : "Não consegui gerar o link agora"; });
+    // o corretor preenche ao mesmo tempo: atualiza de minuto em minuto enquanto a janela está aberta
+    var t = setInterval(async function () { if (!document.getElementById("es-form")) return clearInterval(t); if (document.visibilityState !== "visible") return; var r = await pedir("ver", { pageId: pageId }); if (r && r.ok && document.getElementById("es-form")) { form.atualizar(r); guardar(pageId, r); rodape(r); } }, 60000);
+  }
+  function pedirMotivo(pageId, titulo, texto, acao, botaoTxt) {
+    janela({ titulo: titulo, sub: nomeCasa(vendaPorId(pageId)), corpo: '<div class="es-bloco"><p style="margin:0 0 12px">' + esc(texto) + '</p><div class="es-c"><label for="es-motivo">Motivo</label><input id="es-motivo" maxlength="280" autocomplete="off"><span class="es-erro" role="alert"></span></div></div>',
+      pe: '<button type="button" class="es-bt claro" data-ac="fechar">Voltar</button><button type="button" class="es-bt verm" data-ac="ok">' + esc(botaoTxt) + "</button>",
+      acoes: { ok: async function (b) {
+        var m = document.getElementById("es-motivo"), er = m.parentNode.querySelector(".es-erro");
+        if (m.value.trim().length < 5) { er.textContent = "Escreva o motivo."; m.focus(); return; }
+        b.disabled = true; var r = await pedir(acao, { pageId: pageId, motivo: m.value.trim() });
+        if (!r || !r.ok) { b.disabled = false; er.textContent = F.erroTxt(r && r.erro); return; }
+        guardar(pageId, r); fechar(); toast(acao === "cancelar" ? "Venda cancelada ✓" : "Devolvido ao Hudson ✓");
+        if (acao === "cancelar" && typeof carregarPlanilha === "function") carregarPlanilha("set");
+      } } });
+    document.getElementById("es-motivo").focus();
+  }
+  async function verArquivo(pageId, esp, n) {
+    var w = window.open("", "_blank");                       // aberto no clique: o navegador do celular bloqueia depois do await
+    var r = await pedir("arquivo", { pageId: pageId, espaco: esp, n: n });
+    if (!r || !r.ok) { if (w) w.close(); toast(F.erroTxt(r && r.erro)); return; }
+    if (w) { w.opener = null; w.location.replace(r.url); } else location.href = r.url;
+  }
+
+  // ---------- sirene ----------
+  function sirene() {
+    var alvo = document.getElementById("es-sirene"); if (!alvo) return;
+    var l = ATIVA && SETOR_ATUAL === "Gestor de Vendas" ? Object.keys(MAPA).map(function (k) { return MAPA[k]; }).filter(function (p) { return p.atrasado; }) : [];
+    if (!l.length) { alvo.innerHTML = ""; return; }
+    var nomes = l.map(function (p) { return nomeCasa(vendaPorId(p.pageId)); });
+    alvo.innerHTML = '<div class="es-sirene" role="alert"><span class="luz" aria-hidden="true"><svg viewBox="0 0 48 48"><g class="giro"><path d="M24 3v7M7.500 9.500l5 5M40.500 9.500l-5 5M2 26h6M40 26h6" stroke="#FFD34D" stroke-width="3.500" stroke-linecap="round"/><path d="M12 36V28a12 12 0 0 1 24 0v8z" fill="#FF5A47"/></g><path d="M24 20a8 8 0 0 0-8 8v5" stroke="#fff" stroke-width="2.500" fill="none" stroke-linecap="round"/><rect x="8" y="36" width="32" height="8" rx="3" fill="#fff"/></svg></span>' +
+      '<div class="tx"><div class="t">' + (l.length === 1 ? "1 processo de venda em atraso" : l.length + " processos de venda em atraso") + '</div><div class="l">Verifique imediatamente: ' + esc(nomes.slice(0, 4).join(", ")) + (nomes.length > 4 ? " e mais " + (nomes.length - 4) : "") + '</div></div><button type="button" class="es-bt" id="es-sirene-bt">Ver agora</button></div>';
+    document.getElementById("es-sirene-bt").onclick = function () { if (l.length === 1) abrirFormulario(l[0].pageId); else abaSetor("esteira"); };
+  }
+
+  // ---------- kanban ----------
+  var BUSCA = "";
+  function cartoes() {
+    var base = (DADOS.hub && DADOS.hub.length ? DADOS.hub : DADOS.set) || [], out = {};
+    ETAPAS.forEach(function (x) { out[x[0]] = []; });
+    var b = norm(BUSCA);
+    base.forEach(function (rec) {
+      var p = procDe(rec.id), cg = getV(rec.valores, "CONTRATO GERADO"), sens = rec.sens || {}, ks = Object.keys(sens).find(function (k) { return norm(k) === "CONTRATO GERADO"; });
+      var e = etapaDe({ valores: rec.valores, cliente: temCliente(rec), processo: p, geradoPorFora: (Array.isArray(cg) ? cg.length > 0 : !!cg) || !!(ks && sens[ks]) });
+      if (!e) return;
+      var nome = nomeCasa(rec); if (b && norm(nome + " " + (getV(rec.valores, "SETOR") || "") + " " + (getV(rec.valores, "CORRETOR") || "")).indexOf(b) < 0) return;
+      var sit = !p || p.situacao !== "ABERTO" ? corSituacao(rec.valores) : "", dv = getV(rec.valores, "DATA DA VENDA");
+      out[e.etapa].push({ id: rec.id, nome: nome, p: p, pend: e.pendencias, atrasado: !!(p && p.atrasado) || (sit === "sit2" || sit === "sit3") && e.etapa !== "formulario", sit: sit,
+        dias: dv ? Math.max(0, Math.floor((Date.now() - Date.parse(String(dv).slice(0, 10) + "T12:00:00Z")) / 864e5)) : null });
+    });
+    Object.keys(out).forEach(function (k) { out[k].sort(function (a, c) { return (c.atrasado - a.atrasado) || ((c.dias || 0) - (a.dias || 0)); }); });
+    return out;
+  }
+  function kanban() {
+    var alvo = document.getElementById("es-kanban"); if (!alvo || !ATIVA) return;
+    if (!document.getElementById("es-kb")) {
+      alvo.innerHTML = '<div class="es-kb-topo"><input class="busca" type="search" id="es-kb-q" placeholder="Buscar casa, setor ou corretor" autocomplete="off" aria-label="Buscar no quadro"><span class="es-tot" id="es-tot"></span></div><div class="es-kb" id="es-kb" tabindex="0" aria-label="Esteira de vendas"></div>';
+      document.getElementById("es-kb-q").oninput = function () { BUSCA = this.value; pintarKb(); };
+      document.getElementById("es-kb").onclick = function (ev) { var c = ev.target.closest(".es-cart"); if (c) abrirCartao(c.dataset.id); };
+    }
+    pintarKb();
+  }
+  function pintarKb() {
+    var c = cartoes(), total = 0, atr = 0, kb = document.getElementById("es-kb"), x = kb.scrollLeft;
+    kb.innerHTML = ETAPAS.map(function (et) {
+      var l = c[et[0]], a = l.filter(function (k) { return k.atrasado; }).length; total += l.length; atr += a;
+      return '<section class="es-col"><header><div><div class="t">' + esc(et[1]) + '</div><div class="q">' + esc(et[2]) + '</div></div><span class="n' + (a ? " atr" : "") + '" title="' + (a ? a + " em atraso" : "") + '">' + l.length + '</span></header><div class="es-lista">' +
+        (l.length ? l.map(function (k) {
+          var t = textoPrazo(k.p);
+          return '<button type="button" class="es-cart' + (k.atrasado ? " atr" : "") + '" data-id="' + esc(k.id) + '"><div class="e">' + esc(k.nome) + '</div><div class="p">' + (k.pend.length ? esc(k.pend[0]) + (k.pend.length > 1 ? " e mais " + (k.pend.length - 1) : "") : "Nada pendente") + '</div><div class="d">' +
+            (t ? '<span class="es-tag ' + (k.atrasado ? "atr" : "am") + '">' + esc(t) + "</span>" : "") + (k.dias != null ? '<span class="es-tag ' + (k.sit === "sit3" || k.sit === "sit2" ? "atr" : k.sit === "sit1" ? "am" : "") + '">' + (k.dias === 0 ? "vendida hoje" : "vendida há " + k.dias + (k.dias === 1 ? " dia" : " dias")) + "</span>" : "") +
+            (k.p && k.p.devolvido && k.p.situacao === "ABERTO" ? '<span class="es-tag am">Devolvida</span>' : "") + "</div></button>"; }).join("") : '<div class="es-vazio">Nenhuma casa nesta etapa</div>') + "</div></section>";
+    }).join("");
+    kb.scrollLeft = x; document.getElementById("es-tot").textContent = total + (total === 1 ? " venda em andamento" : " vendas em andamento") + (atr ? ", " + atr + " em atraso" : "");
+  }
+  async function abrirCartao(pageId) {
+    var rec = vendaPorId(pageId); if (!rec) return;
+    var p = procDe(pageId), cg = getV(rec.valores, "CONTRATO GERADO"), ks = Object.keys(rec.sens || {}).find(function (k) { return norm(k) === "CONTRATO GERADO"; });
+    var e = etapaDe({ valores: rec.valores, cliente: temCliente(rec), processo: p, geradoPorFora: (Array.isArray(cg) && cg.length > 0) || !!(ks && rec.sens[ks]) }) || { etapa: "", pendencias: [] };
+    var i = ETAPAS.findIndex(function (x) { return x[0] === e.etapa; }), sit = p && p.situacao === "ABERTO" ? "" : corSituacao(rec.valores);
+    var atraso = p && p.atrasado ? "O formulário passou das 24 horas." : sit === "sit3" ? "Mais de 45 dias e ainda não recebeu do banco." : sit === "sit2" ? "Tempo corrido maior que 45 dias." : sit === "sit1" ? "Tempo corrido maior que 20 dias." : "";
+    var val = function (n, data) { var v = getV(rec.valores, n); if (v == null || v === "") return ""; return data ? String(v).slice(0, 10).split("-").reverse().join("/") : v; };
+    var din = function (n) { var v = getV(rec.valores, n); return v ? "R$ " + F.brl(v) : ""; };
+    var linhas = [["Data da venda", val("DATA DA VENDA", true)], ["Valor do contrato", din("VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)")], ["Valor financiado", din("VALOR FINANCIADO")], ["Corretor", val("CORRETOR")], ["Imobiliária", val("IMOBILIÁRIA")], ["Correspondente", val("CORRESPONDENTE")], ["Banco", val("BANCO")], ["Setor", val("SETOR")]].filter(function (x) { return x[1]; });
+    var gestor = SETOR_ATUAL === "Gestor de Vendas";
+    var corpo = janela({ titulo: nomeCasa(rec), sub: i >= 0 ? "Etapa " + (i + 1) + " de " + ETAPAS.length + ": " + ETAPAS[i][1] : "Venda",
+      corpo: (atraso ? '<div class="es-obs" style="margin:0"><b>Em atraso:</b> ' + esc(atraso) + "</div>" : "") +
+        '<section class="es-bloco es-falta' + (e.pendencias.length ? "" : " pronto") + '"><h3>' + (e.pendencias.length ? "O que falta nesta etapa" : "Nada pendente nesta etapa") + "</h3>" + (i >= 0 ? "Com " + esc(ETAPAS[i][2]) + (textoPrazo(p) ? ". " + esc(textoPrazo(p)) : "") + "." : "") + (e.pendencias.length ? "<ul>" + e.pendencias.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") + "</section>" +
+        '<div id="es-cart-docs"></div>' + (linhas.length ? '<section class="es-bloco"><h3>Dados da venda</h3><div class="es-dados" style="margin-top:10px">' + linhas.map(function (x) { return "<div><small>" + esc(x[0]) + "</small><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div></section>" : "") +
+        '<section class="es-bloco"><h3>Esteira</h3><div class="es-passos" style="margin-top:8px">' + ETAPAS.map(function (x, n) { return '<div class="' + (n < i ? "ok" : n === i ? "agora" : "dep") + '"><span>' + (n < i ? "✓" : n === i ? "➜" : "○") + "</span><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div></section>",
+      pe: (p && p.situacao === "ABERTO" ? '<button type="button" class="es-bt" data-ac="form">Abrir o formulário</button>' : "") +
+        (p && p.situacao === "FINALIZADO" && !p.contratoEm && !p.assinadoEm ? '<button type="button" class="es-bt claro" data-ac="devolver">Devolver ao Hudson</button>' : "") +
+        '<button type="button" class="es-bt az" data-ac="casa">' + (e.etapa === "contrato" && !gestor ? "Conferir e gerar o contrato" : "Abrir a casa") + "</button>",
+      acoes: { form: function () { abrirFormulario(pageId); }, casa: function () { VOLTA = null; fechar(); abrirObra(pageId); if (e.etapa === "contrato" && !gestor) setTimeout(function () { pnTrocarAba("contrato"); }, 50); },
+        devolver: function () { pedirMotivo(pageId, "Devolver ao Hudson", "O formulário reabre, o link do corretor volta a valer e o prazo de 24 horas recomeça.", "devolver", "Devolver"); } } });
+    if (!p) return;
+    var r = await pedir("ver", { pageId: pageId }), alvo = document.getElementById("es-cart-docs");
+    if (!alvo || !corpo.isConnected || !r || !r.ok) return;
+    var c = r.corretor || {}, docs = (r.docs || []).filter(function (d) { return d.ok; });
+    var dados = [["Celular do comprador 1", c.telefone], ["E-mail do comprador 1", c.email], ["Celular do comprador 2", c.telefone2], ["E-mail do comprador 2", c.email2], ["Corretor", c.nome], ["Celular do corretor", c.telefoneCorretor], ["Iniciado", quando(r.iniciadoEm) + " por " + (r.iniciadoPor || "")], ["Finalizado", r.finalizadoEm ? quando(r.finalizadoEm) + " por " + (r.finalizadoPor || "") : ""]].filter(function (x) { return x[1]; });
+    alvo.innerHTML = '<section class="es-bloco"><h3>Documentos conferidos</h3><div class="es-docs" style="margin-top:8px">' + (docs.length ? docs.map(function (d) {
+      return '<div class="es-doc ok"><span class="ic" aria-hidden="true">✓</span><div style="min-width:0"><div class="n">' + esc(d.rotulo) + '</div><div class="r">' + esc(d.resumo) + "</div>" + (d.avisos || []).map(function (a) { return '<div class="a">' + esc(a) + "</div>"; }).join("") + '</div><div class="b">' + d.arquivos.map(function (a, n) { return '<button type="button" class="es-bt az" data-esp="' + d.espaco + '" data-n="' + n + '">Ver' + (d.arquivos.length > 1 ? " " + (n + 1) : "") + "</button>"; }).join("") + "</div></div>"; }).join("") : '<div class="es-vazio">Nenhum documento aceito ainda</div>') +
+      '</div></section><section class="es-bloco" style="margin-top:14px"><h3>Contatos e processo</h3><div class="es-dados" style="margin-top:10px">' + dados.map(function (x) { return "<div><small>" + esc(x[0]) + "</small><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div>" + (r.veiculo ? '<div class="es-obs">' + esc(r.obsVeiculo) + "</div>" : "") + "</section>";
+    alvo.onclick = function (ev) { var b = ev.target.closest("[data-esp]"); if (b) verArquivo(pageId, b.dataset.esp, Number(b.dataset.n)); };
+  }
+
+  // ---------- liga na tela ----------
+  function repintar(nova) {
+    var ab = document.querySelector('#view-setor .tab[data-t="esteira"]');
+    if (nova && ab && typeof SETOR_ATUAL !== "undefined" && SETOR_ATUAL && typeof abasDoSetor === "function") {
+      var l = abasDoSetor(SETOR_ATUAL), k = l.indexOf("esteira");
+      if (k >= 0) { ab.style.display = ""; var prox = document.querySelector('#view-setor .tab[data-t="' + l[k + 1] + '"]'); if (prox) prox.parentNode.insertBefore(ab, prox); }
+      if (DADOS.set && DADOS.set.length && naPlanilha("set")) { renderTabela("set"); aplicarFiltros("set"); }
+    }
+    document.querySelectorAll("#set-wrap td.es-td").forEach(function (td) { var r = vendaPorId(td.parentNode.dataset.id); if (r) { var h = botao(r); if (td.dataset.h !== h) { td.innerHTML = h; td.dataset.h = h; } } });
+    sirene(); if (document.getElementById("es-kb") && document.getElementById("st-esteira").style.display !== "none") pintarKb();
+  }
+  async function distrato(pageId, motivo) { if (!ATIVA || !procDe(pageId)) return; var r = await pedir("distrato", { pageId: pageId, motivo: motivo, confirmado: true }); if (r && r.ok) { delete MAPA[semT(pageId)]; repintar(false); } }
+  raiz.Esteira = Object.assign(api, { ativa: function () { return ATIVA; }, carregar: carregar, botao: botao, naPlanilha: naPlanilha, travado: travado, AVISO_TRAVA: AVISO_TRAVA, clicar: clicar, sirene: sirene, kanban: kanban, distrato: distrato, abrirCartao: abrirCartao });
+  setInterval(function () { if (ATIVA && document.visibilityState === "visible") carregar(); }, 120000);
+})(typeof window !== "undefined" ? window : this);
