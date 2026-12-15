@@ -2530,7 +2530,7 @@ async function recarregarTela(bt){
     return [...document.querySelectorAll(".modal,.modal-overlay,.overlay,.modal-fundo,dialog[open]")]
       .some(el=>el.offsetWidth>0||el.offsetHeight>0);
   }
-  let _tAuto=null, _relendo=false;
+  let _tAuto=null, _relendo=false, _avisos=[];
   function podeSozinho(){ return typeof window.aoVivoRecarregar==="function" || _aoVivoReler.size>0 || _storeReg.size>0; }
   function agendarAuto(ms){
     clearTimeout(_tAuto);
@@ -2539,7 +2539,8 @@ async function recarregarTela(bt){
       if(_relendo||_criando>0||ocupado()){ agendarAuto(3000); return; }
       _relendo=true;
       try{
-        if(typeof window.aoVivoRecarregar==="function") await window.aoVivoRecarregar();
+        const avisos=_avisos; _avisos=[];
+        if(typeof window.aoVivoRecarregar==="function") await window.aoVivoRecarregar(avisos);
         else{
           const jobs=[..._aoVivoReler.values()].map(fn=>Promise.resolve().then(fn).catch(()=>{}));
           for(const [chave,reg] of _storeReg) jobs.push(lerStore(reg.payload, chave, { ttl:reg.ttl, pintar:reg.pintar, forcar:true }).catch(()=>{}));
@@ -2555,6 +2556,7 @@ async function recarregarTela(bt){
     if(TELAS[tela]!==d.tela) return;
     const me=(sessao()||{}).nome||""; if(d.quem&&me&&d.quem===me) return;
     if(podeSozinho()){
+      _avisos.push(d);
       if(document.hidden){ clearTimeout(_tAuto); _tAuto=-1; return; }   // relê ao voltar para a aba
       agendarAuto(800); return;                                // junta vários avisos seguidos numa leitura só
     }
