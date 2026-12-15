@@ -22,10 +22,13 @@ TETO = 25 * 1024 * 1024          # limite da Cloudflare por arquivo
 # Lista fechada: arquivo novo do portal NUNCA fica público sem alguém acrescentar aqui.
 # 15/12/2026: leads-ipes.html/.js = painel dos leads da Reserva dos Ipês pelo link de cada imobiliária (sem login; quem
 # confere o código do link é o banco, nas funções ipes_* de supabase/ipes_painel.sql).
+# 15/12/2026: privacidade.html = Política de Privacidade pública exigida pelo Google para publicar o acesso do portal
+# ao Gmail (simulador dos corretores); arquivo-repetido.js = usado por proposta.html e completar-venda.html do simulador.
 PUBLICO_PORTAL = ("servicos.html", "demandas.html", "natal.js", "manifest.json", "img/logo.png", "img/logo-192.png",
                   "img/logo-512.png", "dist/mapa_vendas.json", "leads-ipes.html", "leads-ipes.js",
                   # 15/12/2026: formulário do corretor (link assinado de cada venda; sem dado no arquivo)
-                  "venda-corretor.html", "venda/esteira-form.js", "venda/esteira.css")
+                  "venda-corretor.html", "venda/esteira-form.js", "venda/esteira.css",
+                  "privacidade.html")
 # Lista fechada do simulador da Reserva dos Ipês (11/12/2026, reserva-dos-ipes.md §4.1): só o que corretor e cliente
 # abrem. Fora de propósito: mapa.html e offline.html (equipe), simulacoes.html e obras.html (cópias quebradas do
 # portal), assets/plantas/sem-cotas/ e fontes.json (material de trabalho), o .docx do timbrado e os fetch_*.py.
@@ -37,7 +40,7 @@ PUBLICO_SIMULADOR = (
     "index.html", "tabela.html", "simulador.html", "enviado.html", "proposta.html", "completar.html",
     "completar-venda.html", "visualizar.html",
     "fluxo-calc.js", "fluxo-bloco.js", "diluir-ui.js", "regras-tela.js", "seletor-mapa.js", "planilha-fluxo.js",
-    "polling.js", "base-offline.js", "reserva-api.js",
+    "polling.js", "base-offline.js", "reserva-api.js", "arquivo-repetido.js",
     "unidades.json", "base/base_offline.csv",
     "assets/CONDOMINIO_VENDAS.svg", "assets/mapa-fundo.jpg", "assets/logo-ipes.jpg", "assets/logo-ipes-arvore.jpg",
     "assets/logo-morais.png",
