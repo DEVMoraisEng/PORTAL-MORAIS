@@ -28,7 +28,13 @@ const ERROS = {
   FALTA_TIPO:"Escolha o perfil.",
   SEM_MUDANCA:"Nada mudou.",
   SEM_MOTIVO:"Escreva o motivo (fica no histórico).",
-  VALOR:"Valor inválido."
+  VALOR:"Valor inválido.",
+  DATA_INVALIDA:"Escolha o dia e a hora do corte.",
+  NO_PASSADO:"Esse horário já passou.",
+  LONGE_DEMAIS:"Data longe demais (até 1 ano).",
+  JA_AGENDADO:"Essa pessoa já tem um corte agendado. Cancele o atual para marcar outro.",
+  NAO_CANCELAVEL:"Esse corte já rodou ou já foi cancelado.",
+  NAO_ENCONTRADO:"Não encontrado."
 };
 const ESTADO = {
   CONFIRMED:["Já entrou", "ok"], FORCE_CHANGE_PASSWORD:["Esperando a 1ª entrada", "at"], RESET_REQUIRED:["Precisa trocar a senha", "at"],
@@ -39,12 +45,18 @@ const FEITO = { convite:"Convite enviado. A pessoa recebe o e-mail \"Seu acesso 
   senha:"Senha provisória nova enviada por e-mail. A senha antiga deixou de valer e a pessoa troca na próxima entrada.",
   sem_chave:"Cadastro criado. O convite sai quando o portal tiver a chave do login (Cognito).",
   falhou:"Cadastro criado, mas o convite não saiu. Abra a pessoa e toque em Mandar convite." };
-const ACAO = { criar:"Criou", acessos:"Mudou perfil/páginas", email:"Ligou e-mail", convite:"Convite/senha", desativar:"Desativou", reativar:"Reativou" };
+const ACAO = { criar:"Criou", acessos:"Mudou perfil/páginas", email:"Ligou e-mail", convite:"Convite/senha", desativar:"Cortou o acesso", reativar:"Devolveu o acesso",
+  "corte-agendado":"Agendou corte", "corte-cancelado":"Cancelou corte", corte:"Corte agendado rodou" };
+const COG = { desativado:"login desativado", reativado:"login reativado", sem_chave:"login: falta a chave", sem_conta:"sem login no portal novo", sem_email:"sem e-mail de login" };
+const cogTxt = c => COG[c] || (c ? "login: " + c : "");
+const dataHora = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("pt-BR", { weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit" }); };
+const corteDe = l => ((U && U.cortes) || []).find(c => !c.feito_em && !c.cancelado_em && String(c.login).toLowerCase() === String(l.login).toLowerCase());
 let T = null, U = null, filtro = "";
 const esc = window.esc || (s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c])));
 const msg = r => (ERROS[r.erro] ? ERROS[r.erro] + (r.codigo ? ` (${r.codigo}).` : "") : T.msg(r.erro));
 
 function estadoDe(l){
+  if(l.bloqueado) return ["Acesso cortado", "erro"];
   if(!l.email) return ["Sem e-mail de login", "na"];
   if(!l.conta) return U.cognito === "ok" ? ["Sem login no portal novo", "na"] : ["", ""];
   if(l.conta.ativo === false) return ["Desativado", "erro"];
@@ -56,7 +68,7 @@ function cartao(l){
   return `<button type="button" class="cart edita" data-id="${esc(l.id)}" aria-label="Abrir ${esc(l.nome || l.login)}">
     <span class="top"><span class="nome">${esc(l.nome || l.login)}</span><span class="tipo ${esc(l.tipo)}">${esc(l.tipo || "—")}</span></span>
     <span class="sub">${esc(l.login)}${l.email ? " · " + esc(l.email) : ""}</span>
-    ${et ? `<span class="est ${ec}">${esc(et)}</span>` : ""}
+    ${et ? `<span class="est ${ec}">${esc(et)}</span>` : ""}${corteDe(l) ? `<span class="est at">Corte ${esc(dataHora(corteDe(l).quando))}</span>` : ""}
     <span class="chips">${(l.acessos || []).slice(0, 6).map(a => `<span class="chip">${esc(a)}</span>`).join("")}${(l.acessos || []).length > 6 ? `<span class="chip">+${l.acessos.length - 6}</span>` : ""}</span>
   </button>`;
 }
@@ -72,6 +84,9 @@ function histTxt(h){
   } else if(a === "criar") partes.push(`Perfil <b>${esc(d.tipo)}</b>${(d.acessos || []).length ? " · " + esc(d.acessos.join(", ")) : ""} · convite: ${esc(d.convite || "—")}`);
   else if(a === "convite") partes.push(d.feito === "senha" ? "Senha provisória nova" : d.feito === "reenvio" ? "Convite reenviado" : "Convite enviado");
   else if(a === "email") partes.push(`E-mail de login: <b>${esc(d.email || "")}</b>`);
+  else if(a === "desativar" || a === "reativar") partes.push(esc(a === "desativar" ? "Portal bloqueado" : "Portal liberado") + (d.cognito ? " · " + esc(cogTxt(d.cognito)) : ""));
+  else if(a === "corte-agendado" || a === "corte-cancelado") partes.push(`Corte de <b>${esc(dataHora(d.quando))}</b>`);
+  else if(a === "corte") partes.push(["portal: " + (d.portal || "—"), cogTxt(d.cognito), "páginas: " + (d.logins || "—")].filter(Boolean).map(esc).join(" · "));
   return partes.map(x => `<span>${x}</span>`).join("");
 }
 
@@ -94,6 +109,9 @@ function pintar(dados, ferramentas){
     ${avisoCog}
     <div class="barra"><input type="search" id="uBusca" placeholder="Buscar por nome, login, e-mail ou página" aria-label="Buscar usuário" value="${esc(filtro)}">
       <button type="button" class="btn pri" id="uNovo">+ Novo usuário</button></div>
+    ${pendentes().length ? `<div class="cortes"><h3 class="sub-tit">Cortes agendados</h3>${pendentes().map(c => `<div class="corte">
+      <span><b>${esc(c.login)}</b> · ${esc(dataHora(c.quando))}<br><span class="resumo">${esc(c.motivo)} · agendado por ${esc(c.criado_por)}</span></span>
+      <button type="button" class="btn" data-cancelar="${esc(c.id)}">Cancelar</button></div>`).join("")}</div>` : ""}
     <div class="resumo">${U.linhas.length} logins</div>
     <div class="lista" id="uLista">${lista()}</div>
     <details class="hdet"><summary>Histórico dos usuários (${U.historico.length})</summary>
@@ -106,6 +124,21 @@ function pintar(dados, ferramentas){
   ligar();
   box.querySelector("#uBusca").oninput = ev => { filtro = ev.target.value; box.querySelector("#uLista").innerHTML = lista(); ligar(); };
   box.querySelector("#uNovo").onclick = novo;
+  box.querySelectorAll("[data-cancelar]").forEach(b => b.onclick = () => cancelarCorte(pendentes().find(c => String(c.id) === b.dataset.cancelar)));
+}
+const pendentes = () => ((U && U.cortes) || []).filter(c => !c.feito_em && !c.cancelado_em);
+
+function cancelarCorte(c){
+  if(!c) return;
+  const w = janela("Cancelar corte", `<p class="dica">Corte de <b>${esc(c.login)}</b> marcado para <b>${esc(dataHora(c.quando))}</b>. Cancelando, nada é cortado nessa hora.</p>
+    <label class="f">Motivo (obrigatório)<textarea id="uMotivo" maxlength="500" placeholder="Ex.: a data mudou"></textarea></label>`,
+    `<button type="button" class="btn" data-fechar>Voltar</button><button type="button" class="btn pri" id="uCancCorte">Cancelar o corte</button>`);
+  w.q("#uCancCorte").onclick = async () => {
+    const motivo = motivoOk(w); if(!motivo) return;
+    const r = await enviar(w.q("#uCancCorte"), "corte-cancelar", { corte: c.id, motivo });
+    if(!r.ok){ T.toast(msg(r), true); return; }
+    w.fechar(); T.toast("Corte cancelado."); await T.recarregar();
+  };
 }
 
 function janela(titulo, corpo, rodape){
@@ -174,6 +207,7 @@ function abrir(l){
   if(!l) return;
   const [et] = estadoDe(l);
   const c = l.conta, pendente = c && c.estado === "FORCE_CHANGE_PASSWORD", desativado = c && c.ativo === false;
+  const cortado = l.bloqueado || desativado, corte = corteDe(l);
   const rotConvite = !c ? "Mandar convite" : pendente ? "Reenviar convite" : "Mandar senha provisória nova";
   const expConvite = !c ? "Cria o login da pessoa e manda o e-mail com a senha provisória."
     : pendente ? "Manda de novo o e-mail com uma senha provisória NOVA (a anterior deixa de valer)."
@@ -190,12 +224,19 @@ function abrir(l){
     <hr class="sep">
     <h3 class="sub-tit">Login e senha</h3>
     ${l.email ? `<p class="dica">${esc(expConvite)}</p>
-      <div class="barra"><button type="button" class="btn" id="uConvite"${desativado ? " disabled" : ""}>${esc(rotConvite)}</button>
-      ${c ? `<button type="button" class="btn" id="uAtivo">${desativado ? "Reativar login" : "Desativar login"}</button>` : ""}</div>
-      ${desativado ? '<p class="dica">Login desativado: a pessoa não consegue entrar de novo.</p>' : ""}`
+      <div class="barra"><button type="button" class="btn" id="uConvite"${desativado || l.bloqueado ? " disabled" : ""}>${esc(rotConvite)}</button></div>`
     : `<p class="dica">Esta pessoa ainda não tem e-mail de login. Ligue o e-mail e depois mande o convite.</p>
       <div class="linha2"><input id="uEmail" type="email" inputmode="email" autocapitalize="none" placeholder="nome@empresa.com" aria-label="E-mail de login">
-      <button type="button" class="btn" id="uLigar">Ligar e-mail</button></div>`}`,
+      <button type="button" class="btn" id="uLigar">Ligar e-mail</button></div>`}
+    <hr class="sep">
+    <h3 class="sub-tit">Cortar acesso</h3>
+    ${cortado ? `<p class="dica">Acesso cortado: a pessoa não entra no portal e quem estava com ele aberto caiu em até 1 minuto.</p>
+      <div class="barra"><button type="button" class="btn" id="uAtivo">Devolver o acesso</button></div>`
+    : `<p class="dica">Cortar agora: bloqueia o portal na hora (quem estiver com ele aberto cai em até 1 minuto) e desativa o login. Ou agende: no dia e hora marcados o servidor corta sozinho e também tira as páginas do cadastro.</p>
+      <div class="barra"><button type="button" class="btn perigo" id="uAtivo">Cortar acesso agora</button></div>
+      ${corte ? `<p class="dica">Corte agendado para <b>${esc(dataHora(corte.quando))}</b> (${esc(corte.motivo)}). Para mudar, cancele na lista de cortes agendados.</p>`
+      : `<div class="linha2"><input id="uQuando" type="datetime-local" aria-label="Dia e hora do corte">
+        <button type="button" class="btn" id="uAgendar">Agendar corte</button></div>`}`}`,
     `<button type="button" class="btn" data-fechar>Fechar</button>`);
   ligarChips(w);
   const depois = async (r, texto) => {
@@ -214,8 +255,18 @@ function abrir(l){
   };
   if(w.q("#uAtivo")) w.q("#uAtivo").onclick = async () => {
     const motivo = motivoOk(w); if(!motivo) return;
-    const r = await enviar(w.q("#uAtivo"), "ativo", { id: l.id, ativo: !!desativado, motivo });
-    depois(r, desativado ? "Login reativado." : "Login desativado: a pessoa não entra de novo. Quem já está com o portal aberto segue até o acesso vencer.");
+    const r = await enviar(w.q("#uAtivo"), "ativo", { id: l.id, ativo: !!cortado, motivo });
+    depois(r, (cortado ? "Acesso devolvido." : "Acesso cortado: quem estava com o portal aberto cai em até 1 minuto.")
+      + (r.cognito === "sem_chave" ? " O login (Cognito) ainda não tem a chave: só o portal foi bloqueado." : ""));
+  };
+  if(w.q("#uAgendar")) w.q("#uAgendar").onclick = async () => {
+    const v = w.q("#uQuando").value;
+    if(!v){ T.toast(ERROS.DATA_INVALIDA, true); w.q("#uQuando").focus(); return; }
+    const quando = new Date(v);
+    if(isNaN(quando) || quando < new Date()){ T.toast(ERROS.NO_PASSADO, true); return; }
+    const motivo = motivoOk(w); if(!motivo) return;
+    const r = await enviar(w.q("#uAgendar"), "corte", { id: l.id, quando: quando.toISOString(), motivo });
+    depois(r, "Corte agendado para " + dataHora(quando.toISOString()) + ".");
   };
   if(w.q("#uLigar")) w.q("#uLigar").onclick = async () => {
     const motivo = motivoOk(w); if(!motivo) return;
