@@ -366,7 +366,7 @@ html[data-tema="escuro"] .logo{background:#fff}
     </main>
   </div>
 
-<script src="app.js?v=47"></script>
+<script src="app.js?v=50"></script>
 <script src="rf-rotas.js?v=11"></script>
 <script src="alertas-docs.js?v=1"></script>
 <script src="fogos.js?v=2"></script>
@@ -498,7 +498,10 @@ const SISTEMAS=[
   /* 04/12/26 — CONFIGURAÇÕES › CONTAS E INVESTIDORES: as abas "Contas bancárias" (contas do Mais Controle e quais
      aparecem para escolha na obra) e "Cadastros investidores" (cadastro de proprietários; CPFs só pelo botão) que
      saíram de Obras em 13/11. Mesma página de Obras em modo configuração (obras.html?config=contas). */
-  {chave:"OBRAS",nome:"Contas e Investidores",desc:"Contas bancárias do Mais Controle e cadastro de proprietários/investidores",ico:"$",link:"obras.html?config=contas",grupo:"CONFIGURAÇÕES"},
+  /* 15/12/26 — CONFIGURAÇÕES › INVESTIDORES: cadastro editável dos proprietários das obras, com o cônjuge (o contrato da
+     casa de rua e a Clicksign puxam daqui). Quem tem OBRAS ou VENDAS (a Secretaria mantém). PORTAL-API 0130. */
+  {chave:"OBRAS",chaves:["VENDAS"],nome:"Investidores",desc:"Proprietários das obras: dados, cônjuge e conta que vão no contrato",ico:"I",link:"investidores.html",grupo:"CONFIGURAÇÕES"},
+  {chave:"OBRAS",nome:"Contas bancárias",desc:"Contas bancárias do Mais Controle e quais aparecem para escolha na obra",ico:"$",link:"obras.html?config=contas",grupo:"CONFIGURAÇÕES"},
 
   /* ---------- AUTOMAÇÕES ----------
      Mesma regra dos RAS: cada automação mora no PRÓPRIO repositório e entra

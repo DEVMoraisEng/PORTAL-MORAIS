@@ -1116,34 +1116,99 @@ def diferencas_endereco(alvo, atual):
     return dif
 
 
+# 15/12/26 (TB 14 QD 45 LT 20: o portal dizia "endereço corrigido" e no MC estava tudo em branco): a gaveta nova do
+# MC chama a seção de "Endereço da obra"; o robô procurava "Endereço", não abria, e escrevia nos campos ESCONDIDOS
+# pelo DOM — o texto aparece na caixa, mas o formulário do MC não registra e salva vazio. O CEP nem era escrito:
+# a máscara vazia "__.___-___" parecia campo preenchido.
+SECAO_ENDERECO = ("Endereço da obra", "Endereço")
+
+
+def abrir_endereco(page):
+    """Abre a seção do endereço e CONFIRMA que o CEP ficou visível. Erro se não abrir (nunca escreve escondido)."""
+    cep = page.locator(CAMPO_END["cep"]).first
+    for titulo in SECAO_ENDERECO:
+        if cep.is_visible():
+            return
+        cab = page.locator("[role=button][aria-expanded]").filter(
+            has_text=re.compile(r"^\s*" + re.escape(titulo) + r"\s*$")).first
+        if not cab.count():
+            cab = page.get_by_text(titulo, exact=True).last
+        if not cab.count():
+            continue
+        cab.scroll_into_view_if_needed()
+        cab.click(force=True)
+        page.wait_for_timeout(900)
+    if not cep.is_visible():
+        raise RuntimeError("não consegui abrir a seção Endereço da obra no Mais Controle")
+
+
+def digitar_endereco(page, campo, valor):
+    """Digita de verdade num campo do endereço (nada de escrever pelo DOM) e sai com Tab. Erro se não ficar."""
+    el = page.locator(CAMPO_END[campo]).first
+    el.scroll_into_view_if_needed()
+    el.evaluate("e => e.focus()")
+    if not el.evaluate("e => document.activeElement === e"):
+        raise RuntimeError(f"o campo {campo} do endereço não recebeu a digitação")
+    page.wait_for_timeout(150)          # a máscara do CEP reposiciona o cursor ao receber o foco
+    page.keyboard.press("Control+a")
+    page.keyboard.type(str(valor), delay=25)
+    page.keyboard.press("Tab")
+    # o CEP dispara a busca do próprio MC, que pode trocar rua/bairro logo depois
+    page.wait_for_timeout(2500 if campo == "cep" else 350)
+    ficou = (el.input_value() or "").strip()
+    if campo == "cep":
+        ficou = re.sub(r"\D", "", ficou)
+    if N(ficou) != N(valor):
+        raise RuntimeError(f"o campo {campo} do endereço ficou '{ficou or '(vazio)'}' e não '{valor}'")
+
+
 def preencher_endereco(page, o, so=None):
     """Bloco Endereço completo: CEP, Rua, s/n, QD/LT, bairro, Goiás, cidade.
     `so` = lista de campos a escrever (conferência); None = todos (criação).
-    Devolve o texto do endereço montado."""
+    Erro se algum campo não ficar. Devolve o endereço montado."""
     viacep = buscar_cep(partes_endereco(o["titulo"])[0], o.get("cidade"),
                         SETORES_END.get(N(o.get("setor")), ""))
     e = endereco_da_obra(o, viacep)
-    todos = so is None
-    so = set(so or [])
-    for k in ("cep", "logradouro", "numero", "complemento", "bairro"):
-        if e[k] and (todos or k in so):
-            escrever(page, CAMPO_END[k], e[k])
-    if todos or "estado" in so or "cidade" in so:
+    abrir_endereco(page)
+    so = set(so) if so is not None else {"cep", "logradouro", "numero", "complemento", "bairro", "estado", "cidade"}
+    if e["cep"] and "cep" in so:
+        digitar_endereco(page, "cep", e["cep"])
+        so |= set(diferencas_endereco(e, ler_endereco_mc(page)))     # a busca do MC pelo CEP pode ter trocado outros
+    if "estado" in so or "cidade" in so:
         try:
-            if todos or "estado" in so:
+            if "estado" in so:
                 escolher_na_lista(page, "#state", "Goi", alvo="Goiás")
                 page.wait_for_timeout(900)
             if e["cidade"]:
                 escolher_na_lista(page, "#city", e["cidade"][:12], alvo=e["cidade"])
         except Exception as ex:
             _falha(o, "estado/cidade", ex)
+    for k in ("logradouro", "numero", "complemento", "bairro"):
+        if e[k] and k in so:
+            digitar_endereco(page, k, e[k])
     texto = f"{e['logradouro']}, {e['numero']}, {e['bairro']}, {e['cep'] or '(sem CEP)'}, {e['cidade']} - GO ({e['complemento']})"
     if not e["cep"]:
         _falha(o, "CEP", f"não achei o CEP de '{e['logradouro']}' no ViaCEP")
-    elif e.get("cep_geral") and (todos or "cep" in so):
+    elif e.get("cep_geral") and "cep" in so:
         print(f"  CEP: o ViaCEP não achou '{e['logradouro']}' — usei o CEP geral de {e['cidade']}", flush=True)
     print(f"  endereço: {texto}", flush=True)
     return e
+
+
+def conferir_endereco_salvo(page, o, alvo):
+    """15/12/26: depois de salvar, abre a obra de novo e lê o endereço que o MC GUARDOU. Só com tudo batendo o portal
+    pode dizer "endereço corrigido"; senão vira alerta (MC ERRO). True = ficou salvo."""
+    try:
+        abrir_edicao(page, o["titulo"])
+        faltou = diferencas_endereco(alvo, ler_endereco_mc(page))
+        _limpar_tela(page)
+    except Exception as e:
+        _falha(o, "endereço", f"salvei, mas não consegui conferir se ficou gravado: {e}")
+        return False
+    if faltou:
+        _falha(o, "endereço", "o Mais Controle não guardou: " + ", ".join(faltou))
+        return False
+    return True
 
 
 def tem_conta_pedida(o):
@@ -1393,9 +1458,9 @@ def criar_no_mc(page, o):
     print(f"  cliente: {cliente}", flush=True)
     fechar_replicar(page)
 
-    abrir_secao(page, "Endereço")
+    endereco_posto = None
     try:
-        preencher_endereco(page, o)
+        endereco_posto = preencher_endereco(page, o)
     except Exception as e:
         _falha(o, "endereço", e)
     abrir_secao(page, "Conta bancária padrão")
@@ -1461,6 +1526,8 @@ def criar_no_mc(page, o):
                            f"| rede: {rede or '(sem chamadas)'}")
     print(f"  salvou — rede: {rede or '(sem chamadas registradas)'}", flush=True)
     foto(page, "pos_salvar_" + o["titulo"].replace(" ", "_"), sensivel=True)
+    if endereco_posto:
+        conferir_endereco_salvo(page, o, endereco_posto)
     orc_ok = True
     try:
         print(f"  orçamento: {garantir_orcamento(page, o)}", flush=True)
@@ -2134,15 +2201,16 @@ def completar_no_mc(page, o):
             _falha(o, "cliente", e)
 
     # --- endereço completo (CEP, Rua, s/n, QD/LT, bairro, Goiás, cidade)
+    endereco_posto, item_end = None, ""
     try:
         alvo_end = endereco_da_obra(o, buscar_cep(partes_endereco(o["titulo"])[0], o.get("cidade"),
                                                    SETORES_END.get(N(o.get("setor")), "")))
         atual_end = ler_endereco_mc(page)
         dif = diferencas_endereco(alvo_end, atual_end)
         if dif:
-            abrir_secao(page, "Endereço")
-            preencher_endereco(page, o, so=dif)
-            mudou.append("endereço (" + ", ".join(dif) + ")")
+            endereco_posto = preencher_endereco(page, o, so=dif)
+            item_end = "endereço (" + ", ".join(dif) + ")"
+            mudou.append(item_end)
     except Exception as e:
         _falha(o, "endereço", e)
 
@@ -2203,6 +2271,8 @@ def completar_no_mc(page, o):
         raise RuntimeError("o painel de edição continuou aberto depois de Salvar Obra")
     if o.get("nome_mc"):
         renomeada_ok(o)
+    if endereco_posto and not conferir_endereco_salvo(page, o, endereco_posto):
+        mudou.remove(item_end)          # não ficou gravado: vai para os alertas, não para "corrigido"
     anotar_correcao_mc(o, mudou)
     orc_ok = _orcamento_na_conferencia(page, o)
     # mesmo salvando os outros campos, a conta pedida (e não escolhida) não

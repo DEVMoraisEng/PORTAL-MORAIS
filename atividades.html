@@ -523,7 +523,7 @@ main.wrap{padding-bottom:90px}
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=47"></script>
+<script src="app.js?v=50"></script>
 <script src="atv-contadores.js?v=1"></script>
 <script src="rf-rotas.js?v=11"></script>
 <script src="conteudo-atv.js?v=4"></script>
@@ -1877,11 +1877,17 @@ function pintarEquipe(){
 window.AO_VIVO_TRATA="atividades";
 let _recarga=null;
 window.addEventListener("portal-ao-vivo",ev=>{
-  const d=ev.detail||{}; if(!/^atv|^bloco/.test(d.acao||"")) return;
+  const d=ev.detail||{}; if(!/^atv|^bloco|^obraAtv/.test(d.acao||"")) return;
   const did=SID(d.id);
-  if(ABERTA&&did===ABERTA&&d.acao==="atvComentarioNovo"){ lerComentarios(false); return; }
-  if(d.acao==="atvMuralCheck") return;                  // o conteúdo aberto se relê sozinho (editor-blocos)
+  if(ABERTA&&did===ABERTA&&/ComentarioNovo$/.test(d.acao)){ lerComentarios(false); return; }
   const me=(S||{}).nome||""; if(d.quem&&d.quem===me) return;
+  /* 15/12/26: checklist/conteúdo da atividade aberta muda na hora (antes esperava a releitura de 2 min),
+     inclusive na TV parada (sem o "ocioso"); o editor-blocos não troca o bloco que a pessoa está editando */
+  if(ABERTA&&did===ABERTA&&!document.hidden&&/MuralCheck|Conteudo|Texto|Anexo|^bloco/.test(d.acao)){
+    const c=document.getElementById("pa-cont"); if(c&&c._eb) EditorBlocos.atualizar(c);
+    if(d.acao==="atvMuralCheck") return;
+  }
+  if(d.acao==="atvMuralCheck") return;                  // checklist de outra atividade: não muda a lista
   clearTimeout(_recarga); _recarga=setTimeout(()=>{ carregar(true); if(ABA==="equipe") carregarEquipe(true); },800);
 });
 

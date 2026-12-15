@@ -985,7 +985,7 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=47"></script>
+<script src="app.js?v=50"></script>
 <script src="rf-rotas.js?v=11"></script>
 <script src="atv-contadores.js?v=1"></script>
 <script src="js/obra-orcamento.js?v=33"></script>
@@ -3291,7 +3291,8 @@ async function pintarInvestidores(forcar){
   v.innerHTML=`<div class="sec"><span class="cond">Cadastros investidores</span><span class="qtd">${INV.linhas.length}</span></div>
     <div class="toolbar"><input class="busca" placeholder="Buscar nome, CPF/CNPJ…" value="${esc(INV_BUSCA)}" oninput="INV_BUSCA=this.value;clearTimeout(window._invT);window._invT=setTimeout(()=>{pintarInvestidores();const b=document.querySelector('#view .busca');if(b){b.focus();b.setSelectionRange(b.value.length,b.value.length);}},250)">
       ${INV_SENS?`<span class="tag sim">CPFs carregados</span>`:`<button class="bt az" title="Carrega CPF/CNPJ e data de nascimento. Fica registrado quem carregou." onclick="carregarSensInv(this)">🔓 Carregar CPFs</button>`}
-      <button class="bt ghost" title="Recarrega o cadastro do Notion" onclick="pintarInvestidores(true)">↻ Atualizar</button></div>
+      <button class="bt ghost" title="Recarrega o cadastro do Notion" onclick="pintarInvestidores(true)">↻ Atualizar</button>
+      <a class="bt" href="investidores.html" title="15/12: cadastro editável, com o cônjuge que vai no contrato">✎ Editar em Investidores</a></div>
     ${pode?`<div class="ajuda" style="margin-bottom:8px">Você pode editar: a alteração grava no Notion ao sair do campo.</div>`:""}
     <div class="tabela-wrap"><table><thead><tr>${cols.map(c=>`<th class="${c.tipo==="title"?"stick":""}">${esc(c.nome)}</th>`).join("")}</tr></thead><tbody>${
       linhas.map(l=>`<tr>${cols.map(c=>{

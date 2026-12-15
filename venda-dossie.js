@@ -15,9 +15,10 @@
     { id: "APROVACAO",      rotulo: "Aprovação da Caixa", comprador: 0 }
   ];
   /* 15/12/2026 (dono, venda real da casa de rua): a certidão de casamento não tinha onde ficar. Só no portal novo
-     (o estado traz espacosExtra quando a base tem a coluna); só guarda, não é lida pela IA. */
+     (o estado traz espacosExtra quando a base tem a coluna). Ao anexar, a IA lê e preenche o estado civil e o regime
+     de bens dos compradores ("ESTADO CIVIL JA TEM ANEXADO, TEM QUE PUXAR AUTOMATICO"); Ler de novo regrava. */
   var DOCS_EXTRA = [
-    { id: "CERTIDAO_CASAMENTO", rotulo: "Certidão de casamento ou de união estável", comprador: 0, semLeitura: true }
+    { id: "CERTIDAO_CASAMENTO", rotulo: "Certidão de casamento ou de união estável", comprador: 0, leAoAnexar: true }
   ];
   /* entrega 13: casa de rua escolhe pronta × em construção (CASA DE CONDOMÍNIO só nas páginas do condomínio;
      CASA DE RUA é o valor antigo — ainda libera os documentos, mas nenhum botão fica marcado) */
@@ -62,8 +63,14 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
-  function mensagemDeErro(erro, arquivoGuardado, foiLerDocumento) {
+  function mensagemDeErro(erro, arquivoGuardado, foiLerDocumento, r) {
     var e = String(erro || "");
+    /* 15/12/2026 (dono): o mesmo arquivo não entra em dois lugares da venda (só o comprovante de endereço repete entre pessoas) */
+    if (e === "ARQUIVO_REPETIDO") {
+      var onde = r && (r.repetidoEmRotulo || ROTULOS[r.repetidoEm] || r.repetidoEm);
+      return "Esse arquivo já está " + (onde ? "em " + onde : "em outro lugar desta venda") +
+        " — o mesmo documento não entra duas vezes. Só o comprovante de endereço pode ser o mesmo entre pessoas, um para cada.";
+    }
     if (arquivoGuardado) return "Arquivo guardado; a leitura falhou — use Ler de novo.";
     if (e === "SEM_RESPOSTA" && foiLerDocumento)
       return "O servidor demorou a responder — o arquivo pode ter sido guardado. Use Ler de novo antes de enviar outra vez.";
@@ -2588,6 +2595,9 @@
     var acao = String(payload.action || "");
     if (!/^[a-z][A-Za-z0-9]{0,57}$/.test(acao) || (await vendaLigadas(token)).indexOf(acao) < 0) return null;
     var corpo = Object.assign({}, payload); delete corpo.token;
+    /* 15/12/26: ação pesada no automático leva o id do clique (_pedido). Se a Cloudflare matar o pedido (503) e a tela
+       repetir na AWS, a repetição retoma a trava do pedido morto em vez de responder "sistema ocupado" (PORTAL-API 0131). */
+    if (vendaPesadaAuto(acao)) corpo._pedido = (typeof crypto !== "undefined" && crypto.randomUUID) ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
     var enviar = async function (aws) {
       var cab = { "Content-Type": "application/json", "X-Sessao": token };
       if (aws) cab["X-Motor"] = "aws";
@@ -2706,7 +2716,7 @@
     ui.ocupado = null; ui.ocupadoTexto = "";
     if (!/^lote-/.test(grupo || "")) ui.resultados = null;
     ui.msgGrupo = grupo || "comprador";
-    ui.msg = r.ok ? texto : mensagemDeErro(r.erro, r.arquivoGuardado, foiLerDocumento);
+    ui.msg = r.ok ? texto : mensagemDeErro(r.erro, r.arquivoGuardado, foiLerDocumento, r);
     if (r.ok && r.loteamento) ui.loteamento = r.loteamento;
     await carregarEstado(pageId);
     if (mesmaCasa(pageId) && typeof abrirObra === "function") abrirObra(pageId);
@@ -2745,6 +2755,7 @@
       if (grupoEsp === "imovel") ui.loteamento = null;
       pintar();
       r = await chamarVenda({ action: "lerDocumento", pageId: pageId, espaco: espaco }, 150000);
+      if (espaco === "CERTIDAO_CASAMENTO") return depoisDeGravar(pageId, r, r.ok ? textoCertidao(r) : "", true, grupoEsp);
       return depoisDeGravar(pageId, r, r.ok ? resumo(r) : "", true, grupoEsp);
     }
     if (acao === "ler-todos") {
@@ -2841,7 +2852,7 @@
         if (arq.erro) { a.estado = "erro"; a.erro = mensagemDeErro(arq.erro); }
         else {
           var r = await chamarVenda({ action: "soltarDocumento", pageId: pageId, arquivo: arq }, 120000);
-          if (!r.ok) { a.estado = "erro"; a.erro = mensagemDeErro(r.erro); }
+          if (!r.ok) { a.estado = "erro"; a.erro = mensagemDeErro(r.erro, false, false, r); }
           else {
             a.tipo = r.tipo; a.espaco = r.espaco || null;
             if (r.guardado) { a.estado = "guardado"; a.duplicado = !!r.duplicado; }
@@ -2881,7 +2892,7 @@
       var a = porId[destinos[i].id];
       var r = await chamarVenda({ action: "anexarDocumento", pageId: pageId, espaco: destinos[i].espaco, arquivo: prontosSoltos[a.id] }, 120000);
       if (r.ok) { a.estado = "guardado"; a.espaco = destinos[i].espaco; a.duplicado = !!r.duplicado; delete prontosSoltos[a.id]; }
-      else { a.estado = "erro"; a.erro = mensagemDeErro(r.erro); }
+      else { a.estado = "erro"; a.erro = mensagemDeErro(r.erro, false, false, r); }
       if (mesmaCasa(pageId)) pintar();
     }
     if (!mesmaCasa(pageId)) return;
@@ -2924,18 +2935,26 @@
       if (r.duplicado) repetidos++; else feitos++;
     }
     /* 15/12/2026: o mesmo arquivo que já está no espaço não entra de novo (o servidor avisa duplicado) */
-    var semLeitura = DOCS_EXTRA.some(function (d) { return d.id === espaco; });
+    var leAoAnexar = DOCS_EXTRA.some(function (d) { return d.id === espaco && d.leAoAnexar; });
     var texto = (feitos === 1 ? "Arquivo anexado" : feitos + " arquivos anexados") +
-      (semLeitura || !feitos ? "." : " — clique em Ler documentos quando terminar de anexar.") +
+      (leAoAnexar || !feitos ? "." : " — clique em Ler documentos quando terminar de anexar.") +
       (repetidos ? " " + (repetidos === 1 ? "1 arquivo já estava anexado e não foi repetido." : repetidos + " arquivos já estavam anexados e não foram repetidos.") : "");
     if (!feitos && repetidos) texto = repetidos === 1 ? "Esse arquivo já estava anexado — não repeti." : "Esses arquivos já estavam anexados — não repeti.";
     if (feitos && !r.ok) {
-      return depoisDeGravar(pageId, { ok: true }, feitos + " de " + lista.length + " anexados; o seguinte falhou: " + mensagemDeErro(r.erro), false, grupoEsp);
+      return depoisDeGravar(pageId, { ok: true }, feitos + " de " + lista.length + " anexados; o seguinte falhou: " + mensagemDeErro(r.erro, false, false, r), false, grupoEsp);
     }
     if (repetidos && !r.ok) {
-      return depoisDeGravar(pageId, { ok: true }, repetidos + " já estava(m) anexado(s); o seguinte falhou: " + mensagemDeErro(r.erro), false, grupoEsp);
+      return depoisDeGravar(pageId, { ok: true }, repetidos + " já estava(m) anexado(s); o seguinte falhou: " + mensagemDeErro(r.erro, false, false, r), false, grupoEsp);
     }
+    if (leAoAnexar && r.ok && r.leitura) texto += " " + textoCertidao(r.leitura);
     return depoisDeGravar(pageId, r, texto, false, grupoEsp);
+  }
+  /* certidão de casamento: o que a leitura gravou (estado civil dos compradores) */
+  function textoCertidao(l) {
+    if (!l.ok) return "A leitura da certidão falhou (" + String(l.erro || "") + ") — use Ler de novo.";
+    var n = (l.preenchidos || []).length;
+    return l.estadoCivil ? "Certidão lida: " + l.estadoCivil + (n ? " (" + n + (n === 1 ? " campo preenchido)" : " campos preenchidos)") : " (os campos já estavam preenchidos; Ler de novo regrava)") + " — confira."
+      : "A certidão foi lida, mas o estado civil não ficou claro — confira à mão.";
   }
   /* ---- blocos Contrato / Assinatura / Mais Controle ----
    * Um conjunto por página: a casa da VENDAS no painel (#pn-body) ou, desde a entrega 7, a

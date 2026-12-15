@@ -288,6 +288,10 @@ async function lerEstatico(arquivo, chaveCache){
   }
 }
 
+/* AO VIVO (15/12/26): leituras que a tela sabe repintar sozinha (lerEstaticoJa e lerStore com `pintar`).
+   Quando chega o aviso de que outra pessoa gravou nesta tela, relemos estas em vez de mostrar a faixa. */
+const _aoVivoReler = new Map();
+
 /* ---------- LER DO BANCO (11/12/26, mesmo molde das RAS) ----------
    No endereço novo, a TELA pergunta ao Worker portal-api se já deve ler do banco (espelho do Notion no Supabase)
    em vez do dist/. Quem decide é o servidor: GET /api/portal/<tela>/modo -> { modo, usarNovo } (usarNovo = "novo",
@@ -1150,6 +1154,11 @@ function posObraPaginaDoBanco(dp, da, id){
    `pintar` é chamada 1x (só rede, primeiro acesso) ou 2x (cache e depois rede).
    Devolve a resposta da REDE, pra quem precisar esperar o dado definitivo. */
 function lerEstaticoJa(arquivo, chaveCache, pintar){
+  /* AO VIVO (15/12/26): quem tem onde pintar entra na releitura automática
+     quando outra pessoa grava nesta tela (ver aoVivo, mais abaixo). */
+  if(typeof pintar==="function") _aoVivoReler.set("est:"+arquivo, ()=>lerEstatico(arquivo, chaveCache).then(r=>{
+    if(r && r.online!==false && r.ok!==false){ try{ pintar(r); }catch(e){} }
+  }));
   if(chaveCache && typeof pintar==="function"){
     const c=cacheGet(chaveCache);
     if(c) { try{ pintar(Object.assign({online:navigator.onLine, doCache:true, _ts:c.t}, c.v)); }catch(e){} }
@@ -1279,6 +1288,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   /* restante sem Apps Script (PORTAL-API #10) */
   "obraUpdate","obraConta","obraVivo","contasBancarias","contasTodas","contaAparece",  // Obras e contas (0032)
   "investidores","investidoresSensiveis","investidorUpdate",                       // investidores (0032)
+  "invLista","invSalvar",                                                           // 15/12: tela Investidores com cônjuge (0130; só no programa novo)
   "obraAtvCheck","obraAtvConteudo","obraAtvAcao",                                  // conteúdo das atividades de projeto (0032)
   "updateVenda","baixa","obra","excluirVenda",                                     // Gestão de Vendas (0033)
   "posObra","posObraSensiveis",                                                    // Pós Obra, leituras (0033)
@@ -2516,10 +2526,45 @@ async function recarregarTela(bt){
   if(typeof document==="undefined") return;
   const tela=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
   const TELAS={obras:"obras",ligacoes:"ligacoes","pos-obra":"pos-obra",documentos:"documentos",simulacoes:"simulacoes",vendas:"vendas"};
+  /* 15/12/26 — sem esperar ninguém clicar: a tela relê sozinha o que sabe repintar (lerEstaticoJa/lerStore com
+     `pintar`, ou window.aoVivoRecarregar se a tela tiver um próprio). Se a pessoa estiver digitando ou com uma
+     janela aberta, espera ela terminar. Tela que não sabe repintar continua com a faixa "🔄 Atualizar". */
+  function ocupado(){
+    const a=document.activeElement;
+    if(a&&a!==document.body&&(/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||a.isContentEditable)) return true;
+    return [...document.querySelectorAll(".modal,.modal-overlay,.overlay,.modal-fundo,dialog[open]")]
+      .some(el=>el.offsetWidth>0||el.offsetHeight>0);
+  }
+  let _tAuto=null, _relendo=false, _avisos=[];
+  function podeSozinho(){ return typeof window.aoVivoRecarregar==="function" || _aoVivoReler.size>0 || _storeReg.size>0; }
+  function agendarAuto(ms){
+    clearTimeout(_tAuto);
+    _tAuto=setTimeout(async ()=>{
+      if(document.hidden){ _tAuto=-1; return; }                 // relê ao voltar para a aba
+      if(_relendo||_criando>0||ocupado()){ agendarAuto(3000); return; }
+      _relendo=true;
+      try{
+        const avisos=_avisos; _avisos=[];
+        if(typeof window.aoVivoRecarregar==="function") await window.aoVivoRecarregar(avisos);
+        else{
+          const jobs=[..._aoVivoReler.values()].map(fn=>Promise.resolve().then(fn).catch(()=>{}));
+          for(const [chave,reg] of _storeReg) jobs.push(lerStore(reg.payload, chave, { ttl:reg.ttl, pintar:reg.pintar, forcar:true }).catch(()=>{}));
+          await Promise.all(jobs);
+        }
+        const f=document.getElementById("faixa-ao-vivo"); if(f) f.remove();
+      } finally { _relendo=false; }
+    }, ms);
+  }
+  document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&_tAuto===-1){ _tAuto=null; agendarAuto(300); } });
   function faixa(d){
     if(window.AO_VIVO_TRATA===d.tela) return;                 // a tela cuida sozinha
     if(TELAS[tela]!==d.tela) return;
     const me=(sessao()||{}).nome||""; if(d.quem&&me&&d.quem===me) return;
+    if(podeSozinho()){
+      _avisos.push(d);
+      if(document.hidden){ clearTimeout(_tAuto); _tAuto=-1; return; }   // relê ao voltar para a aba
+      agendarAuto(800); return;                                // junta vários avisos seguidos numa leitura só
+    }
     let f=document.getElementById("faixa-ao-vivo");
     if(!f){
       f=document.createElement("div"); f.id="faixa-ao-vivo";

@@ -47,6 +47,9 @@ input,select{font:inherit;font-size:16px;color:var(--text);background:var(--bg2)
 .btn{font:inherit;font-weight:700;font-size:13.5px;border-radius:9px;border:1px solid var(--border);background:var(--bg2);color:var(--text);padding:0 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 .btn:hover{border-color:var(--azul)}
 .btn.pri{background:var(--verde);border-color:var(--verde);color:#fff}
+.btn.perigo{background:var(--div-bg);border-color:var(--div);color:var(--div)}
+.cortes{display:flex;flex-direction:column;gap:6px}.corte{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border:1px solid var(--at);background:var(--at-bg);border-radius:10px;padding:8px 10px;min-width:0}.corte>span{min-width:0;overflow-wrap:anywhere}
+.linha2 input[type=datetime-local]{min-height:44px;font-size:16px}
 .btn:disabled{opacity:.55;cursor:default}
 .resumo{font-size:12.5px;color:var(--text3)}
 .lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
@@ -145,8 +148,8 @@ footer{max-width:1200px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
 <main id="app"><div class="carregando">Carregando os ajustes…</div></main>
 <footer id="rodape">Ajustes · gravado no banco do portal novo, com histórico de quem mudou</footer>
 
-<script src="app.js?v=47"></script>
-<script src="ajustes-usuarios.js?v=1"></script>
+<script src="app.js?v=50"></script>
+<script src="ajustes-usuarios.js?v=2"></script>
 <script src="ajustes.js?v=3"></script>
 <script src="natal.js?v=4" defer></script>
 </body>

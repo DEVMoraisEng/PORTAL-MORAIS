@@ -1494,13 +1494,13 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 
   <div class="toast" id="toast"></div>
 
-<script src="app.js?v=48"></script>
+<script src="app.js?v=51"></script>
 <script src="atv-contadores.js?v=1"></script>
 <script src="venda/painel-casa.js?v=13"></script>
 <script src="venda/FluxoLivre.js?v=32"></script><!-- 29/10: Alterar fluxo -->
 <script src="venda/quadro-fluxo.js?v=1"></script><!-- 31/10: quadro do pro soluto segue o fluxo alterado -->
 <script src="venda/Antecipacao.js?v=1"></script><!-- 31/10: Antecipação — a conta roda no navegador -->
-<script src="venda-dossie.js?v=115"></script>
+<script src="venda-dossie.js?v=117"></script>
 <script src="venda/contrato-vendida.js?v=4"></script>
 <script src="venda/atualizar-venda.js?v=1"></script><!-- 07/11: Atualizar venda pela proposta -->
 <script src="venda/esteira-form.js?v=1"></script><script src="venda/esteira.js?v=1"></script><!-- 15/12: esteira da venda (botão CASA VENDIDA, formulário, sirene e kanban) -->
@@ -4013,6 +4013,27 @@ async function carregarPlanilha(ctx, op){
   await lerEstaticoJa("vendas.json","vendas", pintar);
 }
 let _preVendas=null;
+/* AO VIVO (15/12/26): outra pessoa gravou numa venda -> relê do banco e repinta as planilhas abertas sem "Carregando…",
+   mantendo filtros e rolagem; a casa aberta no painel relê os campos se foi ela que mudou. Chamado pelo app.js. */
+window.aoVivoRecarregar=async function(avisos){
+  const y=window.scrollY, rolagens={};
+  Object.keys(_ULTIMA_PLANILHA).forEach(ctx=>{ const w=document.getElementById(ctx+"-wrap"); if(w) rolagens[ctx]=[w.scrollLeft,w.scrollTop]; });
+  const [r]=await Promise.all([ lerEstatico("vendas.json","vendas"), carregarDocumentos().catch(()=>null), carregarLigacoes().catch(()=>null) ]);
+  if(r&&r.ok&&r.online!==false&&Array.isArray(r.vendas)){
+    for(const ctx of Object.keys(_ULTIMA_PLANILHA)){
+      _ULTIMA_PLANILHA[ctx]=r;
+      try{ await carregarPlanilha(ctx,{semRede:true}); }catch(e){}
+      const w=document.getElementById(ctx+"-wrap"); if(w&&rolagens[ctx]){ w.scrollLeft=rolagens[ctx][0]; w.scrollTop=rolagens[ctx][1]; }
+    }
+    _mapaObraId=null; _vendidasPorEnd=null;
+    try{ atualizarBadgesSetores(); }catch(e){}
+  }
+  const semT=x=>String(x||"").replace(/-/g,"").toLowerCase();
+  if(OBRA_ABERTA&&(avisos||[]).some(d=>d&&(semT(d.id)===semT(OBRA_ABERTA)||semT(d.obraId)===semT(OBRA_ABERTA)))){
+    try{ await recarregarCamposCasa(OBRA_ABERTA); }catch(e){}
+  }
+  window.scrollTo(0,y);
+};
 const _ULTIMA_PLANILHA={};   // última resposta das vendas por contexto (troca de setor sem rede)
 function celulaTexto(campo,valor){
   if(valor==null||valor==="") return "";
