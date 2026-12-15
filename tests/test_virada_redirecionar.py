@@ -24,7 +24,7 @@ NOME = "PORTAL-MORAIS"
 PAGINA = "index.html"
 INIT = "localStorage.setItem('morais_sessao', JSON.stringify({token:'t',nome:'Teste',tipo:'ADM',acessos:[]}));"
 FILA = ("morais_fila", "[{\"payload\":{\"action\":\"x\"}}]")          # fila deste site com 1 item não enviado
-FORA = {"servicos.html", "demandas.html", "completar-venda.html", "proposta.html"}   # telas públicas: sem o script
+FORA = {"servicos.html", "demandas.html", "venda-corretor.html", "completar-venda.html", "proposta.html"}   # telas públicas: sem o script
 ANTIGO = "https://devmoraiseng.github.io"
 NOVO = "https://portal.moraisengenhariaeconstrucao.com"
 

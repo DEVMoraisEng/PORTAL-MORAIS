@@ -23,7 +23,9 @@ TETO = 25 * 1024 * 1024          # limite da Cloudflare por arquivo
 # 15/12/2026: leads-ipes.html/.js = painel dos leads da Reserva dos Ipês pelo link de cada imobiliária (sem login; quem
 # confere o código do link é o banco, nas funções ipes_* de supabase/ipes_painel.sql).
 PUBLICO_PORTAL = ("servicos.html", "demandas.html", "natal.js", "manifest.json", "img/logo.png", "img/logo-192.png",
-                  "img/logo-512.png", "dist/mapa_vendas.json", "leads-ipes.html", "leads-ipes.js")
+                  "img/logo-512.png", "dist/mapa_vendas.json", "leads-ipes.html", "leads-ipes.js",
+                  # 15/12/2026: formulário do corretor (link assinado de cada venda; sem dado no arquivo)
+                  "venda-corretor.html", "venda/esteira-form.js", "venda/esteira.css")
 # Lista fechada do simulador da Reserva dos Ipês (11/12/2026, reserva-dos-ipes.md §4.1): só o que corretor e cliente
 # abrem. Fora de propósito: mapa.html e offline.html (equipe), simulacoes.html e obras.html (cópias quebradas do
 # portal), assets/plantas/sem-cotas/ e fontes.json (material de trabalho), o .docx do timbrado e os fetch_*.py.

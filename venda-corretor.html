@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light only">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Documentos da venda · Morais Engenharia</title>
+<link rel="icon" href="img/logo-192.png">
+<meta name="theme-color" content="#1e3f58">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="venda/esteira.css?v=1">
+<!-- Formulário do corretor (15/12/2026). Sem login: quem abre é o link assinado daquela venda, depois do # (nunca vai ao
+     servidor na URL). Só a parte do corretor chega aqui; a do Hudson nem é enviada. O link morre quando a venda é finalizada. -->
+<style>
+:root{--azul:#295778;--azul-esc:#1e3f58;--teal:#8FDCD2;--verde:#2a9d5c;--verde-btn:#4cd964;--verde-esc:#1a6b40;--bg:#EAF1F3;--bg2:#F5F9FA;--bg3:#dceaef;
+  --border:#b8d0da;--border2:#d0e4ec;--text:#1a3347;--text3:#4d7187;--sup:#fff;--orange:#E67E22}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.5;padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+.topo{background:var(--azul-esc);color:#fff;border-bottom:4px solid var(--verde-btn)}
+.topo>div{max-width:760px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px 16px;display:flex;gap:14px;align-items:center}
+.topo img{height:46px;background:#fff;border-radius:9px;padding:5px 8px;flex:0 0 auto}
+.topo h1{font-family:'Barlow Condensed',Inter,sans-serif;font-size:27px;line-height:1.05;font-weight:800;margin:0;text-transform:uppercase;overflow-wrap:anywhere}
+.topo p{margin:4px 0 0;font-size:14px;opacity:.92}
+main{max-width:760px;margin:0 auto;padding:16px 14px;min-width:0}
+.prazo{font-size:14px;margin:0 2px 14px;color:var(--text3)}.prazo b{color:var(--text)}
+.prazo.atr b{color:#C0392B}
+.msg{background:var(--sup);border:1px solid var(--border2);border-radius:12px;padding:22px 18px;font-size:16px}
+.msg h2{font-family:'Barlow Condensed',Inter,sans-serif;font-size:24px;margin:0 0 6px;text-transform:uppercase;color:var(--azul-esc)}
+</style>
+</head>
+<body>
+<div class="topo"><div><img src="img/logo.png" alt="Morais Engenharia"><div><h1 id="casa">Documentos da venda</h1><p>Envie os documentos e os dados do cliente e os seus.</p></div></div></div>
+<main id="main"><div class="msg">Carregando…</div></main>
+<script src="venda/esteira-form.js?v=1"></script>
+<script>
+(function(){
+  "use strict";
+  var t=(location.hash.match(/t=([A-Za-z0-9_.-]{20,120})/)||[])[1]||"", main=document.getElementById("main"), esc=EsteiraForm.esc, form=null;
+  async function chamar(acao,corpo){
+    try{ var r=await fetch("/api/publico/venda/"+acao,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({t:t},corpo||{})),cache:"no-store"}); var j=await r.json();
+      if(j&&j.ok&&j.situacao&&j.situacao!=="ABERTO"){ fim(j.situacao); return {ok:false,erro:"PROCESSO_FINALIZADO"}; } return j;
+    }catch(e){ return {ok:false,erro:"REDE"}; }
+  }
+  function msg(h,p){ main.innerHTML='<div class="msg"><h2>'+esc(h)+'</h2>'+esc(p)+'</div>'; form=null; }
+  function fim(s){ if(s==="FINALIZADO") msg("Tudo entregue","Esta venda já foi conferida e finalizada. Obrigado! Se precisar corrigir algo, fale com o Hudson."); else msg("Link encerrado","Este processo de venda foi encerrado. Se precisar, fale com o Hudson."); }
+  function prazo(e){ var p=document.getElementById("prazo"); if(!p) return; var d=new Date(e.venceEm).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",weekday:"long",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+    p.className="prazo"+(e.atrasado?" atr":""); p.innerHTML=e.atrasado?"<b>O prazo venceu "+esc(d)+".</b> Envie o que falta o quanto antes.":"Prazo para enviar tudo: <b>"+esc(d)+"</b>."; }
+  async function abrir(){
+    if(!t) return msg("Link incompleto","Abra o link inteiro que o Hudson enviou.");
+    var e=await chamar("ver"); if(!e.ok){ if(e.erro!=="PROCESSO_FINALIZADO") msg("Não abriu",EsteiraForm.erroTxt(e.erro)); return; }
+    document.getElementById("casa").textContent=e.casa;
+    main.innerHTML='<p class="prazo" id="prazo"></p><div id="form"></div>'; prazo(e);
+    form=EsteiraForm.montar(document.getElementById("form"),{estado:e,interno:false,chamar:chamar,aoMudar:prazo});
+  }
+  window.addEventListener("hashchange",function(){ location.reload(); });
+  abrir();
+})();
+</script>
+</body>
+</html>

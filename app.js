@@ -781,10 +781,12 @@ function ligacoesDoBanco(d){
 const REF_PARA_SETOR_PY = { "TB": "TERRABELA CERRADO", "RR": "RAVENA", "RPB": "PQ DOS BURITIS", "J": "JOÃO BRAZ",
   "I": "IPANEMA", "IT": "ITAIPU", "A": "ACROPOLE", "M": "MARQUES DE ABREU", "EF": "ST EFIGÊNIA", "FE": "ST FÉ",
   "PS": "PORTO SEGURO" };
-function situacaoMapaPy(temCliente, reservada, dataReserva, armazenou){
+// 15/12/2026 (Morais): PROCESSO DA VENDA = INICIADO/FINALIZADO (clique em CASA VENDIDA) reserva como se já tivesse cliente
+function emProcessoPy(p){ return typeof p === "string" && ["INICIADO", "FINALIZADO"].indexOf(normPy(p)) >= 0; }
+function situacaoMapaPy(temCliente, reservada, dataReserva, armazenou, processo){
   if(Array.isArray(armazenou) || _objPy(armazenou)) armazenou = "";
   const vendida = ["SIM", "AGIO"].indexOf(normPy(armazenou || "")) >= 0;
-  if(!vendida && temCliente) return { vendida: false, reservada: "SIM", dataReserva: null, motivoReserva: "CLIENTE", reservaAte: null };
+  if(!vendida && (temCliente || emProcessoPy(processo))) return { vendida: false, reservada: "SIM", dataReserva: null, motivoReserva: "CLIENTE", reservaAte: null };
   return { vendida: vendida, reservada: reservada, dataReserva: dataReserva, motivoReserva: "", reservaAte: null };
 }
 function mapaVendasDoBanco(vj, tc){
@@ -802,9 +804,10 @@ function mapaVendasDoBanco(vj, tc){
   };
   const rows = vj.vendas.map(reg => {
     const v = reg.valores || {}, sens = reg.sens || {};
-    const comCliente = Object.keys(sens).some(k => normPy(k).startsWith("CLIENTE") && verdadePy(sens[k]));
+    const processo = simples(campo(v, "PROCESSO DA VENDA"));
+    const comCliente = Object.keys(sens).some(k => normPy(k).startsWith("CLIENTE") && verdadePy(sens[k])) || emProcessoPy(processo);
     const sm = situacaoMapaPy(comCliente, simples(campo(v, "RESERVADA")) || "", simples(campo(v, "DATA DA RESERVA", "DATA RESERVA")),
-                              simples(campo(v, "ARMAZENOU CONTRATO COMPRA E VENDA?", "ARMAZENOU CONTRATO")));
+                              simples(campo(v, "ARMAZENOU CONTRATO COMPRA E VENDA?", "ARMAZENOU CONTRATO")), processo);
     const ref = simples(campo(v, "REF")) || "";
     return {
       id: reg.id, endereco: simples(campo(v, "ENDEREÇO")) || "", casa: simples(campo(v, "CASA")) || "", ref: ref,
@@ -1999,6 +2002,7 @@ function filaPendente(){ return fila().length > 0; }
 
 /* ---------- textos de erro amigáveis ---------- */
 const ERROS_TEXTO = {
+  CAMPO_DA_ESTEIRA: "esse campo vem do formulário da venda. Clique em CASA VENDIDA na planilha do Gestor de Vendas",
   OFFLINE_SEM_CACHE: "sem internet e sem dados salvos ainda",
   /* conferência de ADM no sábado do pós obra (programa novo: senha do Cognito, PORTAL-API 0037) */
   SENHA_PRECISA_TROCAR: "esse ADM ainda está com a senha provisória — entre no portal novo e troque a senha antes",
