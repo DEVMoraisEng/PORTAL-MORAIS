@@ -340,7 +340,8 @@ def rodada(supa, cfg: dict, log=print, chamar_ia=None, base: dict | None = None,
             log("[analista] Supabase sem as regras (agente_regra): usei as do analista-projetos.html")
             base = regras_base()
     pendentes = propostas_pendentes(supa)
-    modelo = cfg.get("ia_modelo") or "claude-fable-5-2"
+    import correcoes_motor as M
+    modelo = M.modelo_ia(cfg)
     for ped in falta[:max_pedidos]:
         pref = ped["prefeitura"]
         try:

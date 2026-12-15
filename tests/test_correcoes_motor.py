@@ -94,7 +94,7 @@ def test_conversa_inteira_salva_e_troca_o_pdf(tmp_path):
     # a 1ª mensagem leva o despacho como imagem e as regras vão no system
     primeira = enviados[0]["messages"][0]["content"]
     assert any(b["type"] == "image" for b in primeira) and "QUARTO DE EMPREGADA" in enviados[0]["system"]
-    assert enviados[0]["model"] == "claude-fable-5-2"
+    assert enviados[0]["model"] == "claude-opus-5-5"
 
 
 def test_sem_item_feito_nao_salva_nem_mexe_no_pdf(tmp_path):
@@ -275,3 +275,26 @@ def test_prancha_de_aprovacao_e_a_arquitetonico_residencial(tmp_path):
                 {"id": 2, "nome": "ARQUITETÔNICO RESIDENCIAL", "tipo": "DrawingSheet", "tipo_folha": ".FOLHAS - APROVAÇÃO GERAL : Folha A1 - MORAIS"},
                 {"id": 3, "nome": "PLANTA BAIXA", "tipo": "FloorPlan"}]}
     assert M.prancha_aprovacao(RV(tmp_path)) == [2]
+
+
+def test_ia_limitada_ao_opus():
+    """15/12: o dono limitou a IA do robô ao Opus — Fable/Sonnet na config ou no corpo viram Opus 5.5, esforço high."""
+    assert M.modelo_ia({}) == "claude-opus-5-5"
+    assert M.modelo_ia({"ia_modelo": "claude-fable-5-2"}) == "claude-opus-5-5"
+    assert M.modelo_ia({"ia_modelo": "claude-sonnet-5-5"}) == "claude-opus-5-5"
+    assert M.modelo_ia({"ia_modelo": "claude-opus-5"}) == "claude-opus-5"
+    enviados = []
+
+    class R:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b'{"content": []}'
+
+    def urlopen(req, timeout=None):
+        import json
+        enviados.append(json.loads(req.data.decode("utf-8")))
+        return R()
+
+    M.chamar_ia("k", {"model": "claude-fable-5-2", "max_tokens": 10, "messages": []}, urlopen=urlopen)
+    assert enviados[0]["model"] == "claude-opus-5-5"
+    assert enviados[0]["output_config"]["effort"] == "high"

@@ -151,7 +151,7 @@ python servidor\robo_correcoes.py --agora --motor --id <id do pedido>
 Conferir o PDF, o relatório e o modelo. Estando bom, ligar de vez com `"motor_ligado": true` no bloco "correcoes" do
 `robos-portal.json` (aí a tarefa das 22h já corrige).
 
-Limites por pedido (opcionais no bloco "correcoes"): `"ia_modelo": "claude-fable-5-2"`, `"ia_max_passos": 80`,
+Limites por pedido (opcionais no bloco "correcoes"): `"ia_modelo": "claude-opus-5-5"` (só Opus: outro modelo é trocado pelo Opus 5.5), `"ia_max_passos": 80`,
 `"ia_max_tokens": 3000000`, `"revit_exe"`, `"rotas_porta": 48884`.
 
 ## Fase 2b (01/12/2026): ROTINAS PRONTAS — a IA só escolhe, o código fixo corrige

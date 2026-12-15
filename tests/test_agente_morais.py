@@ -446,6 +446,7 @@ def test_correcao_vira_linha_em_agente_tarefa():
     assert metodo == "POST" and caminho == "agente_tarefa" and linha["modo"] == "corrigir" and linha["situacao"] == "feito"
     assert linha["custo_usd"] == 0.31 and linha["segundos"] == 420 and linha["entrada"]["pedido"] == ped["id"]
     assert linha["resultado"]["itens"][0]["rotina"] == "caixa_recarga_volume"
+    assert linha["modelo"] == "claude-opus-5-5" and linha["esforco"] == "high"   # 15/12: só Opus
 
     class Quebra:
         def rest(self, *a, **k):

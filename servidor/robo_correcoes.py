@@ -59,7 +59,7 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-VERSAO = "c25"   # c25 (15/12/26): carimbo edita a linha do sócio errado (não escreve por cima); cortes trocam também o MATERIAL da anotação CALHAS; duas pastas com o nome da obra (PROJETO em dois lugares do OneDrive) → usa a única que tem o .rvt. c24 (15/12/26): conferência de sobreposição antes/depois de cada rotina (vista, texto, cota; a vista mexida vai para lugar livre), rotina nova da projeção da vaga, cortes com o tipo de telha no telhado e LAJE na laje (nunca "TELHA + LAJE"), representante pelo nome do proprietário quando a obra não está ligada ao cadastro. c23 (11/12/26): c23 (11/12/26): rotinas novas — representante no carimbo, piso tátil, fachada lateral, texto dos cortes. c22 (11/12/26): OneDrive parado na leitura (OSError 22) também reinicia. c21: baixa da nuvem só o que vai editar.
+VERSAO = "c26"   # c26 (15/12/26): IA limitada ao Opus (claude-opus-5-5, esforço high); o Fable saiu do padrão e qualquer outro modelo na config é trocado. c25 (15/12/26): carimbo edita a linha do sócio errado (não escreve por cima); cortes trocam também o MATERIAL da anotação CALHAS; duas pastas com o nome da obra (PROJETO em dois lugares do OneDrive) → usa a única que tem o .rvt. c24 (15/12/26): conferência de sobreposição antes/depois de cada rotina (vista, texto, cota; a vista mexida vai para lugar livre), rotina nova da projeção da vaga, cortes com o tipo de telha no telhado e LAJE na laje (nunca "TELHA + LAJE"), representante pelo nome do proprietário quando a obra não está ligada ao cadastro. c23 (11/12/26): c23 (11/12/26): rotinas novas — representante no carimbo, piso tátil, fachada lateral, texto dos cortes. c22 (11/12/26): OneDrive parado na leitura (OSError 22) também reinicia. c21: baixa da nuvem só o que vai editar.
 # c20 (10/12/26): fase 4 do Agente de Projetos — regras aprovadas no plano e registro em agente_tarefa
 AQUI = pathlib.Path(__file__).resolve().parent
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
@@ -604,6 +604,7 @@ def registrar_agente(supa, cfg: dict, ped: dict, res: dict, situacao: str, inici
     modelo, custo e tempo — o mesmo registro das análises, para medir acerto e gasto. Nunca atrapalha o pedido."""
     try:
         import uuid
+        import correcoes_motor
         itens = [{"pedido": limpo(i.get("pedido"))[:300], "status": i.get("status"), "rotina": i.get("rotina") or ""}
                  for i in res.get("itens") or []]
         supa.rest("POST", "agente_tarefa", {
@@ -612,7 +613,7 @@ def registrar_agente(supa, cfg: dict, ped: dict, res: dict, situacao: str, inici
             "situacao": "erro" if situacao == "ERRO" else "feito",
             "resultado": {"situacao": situacao, "itens": itens, "avisos": [limpo(a)[:300] for a in (res.get("avisos") or [])][:20],
                           "uso": uso},
-            "modelo": cfg.get("ia_modelo") or "claude-fable-5-2", "esforco": None,
+            "modelo": correcoes_motor.modelo_ia(cfg), "esforco": "high",
             "custo_usd": (uso or {}).get("usd"), "segundos": segundos, "pedido_por": ped.get("pedido_por"),
             "pedido_em": ped.get("pedido_em") or iniciado, "iniciado_em": iniciado, "concluido_em": agora_iso()},
             prefer="return=minimal")
