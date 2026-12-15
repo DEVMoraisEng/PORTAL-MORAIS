@@ -22,7 +22,7 @@ Configuração (robos-portal.json › "correcoes", tudo opcional):
     "revit_exe": "C:\\\\Program Files\\\\Autodesk\\\\Revit 2025\\\\Revit.exe",
     "rotas_porta": 48884,
     "ia_chave_arquivo": "C:\\\\AUTOMAÇÕES MAIS CONTROLE\\\\_chaves\\\\anthropic-correcoes.txt",
-    "ia_modelo": "claude-fable-5-2",
+    "ia_modelo": "claude-opus-5-5",   # só Opus (15/12): qualquer outro é trocado em chamar_ia
     "ia_max_passos": 80,            # chamadas de ferramenta por pedido
     "ia_max_tokens": 3000000,       # teto de tokens (entrada + saída) por pedido
     "ia_max_min": 90,               # tempo máximo da IA por pedido (minutos)
@@ -258,9 +258,25 @@ def reduzir(b: bytes) -> tuple[bytes, str]:
 
 
 # ------------------------------------------------------------------ IA
+MODELO_PADRAO = "claude-opus-5-5"
+
+
+def modelo_ia(cfg: dict | None = None) -> str:
+    """15/12 (ordem do dono): a IA do robô é limitada ao Opus. Um ia_modelo que não seja Opus vira o padrão."""
+    m = str((cfg or {}).get("ia_modelo") or "").strip()
+    return m if m.startswith("claude-opus-") else MODELO_PADRAO
+
+
 def chamar_ia(chave: str, corpo: dict, urlopen=urllib.request.urlopen, tentativas: int = 6, espera=None) -> dict:
     """30/11: a 1ª rodada real caiu com "EOF occurred in violation of protocol" (conexão cortada no meio). Queda de
-    rede/SSL e servidor ocupado agora são repetidos com espera crescente."""
+    rede/SSL e servidor ocupado agora são repetidos com espera crescente.
+    15/12: trava do modelo — toda chamada sai em Opus (Fable/Sonnet/outros são trocados) com esforço "high" se nenhum
+    foi dado (o padrão do Opus 5.5 é "medium")."""
+    corpo = dict(corpo)
+    corpo["model"] = modelo_ia({"ia_modelo": corpo.get("model")})
+    oc = dict(corpo.get("output_config") or {})
+    oc.setdefault("effort", "high")
+    corpo["output_config"] = oc
     ultimo = ""
     espera = espera or time.sleep
     for t in range(tentativas):
@@ -548,7 +564,7 @@ def rodar(ped: dict, cfg: dict, rvt: pathlib.Path, entrada: pathlib.Path, saida:
         # 03/12 (c11): o plano vem ANTES do Revit — se a IA cair, nada foi aberto; se nenhum item tem rotina, o Revit
         # nem abre (o modelo não é tocado e o relatório sai na hora, com o que a equipe tem de fazer à mão).
         progresso("lendo o despacho", [])
-        modelo = cfg.get("ia_modelo") or "claude-fable-5-2"
+        modelo = modelo_ia(cfg)
         plano = correcoes_rotinas.planejar(ia, chave, modelo, primeira,
                                            ped.get("obra") or "", "Senador Canedo" if ped.get("prefeitura") == "SC" else "Goiânia")
         log("motor: plano com %d item(ns), %d com rotina" % (len(plano), sum(1 for i in plano if i["acao"] == "ROTINA")))
@@ -604,10 +620,10 @@ def _trabalhar(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlope
         return _trabalhar_rotinas(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos, urlopen, progresso)
     sessao = Sessao(revit, log=log, progresso=progresso)
     sessao.diario_arquivo = saida / "diagnostico.txt"
-    sessao.diario("=== pedido %s · %s · modelo de IA %s" % (ped.get("id"), ped.get("obra"), cfg.get("ia_modelo") or "claude-fable-5-2"))
+    sessao.diario("=== pedido %s · %s · modelo de IA %s" % (ped.get("id"), ped.get("obra"), modelo_ia(cfg)))
     sistema = INSTRUCOES.format(obra=ped.get("obra") or "", regras=REGRAS,
                                 prefeitura="Senador Canedo" if ped.get("prefeitura") == "SC" else "Goiânia")
-    gasto = conversar(sessao, chave, cfg.get("ia_modelo") or "claude-fable-5-2", sistema, primeira,
+    gasto = conversar(sessao, chave, modelo_ia(cfg), sistema, primeira,
                       int(cfg.get("ia_max_passos") or 80), int(cfg.get("ia_max_tokens") or 3000000), urlopen=urlopen,
                       max_seg=60 * float(cfg.get("ia_max_min") or 90))
     progresso("salvando e exportando o PDF", sessao.passos)
@@ -686,7 +702,7 @@ def _trabalhar_rotinas(ped, cfg, rvt, saida, log, revit, chave, primeira, avisos
     """Modo "rotinas" (01/12): a IA só escolhe; as rotinas prontas corrigem e conferem."""
     sessao = Sessao(revit, log=log, progresso=progresso)
     sessao.diario_arquivo = saida / "diagnostico.txt"
-    modelo = cfg.get("ia_modelo") or "claude-fable-5-2"
+    modelo = modelo_ia(cfg)
     prefeitura = "Senador Canedo" if ped.get("prefeitura") == "SC" else "Goiânia"
     sessao.diario("=== pedido %s · %s · modo ROTINAS · modelo de IA %s" % (ped.get("id"), ped.get("obra"), modelo))
     folhas = prancha_aprovacao(revit)
