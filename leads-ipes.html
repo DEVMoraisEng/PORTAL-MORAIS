@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<!-- o código do link vai no endereço: não pode vazar para outros sites (WhatsApp, fontes) -->
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1e3f58">
+<title>Leads · Reserva dos Ipês</title>
+<link rel="icon" href="img/logo-192.png">
+<link rel="apple-touch-icon" href="img/logo-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* ===================================================================
+   LEADS DA RESERVA DOS IPÊS — link de cada imobiliária, SEM LOGIN (15/12/2026)
+   leads-ipes.html?c=<código>. O código diz qual imobiliária é: a tela só mostra
+   e grava os leads dela (quem confere é o banco, não esta página).
+   O desenho e a lógica ficam em leads-ipes.js (o mesmo da aba "Leads Ipês" da
+   Análise de Marketing).
+   =================================================================== */
+:root{
+  --azul:#295778;--azul-esc:#1e3f58;--verde:#2a9d5c;--teal:#8FDCD2;
+  --bg:#EAF1F3;--bg2:#F5F9FA;--bg3:#dceaef;--sup:#fff;--border:#b8d0da;--border2:#d0e4ec;
+  --text:#1a3347;--text3:#5a8099;
+  --ok:#1a6b40;--ok-bg:#e6f6ec;--at:#8a5a00;--at-bg:#fff4d6;--div:#b3261e;--div-bg:#fdecea;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font-family:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;
+  font-size:15px;line-height:1.45;padding-bottom:env(safe-area-inset-bottom)}
+header{background:linear-gradient(120deg,var(--azul-esc),var(--azul));color:#fff;
+  padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top));display:flex;align-items:center;gap:12px}
+header .logo{background:#fff;border-radius:9px;padding:4px 9px;display:inline-flex}
+header .logo img{height:30px;display:block}
+header .t{font-family:'Barlow Condensed',Inter,sans-serif;font-weight:800;font-size:21px;text-transform:uppercase;letter-spacing:.5px;line-height:1}
+header .s{color:var(--teal);font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;margin-top:2px}
+.faixa{height:4px;background:linear-gradient(90deg,#4cd964,var(--teal))}
+main{max-width:1480px;margin:0 auto;padding:16px 14px 48px}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1a3347;color:#fff;
+  border-radius:10px;padding:11px 16px;font-weight:700;z-index:100;max-width:calc(100% - 24px);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.hide{display:none!important}
+.rod{text-align:center;color:var(--text3);font-size:12.5px;margin-top:22px}
+</style>
+</head>
+<body>
+<header>
+  <span class="logo"><img src="img/logo.png" alt="Morais Engenharia" onerror="this.parentNode.style.display='none'"></span>
+  <div style="min-width:0"><div class="t">Reserva dos Ipês</div><div class="s">Leads das imobiliárias</div></div>
+</header>
+<div class="faixa"></div>
+<main id="painel"><div style="padding:40px 10px;text-align:center;color:#5a8099;font-weight:600">Carregando…</div></main>
+<div class="rod">Morais Engenharia · link de uso da sua imobiliária: não repasse.</div>
+<div class="toast hide" role="status" id="toast"></div>
+<script src="leads-ipes.js?v=1"></script>
+<script>
+(function(){
+  var cod = IpesPainel.codigoDe(new URLSearchParams(location.search).get("c") || "");
+  var el = document.getElementById("painel");
+  if(!cod){
+    el.innerHTML = '<div style="background:#fdecea;color:#b3261e;border-radius:10px;padding:14px;font-weight:700">Este link está incompleto. Peça o link certo à Morais Engenharia.</div>';
+    return;
+  }
+  var tt = null;
+  function toast(m){ var t=document.getElementById("toast"); t.textContent=m; t.classList.remove("hide"); clearTimeout(tt); tt=setTimeout(function(){t.classList.add("hide")},2800); }
+  IpesPainel.montar(el, cod, {
+    toast: toast,
+    aoCarregar: function(d){ if(!d.imobiliaria.ve_tudo) document.title = "Leads · " + d.imobiliaria.nome + " · Reserva dos Ipês"; }
+  });
+})();
+</script>
+</body>
+</html>
