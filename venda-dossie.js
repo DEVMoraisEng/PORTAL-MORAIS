@@ -2595,6 +2595,9 @@
     var acao = String(payload.action || "");
     if (!/^[a-z][A-Za-z0-9]{0,57}$/.test(acao) || (await vendaLigadas(token)).indexOf(acao) < 0) return null;
     var corpo = Object.assign({}, payload); delete corpo.token;
+    /* 15/12/26: ação pesada no automático leva o id do clique (_pedido). Se a Cloudflare matar o pedido (503) e a tela
+       repetir na AWS, a repetição retoma a trava do pedido morto em vez de responder "sistema ocupado" (PORTAL-API 0131). */
+    if (vendaPesadaAuto(acao)) corpo._pedido = (typeof crypto !== "undefined" && crypto.randomUUID) ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
     var enviar = async function (aws) {
       var cab = { "Content-Type": "application/json", "X-Sessao": token };
       if (aws) cab["X-Motor"] = "aws";
