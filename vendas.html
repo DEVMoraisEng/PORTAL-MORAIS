@@ -5358,9 +5358,11 @@ function pnAlertaPreVistoriaHtml(V,sensPendente){
 }
 /* 27/11/2026: aviso do bloco Reserva — a regra é a travada (REGRAS-TRAVADAS.md, 11/11): RESERVADA = SIM vale 24 h corridas
    a partir da DATA DA RESERVA; depois o vigia do Apps Script volta para NÃO. Aqui só mostra até quando vale. */
+/* 15/12/2026 (dono): só a reserva manual tem prazo (24 h). Casa no processo da venda fica reservada até o contrato ser assinado. */
 function pnReservaHtml(V){
+  if(window.Esteira && Esteira.reservaSemPrazo(OBRA_ABERTA,V)) return `<div class="pn-alerta ok">🔖 Reservada pelo processo da venda, <b>sem prazo</b>: vale até o contrato ser assinado, e aí a casa vira VENDIDA.<small>As 24 h valem só para a reserva manual. Aqui não precisa marcar nada.</small></div>`;
   const cr=campoExatoOuFrag("RESERVADA"), cd=campoPorNome("DATA DA RESERVA");
-  if(!cr||normNome(getV(V,cr.nome))!=="SIM") return `<div class="pn-alerta neutro">🔖 Marque RESERVADA = SIM para segurar a casa no mapa de vendas por 24 h.</div>`;
+  if(!cr||normNome(getV(V,cr.nome))!=="SIM") return `<div class="pn-alerta neutro">🔖 Reserva manual: marque RESERVADA = SIM para segurar a casa no mapa de vendas por 24 h.</div>`;
   const d=cd?getV(V,cd.nome):"", ini=d&&new Date((d&&d.start)||d);
   if(!ini||isNaN(ini)) return `<div class="pn-alerta laranja">🔖 Reservada — vale 24 h a partir da DATA DA RESERVA, que ainda não está preenchida.</div>`;
   const fim=new Date(ini.getTime()+24*3600e3), resta=fim-Date.now();

@@ -95,6 +95,12 @@
     if (p) return !p.assinadoEm;
     return !!rec && !temCliente(rec) && !armazenado(rec);
   }
+  /* só a reserva manual vence em 24 h; a do processo da venda vale até o contrato ser armazenado (REGRAS-TRAVADAS.md) */
+  function semPrazo(emCurso, valores) {
+    var a = norm(lerCol(valores || {}, "ARMAZENOU CONTRATO COMPRA").v), c = norm(lerCol(valores || {}, "PROCESSO DA VENDA").v);
+    return a !== "SIM" && a !== "AGIO" && (!!emCurso || c === "INICIADO" || c === "FINALIZADO");
+  }
+  function reservaSemPrazo(pageId, valores) { var p = procDe(pageId); return semPrazo(p && !p.assinadoEm, valores); }
   var AVISO_TRAVA = "Preenchido pelo formulário da venda";
   function clicar(pageId) {
     if (procDe(pageId)) return procDe(pageId).situacao === "ABERTO" ? abrirFormulario(pageId) : abrirCartao(pageId);
@@ -293,6 +299,6 @@
     sirene(); if (document.getElementById("es-kb") && document.getElementById("st-esteira").style.display !== "none") pintarKb();
   }
   async function distrato(pageId, motivo) { if (!ATIVA || !procDe(pageId)) return; var r = await pedir("distrato", { pageId: pageId, motivo: motivo, confirmado: true }); if (r && r.ok) { delete MAPA[semT(pageId)]; repintar(false); } }
-  raiz.Esteira = Object.assign(api, { ativa: function () { return ATIVA; }, carregar: carregar, botao: botao, naPlanilha: naPlanilha, travado: travado, AVISO_TRAVA: AVISO_TRAVA, clicar: clicar, sirene: sirene, kanban: kanban, distrato: distrato, abrirCartao: abrirCartao });
+  raiz.Esteira = Object.assign(api, { ativa: function () { return ATIVA; }, carregar: carregar, botao: botao, naPlanilha: naPlanilha, travado: travado, reservaSemPrazo: reservaSemPrazo, AVISO_TRAVA: AVISO_TRAVA, clicar: clicar, sirene: sirene, kanban: kanban, distrato: distrato, abrirCartao: abrirCartao });
   setInterval(function () { if (ATIVA && document.visibilityState === "visible") carregar(); }, 120000);
 })(typeof window !== "undefined" ? window : this);
