@@ -197,11 +197,11 @@ jobs:
       # Endereço público (mapas.moraisengenhariaeconstrucao.com): lista fechada do que corretor, cliente e campo abrem.
       # Os dois repositórios vêm para dentro de nuvem/ (o conjunto interno nunca publica essa pasta). Token só de
       # leitura (LEITURA_REPOS_TOKEN); com os repositórios ainda públicos, sem o segredo cai no token padrão.
-      # 10/12/2026: o público NÃO tem Access. Só roda com a variável do repositório PUBLICAR_MAPAS = sim, criada no
+      # 10/12/2026: o público NÃO tem Access. 16/12 (Morais): publicado; para parar, criar a variável PUBLICAR_MAPAS = nao. Antes era só com sim, criada no
       # dia da Tarefa 6. Sem ela, os 4 passos abaixo são pulados (rodada verde) mesmo com os segredos da Cloudflare.
       - name: Nuvem - baixar o mapa de vendas
         id: dv
-        if: steps.cf.outputs.ativo == 'true' && vars.PUBLICAR_MAPAS == 'sim'
+        if: steps.cf.outputs.ativo == 'true' && vars.PUBLICAR_MAPAS != 'nao'
         continue-on-error: true
         uses: actions/checkout@v4
         with:
@@ -211,7 +211,7 @@ jobs:
 
       - name: Nuvem - baixar o simulador
         id: ds
-        if: steps.cf.outputs.ativo == 'true' && vars.PUBLICAR_MAPAS == 'sim'
+        if: steps.cf.outputs.ativo == 'true' && vars.PUBLICAR_MAPAS != 'nao'
         continue-on-error: true
         uses: actions/checkout@v4
         with:
