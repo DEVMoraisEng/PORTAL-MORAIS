@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Rotinas prontas do robô de correções (servidor/correcoes_rotinas.py) e o modo "rotinas" do motor (01/12/2026):
 a IA só escolhe a rotina; o código fixo corrige e confere."""
+import ast
 import base64
 import io
 import json
@@ -24,10 +25,12 @@ def res(**k):
 class RevitFalso:
     """Responde /exec com o resultado combinado para cada rotina (pela assinatura do código)."""
 
-    def __init__(self, pasta, por_rotina=None):
+    def __init__(self, pasta, por_rotina=None, conferencia=None):
         self.pasta, self.chamadas, self.fechou = pasta, [], False
         self.por_rotina = por_rotina or {}
         self.codigos = []
+        self.conferencia = conferencia or []      # respostas da conferência de sobreposição, em ordem
+        self.conferidas = []
 
     def garantir(self):
         pass
@@ -44,6 +47,11 @@ class RevitFalso:
                  "tipo_folha": ".FOLHAS - APROVAÇÃO GERAL : Folha A1 - MORAIS"}]}
         if rota == "exec":
             cod = dados["codigo"]
+            if "def rodar_conferencia" in cod:
+                self.conferidas.append(json.loads(ast.literal_eval(cod.split("json.loads(")[1].split(")\n")[0])))
+                if self.conferencia:
+                    return self.conferencia.pop(0)
+                return {"ok": False, "saida": "", "erro": "NameError: x"}
             self.codigos.append(cod)
             for marca, resp in self.por_rotina.items():
                 if marca in cod:
@@ -124,7 +132,31 @@ def test_rodar_rotina_monta_o_item_e_guarda_a_imagem_da_vista(tmp_path):
     item = R.rodar(rv, "seta_inclinacao_calcada", {}, 7020569, pedido="Sentido da calçada", saida=tmp_path)
     assert item["status"] == "FEITO" and item["mudou"] and "i = 3%" in item["feito"]
     assert (tmp_path / "seta_inclinacao_calcada-5724134.png").exists()
-    assert [c[0] for c in rv.chamadas] == ["exec", "imagem"]
+    assert [c[0] for c in rv.chamadas] == ["exec", "exec", "imagem"]   # conferência (sem resposta) + rotina
+
+
+def test_conferencia_de_sobreposicao_antes_e_depois_de_cada_rotina(tmp_path):
+    """15/12 (dono): nada por cima de nada na prancha. Só conta o que APARECEU depois da rotina."""
+    antes = res(pares=["vista 'PLANTA BAIXA' x vista 'COBERTURA'"], txt=["t1 x t2"])
+    depois = res(status="CONFERIR", feito=["vista 'FACHADA FRONTAL' estava por cima de outra: levei 40 mm"],
+                 avisos=["ficou sobreposto na prancha: vista 'FACHADA FRONTAL' x vista 'CORTE B-B'"])
+    rv = RevitFalso(tmp_path, {"FACHADA LATERAL": res(feito=["fachada lateral virada"], vistas=[99])},
+                    conferencia=[antes, depois])
+    item = R.rodar(rv, "fachada_lateral_aprovacao", {}, 7020569, pedido="Corrigir fachada lateral", saida=tmp_path)
+    assert item["status"] == "CONFERIR" and "levei 40 mm" in item["feito"] and "CORTE B-B" in item["motivo"]
+    assert rv.conferidas[0] == {"folha": 7020569}
+    assert rv.conferidas[1]["antes"] == {"pares": ["vista 'PLANTA BAIXA' x vista 'COBERTURA'"], "txt": ["t1 x t2"]}
+    assert rv.conferidas[1]["vistas"] == [99]
+    assert [c[0] for c in rv.chamadas] == ["exec", "exec", "exec", "imagem"]   # a imagem sai depois de arrumar
+    # nada novo sobreposto: segue FEITO
+    rv = RevitFalso(tmp_path, {"FACHADA LATERAL": res(feito=["fachada lateral virada"], vistas=[99])},
+                    conferencia=[antes, res()])
+    assert R.rodar(rv, "fachada_lateral_aprovacao", {}, 7020569, saida=tmp_path)["status"] == "FEITO"
+    # a conferência caiu depois da rotina: não passa como FEITO
+    rv = RevitFalso(tmp_path, {"FACHADA LATERAL": res(feito=["fachada lateral virada"], vistas=[99])},
+                    conferencia=[antes])
+    item = R.rodar(rv, "fachada_lateral_aprovacao", {}, 7020569, saida=tmp_path)
+    assert item["status"] == "CONFERIR" and "olhar o PDF" in item["motivo"]
 
 
 def test_caixa_sem_altura_informada_sai_para_conferir(tmp_path):
@@ -393,6 +425,43 @@ def test_representante_da_obra_le_o_notion(tmp_path):
     assert "erro" in R.representante_da_obra("", {"_notion_arq": str(tok)})
 
 
+def test_representante_sem_ligacao_procura_pelo_nome_como_a_aba_obras(tmp_path):
+    """15/12: obra sem PROPRIETÁRIO (CADASTRO) ligado → procura no cadastro pelo nome do proprietário (sem LTDA, sem acento)."""
+    tok = tmp_path / "notion.txt"
+    tok.write_text("t", encoding="utf-8")
+    rt = lambda t: {"type": "rich_text", "rich_text": [{"plain_text": t}]}
+    tit = lambda t: {"type": "title", "title": [{"plain_text": t}]}
+    gets = {"pages/obra1": {"parent": {"database_id": "baseobras"},
+                            "properties": {"PROPRIETÁRIO (CADASTRO)": {"type": "relation", "relation": []},
+                                           "Proprietário": rt("Moura Dantas Empreendimentos LTDA")}},
+            "databases/baseobras": {"properties": {"PROPRIETÁRIO (CADASTRO)": {"type": "relation",
+                                                                                "relation": {"database_id": "cadastro"}}}}}
+    cadastro = [{"properties": {"Nome": tit("MOURA DANTAS EMPREENDIMENTOS"), "REPRESENTANTE NOME": rt("JOSÉ DA SILVA"),
+                                "REPRESENTANTE CPF": rt("000.000.000-00")}},
+                {"properties": {"Nome": tit("MOURA DANTAS OUTRA"), "REPRESENTANTE NOME": rt("OUTRO")}}]
+    pedidos = []
+
+    class Resp:
+        def __init__(self, d):
+            self.d = d
+        def read(self):
+            return json.dumps(self.d).encode()
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+
+    def abrir(req, timeout=0):
+        cam = req.full_url.split("/v1/", 1)[1]
+        pedidos.append((req.get_method(), cam, req.data))
+        return Resp({"results": cadastro} if cam == "databases/cadastro/query" else gets[cam])
+    r = R.representante_da_obra("obra1", {"_notion_arq": str(tok)}, urlopen=abrir)
+    assert r == {"nome": "JOSÉ DA SILVA", "cpf": "000.000.000-00"}
+    assert ("POST", "databases/cadastro/query") == pedidos[-1][:2] and b"MOURA" in pedidos[-1][2]
+    cadastro.append(dict(cadastro[0]))                   # dois com o mesmo nome: não chuta
+    assert "mais de uma vez" in R.representante_da_obra("obra1", {"_notion_arq": str(tok)}, urlopen=abrir)["erro"]
+
+
 def test_piso_tatil_no_catalogo_com_faixas_limpas(tmp_path):
     assert "piso_tatil_centro" in R.CATALOGO and "piso_tatil_centro" in R.CODIGO
     assert R.limpar_params("piso_tatil_centro", {"acesso": "0,80", "servico": 9, "x": 1}) == {"acesso": 0.8}
@@ -412,6 +481,25 @@ def test_fachada_lateral_no_catalogo_e_sem_parametro(tmp_path):
 def test_texto_corte_cobertura_no_catalogo(tmp_path):
     assert "texto_corte_cobertura" in R.CATALOGO and "texto_corte_cobertura" in R.CODIGO
     rv = RevitFalso(tmp_path, {"texto de cobertura nos cortes": res(
-        feito=["CORTE A-A: 'TIPO DE ACABAMENTO LAJE' → 'TELHA FIBROCIMENTO + LAJE'"], vistas=[3886049])})
+        feito=["CORTE A-A: 'TIPO DE ACABAMENTO LAJE' → 'TELHA FIBROCIMENTO'", "CORTE A-A: texto 'LAJE' na laje"],
+        vistas=[3886049])})
     item = R.rodar(rv, "texto_corte_cobertura", {}, 7020569, pedido="Texto nos cortes", saida=tmp_path)
-    assert item["status"] == "FEITO" and "TELHA FIBROCIMENTO + LAJE" in item["feito"]
+    assert item["status"] == "FEITO" and "'TELHA FIBROCIMENTO'" in item["feito"] and "'LAJE'" in item["feito"]
+
+
+def test_cortes_telha_no_telhado_e_laje_na_laje_nunca_junto():
+    """15/12 (dono): onde é telhado, o tipo de telha; onde é laje, LAJE. Nunca 'TELHA + LAJE' no mesmo texto."""
+    cod = R.montar("texto_corte_cobertura", {"folha": 1})
+    assert "+ LAJE" not in cod.split("COBERTURA")[0] and 'novo = em[0]\n' in cod
+    assert 'u"LAJE", tipo.Id' in cod                       # texto LAJE novo na laje
+    assert "TELHA FIBROCIMENTO + LAJE" not in R.CATALOGO["texto_corte_cobertura"]["quando"].replace("nunca", "")
+
+
+def test_vaga_no_catalogo_com_limites(tmp_path):
+    assert "vaga_projecao" in R.CATALOGO and "vaga_projecao" in R.CODIGO
+    assert R.limpar_params("vaga_projecao", {"largura": "2,5", "comprimento": 5, "x": 1}) == {"largura": 2.5, "comprimento": 5.0}
+    assert R.limpar_params("vaga_projecao", {"comprimento": 50}) == {}          # fora da faixa: descarta
+    rv = RevitFalso(tmp_path, {"projeção da vaga": res(feito=["PLANTA BAIXA: projeção da vaga 2,50 x 4,80 → 2,50 x 5,00"],
+                                                        vistas=[5724134])})
+    item = R.rodar(rv, "vaga_projecao", {}, 7020569, pedido="Projeção da garagem 2,50x5,00", saida=tmp_path)
+    assert item["status"] == "FEITO" and "4,80 → 2,50 x 5,00" in item["feito"]

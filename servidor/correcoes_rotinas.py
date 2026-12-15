@@ -23,6 +23,7 @@ import json
 import math
 import pathlib
 import re
+import unicodedata
 
 MARCA = "##RES##"
 
@@ -53,8 +54,9 @@ CATALOGO = {
         "params": {},
     },
     "texto_corte_cobertura": {
-        "quando": "Texto de cobertura nos cortes: indicar o tipo de telha e a laje (ex.: \"TELHA FIBROCIMENTO + LAJE\"); "
-                  "o despacho fala em laje x telha, acabamento da cobertura no corte.",
+        "quando": "Texto de cobertura nos cortes: o despacho fala em laje x telha, \"acabamento tipo laje\", acabamento "
+                  "da cobertura no corte. Regra do Morais: onde é telhado o texto indica o telhado e o tipo "
+                  "(\"TELHA FIBROCIMENTO\"); onde é laje, um texto \"LAJE\" na laje — nunca \"TELHA + LAJE\" junto.",
         "params": {},
     },
     "corte_area_descoberta": {
@@ -87,6 +89,11 @@ CATALOGO = {
                   "portal (Notion); não peça nome nem CPF.",
         "params": {},
     },
+    "vaga_projecao": {
+        "quando": "Projeção da vaga / garagem com tamanho errado ou diferente entre as casas (ex.: \"indicar projeção da "
+                  "garagem com 2,50x5,00\", \"casa 01 continua com 4,80\"): acerta o retângulo tracejado da vaga na planta.",
+        "params": {"largura": "largura da vaga em m (padrão 2,50)", "comprimento": "comprimento em m (padrão 5,00)"},
+    },
     "area_privativa_fracao": {
         "quando": "Revisar a informação da área privativa / fração de cada unidade (planta baixa, implantação) ou a "
                   "divisa das frações.",
@@ -96,7 +103,7 @@ CATALOGO = {
 
 # limites aceitos para parâmetros que vierem da IA (o resto é descartado)
 _FAIXAS = {"diametro": (0.4, 1.5), "altura": (0.5, 3.0), "volume_min": (0.5, 3.0), "acesso": (0.5, 1.5),
-           "servico": (0.5, 1.5)}
+           "servico": (0.5, 1.5), "largura": (2.0, 3.5), "comprimento": (4.0, 6.0)}
 
 
 def num(v) -> float | None:
@@ -1834,10 +1841,12 @@ fim()
 '''
 
 
-# ---- 11. texto de cobertura nos cortes (11/12) ------------------------------------------------------------------
-# Regra do dono: o texto da cobertura no corte é sempre "<tipo de telha> + LAJE". A telha vem do telhado visível
-# acima do texto no próprio corte; sem telhado visível, da seta de inclinação (MATERIAL) mais próxima.
-COBERTURA = r'''
+# ---- 11. texto de cobertura nos cortes (11/12; refeito 15/12) -------------------------------------------------
+# Regra do dono (15/12): onde é telhado, o texto indica o telhado e o tipo ("TELHA FIBROCIMENTO"); onde é laje, um
+# texto "LAJE" na laje. Nada de "TELHA + LAJE" junto. O texto que já existe vira o da telha (a telha vem do telhado
+# embaixo do texto no corte; sem telhado, da seta de inclinação mais próxima); sobre laje sem telhado ele vira
+# "LAJE". Cada laje do corte ganha um "LAJE" logo abaixo dela, num lugar sem texto, cota, etiqueta nem parede.
+COBERTURA = r"""
 def telha_do_nome(nm):
     nm = N(nm)
     for k, t in ((u"FIBROCIMENTO", u"TELHA FIBROCIMENTO"), (u"CONCRETO", u"TELHA DE CONCRETO"),
@@ -1856,6 +1865,72 @@ def setas():
             if m and getattr(e.Location, "Point", None):
                 out.append((e.Location.Point, m))
     return out
+def lajes(v, u):
+    # pisos altos (laje de forro/cobertura) que aparecem no corte: (u0, u1, z_baixo, z_cima, elemento)
+    out = []
+    for f in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_Floors).WhereElementIsNotElementType().ToElements():
+        b = f.get_BoundingBox(None)
+        if b is None or b.Max.Z < 2.0 * M:
+            continue
+        a, c = sorted([u(b.Min), u(b.Max)])
+        out.append((a, c, b.Min.Z, b.Max.Z, f))
+    return out
+def ocupados(v, u):
+    # retângulos (u0, z0, u1, z1) de texto, cota, etiqueta, parede, porta e janela no corte
+    out = []
+    for e in FilteredElementCollector(doc, v.Id).WhereElementIsNotElementType().ToElements():
+        if e.Category is None:
+            continue
+        c = iv(e.Category.Id)
+        if not (isinstance(e, (TextNote, Dimension, IndependentTag, SpatialElementTag)) or c in (
+                int(BuiltInCategory.OST_Walls), int(BuiltInCategory.OST_Doors), int(BuiltInCategory.OST_Windows),
+                int(BuiltInCategory.OST_GenericAnnotation), int(BuiltInCategory.OST_RoomTags))):
+            continue
+        if c == int(BuiltInCategory.OST_Walls):
+            cv = getattr(e.Location, "Curve", None)       # parede ao fundo (ao longo do corte) pode ficar atrás
+            R = v.RightDirection                          # do texto; só a parede CORTADA atrapalha
+            if isinstance(cv, Line) and abs(cv.Direction.X * R.X + cv.Direction.Y * R.Y) > 0.3:
+                continue
+        b = e.get_BoundingBox(v)
+        if b is None:
+            continue
+        a, d = sorted([u(b.Min), u(b.Max)])
+        out.append((a, b.Min.Z, d, b.Max.Z))
+    return out
+def ponto(v, uu, z):
+    # ponto no plano do corte com coordenada horizontal uu (ao longo de RightDirection) e altura z
+    R, o = v.RightDirection, v.Origin
+    u0 = o.X * R.X + o.Y * R.Y
+    return XYZ(o.X + R.X * (uu - u0), o.Y + R.Y * (uu - u0), z)
+def por_laje(v, u, tipo, la, ocup):
+    a, c, zb, zt, f = la
+    for tn in textos(v):
+        if N(tn.Text).strip() == u"LAJE" and a - 0.2 * M <= u(tn.Coord) <= c + 0.2 * M and abs(tn.Coord.Z - zb) < 1.0 * M:
+            return u"%s: já tinha o texto LAJE" % v.Name
+    h = tipo.get_Parameter(BuiltInParameter.TEXT_SIZE).AsDouble() * v.Scale
+    w, alto, gap = 4 * h * 0.8, h * 1.3, 0.06 * M
+    zt_txt = zb - gap
+    passo = 0.15 * M
+    meio = (a + c) / 2
+    cands = []
+    x = a + 0.15 * M
+    while x + w < c - 0.15 * M:
+        cands.append((abs(x + w / 2 - meio), x))
+        x += passo
+    cands.sort()
+    for d, x in cands:
+        r = (x - 0.05 * M, zt_txt - alto - 0.05 * M, x + w + 0.05 * M, zt_txt + 0.02 * M)
+        if any(r[0] < o[2] and o[0] < r[2] and r[1] < o[3] and o[1] < r[3] for o in ocup):
+            continue
+        tn = TextNote.Create(doc, v.Id, ponto(v, x, zt_txt), u"LAJE", tipo.Id)
+        try:
+            tn.HorizontalAlignment = HorizontalTextAlignment.Left
+        except Exception:
+            pass
+        ocup.append(r)
+        return u"%s: texto 'LAJE' na laje (%s)" % (v.Name, f.Name)
+    RES["avisos"].append(u"%s: não achei lugar livre embaixo da laje para escrever LAJE — incluir à mão" % v.Name)
+    return None
 def fazer():
     cortes = [vv for vv in vistas_na_folha() if vv.ViewType == ViewType.Section]
     if not cortes:
@@ -1872,45 +1947,458 @@ def fazer():
             if t and b and "TELHADO" in N(r.Name):
                 a, c = sorted([u(b.Min), u(b.Max)])
                 tel.append((a, c, t))
-        alvo = [tn for tn in textos(v) if "ACABAMENTO" in N(tn.Text) or "LAJE" in N(tn.Text) or "TELHA" in N(tn.Text)]
-        if not alvo:
-            RES["avisos"].append(u"%s não tem texto de cobertura (tipo de telha + laje) — incluir à mão" % v.Name)
+        ls = lajes(v, u)
+        alvo = [tn for tn in textos(v) if "ACABAMENTO" in N(tn.Text) or "TELHA" in N(tn.Text) or
+                ("LAJE" in N(tn.Text) and N(tn.Text).strip() != u"LAJE")]
+        if not alvo and not ls:
+            RES["avisos"].append(u"%s não tem texto de cobertura nem laje — incluir à mão" % v.Name)
             continue
         RES["vistas"].append(eid(v))
+        tipo = None
         for tn in alvo:
+            tipo = tipo or tn.TextNoteType
             x = u(tn.Coord)
             em = [t for a, c, t in tel if a - 0.1 * M <= x <= c + 0.1 * M]
+            if not em and any(a - 0.1 * M <= x <= c + 0.1 * M for a, c, zb, zt, f in ls):
+                em = [u"LAJE"]                      # sobre laje sem telhado
             if not em and tel:
                 em = [min(tel, key=lambda q: min(abs(q[0] - x), abs(q[1] - x)))[2]]
-            if not em and st:                       # sem telhado visível: seta de inclinação mais próxima na cobertura
+            if not em and st:
                 m = min(st, key=lambda q: abs(u(q[0]) - x))[1]
                 em = [telha_do_nome(m) or (m if N(m).startswith("TELHA") else u"TELHA " + m)]
             if not em:
                 RES["avisos"].append(u"não achei o tipo de telha para o texto %d do %s" % (eid(tn), v.Name))
                 continue
-            novo = em[0] + u" + LAJE"
+            novo = em[0]
             velho = tn.Text.strip()
             if N(velho) == N(novo):
                 RES["feito"].append(u"%s: texto %d já dizia %s" % (v.Name, eid(tn), novo))
                 continue
             tn.Text = novo
             RES["feito"].append(u"%s: '%s' → '%s'" % (v.Name, velho, novo))
+            RES["mudou"] = True
+        if tipo is None:
+            t0 = textos(v)
+            tipo = t0[0].TextNoteType if t0 else doc.GetElement(doc.GetDefaultElementTypeId(ElementTypeGroup.TextNoteType))
+        ocup = ocupados(v, u)
+        for la in ls:
+            if not any(a - 0.1 * M <= (la[0] + la[1]) / 2 <= c + 0.1 * M or (a < la[1] and la[0] < c) for a, c, t in tel):
+                continue                            # laje sem telhado: o texto de cima já virou LAJE
+            r = por_laje(v, u, tipo, la, ocup)
+            if r:
+                RES["feito"].append(r)
+                if u"já tinha" not in r:
+                    RES["mudou"] = True
     return True
 try:
     transacao(u"Correção prefeitura - texto de cobertura nos cortes", fazer)
-    RES["mudou"] = any(u"→" in f for f in RES["feito"])
     RES["status"] = "CONFERIR" if RES["avisos"] else ("FEITO" if RES["feito"] else "FALHOU")
     RES["motivo"] = u" · ".join(RES["avisos"])
 except Falha as e:
     RES["motivo"] = u"%s" % e
 fim()
-'''
+"""
+
+
+# ---- 12. projeção da vaga (15/12) --------------------------------------------------------------------------------
+# "Indicar projeção da garagem com 2,50x5,00 (casa 01 continua com 4,80)". A projeção é um retângulo de linhas de
+# detalhe (estilo PROJEÇÃO…) com o texto VAGA… dentro. O lado do fundo (junto da casa) fica; anda o lado do texto
+# (o da rua), e o texto anda junto. Se a outra vaga já está certa, o fundo é alinhado com ela. As cotas que pegam
+# nas linhas acompanham sozinhas.
+VAGA = r"""
+LARG = float(PARAMS.get("largura") or 2.50) * M
+COMP = float(PARAMS.get("comprimento") or 5.00) * M
+TOL = 0.004 * M
+def retangulos(v):
+    lin = []
+    for e in FilteredElementCollector(doc, v.Id).OfClass(CurveElement).ToElements():
+        try:
+            if "PROJE" not in N(e.LineStyle.Name) or not isinstance(e.GeometryCurve, Line):
+                continue
+        except Exception:
+            continue
+        c = e.GeometryCurve
+        a, b = c.GetEndPoint(0), c.GetEndPoint(1)
+        if abs(a.Y - b.Y) < TOL:
+            lin.append(("h", e, min(a.X, b.X), max(a.X, b.X), a.Y))
+        elif abs(a.X - b.X) < TOL:
+            lin.append(("v", e, min(a.Y, b.Y), max(a.Y, b.Y), a.X))
+    hs = [l for l in lin if l[0] == "h"]
+    vs = [l for l in lin if l[0] == "v"]
+    out = []
+    for i, h1 in enumerate(hs):
+        for h2 in hs[i + 1:]:
+            if abs(h1[2] - h2[2]) > TOL or abs(h1[3] - h2[3]) > TOL or abs(h1[4] - h2[4]) < TOL:
+                continue
+            y0, y1 = sorted([h1[4], h2[4]])
+            lados = [l for l in vs if abs(l[2] - y0) < TOL and abs(l[3] - y1) < TOL and
+                     (abs(l[4] - h1[2]) < TOL or abs(l[4] - h1[3]) < TOL)]
+            if len(lados) == 2:
+                baixo, cima = (h1, h2) if h1[4] < h2[4] else (h2, h1)
+                esq, dir_ = sorted(lados, key=lambda l: l[4])
+                out.append({"x0": h1[2], "x1": h1[3], "y0": y0, "y1": y1, "baixo": baixo[1], "cima": cima[1],
+                            "esq": esq[1], "dir": dir_[1]})
+    return out
+def texto_vaga(v, r):
+    for tn in textos(v):
+        p = tn.Coord
+        if "VAGA" in N(tn.Text) and r["x0"] - 0.3 * M <= p.X <= r["x1"] + 0.3 * M and r["y0"] - 0.3 * M <= p.Y <= r["y1"] + 0.3 * M:
+            return tn
+    return None
+def pos(e, a, b):
+    e.SetGeometryCurve(Line.CreateBound(a, b), True)
+def acertar(v, r, tn, alvo_fundo):
+    z = r["baixo"].GeometryCurve.GetEndPoint(0).Z
+    w, h = r["x1"] - r["x0"], r["y1"] - r["y0"]
+    vertical = h >= w                 # o comprimento corre em Y
+    lc, ll = (h, w) if vertical else (w, h)
+    if abs(lc - COMP) < TOL and abs(ll - LARG) < TOL:
+        return None
+    if abs(ll - LARG) > 0.05 * M:
+        raise Falha(u"a projeção da vaga tem %s de largura (pedido %s) — conferir à mão" % (br(ll / M), br(LARG / M)))
+    if vertical:
+        c = tn.Coord.Y if tn else r["y0"]
+        rua_em_baixo = abs(c - r["y0"]) <= abs(c - r["y1"])
+        fundo = r["y1"] if rua_em_baixo else r["y0"]
+        if alvo_fundo is not None:
+            fundo = alvo_fundo
+        y0, y1 = (fundo - COMP, fundo) if rua_em_baixo else (fundo, fundo + COMP)
+        x0, x1 = r["x0"], r["x1"]
+        d = (y0 - r["y0"]) if rua_em_baixo else (y1 - r["y1"])
+        mov = XYZ(0, d, 0)
+    else:
+        c = tn.Coord.X if tn else r["x0"]
+        rua_na_esq = abs(c - r["x0"]) <= abs(c - r["x1"])
+        fundo = r["x1"] if rua_na_esq else r["x0"]
+        if alvo_fundo is not None:
+            fundo = alvo_fundo
+        x0, x1 = (fundo - COMP, fundo) if rua_na_esq else (fundo, fundo + COMP)
+        y0, y1 = r["y0"], r["y1"]
+        d = (x0 - r["x0"]) if rua_na_esq else (x1 - r["x1"])
+        mov = XYZ(d, 0, 0)
+    pos(r["baixo"], XYZ(x0, y0, z), XYZ(x1, y0, z))
+    pos(r["cima"], XYZ(x0, y1, z), XYZ(x1, y1, z))
+    pos(r["esq"], XYZ(x0, y0, z), XYZ(x0, y1, z))
+    pos(r["dir"], XYZ(x1, y0, z), XYZ(x1, y1, z))
+    if tn is not None and abs(d) > TOL:
+        ElementTransformUtils.MoveElement(doc, tn.Id, mov)
+    return u"%s x %s → %s x %s" % (br(ll / M), br(lc / M), br(LARG / M), br(COMP / M))
+def br(x):
+    return (u"%.2f" % x).replace(u".", u",")
+def fazer():
+    achou = 0
+    for v in vistas_na_folha():
+        if v.ViewType != ViewType.FloorPlan:
+            continue
+        rs = [(r, texto_vaga(v, r)) for r in retangulos(v)]
+        rs = [(r, t) for r, t in rs if t is not None]
+        if not rs:
+            continue
+        achou += len(rs)
+        # fundo de uma vaga que já está certa (para alinhar as outras com ela)
+        certa = None
+        for r, t in rs:
+            w, h = r["x1"] - r["x0"], r["y1"] - r["y0"]
+            if abs(max(w, h) - COMP) < TOL and abs(min(w, h) - LARG) < TOL and h >= w:
+                c = t.Coord.Y
+                certa = r["y1"] if abs(c - r["y0"]) <= abs(c - r["y1"]) else r["y0"]
+        for r, t in rs:
+            feito = acertar(v, r, t, certa)
+            if feito:
+                RES["feito"].append(u"%s: projeção da vaga %s" % (v.Name, feito))
+                RES["mudou"] = True
+            else:
+                RES["feito"].append(u"%s: vaga já tinha %s x %s" % (v.Name, br(LARG / M), br(COMP / M)))
+            if eid(v) not in RES["vistas"]:
+                RES["vistas"].append(eid(v))
+    if not achou:
+        raise Falha(u"não achei a projeção da vaga (retângulo de linhas PROJEÇÃO com o texto VAGA) na planta")
+    return True
+try:
+    transacao(u"Correção prefeitura - projeção da vaga", fazer)
+    RES["status"] = "CONFERIR" if RES["avisos"] else "FEITO"
+    RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+"""
+
+
+# ---- conferência de sobreposição (15/12) ------------------------------------------------------------------------
+# Regra do dono: nada pode ficar por cima de nada na prancha — vista sobre vista, texto sobre texto, cota sobre texto.
+# Roda antes e depois de cada rotina; só o que APARECEU depois conta (o que já estava não é culpa do robô). A vista
+# que a rotina mexeu e passou a sobrepor outra é levada para o lugar livre mais perto; sem lugar, o item sai CONFERIR.
+CONFERE = r"""
+PULA = set([int(BuiltInCategory.OST_Levels), int(BuiltInCategory.OST_Grids), int(BuiltInCategory.OST_CLines),
+            int(BuiltInCategory.OST_Viewers), int(BuiltInCategory.OST_SectionBox), int(BuiltInCategory.OST_VolumeOfInterest),
+            int(BuiltInCategory.OST_Cameras), int(BuiltInCategory.OST_Topography), int(BuiltInCategory.OST_IOSModelGroups)])
+FOLGA = 0.002 * M                    # 2 mm de papel: encostar não é sobrepor
+def ret(pts):
+    return (min(p.X for p in pts), min(p.Y for p in pts), max(p.X for p in pts), max(p.Y for p in pts))
+def junta(a, b):
+    if a is None:
+        return b
+    return (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+def sobre(a, b, f):
+    return a[0] + f < b[2] and b[0] + f < a[2] and a[1] + f < b[3] and b[1] + f < a[3]
+def ocupacao(vp):
+    # o que aparece de verdade na prancha: retângulo total + retângulo de cada elemento (a caixa do Revit costuma
+    # ser bem maior que o desenho e uma vista em L "invade" o retângulo da outra sem encostar em nada)
+    v = doc.GetElement(vp.ViewId)
+    o = vp.GetBoxOutline()
+    caixa_vp = (o.MinimumPoint.X, o.MinimumPoint.Y, o.MaximumPoint.X, o.MaximumPoint.Y)
+    try:
+        tr = v.GetModelToProjectionTransforms()[0].GetModelToProjectionTransform()
+        sh = vp.GetProjectionToSheetTransform()
+        para = lambda p: sh.OfPoint(tr.OfPoint(p))
+        cortar = v.CropBoxActive
+    except Exception:                    # legenda / vista de desenho: centro do desenho = centro da caixa
+        para, cortar = None, False
+    els = []
+    for e in FilteredElementCollector(doc, v.Id).WhereElementIsNotElementType().ToElements():
+        if e.Category is None or iv(e.Category.Id) in PULA:
+            continue
+        b = e.get_BoundingBox(v)
+        if b is not None:
+            els.append((e, b))
+    if para is None:
+        R, U = v.RightDirection, v.UpDirection
+        pu = lambda p: (p.X * R.X + p.Y * R.Y + p.Z * R.Z, p.X * U.X + p.Y * U.Y + p.Z * U.Z)
+        uu, vv = [], []
+        for e, b in els:
+            for q in (b.Min, b.Max):
+                a_, b_ = pu(q)
+                uu.append(a_); vv.append(b_)
+        if not uu:
+            return caixa_vp, [], [], None
+        cu, cv = (min(uu) + max(uu)) / 2, (min(vv) + max(vv)) / 2
+        cx, cy = (caixa_vp[0] + caixa_vp[2]) / 2, (caixa_vp[1] + caixa_vp[3]) / 2
+        esc = float(v.Scale or 1)
+        def para(p):
+            a_, b_ = pu(p)
+            return XYZ(cx + (a_ - cu) / esc, cy + (b_ - cv) / esc, 0)
+    tot, anot, todos = None, [], []
+    for e, b in els:
+        a = ret([para(XYZ(x, y, z)) for x in (b.Min.X, b.Max.X) for y in (b.Min.Y, b.Max.Y) for z in (b.Min.Z, b.Max.Z)])
+        if cortar and not e.ViewSpecific:
+            a = (max(a[0], caixa_vp[0]), max(a[1], caixa_vp[1]), min(a[2], caixa_vp[2]), min(a[3], caixa_vp[3]))
+            if a[0] >= a[2] or a[1] >= a[3]:
+                continue
+        if a[2] - a[0] > 2.0 or a[3] - a[1] > 2.0:
+            continue
+        if isinstance(e, TextNote):
+            a = texto_justo(e, a, v)
+        tot = junta(tot, a)
+        todos.append(a)
+        if isinstance(e, TextNote):
+            anot.append((u"t%d" % eid(e), a))
+        elif isinstance(e, Dimension):
+            try:
+                h = e.DimensionType.get_Parameter(BuiltInParameter.TEXT_SIZE).AsDouble()
+            except Exception:
+                h = 0.0
+            segs = [e] if e.NumberOfSegments == 0 else list(e.Segments)
+            for k, sg in enumerate(segs):
+                try:
+                    c, vs = para(sg.TextPosition), sg.ValueString or u""
+                except Exception:
+                    continue
+                w = max(1, len(vs)) * h * 0.45      # meia largura do número no papel
+                anot.append((u"c%d.%d" % (eid(e), k), (c.X - w, c.Y - h * 0.5, c.X + w, c.Y + h * 0.5)))
+    try:
+        l = vp.GetLabelOutline()
+        rot = (l.MinimumPoint.X, l.MinimumPoint.Y, l.MaximumPoint.X, l.MaximumPoint.Y)
+        if rot[2] - rot[0] <= 0:
+            rot = None
+    except Exception:
+        rot = None
+    if rot:
+        todos.append(rot)
+    return (tot or caixa_vp), anot, todos, rot
+def texto_justo(tn, a, v):
+    # a caixa do texto costuma ser bem mais larga que as letras (texto centralizado numa caixa larga): estima a
+    # largura escrita (letras x altura x fator de largura) e encosta pelo alinhamento do texto
+    try:
+        tt = tn.TextNoteType
+        h = tt.get_Parameter(BuiltInParameter.TEXT_SIZE).AsDouble()
+        fw = tt.get_Parameter(BuiltInParameter.TEXT_WIDTH_SCALE).AsDouble() or 1.0
+        ls = (tn.Text or u" ").replace(u"\x0b", u"\r").rstrip(u"\r ").split(u"\r") or [u" "]
+        n = max(len(x) for x in ls)
+        w, hh = n * h * 0.75 * fw, len(ls) * h * 1.45
+        bd, R = tn.BaseDirection, v.RightDirection
+        if bd.X * R.X + bd.Y * R.Y + bd.Z * R.Z < 0.99:
+            return a                     # texto girado: fica a caixa
+        if hh < a[3] - a[1]:             # caixa mais alta que as linhas: encosta pelo alinhamento vertical
+            va = tn.VerticalAlignment
+            if va == VerticalTextAlignment.Bottom:
+                a = (a[0], a[1], a[2], a[1] + hh)
+            elif va == VerticalTextAlignment.Middle:
+                m = (a[1] + a[3]) / 2
+                a = (a[0], m - hh / 2, a[2], m + hh / 2)
+            else:
+                a = (a[0], a[3] - hh, a[2], a[3])
+        if w >= a[2] - a[0]:
+            return a
+        al = tn.HorizontalAlignment
+        if al == HorizontalTextAlignment.Left:
+            return (a[0], a[1], a[0] + w, a[3])
+        if al == HorizontalTextAlignment.Right:
+            return (a[2] - w, a[1], a[2], a[3])
+        c = (a[0] + a[2]) / 2
+        return (c - w / 2, a[1], c + w / 2, a[3])
+    except Exception:
+        return a
+def encosta(A, B):
+    # alguma peça de A em cima de alguma peça de B (só olha as que estão na área comum)
+    if not sobre(junta(A["box"], A["rot"]) if A["rot"] else A["box"], junta(B["box"], B["rot"]) if B["rot"] else B["box"], FOLGA):
+        return False
+    for a in A["pecas"]:
+        for b in B["pecas"]:
+            if sobre(a, b, FOLGA):
+                return True
+    return False
+def obstaculos_carimbo():
+    # pontos das linhas do carimbo/moldura (o lugar livre não pode ter nenhum dentro). A folha não devolve a
+    # geometria do carimbo; abre a família em memória (sem salvar) e leva as linhas para a folha.
+    pts = []
+    for tb in FilteredElementCollector(doc, FOLHA.Id).OfCategory(BuiltInCategory.OST_TitleBlocks).ToElements():
+        T = tb.GetTransform()
+        fd = doc.EditFamily(tb.Symbol.Family)
+        try:
+            for e in FilteredElementCollector(fd).WhereElementIsNotElementType().ToElements():
+                if isinstance(e, CurveElement):
+                    c = e.GeometryCurve
+                    for q in (c.GetEndPoint(0), c.GetEndPoint(1), c.Evaluate(0.5, True)):
+                        pts.append(T.OfPoint(q))
+                elif isinstance(e, (TextNote, FilledRegion, FamilyInstance)) or (e.Category is not None and
+                        iv(e.Category.Id) == int(BuiltInCategory.OST_GenericAnnotation)):
+                    b = e.get_BoundingBox(None)
+                    if b is not None:
+                        for x in (b.Min.X, (b.Min.X + b.Max.X) / 2, b.Max.X):
+                            for y in (b.Min.Y, (b.Min.Y + b.Max.Y) / 2, b.Max.Y):
+                                pts.append(T.OfPoint(XYZ(x, y, 0)))
+        finally:
+            fd.Close(False)
+    return pts
+def conferir():
+    vps, tabelas, anot = {}, [], []
+    for vpid in FOLHA.GetAllViewports():
+        vp = doc.GetElement(vpid)
+        tot, an, pecas, rot = ocupacao(vp)
+        vps[eid(vp)] = {"vista": iv(vp.ViewId), "nome": doc.GetElement(vp.ViewId).Name, "box": tot, "rot": rot,
+                        "pecas": pecas}
+        anot.extend(an)
+    for t in FilteredElementCollector(doc, FOLHA.Id).OfClass(ScheduleSheetInstance).ToElements():
+        b = t.get_BoundingBox(FOLHA)
+        if b is not None and not t.IsTitleblockRevisionSchedule:
+            tabelas.append((u"tabela %s" % t.Name, (b.Min.X, b.Min.Y, b.Max.X, b.Max.Y)))
+    pares = []
+    ks = sorted(vps.keys())
+    for i, a in enumerate(ks):
+        A = vps[a]
+        for b in ks[i + 1:]:
+            B = vps[b]
+            if encosta(A, B):
+                pares.append(u"vista '%s' x vista '%s'" % (A["nome"], B["nome"]))
+        for nm, bx in tabelas:
+            if any(sobre(pc, bx, FOLGA) for pc in A["pecas"]):
+                pares.append(u"vista '%s' x %s" % (A["nome"], nm))
+    txt = []
+    for i in range(len(anot)):
+        for j in range(i + 1, len(anot)):
+            ia, a = anot[i]
+            ib, b = anot[j]
+            if ia[0] == "c" and ib[0] == "c" and ia.split(".")[0] == ib.split(".")[0]:
+                continue                         # números da mesma cota corrida
+            if sobre(a, b, 0.0003 * M):
+                txt.append(u"%s x %s" % (ia, ib) if ia < ib else u"%s x %s" % (ib, ia))
+    return vps, sorted(pares), sorted(txt)
+def mover(vpid, vps, pts):
+    # leva a vista para o lugar livre mais perto (sem outras vistas, tabelas, títulos nem o carimbo)
+    vp = doc.GetElement(ElementId(int(vpid)))
+    me = vps[vpid]["box"]
+    outros = [x["box"] for k, x in vps.items() if k != vpid] + [x["rot"] for k, x in vps.items() if k != vpid and x["rot"]]
+    for t in FilteredElementCollector(doc, FOLHA.Id).OfClass(ScheduleSheetInstance).ToElements():
+        b = t.get_BoundingBox(FOLHA)
+        if b is not None and not t.IsTitleblockRevisionSchedule:
+            outros.append((b.Min.X, b.Min.Y, b.Max.X, b.Max.Y))
+    if not pts:
+        return None
+    borda = None                     # a folha (o carimbo), não a família inteira (ela tem coisa fora da folha)
+    for tb in FilteredElementCollector(doc, FOLHA.Id).OfCategory(BuiltInCategory.OST_TitleBlocks).ToElements():
+        b = tb.get_BoundingBox(FOLHA)
+        if b is not None:
+            borda = junta(borda, (b.Min.X, b.Min.Y, b.Max.X, b.Max.Y))
+    if borda is None:
+        return None
+    pts = [p for p in pts if borda[0] <= p.X <= borda[2] and borda[1] <= p.Y <= borda[3]]
+    w, h = me[2] - me[0], me[3] - me[1]
+    l = vps[vpid]["rot"]
+    ex = (me[0] - min(me[0], l[0]), me[1] - min(me[1], l[1]), max(me[2], l[2]) - me[2], max(me[3], l[3]) - me[3]) if l else (0, 0, 0, 0)
+    passo, mg = 0.005 * M, 0.012 * M
+    cands = []
+    x = borda[0] + mg + ex[0]
+    while x + w + ex[2] < borda[2] - mg:
+        y = borda[1] + mg + ex[1]
+        while y + h + ex[3] < borda[3] - mg:
+            cands.append(((x - me[0]) ** 2 + (y - me[1]) ** 2, x, y))
+            y += passo
+        x += passo
+    cands.sort()
+    melhor = None
+    for d, x, y in cands:                # do mais perto para o mais longe; o primeiro livre serve
+        r = (x - ex[0] - FOLGA, y - ex[1] - FOLGA, x + w + ex[2] + FOLGA, y + h + ex[3] + FOLGA)
+        if any(sobre(r, o, 0) for o in outros):
+            continue
+        if any(r[0] < p.X < r[2] and r[1] < p.Y < r[3] for p in pts):
+            continue
+        melhor = (d, x - me[0], y - me[1])
+        break
+    if melhor is None:
+        return None
+    c = vp.GetBoxCenter()
+    vp.SetBoxCenter(XYZ(c.X + melhor[1], c.Y + melhor[2], c.Z))
+    return (melhor[1] / M * 1000, melhor[2] / M * 1000)
+def rodar_conferencia():
+    vps, pares, txt = conferir()
+    antes = PARAMS.get("antes")
+    if antes is None:
+        RES.update(status="FEITO", pares=pares, txt=txt)
+        return
+    novos = [p for p in pares if p not in antes["pares"]]
+    movidas = []
+    if novos:
+        mexidas = [k for k, x in vps.items() if x["vista"] in PARAMS.get("vistas", []) and
+                   any((u"'%s'" % x["nome"]) in p for p in novos)]
+        pts = obstaculos_carimbo() if mexidas else []
+        def fz():
+            for k in mexidas:
+                r = mover(k, vps, pts)
+                if r:
+                    movidas.append(u"vista '%s' estava por cima de outra: levei %.0f mm para o lado e %.0f mm para cima/baixo, para um lugar livre" % (vps[k]["nome"], r[0], r[1]))
+        if mexidas:
+            transacao(u"Correção prefeitura - tirar sobreposição", fz)
+            vps, pares, txt = conferir()
+            novos = [p for p in pares if p not in antes["pares"]]
+    novos_txt = [t for t in txt if t not in antes["txt"]]
+    RES["feito"] = movidas
+    RES["mudou"] = bool(movidas)
+    RES["avisos"] = [u"ficou sobreposto na prancha: " + p for p in novos] + \
+                    ([u"%d texto(s)/cota(s) ficaram um por cima do outro (%s)" % (len(novos_txt), u", ".join(novos_txt[:6]))] if novos_txt else [])
+    RES["status"] = "CONFERIR" if RES["avisos"] else "FEITO"
+try:
+    rodar_conferencia()
+except Exception as e:
+    RES["status"] = "FALHOU"
+    RES["motivo"] = u"conferência de sobreposição parou: %s" % e
+fim()
+"""
 
 
 CODIGO = {"caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "trocar_texto": TEXTO, "data_prancha": DATA, "seta_inclinacao_calcada": SETA,
           "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA, "representante_legal_carimbo": CARIMBO,
           "piso_tatil_centro": PISO, "fachada_lateral_aprovacao": FACHADA,
-          "texto_corte_cobertura": COBERTURA}
+          "texto_corte_cobertura": COBERTURA, "vaga_projecao": VAGA, "_conferir_folha": CONFERE}
 
 
 def montar(rotina: str, params: dict) -> str:
@@ -1966,14 +2454,25 @@ def rodar(revit, rotina: str, params: dict, folha: int, pedido: str = "", saida:
         p["hoje"] = {"dmy": h.strftime("%d/%m/%Y"), "dmy2": h.strftime("%d/%m/%y"), "my": h.strftime("%m/%Y"),
                      "mes": "%s/%d" % (meses[h.month - 1], h.year)}
     p["folha"] = int(folha)
+    antes = _conferir(revit, folha)
     r = revit.chamar("exec", {"codigo": montar(rotina, p)})
     res = ler_res(r)
+    if antes is not None and res.get("mudou") and res.get("status") in ("FEITO", "CONFERIR"):
+        dep = _conferir(revit, folha, antes, res.get("vistas") or [])
+        if dep is None:
+            res.setdefault("avisos", []).append("não consegui conferir se algo ficou sobreposto na prancha — olhar o PDF")
+        else:
+            res["feito"] = (res.get("feito") or []) + (dep.get("feito") or [])
+            res["avisos"] = (res.get("avisos") or []) + (dep.get("avisos") or [])
+        if res["avisos"] and res.get("status") == "FEITO":
+            res["status"] = "CONFERIR"
     item = {"pedido": pedido, "rotina": rotina, "status": res.get("status") or "FALHOU",
             "feito": "; ".join(res.get("feito") or [])[:1500], "motivo": str(res.get("motivo") or "")[:600],
             "avisos": res.get("avisos") or [], "mudou": bool(res.get("mudou")), "imagens": [],
             "diag": res.get("diag") or []}
-    if item["avisos"]:
-        item["motivo"] = (item["motivo"] + " · " if item["motivo"] else "") + " · ".join(item["avisos"])[:600]
+    extra = [a for a in item["avisos"] if a not in item["motivo"]]
+    if extra:
+        item["motivo"] = ((item["motivo"] + " · " if item["motivo"] else "") + " · ".join(extra))[:600]
     for vid in res.get("vistas") or []:
         if not saida:
             break
@@ -1983,6 +2482,22 @@ def rodar(revit, rotina: str, params: dict, folha: int, pedido: str = "", saida:
             arq.write_bytes(base64.b64decode(img["png"]))
             item["imagens"].append(str(arq))
     return item
+
+
+def _conferir(revit, folha: int, antes: dict | None = None, vistas: list | None = None) -> dict | None:
+    """Conferência de sobreposição na prancha (CONFERE). Sem 'antes': fotografa o que já está sobreposto. Com 'antes':
+    devolve {feito, avisos} só do que apareceu depois. None quando não deu para conferir."""
+    p = {"folha": int(folha)}
+    if antes is not None:
+        p.update(antes={"pares": antes.get("pares") or [], "txt": antes.get("txt") or []},
+                 vistas=[int(x) for x in vistas or []])
+    try:
+        r = ler_res(revit.chamar("exec", {"codigo": montar("_conferir_folha", p)}))
+    except Exception:
+        return None
+    if r.get("status") not in ("FEITO", "CONFERIR"):
+        return None
+    return r
 
 
 def representante_da_obra(obra_id: str, cfg: dict, urlopen=None) -> dict:
@@ -1995,11 +2510,14 @@ def representante_da_obra(obra_id: str, cfg: dict, urlopen=None) -> dict:
         return {"erro": "sem a obra do pedido ou sem a chave do Notion no servidor"}
     tok = pathlib.Path(tok_arq).read_text(encoding="utf-8").strip()
 
-    def get(pid):
-        req = urllib.request.Request("https://api.notion.com/v1/pages/" + pid, headers={
+    def ler(caminho):
+        req = urllib.request.Request("https://api.notion.com/v1/" + caminho, headers={
             "Authorization": "Bearer " + tok, "Notion-Version": "2022-06-28"})
         with urlopen(req, timeout=60) as r:
-            return json.loads(r.read().decode("utf-8")).get("properties") or {}
+            return json.loads(r.read().decode("utf-8"))
+
+    def get(pid):
+        return ler("pages/" + pid).get("properties") or {}
 
     def txt(pp):
         if not pp:
@@ -2008,12 +2526,71 @@ def representante_da_obra(obra_id: str, cfg: dict, urlopen=None) -> dict:
         if pp.get("type") in ("title", "rich_text"):
             return "".join(x.get("plain_text", "") for x in v).strip()
         return ""
-    obra = get(obra_id)
-    rel = (obra.get("PROPRIETÁRIO (CADASTRO)") or {}).get("relation") or []
-    if not rel:
+    def valor(pp):                                 # texto de title/rich_text/select/fórmula/rollup
+        if not pp:
+            return ""
+        t = pp.get("type")
+        if t in ("title", "rich_text"):
+            return txt(pp)
+        if t == "select":
+            return ((pp.get("select") or {}).get("name") or "").strip()
+        if t == "formula":
+            return str((pp.get("formula") or {}).get("string") or "").strip()
+        if t == "rollup":
+            arr = (pp.get("rollup") or {}).get("array") or []
+            return " ".join(valor(x) for x in arr).strip()
+        return ""
+
+    def nome_norm(s):                              # o opNome da aba Obras: sem acento, sem LTDA/ME/EPP/EIRELI/SA
+        s = unicodedata.normalize("NFD", str(s or "")).encode("ascii", "ignore").decode().upper()
+        s = re.sub(r"[.,]", " ", s)
+        return " ".join(w for w in s.split() if w not in ("LTDA", "ME", "EPP", "EIRELI", "SA", "S/A"))
+
+    def post(caminho, corpo):
+        req = urllib.request.Request("https://api.notion.com/v1/" + caminho, data=json.dumps(corpo).encode("utf-8"),
+                                     method="POST", headers={"Authorization": "Bearer " + tok, "Notion-Version": "2022-06-28",
+                                                             "Content-Type": "application/json"})
+        with urlopen(req, timeout=60) as r:
+            return json.loads(r.read().decode("utf-8"))
+
+    def do_cadastro(cad):
+        return {"nome": txt(cad.get("REPRESENTANTE NOME")), "cpf": txt(cad.get("REPRESENTANTE CPF"))}
+
+    pag = ler("pages/" + obra_id)
+    obra = pag.get("properties") or {}
+    pr = obra.get("PROPRIETÁRIO (CADASTRO)") or {}
+    rel = pr.get("relation") or []
+    if rel:
+        return do_cadastro(get(rel[0]["id"]))
+    # 15/12 (como a aba Obras): sem a ligação, procura no cadastro pelo nome do proprietário da obra
+    dono = valor(obra.get("Proprietário") or obra.get("PROPRIETÁRIO"))
+    db = ""
+    if not dono:
+        return {"erro": "a obra não está ligada a um proprietário do cadastro e não tem o nome do proprietário"}
+    try:                                           # a base do cadastro é a que a coluna da obra aponta
+        base_obras = (pag.get("parent") or {}).get("database_id") or ""
+        col = (ler("databases/" + base_obras).get("properties") or {}).get("PROPRIETÁRIO (CADASTRO)") or {}
+        db = (col.get("relation") or {}).get("database_id") or ""
+    except Exception:
+        db = ""
+    if not db:
         return {"erro": "a obra não está ligada a um proprietário do cadastro (PROPRIETÁRIO (CADASTRO))"}
-    cad = get(rel[0]["id"])
-    return {"nome": txt(cad.get("REPRESENTANTE NOME")), "cpf": txt(cad.get("REPRESENTANTE CPF"))}
+    alvo = nome_norm(dono)
+    palavra = (alvo.split() or [""])[0]
+    achados = []
+    try:
+        res = post("databases/%s/query" % db, {"page_size": 100, "filter": {"property": "title", "title": {"contains": palavra}}}
+                   if palavra else {"page_size": 100})
+        for pg in res.get("results") or []:
+            props = pg.get("properties") or {}
+            tit = next((valor(v) for v in props.values() if v.get("type") == "title"), "")
+            if nome_norm(tit) == alvo:
+                achados.append(props)
+    except Exception as e:
+        return {"erro": "não consegui procurar o proprietário no cadastro (%s)" % type(e).__name__}
+    if len(achados) != 1:
+        return {"erro": "proprietário '%s' %s no cadastro" % (dono[:60], "não encontrado" if not achados else "aparece mais de uma vez")}
+    return do_cadastro(achados[0])
 
 
 # --------------------------------------------------------------------------------------------- plano da IA
