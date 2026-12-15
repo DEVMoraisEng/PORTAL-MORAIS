@@ -221,6 +221,8 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "obraAtvTexto", "obraAtvAnexo", "obraAtvArquivos", "obraAtvTirar", "atvDetalhe", "atvObsProjeto",
         # 15/12: obraLigacoes (0065), a chave já estava em novo e a tela não mandava
         "obraLigacoes",
+        # 15/12: Visualizador 3D (PORTAL-API 0085); modelo3dParte fica no Apps Script
+        "modelo3d", "modelo3dInfo", "modelo3dLayout", "modelo3dExcluir", "modelo3dSo", "modelo3dFontes",
         # Ligações: dados protegidos do banco (PORTAL-API 0056)
         "ligSensiveis", "ligVendasSensiveis",
         # Reserva dos Ipês pelo emulador do Apps Script (PORTAL-API 0060)
