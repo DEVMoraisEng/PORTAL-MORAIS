@@ -46,6 +46,29 @@ def test_depois_do_contrato_segue_as_colunas_da_planilha():
     assert etapa(v) is None
 
 
+def tempo(passagens, etapa_, agora="2026-12-18T15:00:00Z", proc=None):
+    js = ("const E=require(%s),a=%s;console.log(JSON.stringify([E.naEtapa(a[0],a[1],a[2],Date.parse(a[3])),E.passou(a[0],'formulario',Date.parse(a[3]))]))"
+          % (json.dumps(str(RAIZ / "venda/esteira.js")), json.dumps([passagens, etapa_, proc, agora])))
+    return json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+
+
+def test_dia_que_entrou_e_tempo_na_etapa():
+    """Pedido do Morais (15/12/2026): o card mostra o dia em que a casa entrou na etapa e há quanto tempo está nela."""
+    f = ["formulario", "2026-12-15T13:00:00Z", True, "2026-12-15T13:02:00Z", "2026-12-16T14:00:00Z"]
+    c = ["contrato", "2026-12-16T14:00:00Z", True, "2026-12-16T14:02:00Z", None]
+    na, antes = tempo([f, c], "contrato")
+    assert (na["data"], na["tempo"]) == ("em 16/12", "há 2 dias") and antes == "15/12 a 16/12, 1 dia"
+    assert tempo([c], "contrato", "2026-12-16T19:30:00Z")[0]["tempo"] == "há 5 h"
+    # venda anterior ao registro: aproximada, ou só se sabe que já estava lá
+    assert tempo([["conformidade", "2026-12-11T15:00:00Z", False, "2026-12-15T23:00:00Z", None]], "conformidade")[0]["data"] == "em 11/12 (aprox.)"
+    na = tempo([["banco", None, False, "2026-12-15T23:00:00Z", None]], "banco")[0]
+    assert (na["data"], na["tempo"]) == ("antes de 15/12", "há mais de 3 dias")
+    # mudou agora e o servidor ainda não registrou; virada do dia em Brasília; outro ano
+    assert tempo([c], "assinatura")[0]["tempo"] == "há menos de 1 h"
+    assert tempo([["banco", "2026-12-16T01:00:00Z", True, "", None]], "banco")[0]["data"] == "em 15/12"
+    assert tempo([["banco", "2026-12-16T01:00:00Z", True, "", None]], "banco", "2027-01-02T15:00:00Z")[0]["data"] == "em 15/12/2026"
+
+
 def test_abas_e_travas_ligadas_na_tela():
     html = (RAIZ / "vendas.html").read_text(encoding="utf-8")
     assert '"Secretaria de Vendas":  ["atividades","esteira"' in html and '"Gestor de Vendas":      ["vendidas","esteira"' in html

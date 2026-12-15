@@ -45,12 +45,39 @@
     var e = !sim(v, "PROCESSO CONFORME") ? "conformidade" : !sim(v, "ASSINOU E ARMAZENOU CONTRATO DO BANCO") ? "banco" : !sim(v, "FICOU PRONTO O REGISTRO") ? "registro" : "entrega";
     return { etapa: e, pendencias: PENDENCIAS[e].filter(function (x) { var c = lerCol(v, x[0]); return c.tem && norm(c.v) !== "SIM"; }).map(function (x) { return x[1]; }) };
   }
+  /* Desde quando está na etapa (pedido do Morais, 15/12): o servidor registra cada passagem [etapa, desde, exata, visto, saiu].
+     exata = false: data aproximada (venda anterior ao registro); desde nula: já estava na etapa quando o registro começou. */
+  var DIA = 864e5, diaSP = function (ms) { return Math.floor((ms - 108e5) / DIA); };          // Brasília = UTC-3
+  function dm(ms, agora) { var i = new Date(ms - 108e5).toISOString(); return i.slice(8, 10) + "/" + i.slice(5, 7) + (i.slice(0, 4) !== new Date(agora - 108e5).toISOString().slice(0, 4) ? "/" + i.slice(0, 4) : ""); }
+  function duracao(ini, fim) {
+    var d = diaSP(fim) - diaSP(ini), h = Math.floor((fim - ini) / 36e5);
+    return h < 1 ? "menos de 1 h" : h < 24 ? h + " h" : Math.max(d, 1) + (d > 1 ? " dias" : " dia");
+  }
+  function naEtapa(passagens, etapa, proc, agora) {
+    var l = passagens || [], u = l[l.length - 1], ini;
+    if (u && !u[4] && u[0] === etapa) {
+      if (!u[1]) { var v = Date.parse(u[3]), n = diaSP(agora) - diaSP(v); return { data: "antes de " + dm(v, agora), tempo: n > 0 ? "há mais de " + n + (n > 1 ? " dias" : " dia") : "", dias: n }; }
+      ini = Date.parse(u[1]);
+      if (!u[2]) { var k = diaSP(agora) - diaSP(ini); return { data: "em " + dm(ini, agora) + " (aprox.)", tempo: k > 0 ? "há " + k + (k > 1 ? " dias" : " dia") : "hoje", dias: k }; }
+    } else {                                                  // acabou de mudar: o servidor registra em até 5 min
+      ini = proc && Date.parse(etapa === "formulario" ? proc.iniciadoEm : etapa === "contrato" ? proc.finalizadoEm : "");
+      if (!ini) ini = agora;
+    }
+    ini = Math.min(ini, agora);
+    return { data: "em " + dm(ini, agora), tempo: "há " + duracao(ini, agora), dias: diaSP(agora) - diaSP(ini) };
+  }
+  function passou(passagens, etapa, agora) {                   // etapa já vencida: "15/12 a 18/12, 3 dias"
+    var l = (passagens || []).filter(function (x) { return x[0] === etapa && x[4]; }), u = l[l.length - 1];
+    if (!u) return "";
+    var f = Date.parse(u[4]), i = u[1] ? Date.parse(u[1]) : 0;
+    return i ? (dm(i, agora) === dm(f, agora) ? dm(f, agora) : dm(i, agora) + " a " + dm(f, agora)) + ", " + duracao(i, f) : "até " + dm(f, agora);
+  }
   var AUTOMATICAS = ["CLIENTES", "CPF", "Nº WHATSAPP", "EMAIL", "DATA DA VENDA"].map(norm);
-  var api = { ETAPAS: ETAPAS, etapaDe: etapaDe, AUTOMATICAS: AUTOMATICAS };
+  var api = { ETAPAS: ETAPAS, etapaDe: etapaDe, naEtapa: naEtapa, passou: passou, AUTOMATICAS: AUTOMATICAS };
   if (typeof module !== "undefined" && module.exports) { module.exports = api; return; }
 
   // ---------- servidor ----------
-  var ATIVA = false, MAPA = {}, TOKEN = function () { var s = typeof S !== "undefined" ? S : null; return s && s.token; };
+  var ATIVA = false, MAPA = {}, PASSAGENS = {}, TOKEN = function () { var s = typeof S !== "undefined" ? S : null; return s && s.token; };
   async function pedir(acao, corpo) {
     try {
       var r = await fetch("/api/esteira/" + acao, { method: corpo ? "POST" : "GET", headers: Object.assign({ "X-Sessao": TOKEN() || "" }, corpo ? { "Content-Type": "application/json" } : {}),
@@ -63,7 +90,7 @@
     if (!TOKEN()) return;
     var r = await pedir("lista");
     if (!r || !r.ok) return;                                  // desligada ou sem rede: fica como estava
-    MAPA = {}; r.processos.forEach(function (p) { MAPA[semT(p.pageId)] = p; });
+    PASSAGENS = r.etapas || {}; MAPA = {}; r.processos.forEach(function (p) { MAPA[semT(p.pageId)] = p; });
     var nova = !ATIVA; ATIVA = true;
     repintar(nova);
   }
@@ -228,7 +255,7 @@
       if (!e) return;
       var nome = nomeCasa(rec); if (b && norm(nome + " " + (getV(rec.valores, "SETOR") || "") + " " + (getV(rec.valores, "CORRETOR") || "")).indexOf(b) < 0) return;
       var sit = !p || p.situacao !== "ABERTO" ? corSituacao(rec.valores) : "", dv = getV(rec.valores, "DATA DA VENDA");
-      out[e.etapa].push({ id: rec.id, nome: nome, p: p, pend: e.pendencias, atrasado: !!(p && p.atrasado) || (sit === "sit2" || sit === "sit3") && e.etapa !== "formulario", sit: sit,
+      out[e.etapa].push({ id: rec.id, na: naEtapa(PASSAGENS[semT(rec.id)], e.etapa, p, Date.now()), nome: nome, p: p, pend: e.pendencias, atrasado: !!(p && p.atrasado) || (sit === "sit2" || sit === "sit3") && e.etapa !== "formulario", sit: sit,
         dias: dv ? Math.max(0, Math.floor((Date.now() - Date.parse(String(dv).slice(0, 10) + "T12:00:00Z")) / 864e5)) : null });
     });
     Object.keys(out).forEach(function (k) { out[k].sort(function (a, c) { return (c.atrasado - a.atrasado) || ((c.dias || 0) - (a.dias || 0)); }); });
@@ -250,7 +277,7 @@
       return '<section class="es-col"><header><div><div class="t">' + esc(et[1]) + '</div><div class="q">' + esc(et[2]) + '</div></div><span class="n' + (a ? " atr" : "") + '" title="' + (a ? a + " em atraso" : "") + '">' + l.length + '</span></header><div class="es-lista">' +
         (l.length ? l.map(function (k) {
           var t = textoPrazo(k.p);
-          return '<button type="button" class="es-cart' + (k.atrasado ? " atr" : "") + '" data-id="' + esc(k.id) + '"><div class="e">' + esc(k.nome) + '</div><div class="p">' + (k.pend.length ? esc(k.pend[0]) + (k.pend.length > 1 ? " e mais " + (k.pend.length - 1) : "") : "Nada pendente") + '</div><div class="d">' +
+          return '<button type="button" class="es-cart' + (k.atrasado ? " atr" : "") + '" data-id="' + esc(k.id) + '"><div class="e">' + esc(k.nome) + '</div><div class="p">' + (k.pend.length ? esc(k.pend[0]) + (k.pend.length > 1 ? " e mais " + (k.pend.length - 1) : "") : "Nada pendente") + '</div><div class="p et">Entrou ' + esc(k.na.data) + (k.na.tempo ? " · <b>" + esc(k.na.tempo) + "</b> nesta etapa" : "") + '</div><div class="d">' +
             (t ? '<span class="es-tag ' + (k.atrasado ? "atr" : "am") + '">' + esc(t) + "</span>" : "") + (k.dias != null ? '<span class="es-tag ' + (k.sit === "sit3" || k.sit === "sit2" ? "atr" : k.sit === "sit1" ? "am" : "") + '">' + (k.dias === 0 ? "vendida hoje" : "vendida há " + k.dias + (k.dias === 1 ? " dia" : " dias")) + "</span>" : "") +
             (k.p && k.p.devolvido && k.p.situacao === "ABERTO" ? '<span class="es-tag am">Devolvida</span>' : "") + "</div></button>"; }).join("") : '<div class="es-vazio">Nenhuma casa nesta etapa</div>') + "</div></section>";
     }).join("");
@@ -262,15 +289,16 @@
     var e = etapaDe({ valores: rec.valores, cliente: temCliente(rec), processo: p, geradoPorFora: (Array.isArray(cg) && cg.length > 0) || !!(ks && rec.sens[ks]) }) || { etapa: "", pendencias: [] };
     var i = ETAPAS.findIndex(function (x) { return x[0] === e.etapa; }), sit = p && p.situacao === "ABERTO" ? "" : corSituacao(rec.valores);
     var atraso = p && p.atrasado ? "O formulário passou das 24 horas." : sit === "sit3" ? "Mais de 45 dias e ainda não recebeu do banco." : sit === "sit2" ? "Tempo corrido maior que 45 dias." : sit === "sit1" ? "Tempo corrido maior que 20 dias." : "";
+    var pas = PASSAGENS[semT(pageId)], na = i >= 0 ? naEtapa(pas, e.etapa, p, Date.now()) : null;
     var val = function (n, data) { var v = getV(rec.valores, n); if (v == null || v === "") return ""; return data ? String(v).slice(0, 10).split("-").reverse().join("/") : v; };
     var din = function (n) { var v = getV(rec.valores, n); return v ? "R$ " + F.brl(v) : ""; };
     var linhas = [["Data da venda", val("DATA DA VENDA", true)], ["Valor do contrato", din("VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)")], ["Valor financiado", din("VALOR FINANCIADO")], ["Corretor", val("CORRETOR")], ["Imobiliária", val("IMOBILIÁRIA")], ["Correspondente", val("CORRESPONDENTE")], ["Banco", val("BANCO")], ["Setor", val("SETOR")]].filter(function (x) { return x[1]; });
     var gestor = SETOR_ATUAL === "Gestor de Vendas";
     var corpo = janela({ titulo: nomeCasa(rec), sub: i >= 0 ? "Etapa " + (i + 1) + " de " + ETAPAS.length + ": " + ETAPAS[i][1] : "Venda",
       corpo: (atraso ? '<div class="es-obs" style="margin:0"><b>Em atraso:</b> ' + esc(atraso) + "</div>" : "") +
-        '<section class="es-bloco es-falta' + (e.pendencias.length ? "" : " pronto") + '"><h3>' + (e.pendencias.length ? "O que falta nesta etapa" : "Nada pendente nesta etapa") + "</h3>" + (i >= 0 ? "Com " + esc(ETAPAS[i][2]) + (textoPrazo(p) ? ". " + esc(textoPrazo(p)) : "") + "." : "") + (e.pendencias.length ? "<ul>" + e.pendencias.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") + "</section>" +
+        '<section class="es-bloco es-falta' + (e.pendencias.length ? "" : " pronto") + '"><h3>' + (e.pendencias.length ? "O que falta nesta etapa" : "Nada pendente nesta etapa") + "</h3>" + (i >= 0 ? "Com " + esc(ETAPAS[i][2]) + (textoPrazo(p) ? ". " + esc(textoPrazo(p)) : "") + "." : "") + (na ? "<br>Entrou " + esc(na.data) + (na.tempo ? ", <b>" + esc(na.tempo) + "</b> nesta etapa" : "") + "." : "") + (e.pendencias.length ? "<ul>" + e.pendencias.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") + "</section>" +
         '<div id="es-cart-docs"></div>' + (linhas.length ? '<section class="es-bloco"><h3>Dados da venda</h3><div class="es-dados" style="margin-top:10px">' + linhas.map(function (x) { return "<div><small>" + esc(x[0]) + "</small><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div></section>" : "") +
-        '<section class="es-bloco"><h3>Esteira</h3><div class="es-passos" style="margin-top:8px">' + ETAPAS.map(function (x, n) { return '<div class="' + (n < i ? "ok" : n === i ? "agora" : "dep") + '"><span>' + (n < i ? "✓" : n === i ? "➜" : "○") + "</span><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div></section>",
+        '<section class="es-bloco"><h3>Esteira</h3><div class="es-passos" style="margin-top:8px">' + ETAPAS.map(function (x, n) { return '<div class="' + (n < i ? "ok" : n === i ? "agora" : "dep") + '"><span>' + (n < i ? "✓" : n === i ? "➜" : "○") + "</span><span>" + esc(x[1]) + (n === i && na ? "<small>entrou " + esc(na.data) + (na.tempo ? ", " + esc(na.tempo) : "") + "</small>" : n < i && passou(pas, x[0], Date.now()) ? "<small>" + esc(passou(pas, x[0], Date.now())) + "</small>" : "") + "</span></div>"; }).join("") + "</div></section>",
       pe: (p && p.situacao === "ABERTO" ? '<button type="button" class="es-bt" data-ac="form">Abrir o formulário</button>' : "") +
         (p && p.situacao === "FINALIZADO" && !p.contratoEm && !p.assinadoEm ? '<button type="button" class="es-bt claro" data-ac="devolver">Devolver ao Hudson</button>' : "") +
         '<button type="button" class="es-bt az" data-ac="casa">' + (e.etapa === "contrato" && !gestor ? "Conferir e gerar o contrato" : "Abrir a casa") + "</button>",
