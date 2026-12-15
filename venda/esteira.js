@@ -35,7 +35,7 @@
   function etapaDe(d) {
     var v = d.valores || {}, p = d.processo, arm = norm(lerCol(v, "ARMAZENOU CONTRATO COMPRA").v);
     var guardado = arm === "SIM" || arm === "AGIO" || !!(p && p.assinadoEm);
-    if (p && p.situacao === "ABERTO") return { etapa: "formulario", pendencias: (p.faltas || []).map(function (f) { return (f.quem === "HUDSON" ? "Hudson: " : "Corretor: ") + f.texto; }) };
+    if (p && p.situacao === "ABERTO") return { etapa: "formulario", pendencias: (p.faltas || []).length ? p.faltas.map(function (f) { return (f.quem === "HUDSON" ? "Hudson: " : "Corretor: ") + f.texto; }) : ["Hudson: conferir e finalizar"] };
     if (!p && !d.cliente && !guardado) return null;
     if (sim(v, "ENTREGOU A CASA") || sim(v, "ENTEGOU A CASA")) return null;                    // entregue: saiu da esteira
     if (!guardado) {
