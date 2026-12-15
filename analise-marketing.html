@@ -269,7 +269,7 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
     <span class="logo"><img src="img/logo.png" alt="Morais" onerror="this.parentNode.style.display='none'"></span>
     <div style="min-width:0">
       <div class="htitle">Análise de Marketing</div>
-      <div class="hsub" id="hsub">Campanhas da Meta · redirecionamento de leads</div>
+      <div class="hsub" id="hsub">Campanhas da Meta · redirecionamento de leads · leads Ipês</div>
     </div>
     <div class="hspace"></div>
     <button class="hbtn hide" id="btn-compartilhar" onclick="abrirCompartilhar()" title="Gerar link desta página para alguém de fora">🔗 Compartilhar</button>
@@ -283,14 +283,17 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
   <div class="abas grandes" id="abas-sec" role="tablist">
     <button class="aba" role="tab" id="aba-camp" aria-selected="true" onclick="irPara('camp')">Campanhas</button>
     <button class="aba" role="tab" id="aba-red" aria-selected="false" onclick="irPara('red')">Redirecionamento de leads</button>
+    <button class="aba" role="tab" id="aba-ipes" aria-selected="false" onclick="irPara('ipes')">Leads Ipês</button>
   </div>
   <section id="sec-camp"><div class="carregando">Lendo as planilhas de campanha…</div></section>
   <section id="sec-red" class="hide"><div class="carregando">Lendo os leads…</div></section>
+  <section id="sec-ipes" class="hide"></section>
 </main>
 <footer id="rodape"></footer>
 <div class="tip hide" id="tip" role="tooltip"></div>
 
 <script src="app.js?v=50"></script>
+<script src="leads-ipes.js?v=1"></script>
 <script>
 "use strict";
 /* ===== ANÁLISE DE MARKETING (24/11/26) =======================================
@@ -311,7 +314,8 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
  * Servidor: apps-script/MarketingLeads.gs (PORTAL-LEITURA). Acesso:
  * "ANÁLISE DE MARKETING" na coluna ACESSOS do LOGINS (ADM/MASTER sempre).
  * ============================================================================ */
-const PAGINA_VERSAO = "v6.8";
+const PAGINA_VERSAO = "v6.9";
+/* v6.9 (15/12/26): aba "Leads Ipês" — painel dos leads da Reserva dos Ipês direto do Supabase (leads-ipes.js) */
 /* v6.8 (09/12/26): ?link=<chave> abre a página SEM LOGIN, só com números (mk11 mkPublico) — link do ADM para terceiro */
 const LINK = (new URLSearchParams(location.search).get("link")||"").replace(/[^a-f0-9]/gi,"");
 const PUB = !!LINK;
@@ -371,11 +375,56 @@ const ST = { sec:"camp", C:null, aba:"__dec", periodo:"tudo", L:null, fEnv:"nao"
 function irPara(s){
   if(PUB) s="camp";
   ST.sec=s;
-  $("#aba-camp").setAttribute("aria-selected", s==="camp"); $("#aba-red").setAttribute("aria-selected", s==="red");
-  $("#sec-camp").classList.toggle("hide", s!=="camp"); $("#sec-red").classList.toggle("hide", s!=="red");
+  ["camp","red","ipes"].forEach(x=>{ $("#aba-"+x).setAttribute("aria-selected", s===x); $("#sec-"+x).classList.toggle("hide", s!==x); });
   try{ history.replaceState(null,"","#"+s); }catch(e){}
   if(s==="red" && !ST.L) carregarLeads();
   if(s==="camp" && !ST.C) carregarCampanhas();
+  if(s==="ipes") abrirIpes();
+}
+
+/* ===================== LEADS IPÊS (15/12/26) =====================
+   Painel dos leads da Reserva dos Ipês, direto do Supabase (sem Apps Script): o mesmo leads-ipes.js do link das
+   imobiliárias. Aqui entra o link da MORAIS (vê todas), colado uma vez por aparelho e guardado só neste aparelho.
+   O código nunca vai no repositório (público). */
+const IPES_CHAVE = "ipes_link_morais";
+let IPES_P = null;
+function abrirIpes(){
+  if(IPES_P) return;
+  const el = $("#sec-ipes");
+  let cod = ""; try{ cod = localStorage.getItem(IPES_CHAVE) || ""; }catch(e){}
+  if(!window.IpesPainel){ el.innerHTML='<div class="aviso erro">Não carregou o painel (leads-ipes.js). Atualize a página.</div>'; return; }
+  if(!cod){ pedirLinkIpes(); return; }
+  const caixa = document.createElement("div");
+  el.innerHTML = ""; el.appendChild(caixa);
+  const rod = document.createElement("div"); rod.style.cssText = "margin-top:16px;text-align:right";
+  rod.innerHTML = '<button class="lnk" type="button" title="Apaga o link guardado neste aparelho">Trocar o link da Morais</button>';
+  rod.querySelector("button").onclick = ()=>{ if(!confirm("Apagar o link da Morais guardado neste aparelho?")) return;
+    try{ localStorage.removeItem(IPES_CHAVE); }catch(e){} if(IPES_P) IPES_P.parar(); IPES_P=null; pedirLinkIpes(); };
+  el.appendChild(rod);
+  IPES_P = IpesPainel.montar(caixa, cod, { toast: m=>toast(m),
+    aoLinkInvalido: ()=>{ try{ localStorage.removeItem(IPES_CHAVE); }catch(e){} IPES_P=null; setTimeout(pedirLinkIpes, 1800); } });
+}
+function pedirLinkIpes(){
+  const el = $("#sec-ipes");
+  el.innerHTML = '<div class="painel" style="max-width:640px"><div class="tit"><span class="cond">Leads Ipês</span></div>'+
+    '<p class="dica" style="margin-bottom:12px">Cole aqui o <b>link da Morais</b> do painel de leads (o que vê todas as imobiliárias). '+
+    'Ele fica guardado só neste aparelho: é pedido uma vez.</p>'+
+    '<form id="ipes-form" style="display:flex;gap:8px;flex-wrap:wrap"><input id="ipes-link" type="text" autocomplete="off" spellcheck="false" '+
+    'placeholder="https://…/leads-ipes.html?c=…" aria-label="Link da Morais" style="flex:1 1 260px;min-width:0;font:inherit;font-size:16px;min-height:44px;'+
+    'border:1px solid var(--border);border-radius:9px;padding:8px 12px;background:var(--sup);color:var(--text)">'+
+    '<button class="btn pri" type="submit">Abrir</button></form><div id="ipes-erro" class="aviso erro hide" style="margin-top:10px"></div></div>';
+  $("#ipes-form").onsubmit = async e=>{
+    e.preventDefault();
+    const er = $("#ipes-erro"), cod = IpesPainel.codigoDe($("#ipes-link").value);
+    er.classList.add("hide");
+    if(!cod){ er.textContent="Não achei o código nesse link. Cole o link inteiro."; er.classList.remove("hide"); return; }
+    try{
+      const d = await IpesPainel.testar(cod);
+      if(!d.imobiliaria.ve_tudo){ er.textContent="Esse é o link da "+d.imobiliaria.nome+". Aqui vai o link da Morais (o que vê todas)."; er.classList.remove("hide"); return; }
+      try{ localStorage.setItem(IPES_CHAVE, cod); }catch(x){}
+      abrirIpes();
+    }catch(x){ er.textContent = x.message; er.classList.remove("hide"); }
+  };
 }
 
 /* ===================== CAMPANHAS ===================== */
@@ -1224,7 +1273,7 @@ async function desfazer(i){
 /* v6.8: modo link (sem login) × compartilhar (ADM/MASTER) */
 if(PUB){ $("#abas-sec").classList.add("hide"); $("#btn-portal").classList.add("hide"); $("#hsub").textContent="Campanhas da Meta · visualização compartilhada"; }
 else if(ehAdmTela()) $("#btn-compartilhar").classList.remove("hide");
-irPara(!PUB && location.hash==="#red"?"red":"camp");
+irPara(!PUB && (location.hash==="#red"||location.hash==="#ipes") ? location.hash.slice(1) : "camp");
 </script>
 <script src="natal.js?v=4" defer></script>
 </body>
