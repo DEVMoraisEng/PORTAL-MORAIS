@@ -26,6 +26,8 @@ TETO = 25 * 1024 * 1024          # limite da Cloudflare por arquivo
 # ao Gmail (simulador dos corretores); arquivo-repetido.js = usado por proposta.html e completar-venda.html do simulador.
 PUBLICO_PORTAL = ("servicos.html", "demandas.html", "natal.js", "manifest.json", "img/logo.png", "img/logo-192.png",
                   "img/logo-512.png", "dist/mapa_vendas.json", "leads-ipes.html", "leads-ipes.js",
+                  # 15/12/2026: formulário do corretor (link assinado de cada venda; sem dado no arquivo)
+                  "venda-corretor.html", "venda/esteira-form.js", "venda/esteira.css",
                   "privacidade.html")
 # Lista fechada do simulador da Reserva dos Ipês (11/12/2026, reserva-dos-ipes.md §4.1): só o que corretor e cliente
 # abrem. Fora de propósito: mapa.html e offline.html (equipe), simulacoes.html e obras.html (cópias quebradas do

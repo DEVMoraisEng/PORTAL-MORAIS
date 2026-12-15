@@ -1173,6 +1173,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 @media(max-width:900px){ .hupd{display:none} }
 
 </style>
+<link rel="stylesheet" href="venda/esteira.css?v=2"><!-- 15/12: esteira da venda -->
 </head>
 <body>
   <header>
@@ -1205,6 +1206,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 
     <!-- HUB -->
     <section id="view-hub">
+      <div id="es-entrada"></div><!-- 15/12: sirene do Hudson antes de escolher a aba (venda/esteira-alerta.js) -->
       <div class="crumb"><a class="btn-voltar" href="index.html">← Voltar para o Dashboard</a></div>
       <div class="sec"><span class="cond">Setores</span></div>
       <div class="setores" id="setores"></div>
@@ -1234,8 +1236,10 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
     <section id="view-setor" style="display:none">
       <div class="crumb"><button class="btn-voltar" onclick="irHub()">← Voltar para Gestão de Vendas</button> <span>/</span> <b id="setor-nome">Setor</b></div>
       <img id="setor-banner" style="display:none;width:100%;max-height:150px;object-fit:cover;border-radius:12px;margin-bottom:16px" alt="">
+      <div id="es-sirene"></div><!-- 15/12: processos de venda fora das 24 h (venda/esteira.js) -->
       <div class="tabs-outer"><div class="tabs">
         <button class="tab on" data-t="atividades" onclick="abaSetor('atividades')">Atividades</button>
+        <button class="tab" data-t="esteira" onclick="abaSetor('esteira')">Esteira de Vendas</button>
         <button class="tab" data-t="alertas" onclick="abaSetor('alertas')">Alertas</button>
         <button class="tab" data-t="atrasados" onclick="abaSetor('atrasados')">Situação do Processo</button>
         <button class="tab" data-t="planilha" onclick="abaSetor('planilha')">Planilha Casas de Rua</button>
@@ -1250,6 +1254,9 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
         <div class="count" id="atv-count" style="margin-bottom:12px"></div>
         <div id="atv-lista"><div class="vazio"><span class="load"></span> Carregando…</div></div>
       </div>
+
+      <!-- ESTEIRA DE VENDAS (15/12/2026): kanban do Hudson e da Juliana (venda/esteira.js) -->
+      <div id="st-esteira" style="display:none"><div id="es-kanban"><div class="vazio">Carregando…</div></div></div>
 
       <div id="st-alertas" style="display:none">
         <div id="al-lista"><div class="vazio">Carregando…</div></div>
@@ -1488,7 +1495,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 
   <div class="toast" id="toast"></div>
 
-<script src="app.js?v=50"></script>
+<script src="app.js?v=51"></script>
 <script src="atv-contadores.js?v=1"></script>
 <script src="venda/painel-casa.js?v=13"></script>
 <script src="venda/FluxoLivre.js?v=32"></script><!-- 29/10: Alterar fluxo -->
@@ -1497,6 +1504,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 <script src="venda-dossie.js?v=117"></script>
 <script src="venda/contrato-vendida.js?v=4"></script>
 <script src="venda/atualizar-venda.js?v=1"></script><!-- 07/11: Atualizar venda pela proposta -->
+<script src="venda/esteira-form.js?v=1"></script><script src="venda/esteira.js?v=2"></script><script src="venda/esteira-alerta.js?v=1" defer></script><!-- 15/12: esteira da venda (botão CASA VENDIDA, formulário, sirene e kanban) -->
 <script src="venda/reserva-prazo-ui.js?v=1"></script><!-- 12/11: faixa "a reserva cai amanhã" -->
 <script>
 /* claro/escuro — a escolha vale só para quem clicou, no navegador dele.
@@ -1563,9 +1571,10 @@ const SETORES_AREA=[
    Chaves: atividades | alertas | atrasados (Situação do Processo) | planilha |
    modelo (Casas Modelo) | semtipo (Casas Liberadas sem Tipo) | estoque (Estoque de Casas). */
 const ABAS_SETOR={
-  "Secretaria de Vendas":  ["atividades","alertas","atrasados","planilha","condominio","modelo"],
+  // 15/12/2026 (dono): "esteira" (kanban) nas abas da Juliana e do Hudson; só aparece com a esteira ligada (abasDoSetor)
+  "Secretaria de Vendas":  ["atividades","esteira","alertas","atrasados","planilha","condominio","modelo"],
   // Gestor de Vendas: sem alerta e sem atividade — a página dele é dado de venda
-  "Gestor de Vendas":      ["vendidas","estoque","planilha","condominio","modelo"],  // vendidas primeiro; 28/10: + condomínio
+  "Gestor de Vendas":      ["vendidas","esteira","estoque","planilha","condominio","modelo"],  // vendidas primeiro; 28/10: + condomínio
   "Departamento de Projetos":["atividades","alertas","planilha","modelo"],
   /* 16/11/2026 (dono): a aba do Júlio fica só com Atividades e Alertas — o resto (situação do processo, planilha,
      condomínio, casas modelo, sem tipo) repetia a Secretaria de Vendas e a Gestão de Documentos. Nem o acesso
@@ -1582,7 +1591,7 @@ function temAcessoCondominio(){
   return typeof S!=="undefined" && !!S && (S.acessos||[]).some(a=>nz(a)==="CONDOMINIO");
 }
 function abasDoSetor(nome){
-  const abas=(ABAS_SETOR[nome]||ABAS_PADRAO).slice();
+  const abas=(ABAS_SETOR[nome]||ABAS_PADRAO).filter(a=>a!=="esteira"||(window.Esteira&&Esteira.ativa()));
   if(abas.indexOf("condominio")<0 && temAcessoCondominio() && nome!=="Júlio César"){   // 16/11: a do Júlio é só atividades e alertas
     const i=abas.indexOf("planilha");
     abas.splice(i>=0?i+1:abas.length,0,"condominio");
@@ -1884,6 +1893,7 @@ async function boot(){
   // de atividades, porque agora elas cruzam com o valor real da obra (vendaPorId) —
   // sem isso o primeiro cálculo caía sempre no "sem como conferir" (mantém tudo).
   await carregarPlanilha("hub");
+  if(window.Esteira) Esteira.carregar();   // 15/12: processos de venda em curso (não segura a tela)
   _mapaObraId=null; _vendidasPorEnd=null;   // dados novos: refaz os índices derivados
   atualizarBadgesSetores(); // 1ª passada (sem atividades ainda); a promise acima repinta
   abrirCasaDaUrl();
@@ -2015,11 +2025,12 @@ function abrirSetor(nome){
     if(b){ b.style.display=""; barra.appendChild(b); }   // reordena de fato
   });
   abaSetor(abas[0]);
+  if(window.Esteira){ Esteira.sirene(); Esteira.carregar(); }   // 15/12: sirene das vendas fora do prazo ao entrar na aba do Hudson
   if(abas.indexOf("atividades")>=0){ if(ATIV_ALL.length) atvBadge('#view-setor .tab[data-t="atividades"]', atividadesDoSetor(nome).length); carregarAtividades(); }
 }
 function abaSetor(t){
   document.querySelectorAll("#view-setor .tab").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
-  ["atividades","alertas","atrasados","planilha","condominio","modelo","semtipo","estoque","vendidas"].forEach(x=>{
+  ["atividades","esteira","alertas","atrasados","planilha","condominio","modelo","semtipo","estoque","vendidas"].forEach(x=>{
     const el=document.getElementById("st-"+x); if(el) el.style.display = x===t?"block":"none";
   });
   /* CORREÇÃO (set/26) — PLANILHA FICAVA COM AS COLUNAS DO SETOR ANTERIOR:
@@ -2031,6 +2042,7 @@ function abaSetor(t){
      aberto. Agora também recarrega quando o setor da vez é diferente do que
      está desenhado (PLANILHA_SETOR). */
   if(t==="planilha" && (!DADOS.set.length || PLANILHA_SETOR!==SETOR_ATUAL)) carregarPlanilha("set");
+  if(t==="esteira"&&window.Esteira) Esteira.kanban();
   if(t==="condominio") abrirCondominio();
   if(t==="alertas") renderAlertas();
   if(t==="atrasados") renderAtrasados();
@@ -4044,6 +4056,8 @@ const TIPOS_CELULA=["title","rich_text","select","status","date","number","url",
 /* c.sensivel: coluna que o fetch_vendas.py NÃO publica em dist/vendas.json.
    Não dá pra editar na célula porque o valor atual nem está no navegador —
    editar ali sobrescreveria o dado real com vazio. Edita-se no painel da obra. */
+/* 15/12/2026 (dono): com a esteira da venda, cliente, documento, contatos e DATA DA VENDA não são de preenchimento livre */
+function daEsteira(nome,pageId){ return !!(window.Esteira && Esteira.travado(nome,pageId)); }
 function editavelNaCelula(c){ return c && c.editavel && !c.sensivel && TIPOS_CELULA.indexOf(c.tipo)>=0 && c.nome!=="ENDEREÇO"; }
 function bloqueadoParaMim(c){ return ehMaster(S) && normNome(c.nome)==="ENDERECO"; }
 /* Resumo publicado da coluna oculta: true (preenchido), número (nº de anexos)
@@ -4098,10 +4112,11 @@ function celulaHtml(c,val,rec){
     }
     return `<td class="sens" title="Dado protegido — abra a obra para ver">•••</td>`;
   }
-  const editavel=editavelNaCelula(c);
+  const deEsteira=editavelNaCelula(c) && rec && daEsteira(c.nome,rec.id);
+  const editavel=editavelNaCelula(c) && !deEsteira;
   const fora=rec && celulaForaDaFaixa(c, rec.valores);
   const cls=(editavel?"edt":"")+(fora?" fora-faixa":"");
-  const tit=fora?"⚠️ Fora da faixa esperada (R$1.000 a R$50.000)":(editavel?"Clique para editar":"");
+  const tit=fora?"⚠️ Fora da faixa esperada (R$1.000 a R$50.000)":(editavel?"Clique para editar":(deEsteira?Esteira.AVISO_TRAVA:""));
   const attrs=(cls.trim()?` class="${cls.trim()}"`:"")+(editavel?` data-col="${esc(c.nome)}"`:"")+(tit?` title="${esc(tit)}"`:"");
   if((c.tipo==="select"||c.tipo==="status") && (val==="SIM"||val==="NÃO")) return `<td${attrs}>${tagSimNao(val)}</td>`;
   const txt=celulaTexto(c,val);
@@ -4272,7 +4287,8 @@ function _indiceLinha(valores){
 function renderTabela(ctx){
   const cols=ordemColunas().map(campoPorNome).filter(Boolean);
   const colsNorm=cols.map(c=>c.nome.trim().toUpperCase());
-  let html='<table><thead><tr><th>Nº</th>'+cols.map((c,i)=>thCol(c,i,ctx)).join("")+'</tr></thead><tbody>';
+  const comEsteira=!!(window.Esteira && Esteira.naPlanilha(ctx));   // 15/12/2026: botão CASA VENDIDA logo após o ENDEREÇO
+  let html='<table><thead><tr><th>Nº</th>'+cols.map((c,i)=>thCol(c,i,ctx)+(comEsteira&&i===0?'<th>CASA VENDIDA</th>':"")).join("")+'</tr></thead><tbody>';
   let lista=DADOS[ctx];
   if(!ORDEM_TAB[ctx]){
     const comData=[], semData=[];
@@ -4304,7 +4320,7 @@ function renderTabela(ctx){
         return `<td class="stick"><span class="obralink" data-obra="${esc(v.id)}">${esc(val||"(sem endereço)")}</span>`+
           (casa!=null&&casa!==""?`<span class="casanum" title="Número da casa">CASA ${esc(casa)}</span>`:``)+
           (completo?`<span class="chkcompleto" title="Processo de vendas completo">✓</span>`:``)+
-          (gc&&(gc.chave==="vencido"||gc.chave==="semana")?`<span class="gcap-tag ${gc.chave}" title="Pagar GCAP até ${esc(gc.venceBR)} — ${esc(gc.texto)}">GCAP ${esc(gc.venceBR.slice(0,5))}</span>`:``)+`</td>`; }
+          (gc&&(gc.chave==="vencido"||gc.chave==="semana")?`<span class="gcap-tag ${gc.chave}" title="Pagar GCAP até ${esc(gc.venceBR)} — ${esc(gc.texto)}">GCAP ${esc(gc.venceBR.slice(0,5))}</span>`:``)+`</td>`+(comEsteira?`<td class="es-td">${Esteira.botao(v)}</td>`:``); }
       return celulaHtml(c,val,v);
     }).join("")+'</tr>');
   });
@@ -4368,6 +4384,8 @@ function ligarTabela(ctx){
   wrap.onclick=(ev)=>{
     const th=ev.target.closest("th.ord");
     if(th){ ordenarPor(ctx, th.dataset.col); return; }
+    const be=ev.target.closest("[data-esteira]");
+    if(be){ Esteira.clicar(be.dataset.esteira); return; }
     const link=ev.target.closest(".obralink");
     if(link){ abrirObra(link.dataset.obra); return; }
     if(ev.target.closest("a")) return;   // clicou no "🔗 Abrir": deixa navegar
@@ -4904,6 +4922,7 @@ async function editarPessoa(pageId,prop,sel){
   toast(r.ok?(r.enfileirado?"Salvo aqui ✓ — sobe quando reconectar":"Salvo ✓"):("Erro: "+erroTexto(r.erro)));
 }
 function inputControl(c,valor,pageId){
+  if(daEsteira(c.nome,pageId)) return `<div class="ro">${esc((c.tipo==="date"&&valor?String(valor).slice(0,10).split("-").reverse().join("/"):valor)||"—")}<span class="es-trava">${esc(Esteira.AVISO_TRAVA)}</span></div>`;
   const on=`onchange='editar(${jsArg(pageId)},${jsArg(c.nome)},${jsArg(c.tipo)},this.value,this)'`;
   if(c.tipo==="select"||c.tipo==="status"){
     if(ehSimNao(c.opcoes)) return toggleSimNao(c,valor,pageId);
@@ -5361,9 +5380,11 @@ function pnAlertaPreVistoriaHtml(V,sensPendente){
 }
 /* 27/11/2026: aviso do bloco Reserva — a regra é a travada (REGRAS-TRAVADAS.md, 11/11): RESERVADA = SIM vale 24 h corridas
    a partir da DATA DA RESERVA; depois o vigia do Apps Script volta para NÃO. Aqui só mostra até quando vale. */
+/* 15/12/2026 (dono): só a reserva manual tem prazo (24 h). Casa no processo da venda fica reservada até o contrato ser assinado. */
 function pnReservaHtml(V){
+  if(window.Esteira && Esteira.reservaSemPrazo(OBRA_ABERTA,V)) return `<div class="pn-alerta ok">🔖 Reservada pelo processo da venda, <b>sem prazo</b>: vale até o contrato ser assinado, e aí a casa vira VENDIDA.<small>As 24 h valem só para a reserva manual. Aqui não precisa marcar nada.</small></div>`;
   const cr=campoExatoOuFrag("RESERVADA"), cd=campoPorNome("DATA DA RESERVA");
-  if(!cr||normNome(getV(V,cr.nome))!=="SIM") return `<div class="pn-alerta neutro">🔖 Marque RESERVADA = SIM para segurar a casa no mapa de vendas por 24 h.</div>`;
+  if(!cr||normNome(getV(V,cr.nome))!=="SIM") return `<div class="pn-alerta neutro">🔖 Reserva manual: marque RESERVADA = SIM para segurar a casa no mapa de vendas por 24 h.</div>`;
   const d=cd?getV(V,cd.nome):"", ini=d&&new Date((d&&d.start)||d);
   if(!ini||isNaN(ini)) return `<div class="pn-alerta laranja">🔖 Reservada — vale 24 h a partir da DATA DA RESERVA, que ainda não está preenchida.</div>`;
   const fim=new Date(ini.getTime()+24*3600e3), resta=fim-Date.now();
@@ -5837,6 +5858,7 @@ async function confirmarDistrato(pageId){
       const v = vendaPorId(pageId);
       if(v && v.valores) for(const col in zerados) v.valores[col] = zerados[col];
     }
+    if(window.Esteira) Esteira.distrato(pageId, motivo);   // 15/12: o processo encerra e o botão volta a CASA VENDIDA
     fecharDistrato(); fecharObra();
     toast("Distrato registrado ✓ — "+(r.camposLimpos||marcados)+" campo(s) limpo(s)"+
           (r.atividadesApagadas?(" e "+r.atividadesApagadas+" atividade(s) apagada(s)"):"")+

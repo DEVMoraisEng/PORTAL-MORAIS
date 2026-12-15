@@ -1,0 +1,159 @@
+/* Formulário da esteira da venda (15/12/2026). O MESMO arquivo desenha a tela do Hudson (tudo) e a do corretor (só a
+   parte dele): quem decide o que cada um recebe é o servidor (PORTAL-API worker/src/esteira), aqui só se mostra.
+   Cada campo salva sozinho ao sair dele; o inválido não é gravado e volta com o motivo. Documento: vai direto ao
+   armazenamento, o servidor confere e a IA lê; recusado aparece com o motivo e é só enviar de novo. */
+(function (raiz) {
+  "use strict";
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var brl = function (n) { return Number(n).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var SN = [["SIM", "Sim"], ["NÃO", "Não"]];
+  // [chave, rótulo, tipo, opções, quando aparece(h, c)]
+  var HUDSON = [
+    ["veiculo", "Possui veículo na permuta?", "op", SN],
+    ["placa", "Placa", "txt", null, "v"], ["renavam", "Renavam", "num", null, "v"], ["chassi", "Chassi", "txt", null, "v"],
+    ["anoModelo", "Ano/modelo", "txt", "2020/2021", "v"], ["marcaModelo", "Marca/modelo", "txt", null, "v"],
+    ["licenciamento", "Último licenciamento (ano)", "num", "2026", "v"], ["proprietario", "Nome de quem está o carro", "txt", null, "v"],
+    ["valorVeiculo", "Valor combinado pelo veículo (opcional)", "rs", null, "v"],
+    ["sinalValor", "Sinal: valor", "rs", null, "s"], ["sinalData", "Sinal: data", "data", null, "s"],
+    ["taxaValor", "Taxa de vistoria: valor", "rs"], ["taxaData", "Taxa de vistoria: data", "data"]];
+  var CLIENTE = [
+    ["compradores", "Possui cônjuge ou mais de um comprador?", "op", [["1", "Não, só um"], ["2", "Sim, são dois"]]],
+    ["telefone", "Celular do comprador 1", "tel"], ["email", "E-mail do comprador 1", "mail"],
+    ["telefone2", "Celular do comprador 2", "tel", null, "2"], ["email2", "E-mail do comprador 2", "mail", null, "2"],
+    ["mesmoEndereco2", "O comprador 2 mora no mesmo endereço?", "op", SN, "2"],
+    ["veiculo", "Vai dar carro na permuta?", "op", SN]];
+  var CORRETOR = [
+    ["tipo", "Quem está vendendo?", "op", [["IMOBILIARIA", "Imobiliária"], ["AUTONOMO", "Corretor autônomo"]]],
+    ["razaoSocial", "Razão social", "txt", null, "i"], ["cnpj", "CNPJ", "num", null, "i"], ["creciJ", "CRECI/J", "txt", null, "i"],
+    ["nome", "Nome do representante ou corretor", "txt"], ["cpf", "CPF do representante ou corretor", "num"],
+    ["telefoneCorretor", "Celular do corretor", "tel"], ["emailCorretor", "E-mail do corretor", "mail"], ["creciF", "CRECI/F", "txt", null, "a"]];
+  var ERROS = { PROCESSO_FINALIZADO: "Esta venda já foi finalizada. Não dá mais para alterar.", LINK_INVALIDO: "Este link não vale mais. Peça o novo ao Hudson.",
+    LEITURA_FALHOU: "Não consegui ler o arquivo agora. Tente de novo em um minuto.", TIPO_DE_ARQUIVO: "Envie foto (JPG ou PNG) ou PDF.", ARQUIVO_GRANDE: "Arquivo grande demais: até 10 MB cada.",
+    QUANTIDADE_DE_ARQUIVOS: "Envie até 4 arquivos por documento.", MUITAS_LEITURAS: "Muitos envios nesta venda. Fale com o Hudson.", LIMITE: "Muitas tentativas seguidas. Espere alguns minutos.",
+    SEM_PERMISSAO: "Seu usuário não pode alterar esta venda.", SEM_PERMISSAO_TESTES: "Usuário de testes não grava.", NAO_AUTORIZADO: "Sua sessão venceu. Entre de novo no portal.",
+    ARQUIVO_NAO_CHEGOU: "O arquivo não chegou inteiro. Envie de novo.", CHAVE_IA_FALTANDO: "A leitura automática está fora do ar. Avise o Hudson.", REDE: "Sem conexão. Confira a internet e tente de novo.",
+    CASA_JA_VENDIDA: "Esta casa já tem cliente ou contrato.", CONTRATO_JA_GERADO: "O contrato já foi gerado: não dá para devolver.", CANCELAR_PELO_DISTRATO: "O contrato já foi gerado. Para desfazer, use o Distrato.",
+    MOTIVO_OBRIGATORIO: "Escreva o motivo.", SITUACAO_MUDOU: "Outra pessoa mexeu nesta venda agora. Recarregue.", FALTA_PREENCHER: "Ainda falta preencher." };
+  function erroTxt(e) { return ERROS[e] || "Não deu certo agora. Tente de novo."; }
+
+  function mostra(q, e) {
+    var h = e.hudson || {}, c = e.corretor || {}, v = e.hudson ? (h.veiculo || c.veiculo) === "SIM" : e.veiculo;
+    return !q || (q === "v" ? v : q === "s" ? !v : q === "2" ? c.compradores === "2" : q === "i" ? c.tipo === "IMOBILIARIA" : c.tipo === "AUTONOMO");
+  }
+  function campo(parte, d, travado) {
+    var id = "es-" + parte + "-" + d[0], dis = travado ? " disabled" : "", k = ' data-parte="' + parte + '" data-k="' + d[0] + '"';
+    if (d[2] === "op") return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><span class="es-rot" id="' + id + '">' + esc(d[1]) + '</span><div class="es-op" role="group" aria-labelledby="' + id + '">' +
+      d[3].map(function (o) { return '<button type="button"' + k + ' data-v="' + esc(o[0]) + '" aria-pressed="false"' + dis + ">" + esc(o[1]) + "</button>"; }).join("") + '</div><span class="es-erro" role="alert"></span></div>';
+    var at = { txt: 'type="text" autocapitalize="characters"', num: 'type="text" inputmode="numeric"', rs: 'type="text" inputmode="decimal" placeholder="0,00"', data: 'type="date"', tel: 'type="tel" inputmode="tel" placeholder="(62) 90000-0000"', mail: 'type="email" inputmode="email" autocapitalize="none" placeholder="nome@gmail.com"' }[d[2]];
+    return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><label for="' + id + '">' + esc(d[1]) + '</label><input id="' + id + '" ' + at + (typeof d[3] === "string" ? ' placeholder="Ex.: ' + esc(d[3]) + '"' : "") + k + ' autocomplete="off" maxlength="140"' + dis + '><span class="es-erro" role="alert"></span></div>';
+  }
+  function grade(parte, lista, travado) { return '<div class="es-grade">' + lista.map(function (d) { return campo(parte, d, travado); }).join("") + "</div>"; }
+
+  // foto grande vira JPG menor antes de subir (o celular manda 5 MB+ e a leitura não precisa disso)
+  function encolher(f) {
+    if (!/^image\//.test(f.type) || (f.size < 1500000 && /^image\/(jpeg|png|webp)$/.test(f.type))) return Promise.resolve(f);
+    return new Promise(function (ok) {
+      var u = URL.createObjectURL(f), im = new Image();
+      im.onload = function () {
+        var m = Math.min(1, 2400 / Math.max(im.width, im.height)), cv = document.createElement("canvas");
+        cv.width = Math.round(im.width * m); cv.height = Math.round(im.height * m);
+        cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u);
+        cv.toBlob(function (b) { ok(b ? new File([b], f.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : f); }, "image/jpeg", 0.88);
+      };
+      im.onerror = function () { URL.revokeObjectURL(u); ok(f); };
+      im.src = u;
+    });
+  }
+
+  /* op = { estado, interno, chamar(acao, corpo) -> Promise(resposta), aoMudar(estado), verArquivo(espaco, n) } */
+  function montar(raizEl, op) {
+    var e = op.estado, lendo = {}, aviso = {}, fechado = e.situacao !== "ABERTO";
+    raizEl.innerHTML = '<div class="es-f"><section class="es-bloco es-falta" aria-live="polite"></section>' +
+      (op.interno ? '<section class="es-bloco"><h3>Parte do Hudson</h3><p class="es-sub">O corretor não vê estes campos.</p>' + grade("hudson", HUDSON, fechado) + '<div class="es-obs" data-se="v"></div></section>' : "") +
+      '<section class="es-bloco"><h3>Cliente</h3><p class="es-sub">Pode preencher aos poucos: tudo fica salvo.</p>' + grade("corretor", CLIENTE, fechado) + '<div class="es-docs"></div></section>' +
+      '<section class="es-bloco"><h3>Corretor</h3><p class="es-sub">Dados que vão no contrato.</p>' + grade("corretor", CORRETOR, fechado) + "</section></div>" +
+      '<input type="file" hidden multiple accept="image/jpeg,image/png,image/webp,application/pdf">';
+    var arq = raizEl.querySelector('input[type=file]'), espacoDaVez = "";
+
+    function pintar(erros) {
+      fechado = e.situacao !== "ABERTO";
+      var f = e.faltas || [], fl = raizEl.querySelector(".es-falta"), li = function (x) { return "<li>" + esc(x) + "</li>"; };
+      fl.classList.toggle("pronto", !f.length);
+      fl.innerHTML = fechado ? "<h3>Formulário finalizado</h3>" : !f.length ? "<h3>Tudo certo</h3>" + (op.interno ? "Confira os documentos e clique em Finalizar." : "Recebemos tudo. O Hudson vai conferir e finalizar.")
+        : "<h3>" + (f.length === 1 ? "Falta 1 item" : "Faltam " + f.length + " itens") + "</h3>" + (op.interno ? ["HUDSON", "CORRETOR"].map(function (q) {
+          var l = f.filter(function (x) { return x.quem === q; }); return l.length ? '<b class="q">' + (q === "HUDSON" ? "Hudson" : "Corretor") + "</b><ul>" + l.map(function (x) { return li(x.texto); }).join("") + "</ul>" : ""; }).join("") : "<ul>" + f.map(li).join("") + "</ul>");
+      [["hudson", HUDSON], ["corretor", CLIENTE], ["corretor", CORRETOR]].forEach(function (g) {
+        g[1].forEach(function (d) {
+          var cx = raizEl.querySelector('[data-caixa="' + g[0] + "." + d[0] + '"]'); if (!cx) return;
+          cx.hidden = !mostra(d[4], e); cx.style.display = cx.hidden ? "none" : "";
+          var v = (e[g[0]] || {})[d[0]], i = cx.querySelector("input");
+          if (i) { if (document.activeElement !== i && !cx.classList.contains("ruim")) i.value = v == null ? "" : d[2] === "rs" ? brl(v) : v; i.disabled = fechado; }
+          else cx.querySelectorAll("button").forEach(function (b) { var on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.disabled = fechado; });
+        });
+      });
+      var ob = raizEl.querySelector(".es-obs"); if (ob) { ob.textContent = "Observação que vai no contrato: " + (e.obsVeiculo || ""); ob.style.display = mostra("v", e) ? "" : "none"; }
+      raizEl.querySelector(".es-docs").innerHTML = (e.docs || []).map(function (d) {
+        var rec = aviso[d.espaco] || (d.recusa && d.recusa.motivo), cls = d.ok ? "ok" : rec ? "ruim" : "";
+        return '<div class="es-doc ' + cls + '"><span class="ic" aria-hidden="true">' + (d.ok ? "✓" : rec ? "!" : "") + '</span><div style="min-width:0"><div class="n">' + esc(d.rotulo) + "</div>" +
+          (d.ok ? '<div class="r">' + esc(d.resumo) + "</div>" : "") + (d.avisos || []).map(function (a) { return '<div class="a">' + esc(a) + "</div>"; }).join("") +
+          (rec ? '<div class="m">' + (d.ok ? "O último envio foi recusado: " : "Recusado: ") + esc(rec) + "</div>" : "") + (!d.pedido ? '<div class="r">Não é mais pedido nesta venda.</div>' : "") + "</div>" +
+          '<div class="b">' + (lendo[d.espaco] ? '<span class="es-lendo">' + esc(lendo[d.espaco]) + "</span>" :
+            (d.ok && op.verArquivo ? d.arquivos.map(function (a, n) { return '<button type="button" class="es-bt az" data-ver="' + d.espaco + '" data-n="' + n + '">Ver' + (d.arquivos.length > 1 ? " " + (n + 1) : "") + "</button>"; }).join("") : "") +
+            (fechado ? "" : '<button type="button" class="es-bt ' + (d.ok ? "claro" : "") + '" data-env="' + d.espaco + '">' + (d.ok ? "Trocar" : "Enviar") + "</button>" +
+              (d.ok && !d.pedido ? '<button type="button" class="es-bt claro" data-tirar="' + d.espaco + '">Tirar</button>' : ""))) + "</div></div>";
+      }).join("");
+      if (erros) Object.keys(erros).forEach(function (p) { Object.keys(erros[p]).forEach(function (k) { marcar(p, k, erros[p][k]); }); });
+    }
+    function marcar(p, k, txt) { var cx = raizEl.querySelector('[data-caixa="' + p + "." + k + '"]'); if (!cx) return; cx.classList.toggle("ruim", !!txt); cx.querySelector(".es-erro").textContent = txt || ""; }
+    function receber(r, erros) { e = r; if (op.aoMudar) op.aoMudar(e); pintar(erros); }
+    var fila = Promise.resolve();
+    function salvar(p, k, v) {
+      fila = fila.then(function () {
+        marcar(p, k, ""); var o = {}; o[p] = {}; o[p][k] = v;
+        return op.chamar("salvar", o).then(function (r) {
+          if (!r || !r.ok) { marcar(p, k, erroTxt(r && r.erro)); return; }
+          receber(r, r.erros);
+          if (!(r.erros && r.erros[p] && r.erros[p][k])) { var cx = raizEl.querySelector('[data-caixa="' + p + "." + k + '"]'); if (cx) { cx.classList.add("salvo"); setTimeout(function () { cx.classList.remove("salvo"); }, 1600); } }
+        });
+      });
+      return fila;
+    }
+    async function enviar(espaco, arquivos) {
+      var fim = function (m) { delete lendo[espaco]; if (m) aviso[espaco] = m; pintar(); };
+      if (!arquivos.length) return;
+      if (arquivos.length > 4) return fim(erroTxt("QUANTIDADE_DE_ARQUIVOS"));
+      delete aviso[espaco]; lendo[espaco] = "Enviando…"; pintar();
+      try {
+        var l = await Promise.all(arquivos.map(encolher));
+        if (l.some(function (f) { return !/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(f.type); })) return fim(erroTxt("TIPO_DE_ARQUIVO"));
+        if (l.some(function (f) { return f.size > 10485760; })) return fim(erroTxt("ARQUIVO_GRANDE"));
+        var u = await op.chamar("upload", { espaco: espaco, arquivos: l.map(function (f) { return { nome: f.name, tipo: f.type, tamanho: f.size }; }) });
+        if (!u || !u.ok) return fim(erroTxt(u && u.erro));
+        for (var i = 0; i < l.length; i++) {
+          var r = await fetch(u.envios[i].url, { method: "PUT", headers: { "Content-Type": l[i].type }, body: l[i] });
+          if (!r.ok) return fim(erroTxt("ARQUIVO_NAO_CHEGOU"));
+        }
+        lendo[espaco] = "Conferindo o documento…"; pintar();
+        var x = await op.chamar("ler", { espaco: espaco, arquivos: u.envios.map(function (v, n) { return { caminho: v.caminho, nome: l[n].name }; }) });
+        delete lendo[espaco];
+        if (!x || !x.ok) return fim(erroTxt(x && x.erro));
+        receber(x);
+      } catch (err) { fim(erroTxt("REDE")); }
+    }
+    raizEl.onclick = function (ev) {
+      var b = ev.target.closest("button"); if (!b || b.disabled) return;
+      if (b.dataset.k) { if (!b.classList.contains("on")) salvar(b.dataset.parte, b.dataset.k, b.dataset.v); return; }
+      if (b.dataset.env) { espacoDaVez = b.dataset.env; arq.value = ""; arq.click(); return; }
+      if (b.dataset.ver) { op.verArquivo(b.dataset.ver, Number(b.dataset.n)); return; }
+      if (b.dataset.tirar) { b.disabled = true; op.chamar("remover", { espaco: b.dataset.tirar }).then(function (r) { if (r && r.ok) receber(r); else { aviso[b.dataset.tirar] = erroTxt(r && r.erro); pintar(); } }); }
+    };
+    raizEl.onchange = function (ev) {
+      var i = ev.target;
+      if (i === arq) { enviar(espacoDaVez, Array.prototype.slice.call(arq.files)); return; }
+      if (i.dataset.k) salvar(i.dataset.parte, i.dataset.k, i.value.trim());
+    };
+    pintar();
+    return { atualizar: function (x) { e = x; pintar(); }, estado: function () { return e; }, esperar: function () { return fila; } };
+  }
+  raiz.EsteiraForm = { montar: montar, erroTxt: erroTxt, esc: esc, brl: brl };
+})(window);

@@ -7,9 +7,12 @@
 // login do Access; a rota exige o segredo x-reserva-segredo (RESERVA_SERVICO_SEGREDO) no próprio portal-api.
 // /api/publico/agenda/* (agenda do dia do responsável do pós obra, servicos.html, sem login, pela chave do link;
 // PORTAL-API #10): a chave agendaDia do banco decide; em 'antigo' o portal-api responde usarAntigo.
+// /api/publico/venda/* (15/12/2026, esteira da venda): o corretor preenche a parte dele em venda-corretor.html pelo link
+// assinado da venda; a HyperFlow lê o texto do aviso (uma vez). A chave vendaEsteira do banco decide.
 // /api/publico/clicksign/webhook (15/12/2026): aviso da Clicksign quando alguém assina; o portal-api confere o HMAC
 // (segredo do webhook) e relê a situação na própria Clicksign.
-const PREFIXOS_API = ["/api/publico/reserva/", "/api/servico/reserva/", "/api/publico/agenda/", "/api/publico/clicksign/"];
+const PREFIXOS_API = ["/api/publico/reserva/", "/api/servico/reserva/", "/api/publico/agenda/", "/api/publico/clicksign/",
+  "/api/publico/venda/"];
 
 export default {
   async fetch(req, env) {
