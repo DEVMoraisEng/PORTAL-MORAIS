@@ -85,7 +85,8 @@ CATALOGO = {
     },
     "representante_legal_carimbo": {
         "quando": "Proprietário é empresa: indicar no carimbo, abaixo do proprietário, o nome e o CPF do responsável/"
-                  "representante legal (sócio que assina pela empresa). O robô busca no cadastro de proprietários do "
+                  "representante legal (sócio que assina pela empresa), ou trocar o sócio/representante errado que já "
+                  "está no carimbo (ex.: \"no carimbo foi indicado Fulano como sócio, rever\"). O robô busca no cadastro de proprietários do "
                   "portal (Notion); não peça nome nem CPF.",
         "params": {},
     },
@@ -1286,6 +1287,46 @@ def linha(tt, pt, rotulo, valor):
     ft.SetBoldStatus(TextRange(0, len(rotulo)), True)
     tn.SetFormattedText(ft)
     return tn
+SOCIO = ("PROPRIETARIO LEGAL", "SOCIO", "RESPONSAVEL LEGAL", "REPRESENTANTE LEGAL", "REPRESENTANTE:")
+def editar_socio(nome, cpf, velhos):
+    achou = None
+    for t in FilteredElementCollector(doc, FOLHA.Id).OfClass(TextNote).ToElements():
+        ls = t.Text.replace(u"\n", u"").split(u"\r")
+        for i, l in enumerate(ls):
+            if N(l).strip().startswith(SOCIO) and (len(ls) > 1 or not velhos or eid(t) not in [eid(x) for x in velhos]):
+                achou = (t, ls, i)
+                break
+        if achou and len([x for x in achou[1] if x.strip()]) > 1:
+            break
+    if not achou:
+        return False
+    t, ls, i = achou
+    antes = ls[i].strip()
+    ls[i] = u"REPRESENTANTE LEGAL: " + nome.upper()
+    if i + 1 < len(ls) and N(ls[i + 1]).strip().startswith(("CPF", "CNPJ")):
+        ls[i + 1] = u"CPF: " + cpf
+    else:
+        ls.insert(i + 1, u"CPF: " + cpf)
+    while ls and not ls[-1].strip():
+        ls.pop()
+    t.Text = u"\r".join(ls)
+    # linhas soltas de REPRESENTANTE LEGAL (e o CPF logo abaixo) postas antes por cima: saem
+    ids = set()
+    for v in velhos:
+        if eid(v) == eid(t):
+            continue
+        ids.add(eid(v))
+        for o in FilteredElementCollector(doc, FOLHA.Id).OfClass(TextNote).ToElements():
+            if eid(o) not in ids and eid(o) != eid(t) and N(o.Text).startswith("CPF") and abs(o.Coord.X - v.Coord.X) < 0.01 \
+                    and 0 < v.Coord.Y - o.Coord.Y < 0.03:
+                ids.add(eid(o))
+    if ids:
+        doc.Delete(List[ElementId]([ElementId(x) for x in ids]))
+        RES["feito"].append(u"apaguei %d linha(s) de representante que estavam por cima do carimbo" % len(ids))
+    RES["feito"].append(u"carimbo: troquei '%s' por REPRESENTANTE LEGAL: %s e o CPF (%s) no mesmo texto (texto %d)" % (
+        re.sub(r"\d(?=\d{2})", "*", antes), nome.upper(), re.sub(r"\d(?=\d{2})", "*", cpf), eid(t)))
+    RES["vistas"].append(eid(FOLHA))
+    return True
 def fazer():
     nome, cpf = (PARAMS.get("nome") or u"").strip(), (PARAMS.get("cpf") or u"").strip()
     if not nome or not cpf:
@@ -1298,6 +1339,10 @@ def fazer():
     if len(re.sub(r"\D", "", docp)) != 14 and not PARAMS.get("forcar"):
         raise Falha(u"o proprietário no carimbo não é empresa (documento não é CNPJ) — não precisa de representante legal")
     velhos = [t for t in FilteredElementCollector(doc, FOLHA.Id).OfClass(TextNote).ToElements() if N(t.Text).startswith("REPRESENTANTE LEGAL")]
+    # 15/12 (LT 11): se o carimbo já tem uma linha de sócio/representante (ex.: "PROPRIETARIO LEGAL/SÓCIO: JULIO…" com
+    # o CPF e o TÍTULO no mesmo texto), EDITA essa linha e a do CPF logo abaixo; nada de escrever outra por cima.
+    if editar_socio(nome, cpf, velhos):
+        return
     if velhos:
         RES["avisos"].append(u"já havia REPRESENTANTE LEGAL na folha; troquei pelo do cadastro")
         ids = set()
@@ -1847,6 +1892,26 @@ fim()
 # embaixo do texto no corte; sem telhado, da seta de inclinação mais próxima); sobre laje sem telhado ele vira
 # "LAJE". Cada laje do corte ganha um "LAJE" logo abaixo dela, num lugar sem texto, cota, etiqueta nem parede.
 COBERTURA = r"""
+class Rotulo(object):
+    # texto solto (TextNote) ou parâmetro de texto de uma anotação (ex.: MATERIAL da CALHAS), com a mesma cara
+    def __init__(self, e, p, v):
+        self.e, self.p, self.Id = e, p, e.Id
+        self.TextNoteType = e.TextNoteType if p is None else None
+        if p is None:
+            self.Coord = e.Coord
+        else:
+            b = e.get_BoundingBox(v)
+            self.Coord = (b.Min + b.Max) / 2.0 if b else None
+    @property
+    def Text(self):
+        return self.e.Text if self.p is None else (self.p.AsString() or u"")
+    @Text.setter
+    def Text(self, t):
+        if self.p is None:
+            self.e.Text = t
+        else:
+            self.p.Set(t)
+
 def telha_do_nome(nm):
     nm = N(nm)
     for k, t in ((u"FIBROCIMENTO", u"TELHA FIBROCIMENTO"), (u"CONCRETO", u"TELHA DE CONCRETO"),
@@ -1939,7 +2004,7 @@ def fazer():
     for v in cortes:
         R = v.RightDirection
         def u(p):
-            return p.X * R.X + p.Y * R.Y
+            return None if p is None else p.X * R.X + p.Y * R.Y
         tel = []
         for r in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_Roofs).WhereElementIsNotElementType().ToElements():
             t = telha_do_nome(r.Name)
@@ -1948,8 +2013,15 @@ def fazer():
                 a, c = sorted([u(b.Min), u(b.Max)])
                 tel.append((a, c, t))
         ls = lajes(v, u)
-        alvo = [tn for tn in textos(v) if "ACABAMENTO" in N(tn.Text) or "TELHA" in N(tn.Text) or
-                ("LAJE" in N(tn.Text) and N(tn.Text).strip() != u"LAJE")]
+        def cobre(t):
+            t = N(t).strip()
+            return "ACABAMENTO" in t or "TELHA" in t or ("LAJE" in t and t != u"LAJE")
+        alvo = [Rotulo(tn, None, v) for tn in textos(v) if cobre(tn.Text)]
+        # 15/12 (LT 11): o dizer da telha também vem no parâmetro MATERIAL da anotação genérica CALHAS, não só em texto
+        for e in FilteredElementCollector(doc, v.Id).OfClass(FamilyInstance).ToElements():
+            for p in e.Parameters:
+                if p.StorageType == StorageType.String and not p.IsReadOnly and p.Element.Id == e.Id and cobre(p.AsString() or u""):
+                    alvo.append(Rotulo(e, p, v))
         if not alvo and not ls:
             RES["avisos"].append(u"%s não tem texto de cobertura nem laje — incluir à mão" % v.Name)
             continue
@@ -1958,6 +2030,9 @@ def fazer():
         for tn in alvo:
             tipo = tipo or tn.TextNoteType
             x = u(tn.Coord)
+            if x is None:
+                RES["avisos"].append(u"não achei a posição do texto %d do %s" % (eid(tn), v.Name))
+                continue
             em = [t for a, c, t in tel if a - 0.1 * M <= x <= c + 0.1 * M]
             if not em and any(a - 0.1 * M <= x <= c + 0.1 * M for a, c, zb, zt, f in ls):
                 em = [u"LAJE"]                      # sobre laje sem telhado

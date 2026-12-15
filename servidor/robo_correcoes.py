@@ -59,7 +59,7 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-VERSAO = "c24"   # c24 (15/12/26): conferência de sobreposição antes/depois de cada rotina (vista, texto, cota; a vista mexida vai para lugar livre), rotina nova da projeção da vaga, cortes com o tipo de telha no telhado e LAJE na laje (nunca "TELHA + LAJE"), representante pelo nome do proprietário quando a obra não está ligada ao cadastro. c23 (11/12/26): c23 (11/12/26): rotinas novas — representante no carimbo, piso tátil, fachada lateral, texto dos cortes. c22 (11/12/26): OneDrive parado na leitura (OSError 22) também reinicia. c21: baixa da nuvem só o que vai editar.
+VERSAO = "c25"   # c25 (15/12/26): carimbo edita a linha do sócio errado (não escreve por cima); cortes trocam também o MATERIAL da anotação CALHAS; duas pastas com o nome da obra (PROJETO em dois lugares do OneDrive) → usa a única que tem o .rvt. c24 (15/12/26): conferência de sobreposição antes/depois de cada rotina (vista, texto, cota; a vista mexida vai para lugar livre), rotina nova da projeção da vaga, cortes com o tipo de telha no telhado e LAJE na laje (nunca "TELHA + LAJE"), representante pelo nome do proprietário quando a obra não está ligada ao cadastro. c23 (11/12/26): c23 (11/12/26): rotinas novas — representante no carimbo, piso tátil, fachada lateral, texto dos cortes. c22 (11/12/26): OneDrive parado na leitura (OSError 22) também reinicia. c21: baixa da nuvem só o que vai editar.
 # c20 (10/12/26): fase 4 do Agente de Projetos — regras aprovadas no plano e registro em agente_tarefa
 AQUI = pathlib.Path(__file__).resolve().parent
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
@@ -508,6 +508,20 @@ def atender(supa: Supa, cfg: dict, ped: dict) -> str:
             if not achadas:
                 raise RuntimeError("Não achei a pasta da obra %s dentro da pasta PROJETO. Informe a pasta no pedido e peça de novo."
                                    % ped.get("obra"))
+            if len(achadas) > 1:
+                # 15/12: o OneDrive passou a ter PROJETO em dois lugares (OneDrive\\PROJETO e MORAIS ENGENHARIA\\PROJETO);
+                # a cópia que ainda não baixou fica com a pasta da obra vazia. Fica a que tem o modelo.
+                com_modelo = []
+                for p in achadas:
+                    try:
+                        if achar_rvt(p)[0]:
+                            com_modelo.append(p)
+                    except OSError:
+                        pass
+                if len(com_modelo) == 1:
+                    res["passos"].append("Achei %d pastas com o nome da obra; usei a única que tem o modelo (.rvt): %s"
+                                         % (len(achadas), com_modelo[0]))
+                    achadas = com_modelo
             if len(achadas) > 1:
                 raise RuntimeError("Achei %d pastas para %s (%s). Informe qual é no campo Pasta do projeto e peça de novo."
                                    % (len(achadas), ped.get("obra"), "; ".join(p.name for p in achadas[:4])))
