@@ -845,9 +845,14 @@ var ContratoVenda = (function () {
     /* 31/10/2026 (dono): comprador casado ou em união estável → o cônjuge assina o contrato, mesmo sem compor renda.
        01/11/2026 (dono): no termo de reserva ele só assina se o corretor ligou a opção na venda (PR_CONJUGE_<pageId>).
        Só quando existe (o carimbo das vendas de solteiros não muda). */
-    var cj = conjugeDoComprador(c.conjugeComprador);
+    /* 15/12/2026 (diretor): exceção POR VENDA — comprador 1 casado que assina sozinho
+       (Propriedade SEM_CONJUGE_VENDAS, GerarContrato.gs). O quadro diz só o estado civil, sem nome/CPF/regime do cônjuge;
+       o cônjuge não assina nada e a falta "Cônjuge do comprador 1: nome" não trava. Só quando existe. */
+    var semCj = c.semConjuge === true;
+    if (semCj) out.semConjuge = true;
+    var cj = semCj ? null : conjugeDoComprador(c.conjugeComprador);
     if (cj) out.conjugeComprador = cj;
-    else if (c.conjugeComprador && fiadorCasado(c.conjugeComprador.estadoCivil)) out.conjugeCompradorSemNome = true;
+    else if (!semCj && c.conjugeComprador && fiadorCasado(c.conjugeComprador.estadoCivil)) out.conjugeCompradorSemNome = true;
     /* 07/11/2026 (dono): o 2º comprador casado também leva o cônjuge (mesmas regras). Só quando existe. */
     var cj2 = conjugeDoComprador(c.conjugeComprador2);
     if (cj2) out.conjugeComprador2 = cj2;
