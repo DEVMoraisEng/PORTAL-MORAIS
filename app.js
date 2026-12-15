@@ -1314,6 +1314,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "simsDetalheRapido","simsLinkRapido",                                            // detalhe e link rápidos da proposta
   "simsPropostaAlterar","simsSimAlterar","simsUnidadeUpdate","simsRefazer","simsDiag", // aba Simulações: alterar, unidade, refazer, diagnóstico
   "simsPropostaPdf","simsPropostaEmail","simsEnviarCorrespondente",                // PDF da proposta e e-mails (Gmail da mesma conta)
+  "simsPropostaDetalhe","simsPropostaLink","simsEmailsNovos",                     // conversa completa e e-mails novos (as duas caixas)
   "tiposCasa","tipoCasaSalvar","vendasBuscaSens",                                  // tipos de casa e busca protegida da planilha de vendas
   "ligResponsaveis","ligAtividades","ligArquivo",                                  // Ligações: responsáveis, atividades de transferência e anexos (0062)
   "aoVivoConfig","forcarAtualizacao","orcSyncLerAgora",                            // ao vivo, Recarregar do ADM e "⚡ Ler o MC agora" (0062)
