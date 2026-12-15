@@ -99,8 +99,8 @@
   function clicar(pageId) {
     if (procDe(pageId)) return procDe(pageId).situacao === "ABERTO" ? abrirFormulario(pageId) : abrirCartao(pageId);
     var rec = vendaPorId(pageId), nome = nomeCasa(rec);
-    janela({ titulo: nome, sub: "Começar o processo da venda", corpo: '<div class="es-bloco"><h3>Esta casa foi vendida?</h3><div class="es-passos"><div><span>1</span><span>Ela fica <b>reservada no mapa</b> até todos assinarem o contrato.</span></div>' +
-      '<div><span>2</span><span>Abre o formulário da venda. Você preenche a sua parte e manda o link para o corretor.</span></div><div><span>3</span><span>O prazo para ficar tudo pronto é de <b>24 horas</b>.</span></div></div><p class="es-erro" id="es-ini-erro" role="alert" style="color:#C0392B;font-weight:600"></p></div>',
+    janela({ titulo: nome, sub: "Começar o processo da venda", corpo: '<div class="es-bloco"><h3>Esta casa foi vendida?</h3><div class="es-passos"><div><span>1</span><span>Ela fica <b>reservada no mapa</b>, sem prazo, até o contrato ser assinado. Aí vira VENDIDA.</span></div>' +
+      '<div><span>2</span><span>Abre o formulário da venda. Você preenche a sua parte e manda o link para o corretor.</span></div><div><span>3</span><span>Se o formulário não for finalizado em <b>24 horas</b>, você começa a receber alertas. A reserva não cai.</span></div></div><p class="es-erro" id="es-ini-erro" role="alert" style="color:#C0392B;font-weight:600"></p></div>',
       pe: '<button type="button" class="es-bt claro" data-ac="fechar">Voltar</button><button type="button" class="es-bt" data-ac="iniciar">Sim, casa vendida</button>',
       acoes: { iniciar: async function (b) {
         b.disabled = true; var r = await pedir("iniciar", { pageId: pageId });
@@ -144,7 +144,7 @@
   function textoPrazo(p) {
     if (!p || p.situacao !== "ABERTO") return "";
     var h = Math.round((Date.parse(p.venceEm) - Date.now()) / 36e5), a = Math.abs(h);
-    return h < 0 || p.atrasado ? "Atrasado há " + (a >= 48 ? Math.round(a / 24) + " dias" : Math.max(a, 1) + " h") : h < 1 ? "Vence em menos de 1 h" : "Faltam " + h + " h do prazo";
+    return h < 0 || p.atrasado ? "Atrasado há " + (a >= 48 ? Math.round(a / 24) + " dias" : Math.max(a, 1) + " h") : h < 1 ? "Falta menos de 1 h para finalizar" : "Faltam " + h + " h para finalizar";
   }
 
   // ---------- formulário do Hudson ----------
@@ -269,7 +269,7 @@
         (p && p.situacao === "FINALIZADO" && !p.contratoEm && !p.assinadoEm ? '<button type="button" class="es-bt claro" data-ac="devolver">Devolver ao Hudson</button>' : "") +
         '<button type="button" class="es-bt az" data-ac="casa">' + (e.etapa === "contrato" && !gestor ? "Conferir e gerar o contrato" : "Abrir a casa") + "</button>",
       acoes: { form: function () { abrirFormulario(pageId); }, casa: function () { VOLTA = null; fechar(); abrirObra(pageId); if (e.etapa === "contrato" && !gestor) setTimeout(function () { pnTrocarAba("contrato"); }, 50); },
-        devolver: function () { pedirMotivo(pageId, "Devolver ao Hudson", "O formulário reabre, o link do corretor volta a valer e o prazo de 24 horas recomeça.", "devolver", "Devolver"); } } });
+        devolver: function () { pedirMotivo(pageId, "Devolver ao Hudson", "O formulário reabre, o link do corretor volta a valer e as 24 horas para finalizar recomeçam.", "devolver", "Devolver"); } } });
     if (!p) return;
     var r = await pedir("ver", { pageId: pageId }), alvo = document.getElementById("es-cart-docs");
     if (!alvo || !corpo.isConnected || !r || !r.ok) return;
