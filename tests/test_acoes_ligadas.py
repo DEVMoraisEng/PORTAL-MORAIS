@@ -219,6 +219,8 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "obraProprietario", "obraComentarios", "obraComentarioNovo", "obraAtvConteudoLote",
         "atvOutraAbrir", "atvOutraGravar", "atvOutraConteudo", "atvOutraCheck",
         "obraAtvTexto", "obraAtvAnexo", "obraAtvArquivos", "obraAtvTirar", "atvDetalhe", "atvObsProjeto",
+        # 15/12: obraLigacoes (0065), a chave já estava em novo e a tela não mandava
+        "obraLigacoes",
         # Ligações: dados protegidos do banco (PORTAL-API 0056)
         "ligSensiveis", "ligVendasSensiveis",
         # Reserva dos Ipês pelo emulador do Apps Script (PORTAL-API 0060)

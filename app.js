@@ -1296,6 +1296,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "atvOutraAbrir","atvOutraGravar","atvOutraConteudo","atvOutraCheck",             // atividade de Obras/Vendas/Documentos na aba Atividades (0066)
   "obraAtvTexto","obraAtvAnexo","obraAtvArquivos","obraAtvTirar",                 // formulários da aba Obras (0066)
   "atvDetalhe","atvObsProjeto",                                                    // detalhe da atividade e observações de projeto (0066)
+  "obraLigacoes",                                                                  // 15/12: "Gerar ligações" da obra (0065; a chave já estava em novo, a tela não mandava)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */
