@@ -58,7 +58,7 @@
     if (u && !u[4] && u[0] === etapa) {
       if (!u[1]) { var v = Date.parse(u[3]), n = diaSP(agora) - diaSP(v); return { data: "antes de " + dm(v, agora), tempo: n > 0 ? "há mais de " + n + (n > 1 ? " dias" : " dia") : "", dias: n }; }
       ini = Date.parse(u[1]);
-      if (!u[2]) { var k = diaSP(agora) - diaSP(ini); return { data: "em " + dm(ini, agora) + " (aprox.)", tempo: k > 0 ? "há " + k + (k > 1 ? " dias" : " dia") : "hoje", dias: k }; }
+      if (!u[2]) { var k = diaSP(agora) - diaSP(ini); return { data: "em " + dm(ini, agora) + " (aprox.)", tempo: k > 0 ? "há " + k + (k > 1 ? " dias" : " dia") : "", dias: k }; }
     } else {                                                  // acabou de mudar: o servidor registra em até 5 min
       ini = proc && Date.parse(etapa === "formulario" ? proc.iniciadoEm : etapa === "contrato" ? proc.finalizadoEm : "");
       if (!ini) ini = agora;
@@ -93,6 +93,15 @@
     PASSAGENS = r.etapas || {}; MAPA = {}; r.processos.forEach(function (p) { MAPA[semT(p.pageId)] = p; });
     var nova = !ATIVA; ATIVA = true;
     repintar(nova);
+    if (nova) abrirPeloLink();
+  }
+  /* vendas.html?esteira=<venda> (botão "Ver agora" da sirene na entrada do portal): abre a aba do Hudson já na esteira e,
+     com o id de uma venda, o formulário dela. O endereço é limpo para o F5 não reabrir. */
+  function abrirPeloLink() {
+    var id = new URLSearchParams(location.search).get("esteira"); if (!id) return;
+    history.replaceState(null, "", location.pathname + location.hash);
+    abrirSetor("Gestor de Vendas"); abaSetor("esteira");
+    if (procDe(id) && vendaPorId(id)) clicar(id);
   }
   var procDe = function (id) { return MAPA[semT(id)] || null; };
   function guardar(pageId, e) {                               // resposta do formulário atualiza botão, sirene e kanban na hora

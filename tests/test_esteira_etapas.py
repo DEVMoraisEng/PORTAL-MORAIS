@@ -78,3 +78,16 @@ def test_abas_e_travas_ligadas_na_tela():
 def test_pagina_do_corretor_nao_traz_dado_nem_campo_do_hudson():
     html = (RAIZ / "venda-corretor.html").read_text(encoding="utf-8")
     assert "interno:false" in html and "morais_sessao" not in html and 'name="robots" content="noindex' in html
+
+
+def test_sirene_na_entrada_so_para_o_hudson():
+    """Pedido do Morais (15/12/2026): o alerta aparece quando o Hudson entra no portal, não só na aba dele."""
+    js = ("const A=require(%s);console.log(JSON.stringify([%s.map(A.ehResponsavel),A.faixa(5,['RR 17 <b>','TB 12'],'x')]))"
+          % (json.dumps(str(RAIZ / "venda/esteira-alerta.js")),
+             json.dumps([{"usuario": "Hudson.morais"}, {"usuario": "x1", "nome": "Hudson Ferreira"}, {"usuario": "Juliana", "nome": "Juliana"}, {"usuario": "ana.hudson"}, None])))
+    quem, faixa = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert quem == [True, True, False, False, False]
+    assert "5 processos" in faixa and "e mais 3" in faixa and "<b>" not in faixa
+    for tela in ("index.html", "vendas.html"):
+        html = (RAIZ / tela).read_text(encoding="utf-8")
+        assert 'id="es-entrada"' in html and "venda/esteira-alerta.js" in html and "venda/esteira.css" in html
