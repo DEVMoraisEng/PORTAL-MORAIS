@@ -789,3 +789,11 @@ def test_onde_quebrou_nao_mostra_mensagem_de_outros_erros():
            '  File "C:\\\\x\\\\venda\\\\mc\\\\sinal.py", line 9, in processar\n'
            'ValueError: Fulano de Tal 123\n')
     assert "Fulano" not in R.onde_quebrou(err)
+
+
+def test_distrato_direto_16_12_so_com_aplicar_e_poder_gravar():
+    base = {"acao": "distrato", "pageId": PG, "recebeu": "nao", "destino": "", "direto": True}
+    assert R.argumentos("mc-venda", {**base, "aplicar": True}, True)[0][-2:] == ["--aplicar", "--direto"]
+    assert "--direto" not in R.argumentos("mc-venda", {**base, "aplicar": True}, False)[0]   # bloqueado
+    assert "--direto" not in R.argumentos("mc-venda", {**base, "aplicar": False}, True)[0]   # prévia
+    assert "--direto" not in R.argumentos("mc-venda", {**base, "aplicar": True, "direto": "true"}, True)[0]

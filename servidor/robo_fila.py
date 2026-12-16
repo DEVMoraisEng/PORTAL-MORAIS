@@ -161,8 +161,9 @@ def argumentos(tipo: str, p: dict, pode_gravar: bool) -> tuple[list, dict] | Non
             return None
         if not re.match(r"^[0-9.,]{0,20}$", valor) or not re.match(r"^(\d{4}-\d{2}-\d{2})?$", data):
             return None
+        direto = ["--direto"] if (p.get("direto") is True and flag == ["--aplicar"]) else []   # 16/12: na venda, sem prévia
         return (["-m", "venda.mc.distrato", "--page", pagina, "--recebeu", recebeu, "--destino", destino,
-                 "--valor", valor, "--data", data] + flag, {})
+                 "--valor", valor, "--data", data] + flag + direto, {})
     if str(p.get("acao") or "lancar") == "sinal":   # 23/11: sinal confirmado no portal -> venda só com o sinal
         return (["-m", "venda.mc.sinal", "--page", pagina] + flag, {})
     if str(p.get("acao") or "lancar") == "comissao":   # 24/11: comissão do corretor (venda/mc/comissao.py)

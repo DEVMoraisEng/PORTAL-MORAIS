@@ -13,6 +13,12 @@ Uso (o workflow mc-venda.yml chama com acao=distrato):
     python -m venda.mc.distrato --page <id> --recebeu sim --destino retido --aplicar    # grava (MC_VENDA_APLICAR=1)
     python -m venda.mc.distrato --page <id> ... --bloqueado    # pediram gravar, MC_VENDA_APLICAR desligado
     python -m venda.mc.distrato --page <id> --marcar-erro "texto"
+    python -m venda.mc.distrato --page <id> ... --aplicar --direto   # 16/12/2026: na página da VENDA, sem prévia
+
+16/12/2026 (dono: "não precisa desse botão 'ver o que acontece no mais controle', pode só fazer o que for necessário sem
+nem avisar"): com --direto o APLICAR roda na própria página da VENDA (antes de o portal limpar), sem prévia aceita e
+sem a base DISTRATOS. As outras travas continuam: venda reajustável, nenhuma parcela recebida em parte, o ERP batendo
+com a resposta da tela e as chaves de gravar do servidor (pode_gravar + VENDA_APLICAR.txt).
 
 A PRÉVIA roda na página da venda (base VENDAS, que ainda tem "MC - VENDA ID") e escreve o texto
 em "MC - DISTRATO". O APLICAR roda na página do ARQUIVO do distrato (base DISTRATOS — a linha da
@@ -401,7 +407,7 @@ def _id_limpo(s) -> str:
 
 
 def processar(page_id: str, notion, erp, recebeu: str, destino: str, aplicar: bool = False,
-              bloqueado: bool = False, valor=None, data: str = "", hoje: str = "") -> dict:
+              bloqueado: bool = False, valor=None, data: str = "", hoje: str = "", direto: bool = False) -> dict:
     """valor/data: da devolução (só com destino DEVOLVIDO); vazios = padrão (recebido, hoje+30).
     No aplicar o portal repassa os que a prévia mostrou ([devolver=V em D])."""
     res = {"situacao": None, "codigo": None, "avisos": []}
@@ -423,7 +429,10 @@ def processar(page_id: str, notion, erp, recebeu: str, destino: str, aplicar: bo
         if not vid:
             raise Recusa("SEM_VENDA_ID", "a página não tem MC - VENDA ID: o robô não sabe qual venda do Mais Controle mexer "
                          "(se a venda foi lançada à mão, faça o distrato dela à mão)")
-        if aplicar:
+        if aplicar and direto:
+            if R.chave(_txt(props, COL_ESTADO)).startswith("DISTRATO APLICADO"):
+                return fim("JA_APLICADO", _txt(props, COL_ESTADO), "JA_APLICADO")
+        elif aplicar:
             base = _id_limpo(os.environ.get("DB_DISTRATOS"))
             if not base:
                 raise Recusa("SEM_DB_DISTRATOS", "falta a variável DB_DISTRATOS no repositório: sem ela o robô não aplica distrato")
@@ -447,6 +456,8 @@ def processar(page_id: str, notion, erp, recebeu: str, destino: str, aplicar: bo
         if not aplicar:
             pre = ("BLOQUEADO: gravar no Mais Controle está desligado neste ambiente (MC_VENDA_APLICAR) — " if bloqueado else "")
             return fim("PREVIA", pre + texto_previa(pl), "BLOQUEADO" if bloqueado else "PREVIA")
+        if direto:
+            return fim("APLICADO", executar(erp, pl), "APLICADO_" + pl["acao"])
         vista = assinatura_do_texto(_txt(props, COL_PREVIA_ACEITA))
         if not vista or vista != assinatura(pl):
             raise Recusa("PREVIA_DESATUALIZADA", "a venda no Mais Controle mudou depois da prévia (ou não há prévia aceita) — "
@@ -466,6 +477,7 @@ def main(argv=None) -> int:
     ap.add_argument("--data", default="", help="devolução: vencimento aaaa-mm-dd (vazio = hoje + 30)")
     ap.add_argument("--aplicar", action="store_true")
     ap.add_argument("--bloqueado", action="store_true")
+    ap.add_argument("--direto", action="store_true", help="aplicar na página da venda, sem prévia (16/12/2026)")
     ap.add_argument("--marcar-erro", default=None)
     a = ap.parse_args(argv)
 
@@ -498,7 +510,8 @@ def main(argv=None) -> int:
     erp = do_ambiente()
     try:
         res = processar(a.page, notion, erp, a.recebeu, a.destino,
-                        aplicar=a.aplicar and not a.bloqueado, bloqueado=a.bloqueado, valor=a.valor, data=a.data)
+                        aplicar=a.aplicar and not a.bloqueado, bloqueado=a.bloqueado, valor=a.valor, data=a.data,
+                        direto=a.direto)
     except ErpErro as e:
         anotar("o Mais Controle recusou — " + str(e)[:250] + " — confira a venda no Mais Controle antes de repetir")
         return sair({"situacao": "ERRO", "codigo": "ERP_RECUSOU"}, 1)
