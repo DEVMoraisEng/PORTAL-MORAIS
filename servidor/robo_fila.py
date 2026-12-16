@@ -802,6 +802,9 @@ ROBOS = {
     # 03/12: conferência das obras no MC em horário de noite (22:00–06:00), em lotes. Na rodada das 06:23 (contas)
     # o robô de obras só faz o prioritário (criar obras novas e conferir as editadas no Notion). Ver obras_noite().
     "obras": ["robo_mc_obras.py"],
+    # 16/12: usuários do MC ligados ao portal — inativa/ativa quem o portal cortou/devolveu e manda o retrato das contas
+    # (só e-mail/ativo/admin). Aberto pela rodada da fila quando há pedido ou o retrato está velho (cuidar_usuarios_mc).
+    "usuarios": ["robo_mc_usuarios.py"],
 }
 #: 03/12: horário da noite do robô de obras e o tamanho de cada lote (entre um lote e outro a vez no MC fica livre)
 OBRAS_DESDE, OBRAS_ATE = "22:00", "06:00"
@@ -1134,6 +1137,7 @@ def main(argv=None) -> int:
         publicar_escritorio()
         cuidar_correcoes()
         cuidar_agente()
+        cuidar_usuarios_mc()
         return codigo
     finally:
         vigia.cancel()
@@ -1287,6 +1291,39 @@ def cuidar_agente(abrir=subprocess.Popen, vivo=None, na_fila=None) -> str | None
         return "aberto"
     except Exception as e:
         log("[agente] FALHOU %s: %s" % (type(e).__name__, str(e)[:150]), tela=False)
+        return "falhou"
+
+
+#: 16/12: usuários do Mais Controle ligados ao portal. Pedido pendente (o portal cortou ou devolveu um acesso) = abre o
+#: robô na hora (ele espera a vez no MC); sem pedido, só renova o retrato das contas a cada USUARIOS_RETRATO_S.
+USUARIOS_RETRATO_S = 2 * 60 * 60
+USUARIOS_ULTIMA = CENTRAL / "usuarios-mc-ultima.txt"
+
+
+def cuidar_usuarios_mc(abrir=subprocess.Popen, pendentes=None, rodando=None, agora=time.time) -> str | None:
+    try:
+        if "usuarios" in (rodando or quem_esta_rodando)():
+            return "rodando"
+        try:
+            ultima = float(USUARIOS_ULTIMA.read_text(encoding="utf-8").strip() or 0)
+        except (OSError, ValueError):
+            ultima = 0.0
+        if pendentes is None:
+            sys.path.insert(0, str(RAIZ))
+            import robo_mc_usuarios as RU
+            n = int((RU.portal("GET", "?contar=1", timeout=20) or {}).get("pendentes") or 0)
+        else:
+            n = pendentes()
+        if not n and agora() - ultima < USUARIOS_RETRATO_S:
+            return None
+        USUARIOS_ULTIMA.write_text(str(agora()), encoding="utf-8")
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        abrir([sys.executable, str(pathlib.Path(__file__).resolve()), "--robo", "usuarios"], cwd=str(RAIZ),
+              creationflags=flags, close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        log("[usuarios] %s: robô aberto" % ("%d pedido(s)" % n if n else "retrato das contas"), tela=False)
+        return "aberto"
+    except Exception as e:
+        log("[usuarios] FALHOU %s: %s" % (type(e).__name__, str(e)[:150]), tela=False)
         return "falhou"
 
 

@@ -46,7 +46,18 @@ const FEITO = { convite:"Convite enviado. A pessoa recebe o e-mail \"Seu acesso 
   sem_chave:"Cadastro criado. O convite sai quando o portal tiver a chave do login (Cognito).",
   falhou:"Cadastro criado, mas o convite não saiu. Abra a pessoa e toque em Mandar convite." };
 const ACAO = { criar:"Criou", acessos:"Mudou perfil/páginas", email:"Ligou e-mail", convite:"Convite/senha", desativar:"Cortou o acesso", reativar:"Devolveu o acesso",
-  "corte-agendado":"Agendou corte", "corte-cancelado":"Cancelou corte", corte:"Corte agendado rodou" };
+  "corte-agendado":"Agendou corte", "corte-cancelado":"Cancelou corte", corte:"Corte agendado rodou",
+  mc:"Mais Controle", "corte-mc":"Cortado pelo Mais Controle", "mc-email":"E-mail do Mais Controle" };
+const MCF = { inativado:"conta inativada no Mais Controle", ativado:"conta ativada no Mais Controle", ja_estava:"já estava assim no Mais Controle",
+  nao_achou:"não achou a conta no Mais Controle", mais_de_uma:"mais de uma conta com esse e-mail no Mais Controle",
+  admin_nao_mexe:"conta administradora do Mais Controle: não mexe", nao_mudou:"o Mais Controle não aceitou a mudança" };
+function mcTxt(l){
+  const m = l.mc || {};
+  if(!m.email) return "Sem e-mail para achar a conta no Mais Controle.";
+  const pedido = m.pedido ? ` Pedido de ${m.pedido === "ativar" ? "ativar" : "inativar"} esperando o robô.` : "";
+  if(!m.conta) return `Conta ${m.email}: ${U.mc && U.mc.contas ? "não achada no Mais Controle" : "o robô ainda não leu o Mais Controle"}.${pedido}`;
+  return `Conta ${m.email}: ${m.conta.ativo ? "ativa" : "inativa"} no Mais Controle${m.conta.admin ? " (administradora)" : ""}.${pedido}`;
+}
 const COG = { desativado:"login desativado", reativado:"login reativado", sem_chave:"login: falta a chave", sem_conta:"sem login no portal novo", sem_email:"sem e-mail de login" };
 const cogTxt = c => COG[c] || (c ? "login: " + c : "");
 const dataHora = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("pt-BR", { weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit" }); };
@@ -68,7 +79,7 @@ function cartao(l){
   return `<button type="button" class="cart edita" data-id="${esc(l.id)}" aria-label="Abrir ${esc(l.nome || l.login)}">
     <span class="top"><span class="nome">${esc(l.nome || l.login)}</span><span class="tipo ${esc(l.tipo)}">${esc(l.tipo || "—")}</span></span>
     <span class="sub">${esc(l.login)}${l.email ? " · " + esc(l.email) : ""}</span>
-    ${et ? `<span class="est ${ec}">${esc(et)}</span>` : ""}${corteDe(l) ? `<span class="est at">Corte ${esc(dataHora(corteDe(l).quando))}</span>` : ""}
+    ${et ? `<span class="est ${ec}">${esc(et)}</span>` : ""}${corteDe(l) ? `<span class="est at">Corte ${esc(dataHora(corteDe(l).quando))}</span>` : ""}${l.mc && l.mc.conta && !l.mc.conta.ativo ? '<span class="est erro">Inativo no Mais Controle</span>' : ""}
     <span class="chips">${(l.acessos || []).slice(0, 6).map(a => `<span class="chip">${esc(a)}</span>`).join("")}${(l.acessos || []).length > 6 ? `<span class="chip">+${l.acessos.length - 6}</span>` : ""}</span>
   </button>`;
 }
@@ -84,8 +95,11 @@ function histTxt(h){
   } else if(a === "criar") partes.push(`Perfil <b>${esc(d.tipo)}</b>${(d.acessos || []).length ? " · " + esc(d.acessos.join(", ")) : ""} · convite: ${esc(d.convite || "—")}`);
   else if(a === "convite") partes.push(d.feito === "senha" ? "Senha provisória nova" : d.feito === "reenvio" ? "Convite reenviado" : "Convite enviado");
   else if(a === "email") partes.push(`E-mail de login: <b>${esc(d.email || "")}</b>`);
-  else if(a === "desativar" || a === "reativar") partes.push(esc(a === "desativar" ? "Portal bloqueado" : "Portal liberado") + (d.cognito ? " · " + esc(cogTxt(d.cognito)) : ""));
+  else if(a === "desativar" || a === "reativar") partes.push(esc(a === "desativar" ? "Portal bloqueado" : "Portal liberado") + (d.cognito ? " · " + esc(cogTxt(d.cognito)) : "") + (d.mc === "pedido" ? " · Mais Controle pedido ao robô" : ""));
   else if(a === "corte-agendado" || a === "corte-cancelado") partes.push(`Corte de <b>${esc(dataHora(d.quando))}</b>`);
+  else if(a === "mc") partes.push(esc(MCF[d.feito] || d.feito || ""));
+  else if(a === "corte-mc") partes.push(esc(d.feito === "adm_nao_cortado" ? "ADM: não cortado no portal (só aviso)" : "portal: " + (d.feito || "—")) + (d.cognito ? " · " + esc(cogTxt(d.cognito)) : ""));
+  else if(a === "mc-email") partes.push(`E-mail no Mais Controle: <b>${esc(d.email || "")}</b>`);
   else if(a === "corte") partes.push(["portal: " + (d.portal || "—"), cogTxt(d.cognito), "páginas: " + (d.logins || "—")].filter(Boolean).map(esc).join(" · "));
   return partes.map(x => `<span>${x}</span>`).join("");
 }
@@ -236,7 +250,12 @@ function abrir(l){
       <div class="barra"><button type="button" class="btn perigo" id="uAtivo">Cortar acesso agora</button></div>
       ${corte ? `<p class="dica">Corte agendado para <b>${esc(dataHora(corte.quando))}</b> (${esc(corte.motivo)}). Para mudar, cancele na lista de cortes agendados.</p>`
       : `<div class="linha2"><input id="uQuando" type="datetime-local" aria-label="Dia e hora do corte">
-        <button type="button" class="btn" id="uAgendar">Agendar corte</button></div>`}`}`,
+        <button type="button" class="btn" id="uAgendar">Agendar corte</button></div>`}`}
+    <hr class="sep">
+    <h3 class="sub-tit">Mais Controle</h3>
+    <p class="dica">${esc(mcTxt(l))} Cortar o acesso aqui inativa a conta lá, e devolver ativa de novo. Se alguém for inativado no Mais Controle, o portal corta o acesso dessa pessoa sozinho.</p>
+    <div class="linha2"><input id="uMcEmail" type="email" inputmode="email" autocapitalize="none" placeholder="E-mail no Mais Controle, se for outro" aria-label="E-mail no Mais Controle" value="${l.mc && l.mc.ligado ? esc(l.mc.email) : ""}">
+      <button type="button" class="btn" id="uMcLigar">Salvar e-mail</button></div>`,
     `<button type="button" class="btn" data-fechar>Fechar</button>`);
   ligarChips(w);
   const depois = async (r, texto) => {
@@ -257,7 +276,15 @@ function abrir(l){
     const motivo = motivoOk(w); if(!motivo) return;
     const r = await enviar(w.q("#uAtivo"), "ativo", { id: l.id, ativo: !!cortado, motivo });
     depois(r, (cortado ? "Acesso devolvido." : "Acesso cortado: quem estava com o portal aberto cai em até 1 minuto.")
-      + (r.cognito === "sem_chave" ? " O login (Cognito) ainda não tem a chave: só o portal foi bloqueado." : ""));
+      + (r.cognito === "sem_chave" ? " O login (Cognito) ainda não tem a chave: só o portal foi bloqueado." : "")
+      + (r.mc === "pedido" ? " O Mais Controle muda em alguns minutos (robô do servidor)." : ""));
+  };
+  w.q("#uMcLigar").onclick = async () => {
+    const email = w.q("#uMcEmail").value.trim();
+    if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ T.toast(ERROS.EMAIL_INVALIDO, true); w.q("#uMcEmail").focus(); return; }
+    const motivo = motivoOk(w); if(!motivo) return;
+    const r = await enviar(w.q("#uMcLigar"), "mc-email", { id: l.id, email, motivo });
+    depois(r, email ? "E-mail do Mais Controle salvo." : "Voltou a usar o e-mail do portal no Mais Controle.");
   };
   if(w.q("#uAgendar")) w.q("#uAgendar").onclick = async () => {
     const v = w.q("#uQuando").value;
