@@ -523,7 +523,7 @@ main.wrap{padding-bottom:90px}
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=53"></script>
+<script src="app.js?v=54"></script>
 <script src="atv-contadores.js?v=1"></script>
 <script src="rf-rotas.js?v=11"></script>
 <script src="conteudo-atv.js?v=4"></script>
@@ -1162,7 +1162,7 @@ async function abrirAtv(id){
   /* 29/09 (tarde): o CHECKLIST também se atualiza sozinho — a cada 30 s o
      servidor confere no Notion se a página mudou (baixa dada no Notion ou no
      Mural aparece aqui). A primeira conferência sai logo ao abrir. */
-  clearInterval(_pollCont); _pollCont=setInterval(atualizarConteudo,120000);
+  clearInterval(_pollCont); _pollCont=setInterval(atualizarConteudo,300000);   // 16/12: reserva; o aviso ao vivo relê na hora
   setTimeout(atualizarConteudo,1200);
 }
 /* tudo de uma vez: detalhe + comentários + conteúdo (1 chamada) */
@@ -2011,7 +2011,15 @@ async function sincronizarNotion(){
   const ae=document.activeElement; if(ae&&/INPUT|SELECT|TEXTAREA/.test(ae.tagName)&&document.getElementById("pa-campos")&&document.getElementById("pa-campos").contains(ae)) return;   // editando: não troca por baixo
   aplicar(r);
 }
-setInterval(sincronizarNotion,60000);
+/* 16/12/2026 (dono: "tudo ao vivo"): relê na hora em que uma atividade muda — aviso do banco (robôs, Notion, outras
+   telas) ou de quem gravou pelo portal; o conteúdo da atividade aberta também, se foi ela. Os relógios ficam de reserva. */
+const _ehAvisoAtv=d=>d.tela==="atividades"||(d.origem==="banco"&&(/atividades/i.test(String(d.titulo||""))||(Array.isArray(d.apelidos)&&d.apelidos.some(a=>/^atividades/.test(a)))));
+if(typeof aoVivoQuando==="function") aoVivoQuando(_ehAvisoAtv, avisos=>{
+  const ab=ABERTA&&SID(ABERTA);
+  if(ab&&avisos.some(d=>SID(d.id)===ab||SID(d.obraId)===ab||(Array.isArray(d.ids)&&d.ids.some(i=>SID(i)===ab)))) atualizarConteudo();
+  return sincronizarNotion();
+});
+setInterval(sincronizarNotion,300000);
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden) sincronizarNotion(); });
 window.addEventListener("hashchange",()=>{ const h=location.hash.slice(1); if(h.indexOf("outra=")===0){ abrirOutra(h.slice(6)); return; } if(h&&h!==ABERTA) abrirAtv(h); });
 
