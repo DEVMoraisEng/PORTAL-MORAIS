@@ -50,7 +50,7 @@ class ErpFake:
     def obra(self, oid):
         return {"id": oid, "defaultAccount": self._conta}
 
-    def recebimentos(self):
+    def recebimentos(self, **kw):
         return self._rec
 
     def cliente_por_cpf(self, cpf):

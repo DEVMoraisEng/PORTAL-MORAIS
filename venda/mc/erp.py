@@ -246,15 +246,25 @@ class Erp:
                     out.append(dict(p, role=p.get("role") or papel))
         return out
 
-    def recebimentos(self, inicio: str = "2020-01-01", fim: str | None = None) -> list[dict]:
+    def recebimentos(self, inicio: str = "2020-01-01", fim: str | None = None, obra_id: str | None = None) -> list[dict]:
         """Parcelas de venda por data de competência — serve para achar venda já lançada.
-        Lista incompleta seria pior que erro (abriria espaço para duplicata): por isso lança."""
+        Lista incompleta seria pior que erro (abriria espaço para duplicata): por isso lança.
+        16/12: com `obra_id`, pede só as parcelas daquela obra (onlyWork/workId, como as contas a pagar da comissão), em
+        vez da empresa inteira desde 2020. Não é cache: a consulta continua indo ao MC a cada vez, para enxergar também
+        venda lançada à mão. Quem usa o resultado filtra pelo nome da obra de qualquer jeito."""
         fim = fim or (_dt.date.today() + _dt.timedelta(days=800)).isoformat()
         out, pagina = [], 0
         while True:
             params = [("startDate", inicio), ("endDate", fim), ("dateField", "REFERENCE_DATE"),
                       ("page", pagina), ("size", 500)] + [("natureIds", n) for n in NATUREZAS_DE_VENDA]
-            j = self.pedir("GET", "/receipt-installments", params=params)
+            if obra_id:
+                params += [("onlyWork", "true"), ("workId", obra_id)]
+            try:
+                j = self.pedir("GET", "/receipt-installments", params=params)
+            except ErpErro:
+                if not obra_id:
+                    raise
+                return self.recebimentos(inicio, fim)   # o MC não aceitou o filtro da obra: a empresa inteira, como antes
             if not isinstance(j, dict):
                 raise ErpErro("lista de recebimentos em formato inesperado")
             lote = j.get("content") or []
