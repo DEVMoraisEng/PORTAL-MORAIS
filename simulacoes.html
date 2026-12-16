@@ -1480,7 +1480,7 @@ function anFiltros(){
 function anTop(){
   const el=document.getElementById("an-top"); if(!el) return;
   if(!UNS.length||typeof VgvCondominio==="undefined"){ el.innerHTML='<div class="vazio" style="grid-column:1/-1"><span class="load"></span> Carregando…</div>'; return; }
-  if(!AN_PLAN){ el.innerHTML='<div class="vazio" style="grid-column:1/-1">'+(AN_PLAN_ERRO?"Sem a Planilha Casas Condomínio não dá para saber quais contratos foram assinados.":'<span class="load"></span> Lendo a Planilha Casas Condomínio…')+'</div>'; return; }
+  if(!AN_PLAN){ el.innerHTML='<div class="vazio" style="grid-column:1/-1">'+(AN_PLAN_ERRO?"Sem a aba Casas Condomínio não dá para saber quais contratos foram assinados.":'<span class="load"></span> Lendo a aba Casas Condomínio…')+'</div>'; return; }
   const U=UNS.filter(anPassaF), p=anPeriodo();
   const vs=U.map(u=>Object.assign(anVendaVgv(u),{u:u}));
   const r=VgvCondominio.resumo(vs,p);
@@ -1496,7 +1496,7 @@ function anTop(){
       '<div class="sub">'+r.acumulado.n+' de '+U.length+' assinadas até hoje · ticket '+(r.n?simBRL(r.ticket):"—")+'</div><div class="an-mbar"><i style="width:'+pct.toFixed(1)+'%"></i></div></div>'+
     '<div class="kpi"><div class="lab">Em assinatura · fora do VGV</div><div class="val">'+simBRL(r.assinando.vgv)+'</div><div class="sub">'+r.assinando.n+' contrato(s) enviado(s), faltam assinaturas</div></div>'+
     '<div class="kpi"><div class="lab">VGV a vender</div><div class="val">'+simBRL(vEst)+'</div><div class="sub">'+estoque.length+' casa(s) em estoque</div></div>'+
-    (r.semData?'<div class="sim-aviso err" style="grid-column:1/-1">'+r.semData+' contrato(s) assinado(s) sem data de assinatura válida: não entram em período nenhum. Corrija a data na Planilha Casas Condomínio.</div>':'');
+    (r.semData?'<div class="sim-aviso err" style="grid-column:1/-1">'+r.semData+' contrato(s) assinado(s) sem data de assinatura válida: não entram em período nenhum. Corrija a data em Casas Condomínio.</div>':'');
 }
 /* tipo/rua: apaga no mapa as casas fora do filtro */
 function anMapaFiltro(){
@@ -1517,8 +1517,8 @@ function analiseRender(){
 /* o que a base UNIDADES diz diferente da planilha — o mapa já segue a planilha; a lista diz o que acertar */
 function anDivergencias(){
   const el=document.getElementById("an-diverg"); if(!el) return;
-  if(AN_PLAN_ERRO){ el.innerHTML='<div class="sim-aviso err">Não consegui ler a Planilha Casas Condomínio ('+esc(AN_PLAN_ERRO)+'): o mapa está só com a base Unidades. <button class="bt" onclick="AN_PLAN_ERRO=\'\';anCarregarPlanilha(true)">↻ Tentar de novo</button></div>'; return; }
-  if(!AN_PLAN){ el.innerHTML='<div class="sim-aviso"><span class="load"></span> Lendo a Planilha Casas Condomínio…</div>'; return; }
+  if(AN_PLAN_ERRO){ el.innerHTML='<div class="sim-aviso err">Não consegui ler a aba Casas Condomínio ('+esc(AN_PLAN_ERRO)+'): o mapa está só com a base Unidades. <button class="bt" onclick="AN_PLAN_ERRO=\'\';anCarregarPlanilha(true)">↻ Tentar de novo</button></div>'; return; }
+  if(!AN_PLAN){ el.innerHTML='<div class="sim-aviso"><span class="load"></span> Lendo a aba Casas Condomínio…</div>'; return; }
   if(!UNS.length){ el.innerHTML=""; return; }
   const nome={vendida:"vendida", reservada:"reservada", preferencia:"pagou preferência", disponivel:"disponível", indisponivel:"em breve"};
   const itens=[];
@@ -1542,8 +1542,8 @@ function anDivergencias(){
     if((!cond || /RESERVA DOS? IPE/.test(cond)) && n!==null && !nums.has(n)) itens.push("Linha da planilha com a unidade "+n+", que não existe na base Unidades.");
   });
   el.innerHTML = itens.length
-    ? '<div class="sim-aviso err"><b>Base Unidades × Planilha Casas Condomínio</b> — o mapa acima já segue a planilha; acerte a base Unidades em Simulações › Editar unidades:<ul style="margin:6px 0 0 18px">'+itens.map(t=>"<li>"+t+"</li>").join("")+"</ul></div>"
-    : '<div class="sim-aviso ok">Base Unidades e Planilha Casas Condomínio batem.</div>';
+    ? '<div class="sim-aviso err"><b>Base Unidades × Casas Condomínio</b> — o mapa acima já segue a planilha; acerte a base Unidades em Simulações › Editar unidades:<ul style="margin:6px 0 0 18px">'+itens.map(t=>"<li>"+t+"</li>").join("")+"</ul></div>"
+    : '<div class="sim-aviso ok">Base Unidades e Casas Condomínio batem.</div>';
 }
 function anVgv(){
   const el=document.getElementById("an-vgv");
@@ -5303,7 +5303,7 @@ async function propPreReservaDaUnidade(id, o){
     const k=Object.keys(v).find(x=>PROP_NORM(x)===PROP_NORM(nome)); return k===undefined?null:v[k]; };
   const achadas=(r.linhas||[]).filter(l=>un && so(val(l,"UNIDADE"))===un);
   if(!achadas.length){ if(av){ av.className="sim-aviso err"; av.textContent="A unidade "+(p.unidade||"")+" não tem linha no BANCO DE DADOS VENDAS CONDOMÍNIO. Marque PAGOU PREFERÊNCIA de novo para criar."; } return; }
-  if(achadas.length>1){ if(av){ av.className="sim-aviso err"; av.textContent="A unidade "+(p.unidade||"")+" tem "+achadas.length+" linhas no banco de vendas — abra pela Planilha Casas Condomínio."; } return; }
+  if(achadas.length>1){ if(av){ av.className="sim-aviso err"; av.textContent="A unidade "+(p.unidade||"")+" tem "+achadas.length+" linhas no banco de vendas — abra pela aba Casas Condomínio."; } return; }
   if(av){ av.className=avAntes[0]; av.innerHTML=avAntes[1]; }
   propAbrirPreReserva(String(achadas[0].id), o);
 }

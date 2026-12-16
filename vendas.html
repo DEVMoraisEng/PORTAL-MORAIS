@@ -502,6 +502,8 @@ html[data-tema="escuro"] #cd-wrap tbody tr:nth-child(even) td.un{background:#121
    Quem escolhe é a pessoa (botão no cabeçalho; fica guardado no navegador dela). */
 .pn-bts{display:flex;gap:6px;flex:0 0 auto;align-items:flex-start}
 .pn-modo-bt{white-space:nowrap}
+.pn-atu-bt{white-space:nowrap}
+@media (max-width:600px){ .pn-bts{flex-wrap:wrap;justify-content:flex-end;max-width:52%} .pn-bts .cd-bt{min-height:44px} }
 .pn-topo{display:none}
 #painel[data-modo="lista"]{top:0;right:0;left:auto;transform:none;width:min(640px,100vw);height:100vh;height:100dvh;border-radius:0}
 #painel[data-modo="lista"] .pn-topo{display:block;padding:0 0 10px;border-bottom:1px solid var(--border2);max-height:34vh;overflow:auto}
@@ -1248,8 +1250,8 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
         <button class="tab" data-t="esteira" onclick="abaSetor('esteira')">Esteira de Vendas</button>
         <button class="tab" data-t="alertas" onclick="abaSetor('alertas')">Alertas</button>
         <button class="tab" data-t="atrasados" onclick="abaSetor('atrasados')">Situação do Processo</button>
-        <button class="tab" data-t="planilha" onclick="abaSetor('planilha')">Planilha Casas de Rua</button>
-        <button class="tab" data-t="condominio" onclick="abaSetor('condominio')">Planilha Casas Condomínio</button>
+        <button class="tab" data-t="planilha" onclick="abaSetor('planilha')">Casas de Rua</button>
+        <button class="tab" data-t="condominio" onclick="abaSetor('condominio')">Casas Condomínio</button>
         <button class="tab" data-t="modelo" onclick="abaSetor('modelo')">Casas Modelo</button>
         <button class="tab" data-t="semtipo" onclick="abaSetor('semtipo')">Casas Liberadas sem Tipo</button>
         <button class="tab" data-t="estoque" onclick="abaSetor('estoque')">Estoque de Casas</button>
@@ -1442,7 +1444,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 
   <div class="overlay" id="overlay" onclick="fecharObra()"></div>
   <aside class="painel" id="painel" role="dialog" aria-modal="true" aria-labelledby="pn-end" tabindex="-1">
-    <div class="ph"><div class="pn-tit"><div class="end" id="pn-end">Obra</div><div class="loc" id="pn-loc"></div></div><div class="pn-bts"><button type="button" class="cd-bt pn-modo-bt" id="pn-modo" onclick="pnTrocarModo()" title="Trocar entre a visualização em abas (etapas) e em lista lateral">☰ Ver em lista</button><button type="button" class="cd-bt" id="pn-fechar" onclick="fecharObra()">✕ Fechar</button></div></div>
+    <div class="ph"><div class="pn-tit"><div class="end" id="pn-end">Obra</div><div class="loc" id="pn-loc"></div></div><div class="pn-bts"><button type="button" class="cd-bt pn-atu-bt" id="pn-atualizar" onclick="pnAtualizar(this)" title="Relê esta casa no servidor (campos, dossiê, contrato, assinatura e recebimentos) sem recarregar a planilha">↻ Atualizar</button><button type="button" class="cd-bt pn-modo-bt" id="pn-modo" onclick="pnTrocarModo()" title="Trocar entre a visualização em abas (etapas) e em lista lateral">☰ Ver em lista</button><button type="button" class="cd-bt" id="pn-fechar" onclick="fecharObra()">✕ Fechar</button></div></div>
     <div class="pn-topo" id="pn-topo"></div>
     <div class="pn-abas cd-abas" id="pn-abas"></div>
     <div class="pn-busca" id="pn-busca" role="search"><input type="search" id="pn-busca-q" placeholder="Buscar o campo que quer preencher…" aria-label="Buscar campo no painel" autocomplete="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" oninput="pnBuscar(this.value)" onkeydown="pnBuscaTecla(event)" onfocus="pnBuscar(this.value)" onblur="setTimeout(pnBuscaFechar,180)"><div class="pn-busca-res" id="pn-busca-res" role="listbox"></div></div>
@@ -1910,7 +1912,7 @@ async function boot(){
   if(window.Esteira) Esteira.carregar();   // 15/12: processos de venda em curso (não segura a tela)
   _mapaObraId=null; _vendidasPorEnd=null;   // dados novos: refaz os índices derivados
   atualizarBadgesSetores(); // 1ª passada (sem atividades ainda); a promise acima repinta
-  abrirCasaDaUrl();
+  if(!abrirCasaDaUrl()) restaurarLugar();
   /* 04/11/2026 (dono): o mapa do Reserva (RESERVADA até a ETAPA Concluída) não pode depender de alguém abrir a
      Planilha Casas Condomínio — confere ao abrir a Gestão de Vendas, depois do resto carregar e a cada 15 min */
   setTimeout(condVarrerSilencioso, 15000);
@@ -1922,10 +1924,39 @@ async function boot(){
 function abrirCasaDaUrl(){
   let id="", cond="", editar="";
   try{ const q=new URLSearchParams(location.search); id=q.get("abrir")||""; cond=q.get("cond")||""; editar=q.get("editar")||""; }catch(e){ return; }
-  if(/^[0-9a-f]{32}$|^[0-9a-f-]{36}$/i.test(cond)) return abrirCondNaCelula(cond, editar);
-  if(!/^[0-9a-f]{32}$|^[0-9a-f-]{36}$/i.test(id)) return;
+  if(/^[0-9a-f]{32}$|^[0-9a-f-]{36}$/i.test(cond)){ abrirCondNaCelula(cond, editar); return true; }
+  if(!/^[0-9a-f]{32}$|^[0-9a-f-]{36}$/i.test(id)) return false;
   abrirObra(id);
+  return true;
 }
+/* 16/12/2026 (dono): "se eu atualizo a página, ele volta pra tela principal, aí tenho que ir em secretaria de vendas,
+   planilha casa de rua tudo de novo". Guarda nesta aba do navegador (sessionStorage) o setor, a aba do setor e a casa
+   (ou a unidade do condomínio) abertos; ao recarregar (F5), volta para o mesmo lugar. Link com ?abrir=/?cond= manda
+   mais. Fechar a aba do navegador esquece. */
+const LUGAR_CHAVE="morais_vendas_lugar";
+function lugarGuardar(mudou){
+  try{
+    if(mudou===null){ sessionStorage.removeItem(LUGAR_CHAVE); return; }
+    const l=Object.assign(JSON.parse(sessionStorage.getItem(LUGAR_CHAVE)||"{}"), mudou);
+    sessionStorage.setItem(LUGAR_CHAVE, JSON.stringify(l));
+  }catch(e){}
+}
+async function restaurarLugar(){
+  let l=null; try{ l=JSON.parse(sessionStorage.getItem(LUGAR_CHAVE)||"null"); }catch(e){}
+  if(!l||!l.setor) return;
+  const s=SETORES_AREA.find(x=>x.nome===l.setor&&x.ativo);
+  if(!s) return;
+  const {aba, casa, cond}=l;
+  abrirSetor(l.setor);
+  if(aba&&abasDoSetor(l.setor).indexOf(aba)>=0) abaSetor(aba);
+  const idOk=x=>/^[0-9a-f]{32}$|^[0-9a-f-]{36}$/i.test(String(x||""));
+  if(idOk(casa)) abrirObra(casa);
+  else if(aba==="condominio"&&idOk(cond)){
+    for(let i=0;i<120&&!(COND&&COND.linhas);i++) await new Promise(r=>setTimeout(r,500));
+    if(COND&&COND.linhas&&COND.linhas.some(x=>x.id===cond)) condAbrir(cond);
+  }
+}
+
 /* 27/10 (dono): vendas.html?cond=<id da linha>&editar=Email — atalho "Corrigir e-mail" da assinatura.
    Abre a Planilha Casas Condomínio, rola até a unidade e já abre a célula para editar. */
 async function abrirCondNaCelula(id, col){
@@ -1934,7 +1965,7 @@ async function abrirCondNaCelula(id, col){
   abrirSetor(setor); abaSetor("condominio");
   for(let i=0;i<120 && !(COND&&COND.linhas);i++) await new Promise(r=>setTimeout(r,500));
   const tr=document.querySelector('#cd-wrap tr[data-id="'+CSS.escape(id)+'"]');
-  if(!tr){ alert("Não achei esta unidade na Planilha Casas Condomínio."); return; }
+  if(!tr){ alert("Não achei esta unidade na aba Casas Condomínio."); return; }
   const td=[...tr.querySelectorAll("td[data-col]")].find(x=>cdNorm(x.dataset.col)===cdNorm(col||"Email"));
   tr.scrollIntoView({block:"center",inline:"nearest"});
   if(td){ td.scrollIntoView({block:"center",inline:"center"}); condEditar(td); }
@@ -2018,11 +2049,12 @@ function montarSetorSelects(){
     const atual=el.value; el.innerHTML=ops; el.value=atual;
   });
 }
-function irHub(){ document.getElementById("view-setor").style.display="none"; document.getElementById("view-hub").style.display="block"; }
+function irHub(){ lugarGuardar(null); document.getElementById("view-setor").style.display="none"; document.getElementById("view-hub").style.display="block"; }
 
 /* ---------- SETOR ---------- */
 function abrirSetor(nome){
   SETOR_ATUAL=nome;
+  lugarGuardar({setor:nome, aba:"", casa:"", cond:""});
   document.getElementById("setor-nome").textContent=nome;
   var ban=document.getElementById("setor-banner");
   var info=SETORES_AREA.find(s=>s.nome===nome);
@@ -2048,6 +2080,7 @@ function abrirSetor(nome){
   if(abas.indexOf("atividades")>=0){ if(ATIV_ALL.length) atvBadge('#view-setor .tab[data-t="atividades"]', atividadesDoSetor(nome).length); carregarAtividades(); }
 }
 function abaSetor(t){
+  lugarGuardar({aba:t});
   document.querySelectorAll("#view-setor .tab").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
   ["atividades","esteira","alertas","atrasados","planilha","condominio","modelo","semtipo","estoque","vendidas"].forEach(x=>{
     const el=document.getElementById("st-"+x); if(el) el.style.display = x===t?"block":"none";
@@ -2294,7 +2327,7 @@ async function condSalvar(id,prop,valor){
 /* ---- card da unidade ---- */
 /* 23/11/2026 (financeiro): ↻ Atualizar no cartão — relê o banco de vendas e reabre a mesma unidade, na mesma aba */
 async function condAtualizar(){ const id=COND_ABERTA; if(!id) return; await condCarregar(true); if(COND&&COND.linhas.some(x=>x.id===id)) condAbrir(id); }
-function condFechar(){ COND_ABERTA=null; if(window.VendaBlocos) VendaBlocos.soltar(); const c=document.getElementById("cd-card"); c.style.display="none"; c.innerHTML=""; }
+function condFechar(){ COND_ABERTA=null; lugarGuardar({cond:""}); if(window.VendaBlocos) VendaBlocos.soltar(); const c=document.getElementById("cd-card"); c.style.display="none"; c.innerHTML=""; }
 function condFluxo(l){
   /* 31/10/2026 (dono): venda com o fluxo alterado no portal (Alterar fluxo) — o quadro mostra a lista que vai para o
      contrato e para o Mais Controle (venda/quadro-fluxo.js), não as colunas do simulador */
@@ -2595,6 +2628,7 @@ function condAplicarGravados(id,gravados){
   if(qd) qd.innerHTML=condQuadroHtml(l,fx);
 }
 function condAbrir(id){
+  lugarGuardar({cond:id});
   const l=COND.linhas.find(x=>x.id===id); if(!l) return;
   COND_ABERTA=id;
   const g=n=>cdVal(l,n), fx=condFluxo(l), tit=COND.titulo;
@@ -4782,6 +4816,7 @@ function temSensiveis(){ return SCHEMA.some(c=>c.sensivel); }
 let OBRA_ABERTA=null;   // id da obra no painel aberto (null = painel fechado)
 async function abrirObra(pageId){
   OBRA_ABERTA=pageId;
+  lugarGuardar({casa:pageId});
   { const q=document.getElementById("pn-busca-q"); if(q) q.value=""; pnBuscaFechar(); }   /* 26/11: busca de campo zera a cada casa */
   pnModalAbrir();
   document.getElementById("overlay").classList.add("on"); document.getElementById("painel").classList.add("on");
@@ -4822,6 +4857,30 @@ async function abrirObra(pageId){
    Busca a casa inteira no Apps Script (sem cache: tem dado pessoal), atualiza a cópia em memória e redesenha
    mantendo a rolagem. Os blocos de baixo guardam o próprio estado e voltam iguais. */
 let _recarregandoCasa=0;
+/* 16/12/2026 (dono): ↻ Atualizar no card aberto da casa — relê SÓ esta venda no servidor (campos e, por baixo, dossiê,
+   contrato, assinatura e recebimentos do venda-dossie.js, que recomeçam do zero), sem recarregar a planilha. Fica na
+   mesma aba do card e na mesma rolagem. */
+async function pnAtualizar(bt){
+  const id=OBRA_ABERTA, painel=document.getElementById("painel"), body=document.getElementById("pn-body");
+  if(!id||!painel||!painel.classList.contains("on")||!body) return;
+  if(bt){ if(bt.disabled) return; bt.disabled=true; bt.textContent="↻ Atualizando…"; }
+  try{
+    const r=await ler({action:"obra",pageId:id});      // sem chave de cache, de propósito (tem dado pessoal)
+    if(OBRA_ABERTA!==id||!painel.classList.contains("on")) return;
+    if(!r||!r.ok||!r.valores){ toast("Não consegui atualizar agora — confira a internet e tente de novo."); return; }
+    const local=(DADOS.set||[]).concat(DADOS.hub||[]).find(v=>v.id===id);
+    const V=local?local.valores:r.valores;
+    if(local) SCHEMA.forEach(c=>{ const v=getV(r.valores,c.nome); if(v!==undefined) setV(V,c.nome,v); });
+    const topo=body.scrollTop;
+    /* os blocos do venda-dossie.js zeram quando o painel fica sem casa (garantirBloco); depois redesenha a mesma casa */
+    OBRA_ABERTA=null; body.innerHTML="";
+    await new Promise(ok=>setTimeout(ok,0));
+    OBRA_ABERTA=id;
+    cabecalhoObra(V); renderPainel(V,id,false);
+    body.scrollTop=topo;
+    toast("Casa atualizada.");
+  } finally { if(bt){ bt.disabled=false; bt.textContent="↻ Atualizar"; } }
+}
 async function recarregarCamposCasa(pageId){
   const painel=document.getElementById("painel");
   if(!pageId || OBRA_ABERTA!==pageId || !painel || !painel.classList.contains("on")) return;
@@ -5982,7 +6041,7 @@ async function confirmarDistrato(pageId){
   }
 }
 
-function fecharObra(){ const estava=document.getElementById("painel").classList.contains("on"); OBRA_ABERTA=null; document.getElementById("overlay").classList.remove("on"); document.getElementById("painel").classList.remove("on"); if(estava) pnModalFechar(); }
+function fecharObra(){ lugarGuardar({casa:""}); const estava=document.getElementById("painel").classList.contains("on"); OBRA_ABERTA=null; document.getElementById("overlay").classList.remove("on"); document.getElementById("painel").classList.remove("on"); if(estava) pnModalFechar(); }
 /* 05/11/2026 (dono): o painel da casa de rua é um modal central (igual ao cartão do condomínio). Ao abrir: a página
    de trás para de rolar, o foco vai para o "✕ Fechar" e o Tab fica preso dentro; Esc ou clique fora (#overlay)
    fecham e o foco volta para quem abriu. Reabrir a casa com o painel já aberto (recarregar) não mexe em nada. */
