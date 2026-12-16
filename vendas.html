@@ -1982,7 +1982,10 @@ function renderSetores(){
       ${s.ativo?`<span class="cnt" id="scnt-${i}">·</span>`:""}
       <div class="cond">${esc(s.nome)}</div><div class="d">${esc(s.d)}</div>
     </button>`;
-  }).join("");
+  }).join("")
+    /* 16/12/26 (dono): Distratos é um cartão aqui em Setores, não um botão do menu do portal; só aparece com a área ligada */
+    + `<a class="scard" id="scard-dist" href="distratos.html" style="display:none;text-decoration:none;flex-direction:column;justify-content:center"><div class="cond">Distratos</div><div class="d">Documento, valores e comentários</div></a>`;
+  distLigada().then(ok=>{ const c=document.getElementById("scard-dist"); if(c&&ok) c.style.display="flex"; });
   // listener em vez de onclick inline: nome com acento/aspas quebrava o atributo e o clique morria
   box.querySelectorAll(".scard").forEach(b=>{
     b.addEventListener("click",()=>{
@@ -5798,15 +5801,16 @@ function pedirDistrato(pageId){
 }
 /* 16/12/26 — área Distratos (PORTAL-API /api/distratos, 0125/0126): o atalho só aparece quando a chave dtDistratos está
    ligada para esta sessão. Abre o registro da venda (documento, valores, comentários) ANTES de limpar a venda. */
-let DIST_AREA=null;
+var _distLig=null;
+function distLigada(){
+  if(!_distLig) _distLig=fetch("/api/distratos/ligada",{ headers:{ "X-Sessao":S.token }, cache:"no-store" })
+    .then(r=>r.json()).then(j=>!!(j&&j.ok&&j.ligada)).catch(()=>false);
+  return _distLig;
+}
 async function distAreaNova(pageId){
   const p=document.getElementById("dist-novo"); if(!p) return;
   p.style.display="none";
-  if(DIST_AREA===null){
-    try{ const r=await fetch("/api/distratos/ligada",{ headers:{ "X-Sessao":S.token }, cache:"no-store" }); const j=await r.json(); DIST_AREA=!!(j&&j.ok&&j.ligada); }
-    catch(e){ DIST_AREA=false; }
-  }
-  if(!DIST_AREA||DIST_PAGE!==pageId) return;
+  if(!(await distLigada())||DIST_PAGE!==pageId) return;
   document.getElementById("dist-novo-a").href="distratos.html?venda="+encodeURIComponent(String(pageId).replace(/-/g,""));
   p.style.display="";
 }
