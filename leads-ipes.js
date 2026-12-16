@@ -399,6 +399,7 @@
       if (ped && veTudo) acoes += '<button type="button" class="ipl-btn pri" data-a="finalizar" data-l="' + c + '">✔ Confirmar finalização</button>' +
         '<button type="button" class="ipl-btn rv" data-a="devolver" data-l="' + c + '">↩ Devolver ao corretor</button>';
       else if (!ped) acoes += '<button type="button" class="ipl-btn" data-a="finalizar" data-l="' + c + '">✔ Finalizar</button>';
+      if (veTudo) acoes += '<button type="button" class="ipl-btn" data-a="copiar" data-l="' + c + '">📋 Copiar dados</button>';
     }
     acoes += '<button type="button" class="ipl-btn lnk" data-a="hist" data-l="' + esc(l.codigo) + '" aria-expanded="' + aberto + '">' +
       (aberto ? "Esconder histórico" : "Histórico (" + nh + ")") + "</button>";
@@ -459,6 +460,7 @@
     if (a === "quem") { this.escolherQuem(); return; }
     if (a === "hist") { this.hist[cod] = !this.hist[cod]; this.desenhar(); return; }
     if (a === "equipe") { this.verEquipe(); return; }
+    if (a === "copiar") { var lc = this.lead(cod); if (lc) this.mensagemCopiar(lc, null); return; }
     var eu = await this.exigirQuem(); if (!eu) return;
     var l = cod ? this.lead(cod) : null;
     var sub = l ? esc(l.codigo) + " · <b>" + esc(l.cliente_nome || "Sem nome") + "</b>" : "";
