@@ -243,7 +243,8 @@ const NA_ABA = { spe: l => !oculto(l) && (ehSpe(l) || ehHoldingSpe(l)),
   inv: l => !oculto(l) && !ehSpe(l) && !ehHoldingSpe(l) && (temAtiva(l) || temMarca(l) || socioDe(l).length>0),
   enc: l => !oculto(l) && !ehSpe(l) && !ehHoldingSpe(l) && !NA_ABA.inv(l) && temObra(l),
   outros: l => !oculto(l) && !ehSpe(l) && !ehHoldingSpe(l) && !NA_ABA.inv(l) && !NA_ABA.enc(l) };
-const ABAS = [["inv","Investidores"],["enc","Sem obra ativa"],["spe","SPE"],["outros","Outros cadastros"]];
+/* 16/12/26 (Morais): sai a aba "Outros cadastros"; quem cairia nela só não aparece (nada apagado). */
+const ABAS = [["inv","Investidores"],["enc","Sem obra ativa"],["spe","SPE"]];
 const GRUPOS = { dados:"Dados do investidor", conjuge:"Cônjuge (se for casado)", representante:"Representante (empresa)", conta:"Conta para receber", obs:"Observações" };
 const DICAS = {
   conjuge:"Preencha quando o investidor for casado: o contrato sai com os dados do cônjuge e ele assina junto na Clicksign. CPF e regime de bens são obrigatórios; o e-mail é o que vai para a assinatura.",
