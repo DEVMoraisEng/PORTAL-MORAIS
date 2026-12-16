@@ -31,10 +31,14 @@ def log(msg):
 
 
 # ------------------------------------------------------------------ portal ----
+class SemToken(RuntimeError):
+    """16/12: credencial do Access ausente. Erro comum (não SystemExit) para não derrubar a rodada da fila."""
+
+
 def portal(metodo, caminho="", corpo=None, timeout=60):
     cred = acesso_portal.credenciais()
     if not cred:
-        raise SystemExit("sem o token de serviço do portal (cofre 'portal-acesso' ou PORTAL_ACESSO_ID/SEGREDO)")
+        raise SemToken("sem o token de serviço do portal (cofre 'portal-acesso' ou PORTAL_ACESSO_ID/SEGREDO)")
     dados = json.dumps(corpo).encode("utf-8") if corpo is not None else None
     rq = urllib.request.Request(PORTAL + caminho, data=dados, method=metodo, headers={
         "CF-Access-Client-Id": cred[0], "CF-Access-Client-Secret": cred[1], "Content-Type": "application/json",
