@@ -136,6 +136,11 @@ def argumentos(tipo: str, p: dict, pode_gravar: bool) -> tuple[list, dict] | Non
     if tipo == "mc-retrato":   # só LÊ o ERP e grava o retrato no Notion: nunca leva --aplicar
         pagina = str(p.get("pageId") or "")
         return (["-m", "venda.mc.retrato", "--page", pagina], {}) if RE_ID.match(pagina) else None
+    if tipo == "mc-oc":   # 16/12: Conferência OC × NF — lê a OC pelo número no MC e devolve ao portal (só LÊ o ERP)
+        busca, numero = str(p.get("busca") or ""), str(p.get("numero") or "")
+        if not re.fullmatch(r"[1-9]\d{0,15}", busca) or not re.fullmatch(r"[1-9]\d{0,11}", numero):
+            return None
+        return (["robo_mc_oc_buscar.py", "--busca", busca, "--numero", numero], {})
     if tipo == "mc-recebimento":   # 05/11: pode_gravar aqui é a trava PRÓPRIA dos recebimentos (Fila.pode_gravar_recebimento)
         pagina = str(p.get("pageId") or "")
         if not RE_ID.match(pagina):

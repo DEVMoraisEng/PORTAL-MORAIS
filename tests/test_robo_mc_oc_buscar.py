@@ -1,0 +1,92 @@
+# -*- coding: utf-8 -*-
+"""robo_mc_oc_buscar.py: a OC do Mais Controle no formato da Conferência OC × NF. Dados inventados."""
+import json
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "servidor"))
+import robo_mc_oc_buscar as B  # noqa: E402
+import robo_fila as R  # noqa: E402
+
+# formato parecido com o GraphQL de Compras (itens por centro de custo, nome no insumo de origem)
+DETALHE_GQL = {"data": {"purchaseOrder": {"nodes": [{
+    "id": "oc-1", "number": 4521, "creationDate": "2026-12-10T13:00:00Z", "totalValue": 151.0, "freightValue": 0,
+    "supplier": {"name": "FORNECEDOR EXEMPLO", "document": "00.000.000/0001-91"},
+    "work": {"name": "OBRA EXEMPLO"},
+    "costCenters": [
+        {"name": "CC 1", "items": [
+            {"id": "i1", "quantity": 2, "unitValue": 50.5, "totalValue": 101.0,
+             "originItem": {"name": "TUBO PVC 100MM", "code": "1020", "unit": {"symbol": "BR"}}}]},
+        {"name": "CC 2", "items": [
+            {"id": "i2", "quantity": "10", "unitValue": "5,00",
+             "originItem": {"name": "JOELHO 90 100MM", "code": "1031", "unit": "UN"}}]},
+    ]}]}}}
+# solicitação de compra na mesma tela: tem quantidade mas não tem preço — não pode virar item
+SOLICITACAO = {"data": {"purchaseRequest": {"nodes": [{"costCenters": [{"items": [
+    {"id": "s1", "requestedAmount": 2, "originItem": {"name": "TUBO PVC 100MM"}}]}]}]}}}
+
+
+def test_itens_e_cabecalho_do_graphql():
+    doc, erro = B.montar_doc("4521", [DETALHE_GQL, SOLICITACAO, DETALHE_GQL], None, None)
+    assert erro == ""
+    assert [i["descricao"] for i in doc["itens"]] == ["TUBO PVC 100MM", "JOELHO 90 100MM"]
+    assert doc["itens"][0] == {"codigo": "1020", "descricao": "TUBO PVC 100MM", "unidade": "BR", "quantidade": 2.0,
+                               "valor_unitario": 50.5, "valor_total": 101.0, "valor_desconto": None, "valor_ipi": None}
+    assert doc["itens"][1]["quantidade"] == 10.0 and doc["itens"][1]["valor_unitario"] == 5.0
+    assert doc["itens"][1]["valor_total"] == 50.0 and doc["itens"][1]["unidade"] == "UN"
+    assert doc["fornecedor_nome"] == "FORNECEDOR EXEMPLO"
+    assert doc["fornecedor_cnpj"] == "00.000.000/0001-91"
+    assert doc["obra_ou_destino"].startswith("OBRA EXEMPLO")   # + centros de custo, como no mapa (oc_do_no)
+    assert doc["data_emissao"] == "10/12/2026"
+    assert doc["totais"]["valor_total"] == 151.0
+    assert doc["totais"]["valor_produtos"] == 151.0
+    assert doc["numero"] == "4521"
+
+
+def test_rest_plano_e_sem_itens():
+    rest = {"content": [{"id": 9, "number": "4521", "provider": {"tradeName": "OUTRO EXEMPLO", "cnpj": "11222333000181"},
+                         "items": [{"description": "AREIA MEDIA", "productCode": "A1", "amount": 3, "unitPrice": 120, "unit": "M3"}]}]}
+    doc, _ = B.montar_doc("4521", [rest], None, None)
+    assert doc["itens"] == [{"codigo": None, "descricao": "AREIA MEDIA", "unidade": "M3", "quantidade": 3.0, "valor_unitario": 120.0,
+                             "valor_total": 360.0, "valor_desconto": None, "valor_ipi": None}]
+    assert doc["fornecedor_nome"] == "OUTRO EXEMPLO" and doc["fornecedor_cnpj"] == "11222333000181"
+    assert B.montar_doc("4521", [SOLICITACAO], None, None) == (None, "OC_SEM_ITENS")
+
+
+def test_tabela_da_tela_quando_as_respostas_nao_tem_itens():
+    tabela = {"cab": ["Código", "Descrição", "Unid.", "Qtde", "Valor unitário", "Total"],
+              "linhas": [["1020", "TUBO PVC 100MM", "BR", "2", "50,50", "101,00"], ["", "", "", "", "", ""]]}
+    doc, _ = B.montar_doc("7", [], None, tabela)
+    assert doc["itens"] == [{"codigo": "1020", "descricao": "TUBO PVC 100MM", "unidade": "BR", "quantidade": 2.0,
+                             "valor_unitario": 50.5, "valor_total": 101.0, "valor_desconto": None, "valor_ipi": None}]
+    assert "tabela" in doc["alertas"][0]
+
+
+def test_estrutura_sem_valores():
+    e = json.dumps(B.esqueleto(DETALHE_GQL))
+    for segredo in ("FORNECEDOR EXEMPLO", "00.000.000", "TUBO", "50.5", "OBRA EXEMPLO"):
+        assert segredo not in e
+    assert "unitValue" in e and "originItem" in e
+
+
+def test_fila_monta_o_pedido_mc_oc():
+    assert R.argumentos("mc-oc", {"busca": 7, "numero": "4521"}, False) == (
+        ["robo_mc_oc_buscar.py", "--busca", "7", "--numero", "4521"], {})
+    assert R.argumentos("mc-oc", {"busca": "7; rm", "numero": "4521"}, False) is None
+    assert R.argumentos("mc-oc", {"busca": 7, "numero": "45-21"}, False) is None
+    assert R.argumentos("mc-oc", {"busca": 0, "numero": "1"}, False) is None
+    assert R.marcar_erro_argv(["robo_mc_oc_buscar.py", "--busca", "7", "--numero", "4521"]) is None
+
+
+def test_main_devolve_e_imprime_so_o_resumo(monkeypatch, capsys):
+    enviados = []
+    monkeypatch.setattr(B, "buscar", lambda busca, numero: {"ok": True, "doc": {"itens": [{"descricao": "X"}],
+                                                                                 "fornecedor_nome": "SEGREDO"}})
+    monkeypatch.setattr(B, "devolver", lambda busca, corpo: enviados.append((busca, corpo)) or True)
+    assert B.main(["--busca", "7", "--numero", "004521"]) == 0
+    out = capsys.readouterr().out.strip().splitlines()[-1]
+    assert json.loads(out) == {"situacao": "FEITO", "codigo": "OK", "itens": 1, "devolvido": True}
+    assert "SEGREDO" not in out
+    assert enviados[0][0] == 7
+    assert B.main(["--busca", "7", "--numero", "abc"]) == 1
