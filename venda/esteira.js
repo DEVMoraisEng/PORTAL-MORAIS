@@ -10,13 +10,13 @@
 
   // ---------- puro: em que etapa a venda está, o que falta nela (testado em tests/test_esteira_etapas.py) ----------
   var ETAPAS = [
-    ["formulario", "Processo iniciado (formulário)", "Hudson e corretor"],
-    ["contrato", "Geração do contrato", "Juliana"],
-    ["assinatura", "Contrato pendente de assinatura", "Juliana"],
-    ["conformidade", "Documentos e conformidade", "Juliana e correspondente"],
-    ["banco", "Contrato do banco", "Juliana e correspondente"],
-    ["registro", "Taxas, ITBI e registro", "Juliana"],
-    ["entrega", "Vistoria e entrega da casa", "Juliana e obra"]];
+    ["formulario", "Processo iniciado (formulário)", "Gestor de Vendas e corretor"],
+    ["contrato", "Geração do contrato", "Secretaria de Vendas"],
+    ["assinatura", "Contrato pendente de assinatura", "Secretaria de Vendas"],
+    ["conformidade", "Documentos e conformidade", "Secretaria de Vendas e correspondente"],
+    ["banco", "Contrato do banco", "Secretaria de Vendas e correspondente"],
+    ["registro", "Taxas, ITBI e registro", "Secretaria de Vendas"],
+    ["entrega", "Vistoria e entrega da casa", "Secretaria de Vendas e obra"]];
   // pendências de cada etapa: [coluna (como começa, sem acento), o que mostrar]
   var PENDENCIAS = {
     conformidade: [["EMITIU RCPM", "Emitir RCPM"], ["MANDOU TODOS OS DOC", "Mandar todos os documentos ao correspondente"], ["MANDOU P/ CONFORMIDADE", "Mandar para conformidade"], ["PROCESSO CONFORME", "Processo conforme"]],
@@ -35,7 +35,7 @@
   function etapaDe(d) {
     var v = d.valores || {}, p = d.processo, arm = norm(lerCol(v, "ARMAZENOU CONTRATO COMPRA").v);
     var guardado = arm === "SIM" || arm === "AGIO" || !!(p && p.assinadoEm);
-    if (p && p.situacao === "ABERTO") return { etapa: "formulario", pendencias: (p.faltas || []).length ? p.faltas.map(function (f) { return (f.quem === "HUDSON" ? "Hudson: " : "Corretor: ") + f.texto; }) : ["Hudson: conferir e finalizar"] };
+    if (p && p.situacao === "ABERTO") return { etapa: "formulario", pendencias: (p.faltas || []).length ? p.faltas.map(function (f) { return (f.quem === "HUDSON" ? "Gestor de Vendas: " : "Corretor: ") + f.texto; }) : ["Gestor de Vendas: conferir e finalizar"] };
     if (!p && !d.cliente && !guardado) return null;
     if (sim(v, "ENTREGOU A CASA") || sim(v, "ENTEGOU A CASA")) return null;                    // entregue: saiu da esteira
     if (!guardado) {
@@ -201,14 +201,14 @@
         if (form) await form.esperar();
         b.disabled = true; b.textContent = "Finalizando…"; var r = await pedir("finalizar", { pageId: pageId });
         if (!r || !r.ok) { b.textContent = "Finalizar"; b.disabled = false; toast(F.erroTxt(r && r.erro)); return; }
-        guardar(pageId, r); fechar(); toast("Venda finalizada ✓ A Juliana já pode gerar o contrato.");
+        guardar(pageId, r); fechar(); toast("Venda finalizada ✓ A Secretaria de Vendas já pode gerar o contrato.");
       },
       cancelar: function () { pedirMotivo(pageId, "Cancelar a venda", "A casa volta a ficar disponível no mapa e tudo o que foi preenchido e anexado nesta venda é limpo da planilha.", "cancelar", "Cancelar a venda"); } } });
     var e = pronto || await pedir("ver", { pageId: pageId });
     if (!JAN || !corpo.isConnected) return;
     if (!e || !e.ok) { corpo.innerHTML = '<div class="es-bloco">' + esc(F.erroTxt(e && e.erro)) + "</div>"; return; }
     var aberto = e.situacao === "ABERTO";
-    corpo.innerHTML = (e.devolvidoMotivo ? '<div class="es-obs" style="margin:0"><b>A Juliana devolveu:</b> ' + esc(e.devolvidoMotivo) + "</div>" : "") +
+    corpo.innerHTML = (e.devolvidoMotivo ? '<div class="es-obs" style="margin:0"><b>A Secretaria de Vendas devolveu:</b> ' + esc(e.devolvidoMotivo) + "</div>" : "") +
       (aberto ? '<section class="es-bloco"><h3>Link do corretor</h3><p class="es-sub">Copie e mande ao corretor. Ele só vê a parte dele e não precisa de login.</p><div class="es-link"><input id="es-link-i" readonly aria-label="Link do corretor" value="Gerando…"><button type="button" class="es-bt" data-ac="copiar">Copiar link</button><button type="button" class="es-bt claro" data-ac="novo">Link novo</button></div></section>' : "") + '<div id="es-form"></div>';
     var sub = document.querySelector("#es-ov .cab .s"), pe = document.querySelector("#es-ov .pe");
     var rodape = function (x) {
@@ -231,7 +231,7 @@
         if (m.value.trim().length < 5) { er.textContent = "Escreva o motivo."; m.focus(); return; }
         b.disabled = true; var r = await pedir(acao, { pageId: pageId, motivo: m.value.trim() });
         if (!r || !r.ok) { b.disabled = false; er.textContent = F.erroTxt(r && r.erro); return; }
-        guardar(pageId, r); fechar(); toast(acao === "cancelar" ? "Venda cancelada ✓" : "Devolvido ao Hudson ✓");
+        guardar(pageId, r); fechar(); toast(acao === "cancelar" ? "Venda cancelada ✓" : "Devolvido ao Gestor de Vendas ✓");
         if (acao === "cancelar" && typeof carregarPlanilha === "function") carregarPlanilha("set");
       } } });
     document.getElementById("es-motivo").focus();
@@ -321,14 +321,14 @@
     var gestor = SETOR_ATUAL === "Gestor de Vendas";
     var corpo = janela({ titulo: nomeCasa(rec), sub: i >= 0 ? "Etapa " + (i + 1) + " de " + ETAPAS.length + ": " + ETAPAS[i][1] : "Venda",
       corpo: (atraso ? '<div class="es-obs" style="margin:0"><b>Em atraso:</b> ' + esc(atraso) + "</div>" : "") +
-        '<section class="es-bloco es-falta' + (e.pendencias.length ? "" : " pronto") + '"><h3>' + (e.pendencias.length ? "O que falta nesta etapa" : "Nada pendente nesta etapa") + "</h3>" + (i >= 0 ? "Com " + esc(ETAPAS[i][2]) + (textoPrazo(p) ? ". " + esc(textoPrazo(p)) : "") + "." : "") + (na ? "<br>Entrou " + esc(na.data) + (na.tempo ? ", <b>" + esc(na.tempo) + "</b> nesta etapa" : "") + "." : "") + (e.pendencias.length ? "<ul>" + e.pendencias.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") + "</section>" +
+        '<section class="es-bloco es-falta' + (e.pendencias.length ? "" : " pronto") + '"><h3>' + (e.pendencias.length ? "O que falta nesta etapa" : "Nada pendente nesta etapa") + "</h3>" + (i >= 0 ? "Responsável: " + esc(ETAPAS[i][2]) + (textoPrazo(p) ? ". " + esc(textoPrazo(p)) : "") + "." : "") + (na ? "<br>Entrou " + esc(na.data) + (na.tempo ? ", <b>" + esc(na.tempo) + "</b> nesta etapa" : "") + "." : "") + (e.pendencias.length ? "<ul>" + e.pendencias.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") + "</section>" +
         '<div id="es-cart-docs"></div>' + (linhas.length ? '<section class="es-bloco"><h3>Dados da venda</h3><div class="es-dados" style="margin-top:10px">' + linhas.map(function (x) { return "<div><small>" + esc(x[0]) + "</small><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div></section>" : "") +
         '<section class="es-bloco"><h3>Esteira</h3><div class="es-passos" style="margin-top:8px">' + ETAPAS.map(function (x, n) { return '<div class="' + (n < i ? "ok" : n === i ? "agora" : "dep") + '"><span>' + (n < i ? "✓" : n === i ? "➜" : "○") + "</span><span>" + esc(x[1]) + (n === i && na ? "<small>entrou " + esc(na.data) + (na.tempo ? ", " + esc(na.tempo) : "") + "</small>" : n < i && passou(pas, x[0], Date.now()) ? "<small>" + esc(passou(pas, x[0], Date.now())) + "</small>" : "") + "</span></div>"; }).join("") + "</div></section>",
       pe: (p && p.situacao === "ABERTO" ? '<button type="button" class="es-bt" data-ac="form">Abrir o formulário</button>' : "") +
-        (p && p.situacao === "FINALIZADO" && !p.contratoEm && !p.assinadoEm ? '<button type="button" class="es-bt claro" data-ac="devolver">Devolver ao Hudson</button>' : "") +
+        (p && p.situacao === "FINALIZADO" && !p.contratoEm && !p.assinadoEm ? '<button type="button" class="es-bt claro" data-ac="devolver">Devolver ao Gestor de Vendas</button>' : "") +
         '<button type="button" class="es-bt az" data-ac="casa">' + (e.etapa === "contrato" && !gestor ? "Conferir e gerar o contrato" : "Abrir a casa") + "</button>",
       acoes: { form: function () { abrirFormulario(pageId); }, casa: function () { VOLTA = null; fechar(); abrirObra(pageId); if (e.etapa === "contrato" && !gestor) setTimeout(function () { pnTrocarAba("contrato"); }, 50); },
-        devolver: function () { pedirMotivo(pageId, "Devolver ao Hudson", "O formulário reabre, o link do corretor volta a valer e as 24 horas para finalizar recomeçam.", "devolver", "Devolver"); } } });
+        devolver: function () { pedirMotivo(pageId, "Devolver ao Gestor de Vendas", "O formulário reabre, o link do corretor volta a valer e as 24 horas para finalizar recomeçam.", "devolver", "Devolver"); } } });
     if (!p) return;
     var r = await pedir("ver", { pageId: pageId }), alvo = document.getElementById("es-cart-docs");
     if (!alvo || !corpo.isConnected || !r || !r.ok) return;

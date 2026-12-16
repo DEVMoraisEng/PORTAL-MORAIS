@@ -24,8 +24,8 @@ def test_casa_sem_venda_fica_fora():
 
 def test_do_formulario_ate_a_assinatura():
     e = etapa({}, cliente=False, processo=ABERTO)
-    assert e == {"etapa": "formulario", "pendencias": ["Hudson: Sinal: valor"]}
-    assert etapa({}, processo=dict(ABERTO, faltas=[]))["pendencias"] == ["Hudson: conferir e finalizar"]
+    assert e == {"etapa": "formulario", "pendencias": ["Gestor de Vendas: Sinal: valor"]}
+    assert etapa({}, processo=dict(ABERTO, faltas=[]))["pendencias"] == ["Gestor de Vendas: conferir e finalizar"]
     assert etapa({}, processo=FIM)["etapa"] == "contrato"
     assert etapa({}, processo=dict(FIM, contratoEm="2026-12-16"))["etapa"] == "assinatura"
     assert etapa({}, gerado=True)["etapa"] == "assinatura"          # venda que já existia
