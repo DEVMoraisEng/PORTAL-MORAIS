@@ -19,8 +19,7 @@
     ["compradores", "Possui cônjuge ou mais de um comprador?", "op", [["1", "Não, só um"], ["2", "Sim, são dois"]]],
     ["telefone", "Celular do comprador 1", "tel"], ["email", "E-mail do comprador 1", "mail"],
     ["telefone2", "Celular do comprador 2", "tel", null, "2"], ["email2", "E-mail do comprador 2", "mail", null, "2"],
-    ["mesmoEndereco2", "O comprador 2 mora no mesmo endereço?", "op", SN, "2"],
-    ["veiculo", "Vai dar carro na permuta?", "op", SN]];
+    ["mesmoEndereco2", "O comprador 2 mora no mesmo endereço?", "op", SN, "2"]];
   var CORRETOR = [
     ["tipo", "Quem está vendendo?", "op", [["IMOBILIARIA", "Imobiliária"], ["AUTONOMO", "Corretor autônomo"]]],
     ["razaoSocial", "Razão social", "txt", null, "i"], ["cnpj", "CNPJ", "num", null, "i"], ["creciJ", "CRECI/J", "txt", null, "i"],
@@ -36,7 +35,7 @@
   function erroTxt(e) { return ERROS[e] || "Não deu certo agora. Tente de novo."; }
 
   function mostra(q, e) {
-    var h = e.hudson || {}, c = e.corretor || {}, v = e.hudson ? (h.veiculo || c.veiculo) === "SIM" : e.veiculo;
+    var h = e.hudson || {}, c = e.corretor || {}, v = e.hudson ? h.veiculo === "SIM" : e.veiculo;   // 16/12: só o Gestor de Vendas diz se tem carro
     return !q || (q === "v" ? v : q === "s" ? !v : q === "2" ? c.compradores === "2" : q === "i" ? c.tipo === "IMOBILIARIA" : c.tipo === "AUTONOMO");
   }
   function campo(parte, d, travado) {
@@ -71,7 +70,7 @@
   function montar(raizEl, op) {
     var e = op.estado, lendo = {}, aviso = {}, digitando = {}, erroDuv = {}, fechado = e.situacao !== "ABERTO";
     raizEl.innerHTML = '<div class="es-f"><section class="es-bloco es-falta" aria-live="polite"></section>' +
-      (op.interno ? '<section class="es-bloco"><h3>Parte do Gestor de Vendas</h3><p class="es-sub">O corretor não vê estes campos.</p>' + grade("hudson", HUDSON, fechado) + '<div class="es-obs" data-se="v"></div></section>' : "") +
+      (op.interno ? '<section class="es-bloco"><h3>Parte do Gestor de Vendas</h3><p class="es-sub">O corretor não vê estes campos. Se tiver carro na permuta, os documentos do carro aparecem no link dele.</p>' + grade("hudson", HUDSON, fechado) + '<div class="es-obs" data-se="v"></div></section>' : "") +
       '<section class="es-bloco"><h3>Cliente</h3><p class="es-sub">Pode preencher aos poucos: tudo fica salvo.</p>' + grade("corretor", CLIENTE, fechado) + '<div class="es-docs"></div></section>' +
       '<section class="es-bloco"><h3>Corretor</h3><p class="es-sub">Dados que vão no contrato.</p>' + grade("corretor", CORRETOR, fechado) + "</section></div>" +
       '<input type="file" hidden multiple accept="image/jpeg,image/png,image/webp,application/pdf">';
