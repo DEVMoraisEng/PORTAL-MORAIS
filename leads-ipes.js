@@ -8,6 +8,8 @@
  * SQL: supabase/ipes_painel.sql. Tempo real: o banco manda um aviso "mudou" (sem dado) no canal "ipes"; a tela relê
  * pela função. Se o aviso falhar, relê sozinha a cada 60 s.
  * Trocar o atendente NÃO manda mensagem ao novo atendente (decisão do Felipe, 15/12/2026).
+ * 16/12/2026 (Felipe): Finalizar pelo link da imobiliária vira PEDIDO de finalização (aba "Pedidos de finalização");
+ * só o link da Morais confirma, devolve ao corretor ou reabre. O porquê é obrigatório sempre.
  * ========================================================================================================== */
 (function () {
   "use strict";
@@ -28,15 +30,19 @@
     WHATSAPP_INVALIDO: "WhatsApp inválido. Use DDD e número, por exemplo 62 98888-7777.",
     JA_CADASTRADO: "Esse WhatsApp já está cadastrado na equipe.",
     MOTIVO_INVALIDO: "Escolha o motivo.",
-    OBS_OBRIGATORIA: "No motivo \"outro\", escreva qual é.",
-    LEAD_ABERTO: "Esse lead já está aberto."
+    OBS_OBRIGATORIA: "Escreva o porquê.",
+    LEAD_ABERTO: "Esse lead já está aberto.",
+    PEDIDO_JA_FEITO: "Já existe um pedido de finalização para esse lead. A Morais vai conferir.",
+    SO_MORAIS: "Só a Morais pode fazer isso.",
+    SEM_PEDIDO: "Esse lead não tem pedido de finalização. Atualize a tela."
   };
   var MOTIVO_ROT = {
     "comprou": "Comprou", "comprou com outra empresa": "Comprou com outra empresa", "desistiu": "Desistiu",
     "sem contato": "Sem contato", "duplicado": "Duplicado", "outro": "Outro", "marcou visita": "Marcou visita",
     "vai pensar": "Vai pensar"
   };
-  var TIPO_ROT = { retorno: "Retorno", troca_atendente: "Troca de atendente", finalizado: "Finalizado", reaberto: "Reaberto" };
+  var TIPO_ROT = { retorno: "Retorno", troca_atendente: "Troca de atendente", finalizado: "Finalizado", reaberto: "Reaberto",
+    pedido_finalizacao: "Pedido de finalização", pedido_devolvido: "Pedido devolvido pela Morais" };
   var ORIGEM_ROT = { diario: "pelo #diário", painel: "pelo painel", planilha: "da planilha" };
 
   /* ---------------- utilidades ---------------- */
@@ -109,6 +115,9 @@
     "padding:0 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}",
     ".ipl-chip b{font-family:'Barlow Condensed',Inter,sans-serif;font-size:20px}",
     ".ipl-chip[aria-pressed=true]{border-color:var(--ipl-az);background:var(--ipl-az);color:#fff}",
+    ".ipl-chip.pd b{color:var(--ipl-at)}.ipl-chip.pd[aria-pressed=true]{background:var(--ipl-at);border-color:var(--ipl-at)}.ipl-chip.pd[aria-pressed=true] b{color:#fff}",
+    ".ipl-card.ped{border-left-color:var(--ipl-at)}.ipl-tag.ped{background:var(--ipl-atbg);color:var(--ipl-at)}",
+    ".ipl-ult.ped{background:var(--ipl-atbg);border-color:var(--ipl-at)}",
     ".ipl-chip.rv b{color:var(--ipl-rv)}.ipl-chip.rv[aria-pressed=true]{background:var(--ipl-rv);border-color:var(--ipl-rv)}.ipl-chip.rv[aria-pressed=true] b{color:#fff}",
     ".ipl-filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}",
     ".ipl-filtros input,.ipl-filtros select,.ipl-form input,.ipl-form select,.ipl-form textarea{font:inherit;font-size:16px;border:1px solid var(--ipl-bd);",
@@ -274,13 +283,14 @@
     var self = this, d = this.d, eu = this.quem(), veTudo = d.imobiliaria.ve_tudo;
     var base = this.lista();
     var abertos = base.filter(function (l) { return !l.finalizado; });
-    var atr = abertos.filter(function (l) { return self.horas(l) > 24; });
+    var atr = abertos.filter(function (l) { return !l.pedido_fim && self.horas(l) > 24; });
+    var peds = abertos.filter(function (l) { return l.pedido_fim; });
     var fins = base.filter(function (l) { return l.finalizado; });
-    var mostra = this.filtro === "atrasados" ? atr : this.filtro === "finalizados" ? fins : this.filtro === "todos" ? base : abertos;
+    var mostra = this.filtro === "atrasados" ? atr : this.filtro === "pedidos" ? peds : this.filtro === "finalizados" ? fins : this.filtro === "todos" ? base : abertos;
     mostra = mostra.slice().sort(function (a, b) {
       if (a.finalizado !== b.finalizado) return a.finalizado ? 1 : -1;
       if (a.finalizado) return Date.parse(b.finalizado_em || 0) - Date.parse(a.finalizado_em || 0);
-      var ha_ = self.horas(a) > 24, hb = self.horas(b) > 24;
+      var ha_ = !a.pedido_fim && self.horas(a) > 24, hb = !b.pedido_fim && self.horas(b) > 24;
       if (ha_ !== hb) return ha_ ? -1 : 1;
       if (ha_) return self.horas(b) - self.horas(a);
       return Date.parse(b.criado_em) - Date.parse(a.criado_em);
@@ -300,7 +310,7 @@
         : '<button type="button" class="ipl-btn" data-a="quem">👤 Quem é você?</button>') + "</div></div>" +
       '<div class="ipl-chips" role="group" aria-label="Filtro">' +
       chip("abertos", "Abertos", abertos.length, "") + chip("atrasados", "Sem retorno +24 h", atr.length, "rv") +
-      chip("finalizados", "Finalizados", fins.length, "") + chip("todos", "Todos", base.length, "") + "</div>" +
+      chip("pedidos", "Pedidos de finalização", peds.length, "pd") + chip("finalizados", "Finalizados", fins.length, "") + chip("todos", "Todos", base.length, "") + "</div>" +
       '<div class="ipl-filtros"><input type="search" id="ipl-busca" placeholder="Buscar cliente, código, telefone ou corretor" aria-label="Buscar" value="' + esc(this.busca) + '">' +
       (veTudo ? '<select id="ipl-fimob" aria-label="Imobiliária"><option value="">Todas as imobiliárias</option>' +
         d.imobiliarias.map(function (m) { return '<option value="' + m.id + '"' + (String(m.id) === self.fImob ? " selected" : "") + ">" + esc(m.nome) + "</option>"; }).join("") + "</select>" : "") +
@@ -309,7 +319,8 @@
       '<button type="button" class="ipl-btn" data-a="equipe">👥 Equipe</button>' +
       '<button type="button" class="ipl-btn pri" data-a="cadastrar">＋ Cadastrar corretor</button></div>' +
       '<div class="ipl-lista">' + (mostra.length ? mostra.map(function (l) { return self.cartao(l); }).join("") :
-        '<div class="ipl-vazio">' + (this.filtro === "atrasados" ? "Nenhum lead sem retorno há mais de 24 h. 👏" : "Nenhum lead aqui.") + "</div>") +
+        '<div class="ipl-vazio">' + (this.filtro === "atrasados" ? "Nenhum lead sem retorno há mais de 24 h. 👏" :
+          this.filtro === "pedidos" ? "Nenhum pedido de finalização esperando a Morais." : "Nenhum lead aqui.") + "</div>") +
       "</div></div>";
     this.el.innerHTML = h;
 
@@ -320,9 +331,10 @@
   };
 
   Painel.prototype.cartao = function (l) {
-    var at = this.pessoa(l.atendente_id), gs = this.pessoa(l.gestor_id), hrs = this.horas(l), atras = !l.finalizado && hrs > 24;
-    var ret = (l.historico || []).filter(function (x) { return x.tipo === "retorno"; })[0];
+    var at = this.pessoa(l.atendente_id), gs = this.pessoa(l.gestor_id), hrs = this.horas(l), atras = !l.finalizado && !l.pedido_fim && hrs > 24, ped = !l.finalizado && !!l.pedido_fim, veTudo = this.d.imobiliaria.ve_tudo;
+    var ret = (l.historico || []).filter(function (x) { return x.tipo === "retorno" || x.tipo === "pedido_devolvido"; })[0];
     var sit = l.finalizado ? '<span class="ipl-tag fin">Finalizado</span>'
+      : ped ? '<span class="ipl-tag ped">⏳ Aguardando a Morais finalizar</span>'
       : atras ? '<span class="ipl-tag atr">⚠ Sem retorno ' + esc(ha(hrs)) + "</span>"
         : '<span class="ipl-tag ok">' + (l.ultimo_retorno_em ? "Retorno " + esc(ha(hrs)) : "Chegou " + esc(ha(hrs))) + "</span>";
     var tel = fmtTel(l.cliente_telefone), wa = zap(l.cliente_telefone), dt = digitos(l.cliente_telefone);
@@ -339,18 +351,24 @@
     var ult = l.finalizado
       ? '<div class="ipl-ult"><b>Finalizado: ' + esc(MOTIVO_ROT[l.motivo_final] || l.motivo_final || "") + "</b>" + (l.motivo_obs ? " — " + esc(l.motivo_obs) : "") +
         "<small>" + esc(quando(l.finalizado_em)) + "</small></div>"
-      : ret ? '<div class="ipl-ult">Último retorno: <b>' + esc(ret.status || "") + "</b>" + (ret.texto ? " — " + esc(ret.texto) : "") +
+      : ped ? '<div class="ipl-ult ped"><b>Pedido de finalização: ' + esc(MOTIVO_ROT[l.pedido_motivo] || l.pedido_motivo || "") + "</b>" + (l.pedido_obs ? " — " + esc(l.pedido_obs) : "") +
+        "<small>" + esc(l.pedido_por || "") + " · " + esc(quando(l.pedido_em)) + " · a Morais confere e finaliza</small></div>"
+      : ret ? '<div class="ipl-ult">' + (ret.tipo === "pedido_devolvido" ? "Pedido devolvido pela Morais" : "Último retorno: <b>" + esc(ret.status || "") + "</b>") + (ret.texto ? " — " + esc(ret.texto) : "") +
         "<small>" + esc(ret.quem || "") + " · " + esc(quando(ret.em)) + " · " + esc(ORIGEM_ROT[ret.origem] || "") + "</small></div>"
         : '<div class="ipl-ult nada">Ainda sem nenhum retorno</div>';
     var nh = (l.historico || []).length, aberto = !!this.hist[l.codigo];
-    var acoes = l.finalizado
-      ? '<button type="button" class="ipl-btn" data-a="reabrir" data-l="' + esc(l.codigo) + '">↩ Reabrir</button>'
-      : '<button type="button" class="ipl-btn pri" data-a="retorno" data-l="' + esc(l.codigo) + '">💬 Dar retorno</button>' +
-        '<button type="button" class="ipl-btn" data-a="trocar" data-l="' + esc(l.codigo) + '">🔁 Trocar atendente</button>' +
-        '<button type="button" class="ipl-btn" data-a="finalizar" data-l="' + esc(l.codigo) + '">✔ Finalizar</button>';
+    var c = esc(l.codigo), acoes;
+    if (l.finalizado) acoes = veTudo ? '<button type="button" class="ipl-btn" data-a="reabrir" data-l="' + c + '">↩ Reabrir</button>' : "";
+    else {
+      acoes = '<button type="button" class="ipl-btn pri" data-a="retorno" data-l="' + c + '">💬 Dar retorno</button>' +
+        '<button type="button" class="ipl-btn" data-a="trocar" data-l="' + c + '">🔁 Trocar atendente</button>';
+      if (ped && veTudo) acoes += '<button type="button" class="ipl-btn pri" data-a="finalizar" data-l="' + c + '">✔ Confirmar finalização</button>' +
+        '<button type="button" class="ipl-btn rv" data-a="devolver" data-l="' + c + '">↩ Devolver ao corretor</button>';
+      else if (!ped) acoes += '<button type="button" class="ipl-btn" data-a="finalizar" data-l="' + c + '">✔ Finalizar</button>';
+    }
     acoes += '<button type="button" class="ipl-btn lnk" data-a="hist" data-l="' + esc(l.codigo) + '" aria-expanded="' + aberto + '">' +
       (aberto ? "Esconder histórico" : "Histórico (" + nh + ")") + "</button>";
-    return '<article class="ipl-card' + (atras ? " atr" : "") + (l.finalizado ? " fin" : "") + '">' +
+    return '<article class="ipl-card' + (atras ? " atr" : "") + (ped ? " ped" : "") + (l.finalizado ? " fin" : "") + '">' +
       '<div class="ipl-l1"><span class="ipl-cod">' + esc(l.codigo) + "</span>" + (l.teste ? '<span class="ipl-tag tst">TESTE</span>' : "") + sit + "</div>" +
       '<div class="ipl-cli">' + esc(l.cliente_nome || "Sem nome") + "</div>" +
       (tel ? '<div class="ipl-tel">📞 <a href="tel:+' + esc(dt) + '">' + esc(tel) + "</a>" +
@@ -358,7 +376,7 @@
       '<dl class="ipl-dl">' + linhas.map(function (x) { return "<dt>" + esc(x[0]) + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + "</dl>" +
       ult + '<div class="ipl-acoes">' + acoes + "</div>" +
       (aberto ? '<div class="ipl-hist">' + (nh ? l.historico.map(function (x) {
-        var st = x.tipo === "finalizado" ? (MOTIVO_ROT[x.status] || x.status) : x.status;
+        var st = /^(finalizado|pedido_)/.test(x.tipo) ? (MOTIVO_ROT[x.status] || x.status) : x.status;
         return '<div class="h"><b>' + esc(TIPO_ROT[x.tipo] || x.tipo) + (st ? ": " + esc(st) : "") + "</b>" + (x.texto ? " — " + esc(x.texto) : "") +
           "<small>" + esc(x.quem || "") + " · " + esc(quando(x.em)) + " · " + esc(ORIGEM_ROT[x.origem] || "") + "</small></div>";
       }).join("") : '<div class="h">Nada ainda.</div>') + "</div>" : "") +
@@ -436,13 +454,33 @@
           self.depoisDeGravar("Atendente trocado.");
         });
     } else if (a === "finalizar") {
-      janela("Finalizar lead", sub, "<div><b>Motivo</b></div>" + opcoes("mt", d.motivos, function (m) { return MOTIVO_ROT[m] || m; }) +
-        '<label>Observação <span class="ipl-nota">(obrigatória em "Outro")</span><textarea name="ob" maxlength="500"></textarea></label>',
-        "Finalizar", async function (form) {
+      var morais = d.imobiliaria.ve_tudo, temPed = !!l.pedido_fim;
+      var jf = janela(morais ? (temPed ? "Confirmar finalização" : "Finalizar lead") : "Pedir finalização", sub +
+        (temPed ? "<br>Pedido de <b>" + esc(l.pedido_por || "") + "</b>: " + esc(MOTIVO_ROT[l.pedido_motivo] || l.pedido_motivo || "") +
+          (l.pedido_obs ? " — " + esc(l.pedido_obs) : "") : ""),
+        (morais ? "" : '<div class="ipl-nota">O lead não fecha na hora: vai para a Morais, que confere o motivo e finaliza. Até lá ele continua na sua lista.</div>') +
+        "<div><b>Motivo</b></div>" + opcoes("mt", d.motivos, function (m) { return MOTIVO_ROT[m] || m; }) +
+        '<label>Por quê? <span class="ipl-nota">(obrigatório)</span><textarea name="ob" maxlength="500" placeholder="Ex.: falei com ele, comprou na planta em outro condomínio"></textarea></label>',
+        morais ? "Finalizar" : "Enviar para a Morais", async function (form) {
           var mt = marcado(form, "mt"), ob = form.ob.value.trim();
-          if (!mt) throw new Error(ERROS.MOTIVO_INVALIDO); if (mt === "outro" && !ob) throw new Error(ERROS.OBS_OBRIGATORIA);
-          await rpc("ipes_finalizar_lead", { p_codigo: self.codigo, p_lead: l.codigo, p_motivo: mt, p_obs: ob, p_quem_id: eu.id });
-          self.depoisDeGravar("Lead finalizado.");
+          if (!mt) throw new Error(ERROS.MOTIVO_INVALIDO); if (ob.length < 2) throw new Error(ERROS.OBS_OBRIGATORIA);
+          var r = await rpc("ipes_finalizar_lead", { p_codigo: self.codigo, p_lead: l.codigo, p_motivo: mt, p_obs: ob, p_quem_id: eu.id });
+          self.depoisDeGravar(r && r.pedido ? "Pedido enviado. A Morais confere e finaliza." : "Lead finalizado.");
+        });
+      if (temPed) {
+        var rm = jf.form.querySelector('input[name="mt"][value="' + String(l.pedido_motivo || "").replace(/"/g, "") + '"]');
+        if (rm) rm.checked = true;
+        jf.form.ob.value = l.pedido_obs || "";
+      }
+    } else if (a === "devolver") {
+      janela("Devolver ao corretor", sub + "<br>Pedido de <b>" + esc(l.pedido_por || "") + "</b>: " + esc(MOTIVO_ROT[l.pedido_motivo] || l.pedido_motivo || "") +
+        (l.pedido_obs ? " — " + esc(l.pedido_obs) : ""),
+        '<div class="ipl-nota">O lead continua aberto com o corretor e a contagem de 24 h recomeça. O corretor vê o porquê no histórico.</div>' +
+        '<label>Por quê? <span class="ipl-nota">(obrigatório)</span><textarea name="ob" maxlength="500" placeholder="Ex.: ligar de novo, ele pediu contato em janeiro"></textarea></label>',
+        "Devolver", async function (form) {
+          var ob = form.ob.value.trim(); if (ob.length < 2) throw new Error(ERROS.OBS_OBRIGATORIA);
+          await rpc("ipes_devolver_pedido", { p_codigo: self.codigo, p_lead: l.codigo, p_obs: ob, p_quem_id: eu.id });
+          self.depoisDeGravar("Pedido devolvido ao corretor.");
         });
     } else if (a === "reabrir") {
       janela("Reabrir lead", sub, '<div class="ipl-nota">O lead volta para a lista de abertos.</div>', "Reabrir", async function () {
