@@ -36,7 +36,7 @@ main{max-width:760px;margin:0 auto;padding:16px 14px;min-width:0}
 <body>
 <div class="topo"><div><img src="img/logo.png" alt="Morais Engenharia"><div><h1 id="casa">Documentos da venda</h1><p>Envie os documentos e os dados do cliente e os seus.</p></div></div></div>
 <main id="main"><div class="msg">Carregando…</div></main>
-<script src="venda/esteira-form.js?v=4"></script>
+<script src="venda/esteira-form.js?v=5"></script>
 <script>
 (function(){
   "use strict";
@@ -60,6 +60,13 @@ main{max-width:760px;margin:0 auto;padding:16px 14px;min-width:0}
     main.innerHTML='<p class="prazo" id="prazo"></p><div id="form"></div>'; prazo(e);
     form=EsteiraForm.montar(document.getElementById("form"),{estado:e,interno:false,chamar:chamar,aoMudar:prazo});
   }
+  // voltou para a página: busca de novo, porque o Gestor de Vendas pode ter marcado carro na permuta (abre os documentos do carro)
+  var ultima=Date.now();
+  document.addEventListener("visibilitychange",async function(){
+    if(document.hidden||!form||Date.now()-ultima<15000) return; ultima=Date.now();
+    var f=form, antes=f.estado(); await f.esperar(); var e=await chamar("ver");
+    if(e&&e.ok&&form===f&&f.estado()===antes){ f.atualizar(e); prazo(e); }   // mudou algo enquanto buscava: a resposta de lá é a mais nova
+  });
   window.addEventListener("hashchange",function(){ location.reload(); });
   abrir();
 })();
