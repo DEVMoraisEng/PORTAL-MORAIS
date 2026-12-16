@@ -2080,7 +2080,8 @@
   }
   var COM_PIX_TIPOS = [["CPF", "CPF"], ["CNPJ", "CNPJ"], ["CELULAR", "Celular"], ["E-MAIL", "E-mail"], ["ALEATÓRIA", "Chave aleatória"]];
   function htmlComPix(e, u) {
-    var px = u.pix || {}, preciso = comPixPreciso(e.texto), bloq = !!u.ocupado || !!e.processando || !!u.testes || u.adm === false;
+    /* 16/12: a chave pode ser cadastrada com o robô trabalhando (antes os campos ficavam travados no PROCESSANDO) */
+    var px = u.pix || {}, preciso = comPixPreciso(e.texto), bloq = !!u.ocupado || !!u.testes || u.adm === false;
     var aberto = preciso || !!px.aberto || u.ocupado === "com-pix-salvar";
     var h = '<details class="dz-linha com com-pix"' + (aberto ? " open" : "") + '><summary class="dz-rot" style="cursor:pointer;padding:12px 0;min-height:44px;box-sizing:border-box">' +
       (preciso ? "<b>Cadastrar chave Pix do corretor</b>" : "Cadastrar chave Pix do corretor") + "</summary>";
@@ -4400,6 +4401,9 @@
       var r = await chamarVenda({ action: "mcComissaoEstado", pageId: pageId });
       if (!vivo()) return null;
       if (r.ok) { cm.estado = r; cm.msg = ""; } else cm.msg = mensagemMC(r);
+      /* 16/12: quem está digitando a chave Pix não perde o campo na releitura de 10 em 10 s (o estado fica guardado) */
+      var foco = document.activeElement;
+      if (foco && foco.closest && foco.closest(".vb-mc .com-pix")) return r;
       pintarM();
       return r;
     }
@@ -5435,6 +5439,12 @@
           var lf = uiC.fluxoEd.linhas[Number(ev.target.getAttribute("data-k"))];
           if (lf && ajustavelFx(lf)) ev.target.value = numBR(lf.v);
         });
+        /* 16/12: abrir/fechar "Cadastrar chave Pix" fica guardado — a releitura de 10 em 10 s fechava o bloco */
+        el.addEventListener("toggle", function (ev) {
+          if (raiz !== el || el.__vbLigado !== eu || !ev.target.classList || !ev.target.classList.contains("com-pix")) return;
+          var cmT = uiM.comissao; if (!cmT || !cmT.ui) return;
+          (cmT.ui.pix = cmT.ui.pix || {}).aberto = !!ev.target.open;
+        }, true);
         el.addEventListener("change", function (ev) {
           if (raiz !== el || el.__vbLigado !== eu) return;
           if (ev.target.hasAttribute("data-com")) { aoMudarCom(ev.target); return; }
