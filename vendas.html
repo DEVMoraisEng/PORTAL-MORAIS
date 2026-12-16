@@ -1547,7 +1547,12 @@ function trocarTema(){
 }
 document.addEventListener("DOMContentLoaded",()=>aplicarTema(temaAtual()));
 
+/* 16/12/26 — o botão do aviso no WhatsApp abre vendas.html?esteira=<venda>. Sem sessão a tela vai para o login: guarda o
+   link para o login.html devolver a pessoa aqui, em vez de deixá-la na página inicial. */
+(function(){ try{ const q = /^\?esteira=[\w-]{1,40}$/.exec(location.search);
+  if(q) sessionStorage.setItem("morais_voltar", "vendas.html" + q[0]); }catch(e){} })();
 const S = exigirSessao();
+if(S && S.token && !sessaoVencida(S)){ try{ sessionStorage.removeItem("morais_voltar"); }catch(e){} }
 /* MODO TESTE (perfil TESTES do banco LOGINS): enxerga tudo, grava nada.
    Aqui é SÓ o aviso na tela e a mensagem amigável — quem recusa de verdade é
    o Apps Script (ACOES_ESCRITA no Code.gs). Deixar os campos abertos é
