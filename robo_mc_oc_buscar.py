@@ -360,59 +360,100 @@ def montar_doc(numero: str, respostas: list, no_lista: dict | None, tabela: dict
 
 
 # ------------------------------------------------------------------ Mais Controle (só leitura)
-def achar_no_da_oc(aba, numero: str) -> dict | None:
-    """O nó da lista com esse número: 1º com o número na busca da tela; senão, as páginas mais recentes da lista."""
-    alvo = int(numero)
-    visto = OCS.capturar_lista(aba)
-    if visto["tipo"] == "graphql":
-        v = json.loads(json.dumps(visto["vars"]))
-        esp = v.get("specification") if isinstance(v.get("specification"), dict) else None
-        chaves = [k for k in ("keyword", "search", "text", "number", "searchText") if esp is not None and k in esp]
-        for k in chaves:
-            e2 = dict(esp, **{k: int(numero) if k == "number" else numero})
-            v2 = dict(v, specification=e2)
-            if "after" in v2:
-                v2["after"] = None
-            for _ in range(MAX_PAGINAS_BUSCA):
-                st, txt = aba.fetch("POST", visto["url"], visto["cab"], {"query": visto["query"], "variables": v2})
-                if st >= 300:
-                    break
-                j = json.loads(txt or "{}")
-                if j.get("errors"):
-                    break
-                nos, info = OCS._lista_da_resposta(j)
-                for no in nos:
-                    if isinstance(no, dict) and OCS.oc_do_no(no)["numero"] == alvo:
-                        return no
-                if not info.get("hasNextPage") or not info.get("endCursor"):
-                    break
-                v2["after"] = info["endCursor"]
-    if visto["tipo"] != "graphql":
-        return None                                   # lista por REST: sem busca rápida (a tela pede o PDF)
-    # as páginas mais recentes da lista, como a tela mostra (a OC que a Ana confere é recente)
-    v = json.loads(json.dumps(visto["vars"]))
+VARS_LISTA: dict = {}      # as variáveis que a tela usou na lista (só os nomes vão para a estrutura)
+DIAS_BUSCA = int(os.environ.get("OC_BUSCA_DIAS") or 180)   # a tela filtra por data (às vezes só o mês): alarga
+
+
+def alargar_datas(v: dict, hoje=None, dias: int = DIAS_BUSCA) -> dict:
+    """As variáveis da lista com a faixa de datas da tela alargada para os últimos `dias` (até amanhã).
+    16/12: a OC 10030 não foi achada porque a tela manda startDate/endDate curtos e o robô usava a faixa dela."""
+    import datetime as dt
+    hoje = hoje or dt.date.today()
+    ini, fim = hoje - dt.timedelta(days=dias), hoje + dt.timedelta(days=1)
+    v = json.loads(json.dumps(v))
     esp = v.get("specification") if isinstance(v.get("specification"), dict) else None
-    for k in ("keyword", "search", "text", "searchText"):
-        if esp is not None:
-            esp.pop(k, None)
+    if esp is not None:
+        for k in list(esp):
+            if re.search(r"daterange|creationdate", k, re.I) and isinstance(esp[k], dict):
+                esp[k] = {"start": OCS._com_data(esp[k].get("start"), ini), "end": OCS._com_data(esp[k].get("end"), fim)}
+        if esp.get("startDate"):
+            esp["startDate"] = OCS._com_data(esp["startDate"], ini)
+        if esp.get("endDate"):
+            esp["endDate"] = OCS._com_data(esp["endDate"], fim)
     if "after" in v:
         v["after"] = None
+    return v
+
+
+def _pedir_pagina(aba, visto: dict, v: dict):
+    """(nós, pageInfo, visto) de uma página. Páginas de 40 quando o MC aceita (a tela usa 10); PAGINATION_MAX_ITEMS
+    desce pela metade até 10. Erro → ([], {}, visto)."""
+    for _ in range(4):
+        st, txt = aba.fetch("POST", visto["url"], visto["cab"], {"query": visto["query"], "variables": v})
+        if st >= 300:
+            return [], {}, visto
+        j = json.loads(txt or "{}")
+        if j.get("errors"):
+            if "PAGINATION_MAX_ITEMS" in str(j["errors"]):
+                if isinstance(v.get("first"), int) and v["first"] > 10:
+                    v["first"] = max(10, v["first"] // 2)
+                    continue
+                m = re.search(r"\bfirst:\s*(\d+)", visto["query"])
+                if m and int(m.group(1)) > 10:
+                    novo = max(10, int(m.group(1)) // 2)
+                    visto = dict(visto, query=visto["query"][:m.start(1)] + str(novo) + visto["query"][m.end(1):])
+                    continue
+            return [], {}, visto
+        nos, info = OCS._lista_da_resposta(j)
+        return nos, info, visto
+    return [], {}, visto
+
+
+def achar_no_da_oc(aba, numero: str) -> dict | None:
+    """O nó da lista com esse número: 1º com o número na busca da tela; senão, as páginas mais recentes da lista.
+    Nos dois casos com a faixa de datas alargada (DIAS_BUSCA) e páginas maiores."""
+    alvo = int(numero)
+    visto = OCS.capturar_lista(aba)
+    _marca("lista")
+    if visto["tipo"] != "graphql":
+        return None                                   # lista por REST: sem busca rápida (a tela pede o PDF)
+    if "$first" not in visto["query"]:
+        visto = dict(visto, query=re.sub(r"\bfirst:\s*\d+", "first: 40", visto["query"], count=1))
+    base = alargar_datas(visto["vars"])
+    VARS_LISTA.clear()
+    VARS_LISTA.update(visto["vars"])
+    if "$first" in visto["query"]:
+        base["first"] = 40
+    esp = base.get("specification") if isinstance(base.get("specification"), dict) else None
+    chaves = [k for k in ("keyword", "search", "text", "number", "searchText") if esp is not None and k in esp]
+    for k in chaves:
+        v2 = json.loads(json.dumps(base))
+        v2["specification"][k] = int(numero) if k == "number" else numero
+        for _ in range(MAX_PAGINAS_BUSCA):
+            nos, info, visto = _pedir_pagina(aba, visto, v2)
+            for no in nos:
+                if isinstance(no, dict) and OCS.oc_do_no(no)["numero"] == alvo:
+                    return no
+            if not info.get("hasNextPage") or not info.get("endCursor"):
+                break
+            v2["after"] = info["endCursor"]
+    _marca("busca")
+    # as páginas mais recentes da lista (a OC que a Ana confere é recente)
+    v = json.loads(json.dumps(base))
+    for k in ("keyword", "search", "text", "searchText"):
+        if esp is not None:
+            v["specification"].pop(k, None)
     for _ in range(MAX_PAGINAS_LISTA):
         if _resta() < 30:
             break
-        st, txt = aba.fetch("POST", visto["url"], visto["cab"], {"query": visto["query"], "variables": v})
-        if st >= 300:
-            break
-        j = json.loads(txt or "{}")
-        if j.get("errors"):
-            break
-        nos, info = OCS._lista_da_resposta(j)
+        nos, info, visto = _pedir_pagina(aba, visto, v)
         for no in nos:
             if isinstance(no, dict) and OCS.oc_do_no(no)["numero"] == alvo:
                 return no
         if not info.get("hasNextPage") or not info.get("endCursor"):
             break
         v["after"] = info["endCursor"]
+    _marca("paginas")
     return None
 
 
@@ -485,10 +526,11 @@ def buscar(busca: int, numero: str) -> dict:
     try:
         _marca("aba")
         no = achar_no_da_oc(aba, numero)
-        _marca("lista")
+        _marca("achou")
         if not no:
             return {"ok": False, "erro": "OC_NAO_ACHADA", "estrutura": [{"pedido": "tempos", "chaves": dict(TEMPOS)},
-                                                                       {"pedido": "tela pediu", "chaves": list(OCS.VISTOS_TELA)[:30]}]}
+                                                                       {"pedido": "tela pediu", "chaves": list(OCS.VISTOS_TELA)[:30]},
+                                                                       {"pedido": "variaveis da lista", "chaves": esqueleto(VARS_LISTA)}]}
         respostas, estrutura, tabela = ler_detalhe(aba, str(no.get("id") or ""))
         _marca("detalhe")
         estrutura.insert(0, {"pedido": "tempos", "chaves": dict(TEMPOS)})

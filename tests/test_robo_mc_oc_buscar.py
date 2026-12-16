@@ -127,3 +127,40 @@ def test_itens_do_formato_real_price_purchased():
                                        ("1031", "JOELHO", "UN", 10.0, 5.0, 50.0)]
     assert doc["fornecedor_nome"] == "FORNECEDOR X" and doc["fornecedor_cnpj"] == "00.000.000/0001-91"
     assert doc["totais"]["valor_total"] == 160.0 and doc["totais"]["frete"] == 10.0
+
+
+class _AbaLista:
+    """Lista GraphQL falsa: só devolve a OC se a faixa de datas pedida cobrir a criação dela (10 por página)."""
+    def __init__(self, ocs):
+        self.ocs, self.pedidos = ocs, []
+
+    def fetch(self, metodo, url, cab, corpo):
+        v = corpo["variables"]
+        self.pedidos.append(json.loads(json.dumps(v)))
+        esp = v["specification"]
+        dentro = [o for o in self.ocs if esp["startDate"][:10] <= o["creationDate"][:10] <= esp["endDate"][:10]]
+        n = v.get("first") or 10
+        ini = int(v.get("after") or 0)
+        pag = dentro[ini:ini + n]
+        fim = ini + n < len(dentro)
+        return 200, json.dumps({"data": {"purchaseOrder": {"nodes": pag, "pageInfo": {
+            "hasNextPage": fim, "endCursor": str(ini + n) if fim else None}}}})
+
+
+def test_oc_fora_da_faixa_de_datas_da_tela_e_achada(monkeypatch):
+    import datetime as dt
+    hoje = dt.date.today()
+    ocs = [{"id": "o%d" % n, "number": n, "creationDate": (hoje - dt.timedelta(days=(10040 - n))).isoformat() + "T10:00:00Z"}
+           for n in range(10040, 9990, -1)]
+    visto = {"tipo": "graphql", "url": "https://x/graphql", "cab": {},
+             "query": "query ($first: Int, $after: String, $specification: X) { purchaseOrder(first: $first) { nodes { id } } }",
+             "vars": {"first": 10, "after": None, "specification": {
+                 "startDate": hoje.isoformat() + "T00:00:00.000Z", "endDate": hoje.isoformat() + "T23:59:59.999Z"}}}
+    monkeypatch.setattr(B.OCS, "capturar_lista", lambda aba: visto)
+    aba = _AbaLista(ocs)
+    no = B.achar_no_da_oc(aba, "10030")
+    assert no and no["number"] == 10030
+    assert aba.pedidos[0]["first"] == 40
+    assert aba.pedidos[0]["specification"]["startDate"].endswith("T00:00:00.000Z")
+    assert aba.pedidos[0]["specification"]["startDate"][:10] < hoje.isoformat()
+    assert B.esqueleto(B.VARS_LISTA)["specification"] == {"startDate": "txt", "endDate": "txt"}
