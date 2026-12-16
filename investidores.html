@@ -150,9 +150,19 @@ const temAtiva = l => ST.obras ? obrasDe(l.nome).minhas.some(o=>situacao(o).g!==
    como comprador, cônjuge, fiador ou parente de comprador (caixa LIGADO A COMPRADOR) sai das outras abas. Nada apagado. */
 const socioDe = l => val(l,"SÓCIO DE").split(";").map(x=>x.trim()).filter(Boolean);
 const ligado = l => { const c=col("LIGADO A COMPRADOR"); return !!c && (l.v[c]||"")==="SIM"; };
-const NA_ABA = { inv: l => temAtiva(l) || temMarca(l) || socioDe(l).length>0, lig: l => !NA_ABA.inv(l) && ligado(l),
-  enc: l => !NA_ABA.inv(l) && !ligado(l) && temObra(l), outros: l => !NA_ABA.inv(l) && !ligado(l) && !NA_ABA.enc(l) };
-const ABAS = [["inv","Investidores"],["enc","Sem obra ativa"],["outros","Outros cadastros"],["lig","Ligados a compradores"]];
+/* 16/12/26 (Morais, 2º pedido): sai a aba "Ligados a compradores" (quem tem a caixa some da tela) e os cadastros de
+   teste também. "Outros cadastros" vira "SPE": as empresas que constroem (construtora, incorporadora, engenharia,
+   empreendimentos) e as SPEs/SCPs, mesmo as que estavam em Investidores. PJ que não constrói e não é do grupo (sem obra,
+   sem sócio, sem ser holding de participações) não aparece. Nada é apagado na base: só some da tela. */
+const ehTeste = l => /^teste\b/.test(nz(l.nome));
+const ehSpe = l => ehEmpresa(l) && /\b(spe|scp|constru\w*|incorpora\w*|engenharia|empreendimentos?)\b/.test(nz(l.nome));
+const oculto = l => ehTeste(l) || ligado(l) || (ehEmpresa(l) && !ehSpe(l) && !temObra(l) && !temMarca(l)
+  && !socioDe(l).length && !/\bparticipa/.test(nz(l.nome)));
+const NA_ABA = { spe: l => !oculto(l) && ehSpe(l),
+  inv: l => !oculto(l) && !ehSpe(l) && (temAtiva(l) || temMarca(l) || socioDe(l).length>0),
+  enc: l => !oculto(l) && !ehSpe(l) && !NA_ABA.inv(l) && temObra(l),
+  outros: l => !oculto(l) && !ehSpe(l) && !NA_ABA.inv(l) && !NA_ABA.enc(l) };
+const ABAS = [["inv","Investidores"],["enc","Sem obra ativa"],["spe","SPE"],["outros","Outros cadastros"]];
 const GRUPOS = { dados:"Dados do investidor", conjuge:"Cônjuge (se for casado)", representante:"Representante (empresa)", conta:"Conta para receber", obs:"Observações" };
 const DICAS = {
   conjuge:"Preencha quando o investidor for casado: o contrato sai com os dados do cônjuge e ele assina junto na Clicksign. CPF e regime de bens são obrigatórios; o e-mail é o que vai para a assinatura.",
@@ -288,7 +298,8 @@ function pintar(){
   </div>
   <div class="barra" style="margin-top:8px"><span class="resumo">${lista.length} de ${D.linhas.filter(NA_ABA[ST.aba]).length} · toque num nome para ver e editar</span></div>
   </section>
-  ${(ST.aba==="inv" ? [["Sócios",lista.filter(l=>socioDe(l).length)],["Pessoas físicas",lista.filter(l=>!ehEmpresa(l)&&!socioDe(l).length)],["Empresas e SCPs",lista.filter(ehEmpresa)]]
+  ${(ST.aba==="spe" ? [["SPEs",lista.filter(l=>/\bspe\b/.test(nz(l.nome))&&!/\bscp\b/.test(nz(l.nome)))],["SCPs",lista.filter(l=>/\bscp\b/.test(nz(l.nome)))],["Construtoras e incorporadoras",lista.filter(l=>!/\b(spe|scp)\b/.test(nz(l.nome)))]]
+     : ST.aba==="inv" ? [["Sócios",lista.filter(l=>socioDe(l).length)],["Pessoas físicas",lista.filter(l=>!ehEmpresa(l)&&!socioDe(l).length)],["Empresas e SCPs",lista.filter(ehEmpresa)]]
      : [["Pessoas físicas",lista.filter(l=>!ehEmpresa(l))],["Empresas e SCPs",lista.filter(ehEmpresa)]]).filter(g=>g[1].length).map(([titulo,grupo])=>`<h3 class="titgrupo">${titulo} (${grupo.length})</h3>
   <div class="lista">${grupo.map(l=>{ const p=pendencias(l), cj=val(l,"CÔNJUGE NOME"); return `<button type="button" class="cart" data-id="${esc(l.id)}">
     <span class="top"><span class="nome">${esc(l.nome||"(sem nome)")}</span><span class="tipo">${ehPJ(l)?"EMPRESA":"PESSOA"}</span></span>
