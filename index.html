@@ -437,10 +437,9 @@ const SISTEMAS=[
   /* OBRAS: exige a opção "OBRAS" na coluna ACESSOS do banco LOGINS. */
   {chave:"OBRAS",nome:"Obras",desc:"Solicitação de obras, atividades e cronograma",ico:"O",link:"obras.html",grupo:"SETORES"},
   {chave:"VENDAS",nome:"Gestão de Vendas",desc:"Atividades, alertas e planilhas",ico:"V",link:"vendas.html",conta:true,grupo:"SETORES"},
-  /* 16/12/26 — DISTRATOS das casas de rua (PORTAL-API /api/distratos, 0125/0126): documento para o cliente, valores e
-     comentários da negociação. Enquanto a chave dtDistratos estiver em teste, só ADM e MASTER veem o botão; ao passar
-     para novo, trocar soAdmMaster por chave VENDAS. */
-  {chave:"DISTRATOS",nome:"Distratos",desc:"Casas de rua: documento para o cliente, valores retido/devolvido e comentários",ico:"D",link:"distratos.html",grupo:"SETORES",soAdmMaster:true},
+  /* 16/12/26 — DISTRATOS das casas de rua (PORTAL-API /api/distratos, 0125–0128): documento para o cliente, valores e
+     comentários da negociação. Chave dtDistratos em novo (0128): quem tem VENDAS vê. */
+  {chave:"VENDAS",nome:"Distratos",desc:"Casas de rua: documento para o cliente, valores retido/devolvido e comentários",ico:"D",link:"distratos.html",grupo:"SETORES"},
   {chave:"DOCUMENTOS",nome:"Gestão de Documentos",desc:"Documentação da obra, alvará, habite-se e prazos",ico:"D",link:"documentos.html",conta:true,grupo:"SETORES"},
   {chave:"LIGAÇÕES",nome:"Ligações de Água e Energia",desc:"Solicitações, prazos e planilha",ico:"L",link:"ligacoes.html",conta:true,grupo:"SETORES"},
   {chave:"PÓS OBRA",nome:"Pós Obra",desc:"Garantias, chamados e serviços de assistência",ico:"P",link:"pos-obra.html",conta:true,grupo:"SETORES"},
