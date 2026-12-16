@@ -146,8 +146,13 @@ const temMarca = l => (COL_INV() && (l.v[COL_INV()]||"")==="SIM") || val(l,"OBSE
    vale o "ativo" do servidor (invLista: obra fora de Finalizado/Cancelado ou com venda não armazenada). */
 const temObra = l => ST.obras ? obrasDe(l.nome).minhas.length>0 : l.obras.length>0;
 const temAtiva = l => ST.obras ? obrasDe(l.nome).minhas.some(o=>situacao(o).g!=="vendida") : (l.ativo!==undefined ? l.ativo : l.obras.length>0);
-const NA_ABA = { inv: l => temAtiva(l) || temMarca(l), enc: l => !NA_ABA.inv(l) && temObra(l), outros: l => !NA_ABA.inv(l) && !NA_ABA.enc(l) };
-const ABAS = [["inv","Investidores"],["enc","Sem obra ativa"],["outros","Outros cadastros"]];
+/* 16/12/26 (Morais): sócios da empresa numa seção própria da aba Investidores (coluna SÓCIO DE); quem aparece em contrato
+   como comprador, cônjuge, fiador ou parente de comprador (caixa LIGADO A COMPRADOR) sai das outras abas. Nada apagado. */
+const socioDe = l => val(l,"SÓCIO DE").split(";").map(x=>x.trim()).filter(Boolean);
+const ligado = l => { const c=col("LIGADO A COMPRADOR"); return !!c && (l.v[c]||"")==="SIM"; };
+const NA_ABA = { inv: l => temAtiva(l) || temMarca(l) || socioDe(l).length>0, lig: l => !NA_ABA.inv(l) && ligado(l),
+  enc: l => !NA_ABA.inv(l) && !ligado(l) && temObra(l), outros: l => !NA_ABA.inv(l) && !ligado(l) && !NA_ABA.enc(l) };
+const ABAS = [["inv","Investidores"],["enc","Sem obra ativa"],["outros","Outros cadastros"],["lig","Ligados a compradores"]];
 const GRUPOS = { dados:"Dados do investidor", conjuge:"Cônjuge (se for casado)", representante:"Representante (empresa)", conta:"Conta para receber", obs:"Observações" };
 const DICAS = {
   conjuge:"Preencha quando o investidor for casado: o contrato sai com os dados do cônjuge e ele assina junto na Clicksign. CPF e regime de bens são obrigatórios; o e-mail é o que vai para a assinatura.",
@@ -181,33 +186,65 @@ function ehPJ(l){ return digitos(val(l,"CPF/CNPJ")).length===14; }
    diferente do real é a obra que está no nome de uma empresa (SCP/SPE) com outro investidor. Vem do obras.json. */
 const nk = x => nz(x).replace(/\s+/g," ").trim();
 const ehEmpresa = l => ehPJ(l) || (!digitos(val(l,"CPF/CNPJ")) && /\b(ltda|spe|scp|eireli|s\/a)\b/i.test(l.nome||""));
-const SITUACOES = [["andamento","Em andamento"],["vendida","Vendidas"],["pronta","Prontas, à venda"],["nao","Não começou"]];
-function situacao(o){
-  const c=o.casas||[], v=c.filter(x=>x.vendida).length;
-  return { g: c.length&&v===c.length ? "vendida" : o.status==="Em andamento" ? "andamento" : o.status==="Finalizado" ? "pronta" : "nao",
-           parte: v&&v<c.length ? v+" de "+c.length+" casas vendidas" : "" };
+/* 16/12/26 (Morais): "pra saber se está à venda, tem que seguir a disponibilidade das obras". A situação de cada casa vem
+   do mapa de vendas (mapa_vendas.json, a mesma régua travada do mapa: VENDIDA = contrato armazenado; RESERVADA = com
+   cliente/processo da venda ou reserva manual de 24 h; o resto DISPONÍVEL). A obra fica numa lista só, pela disponibilidade. */
+const SITUACOES = [["disponivel","À venda"],["reservada","Reservadas"],["vendida","Vendidas"],["fora","Ainda não está à venda"]];
+const endKey = x => nk(x).toUpperCase().replace(/[^A-Z0-9]+/g," ").replace(/\b(QUADRA|QD)\b/g,"QD").replace(/\b(LOTE|LT)\b/g,"LT").replace(/\s+/g," ").trim();
+function casaSit(r){
+  if(r.vendida) return "vendida";
+  if(String(r.reservada||"").toUpperCase()==="SIM"){
+    if(r.motivoReserva==="CLIENTE") return "reservada";
+    const d=r.dataReserva?Date.parse(r.dataReserva):NaN;
+    if(!isNaN(d) && Date.now()-d < 24*3600*1000) return "reservada";
+  }
+  return "disponivel";
 }
-function obrasDe(nome){
-  const k=nk(nome), minhas=[], daEmpresa=[];
+function situacao(o){
+  const cs = ST.mapa ? (ST.mapa[endKey(o.titulo)]||[]) : null;
+  if(cs){
+    const n={disponivel:0,reservada:0,vendida:0}; cs.forEach(r=>n[casaSit(r)]++);
+    const g = !cs.length ? "fora" : n.disponivel ? "disponivel" : n.reservada ? "reservada" : "vendida";
+    const parte = cs.length>1 ? [n.disponivel&&n.disponivel+" à venda", n.reservada&&n.reservada+" reservada"+(n.reservada>1?"s":""), n.vendida&&n.vendida+" vendida"+(n.vendida>1?"s":"")].filter(Boolean).join(", ") : "";
+    return {g, parte};
+  }
+  const c=o.casas||[], v=c.filter(x=>x.vendida).length;   // antes do mapa chegar
+  return { g: !c.length ? "fora" : v===c.length ? "vendida" : "disponivel", parte: v&&v<c.length ? v+" de "+c.length+" casas vendidas" : "" };
+}
+const nomeEmpresa = n => /\b(ltda|spe|scp|eireli|s\/a|participacoes|empreendimentos|incorporacoes)\b/i.test(nz(n));
+function obrasDe(nome, empresa){
+  const k=nk(nome), minhas=[], daEmpresa=[], pelas=[];
   (ST.obras||[]).forEach(o=>{
     const real=nk(o.proprietario_real), doc=nk(o.proprietario);
-    if((real||doc)===k) minhas.push(o); else if(doc===k) daEmpresa.push(o);
+    /* 16/12/26 (Morais): o cadastro de uma EMPRESA mostra só as obras diretamente dela; as que estão no nome de outra
+       empresa (SPE) ficam resumidas em "pelas empresas" e aparecem inteiras no cadastro de cada SPE. */
+    if(empresa && real===k && doc && doc!==k && nomeEmpresa(o.proprietario)) pelas.push(o);
+    else if((real||doc)===k) minhas.push(o); else if(doc===k) daEmpresa.push(o);
   });
-  return {minhas, daEmpresa};
+  return {minhas, daEmpresa, pelas};
 }
+function resumoPelas(pelas){
+  const c={}; pelas.forEach(o=>{ c[o.proprietario]=(c[o.proprietario]||0)+1; });
+  return Object.entries(c).sort((a,b)=>b[1]-a[1]).map(([n,q])=>n+" ("+q+")").join(" · ");
+}
+const sociosDa = nome => (ST.D.linhas||[]).filter(l=>socioDe(l).some(e=>nk(e)===nk(nome))).map(l=>l.nome);
 const porSituacao = lista => SITUACOES.map(([g,n])=>[n, lista.filter(o=>situacao(o).g===g)]).filter(x=>x[1].length);
 function obrasNoCartao(l){
   if(!ST.obras) return l.obras.length?`<span class="sub">${l.obras.length} obra${l.obras.length===1?"":"s"}</span>`:"";
-  const {minhas,daEmpresa}=obrasDe(l.nome);
-  return porSituacao(minhas).map(([n,os])=>`<span class="obs-g"><b>${n} (${os.length}):</b> ${esc(os.slice(0,4).map(o=>o.titulo).join(" · "))}${os.length>4?" … +"+(os.length-4):""}</span>`).join("")
-    + (daEmpresa.length?`<span class="obs-g">No nome da empresa, com outro investidor: ${daEmpresa.length}</span>`:"");
+  const {minhas,daEmpresa,pelas}=obrasDe(l.nome, ehEmpresa(l)), soc=sociosDa(l.nome), sd=socioDe(l);
+  return (soc.length?`<span class="obs-g"><b>Sócios:</b> ${esc(soc.join(" · "))}</span>`:"")
+    + (sd.length?`<span class="obs-g"><b>Sócio de:</b> ${esc(sd.join(" · "))}</span>`:"")
+    + porSituacao(minhas).map(([n,os])=>`<span class="obs-g"><b>${n} (${os.length}):</b> ${esc(os.slice(0,4).map(o=>o.titulo).join(" · "))}${os.length>4?" … +"+(os.length-4):""}</span>`).join("")
+    + (pelas.length?`<span class="obs-g"><b>Pelas empresas (${pelas.length}):</b> ${esc(resumoPelas(pelas))}</span>`:"")
+    + (daEmpresa.length?`<span class="obs-g">${ehEmpresa(l)?"No nome da empresa":"No seu nome"}, de outro investidor: ${daEmpresa.length}</span>`:"");
 }
 function obrasNoCadastro(l){
   if(!ST.obras||!l) return "";
-  const {minhas,daEmpresa}=obrasDe(l.nome), k=nk(l.nome);
+  const {minhas,daEmpresa,pelas}=obrasDe(l.nome, ehEmpresa(l)), k=nk(l.nome);
   const item=(o,extra)=>{ const s=situacao(o); return `<li>${esc(o.titulo)}${[s.parte,extra].filter(Boolean).map(x=>" · "+esc(x)).join("")}</li>`; };
   let h=porSituacao(minhas).map(([n,os])=>`<h4>${n} (${os.length})</h4><ul>${os.map(o=>item(o, nk(o.proprietario)&&nk(o.proprietario)!==k?"pela "+o.proprietario:"")).join("")}</ul>`).join("");
-  if(daEmpresa.length) h+=`<h4>No nome desta empresa, com outro investidor (${daEmpresa.length})</h4><ul>${daEmpresa.map(o=>item(o, o.proprietario_real+" ("+SITUACOES.find(x=>x[0]===situacao(o).g)[1].toLowerCase()+")")).join("")}</ul>`;
+  if(pelas.length) h+=`<h4>Pelas empresas (${pelas.length})</h4><p class="dica">${esc(resumoPelas(pelas))}. As obras aparecem no cadastro de cada empresa.</p>`;
+  if(daEmpresa.length) h+=`<h4>${ehEmpresa(l)?"No nome desta empresa":"No seu nome"}, de outro investidor (${daEmpresa.length})</h4><ul>${daEmpresa.map(o=>item(o, o.proprietario_real+" ("+SITUACOES.find(x=>x[0]===situacao(o).g)[1].toLowerCase()+")")).join("")}</ul>`;
   return `<div class="quadro">${h||"Nenhuma obra ligada a este nome."}</div>`;
 }
 function pendencias(l){
@@ -226,7 +263,10 @@ async function carregar(){
   const r=await api({action:"invLista"});
   if(!r.ok){ APP.innerHTML=`<div class="aviso erro">${esc(msg(r.erro))}</div>`; return; }
   ST.D=r; pintar();
-  if(typeof lerEstatico==="function") lerEstatico("obras.json","obras").then(o=>{ if(o&&Array.isArray(o.obras)){ ST.obras=o.obras; pintar(); } }).catch(()=>{});
+  if(typeof lerEstatico==="function"){
+    lerEstatico("obras.json","obras").then(o=>{ if(o&&Array.isArray(o.obras)){ ST.obras=o.obras; pintar(); } }).catch(()=>{});
+    lerEstatico("mapa_vendas.json","mapa_vendas").then(m=>{ if(m&&Array.isArray(m.rows)){ const ix={}; m.rows.forEach(r=>{ const k=endKey(r.endereco); if(k) (ix[k]=ix[k]||[]).push(r); }); ST.mapa=ix; if(ST.obras) pintar(); } }).catch(()=>{});
+  }
   $("#rodape").textContent=r.linhas.length+" cadastros · base PROPRIETARIOS_PAI · o contrato da casa de rua puxa daqui";
 }
 
@@ -248,7 +288,8 @@ function pintar(){
   </div>
   <div class="barra" style="margin-top:8px"><span class="resumo">${lista.length} de ${D.linhas.filter(NA_ABA[ST.aba]).length} · toque num nome para ver e editar</span></div>
   </section>
-  ${[["Pessoas físicas",lista.filter(l=>!ehEmpresa(l))],["Empresas e SCPs",lista.filter(ehEmpresa)]].filter(g=>g[1].length).map(([titulo,grupo])=>`<h3 class="titgrupo">${titulo} (${grupo.length})</h3>
+  ${(ST.aba==="inv" ? [["Sócios",lista.filter(l=>socioDe(l).length)],["Pessoas físicas",lista.filter(l=>!ehEmpresa(l)&&!socioDe(l).length)],["Empresas e SCPs",lista.filter(ehEmpresa)]]
+     : [["Pessoas físicas",lista.filter(l=>!ehEmpresa(l))],["Empresas e SCPs",lista.filter(ehEmpresa)]]).filter(g=>g[1].length).map(([titulo,grupo])=>`<h3 class="titgrupo">${titulo} (${grupo.length})</h3>
   <div class="lista">${grupo.map(l=>{ const p=pendencias(l), cj=val(l,"CÔNJUGE NOME"); return `<button type="button" class="cart" data-id="${esc(l.id)}">
     <span class="top"><span class="nome">${esc(l.nome||"(sem nome)")}</span><span class="tipo">${ehPJ(l)?"EMPRESA":"PESSOA"}</span></span>
     <span class="sub">${esc(val(l,"CPF/CNPJ")||"sem CPF/CNPJ")}${cj?` · cônjuge: ${esc(cj)}`:""}</span>
@@ -282,7 +323,8 @@ function abrir(l){
       ${!novo&&!ST.obras&&l.obras.length?`<div class="dica"><b>Obras:</b> ${esc(l.obras.join(" · "))}</div>`:""}
       ${!novo&&pendencias(l).length?`<div class="aviso at">Falta para o contrato: ${esc(pendencias(l).join(", "))}</div>`:""}
       ${novo?"":obrasNoCadastro(l)}
-      <div class="acessos" role="group" aria-label="Tipo de cadastro">${(()=>{ const obra=!novo&&l.obras.length>0, on=novo||obra||temMarca(l); return `<label class="ac${on?" on":""}"><input type="checkbox" data-marca${on?" checked":""}${obra||!D.podeEditar?" disabled":""}> É investidor${obra?" (tem obra)":""}</label>`; })()}</div>
+      <div class="acessos" role="group" aria-label="Tipo de cadastro">${(()=>{ const obra=!novo&&l.obras.length>0, on=novo||obra||temMarca(l); return `<label class="ac${on?" on":""}"><input type="checkbox" data-marca${on?" checked":""}${obra||!D.podeEditar?" disabled":""}> É investidor${obra?" (tem obra)":""}</label>`
+        + (col("LIGADO A COMPRADOR")?`<label class="ac${!novo&&ligado(l)?" on":""}"><input type="checkbox" data-lig${!novo&&ligado(l)?" checked":""}${!D.podeEditar?" disabled":""}> Ligado a comprador</label>`:""); })()}</div>
       ${grupos}
       <datalist id="estados">${ESTADOS.map(o=>`<option value="${esc(o)}">`).join("")}</datalist>
     </div>
@@ -298,6 +340,7 @@ function abrir(l){
   const idObs=idDe("OBSERVAÇÕES"), obs=idObs&&fundo.querySelector(idObs);
   const colInv=COL_INV();
   const marcar=(cx)=>{ cx.parentNode.classList.toggle("on",cx.checked); if(colInv||!obs) return; const m=MARCA; const resto=obs.value.replace(new RegExp("\\s*"+m,"ig"),"").trim(); obs.value=cx.checked?(resto?resto+" "+m:m):resto; obs.classList.add("alterado"); cx.parentNode.classList.toggle("on",cx.checked); };
+  fundo.querySelectorAll("[data-lig]").forEach(cx=>cx.onchange=()=>cx.parentNode.classList.toggle("on",cx.checked));
   fundo.querySelectorAll("[data-marca]").forEach(cx=>{ cx.onchange=()=>marcar(cx); if(novo&&cx.checked) marcar(cx); });
   const fechar=()=>{ fundo.remove(); document.removeEventListener("keydown",esc_); };
   const esc_=e=>{ if(e.key==="Escape") fechar(); };
@@ -308,6 +351,8 @@ function abrir(l){
     D.campos.forEach((c,i)=>{ const el=fundo.querySelector("#c_"+i); if(!el||el.disabled||c.tipo==="checkbox") return; const v=el.value.trim(); if(novo ? v : v!==(l.v[c.col]||"")) campos[c.col]=v; });
     const cxInv=fundo.querySelector("[data-marca]");
     if(colInv&&cxInv&&!cxInv.disabled){ const v=cxInv.checked?"SIM":""; if(novo ? v : v!==(l.v[colInv]||"")) campos[colInv]=v; }
+    const cxLig=fundo.querySelector("[data-lig]"), colLig=col("LIGADO A COMPRADOR");
+    if(colLig&&cxLig&&!cxLig.disabled){ const v=cxLig.checked?"SIM":""; if(novo ? v : v!==(l.v[colLig]||"")) campos[colLig]=v; }
     if(!Object.keys(campos).length){ fechar(); return; }
     sv.disabled=true; sv.textContent="Salvando…";
     const r=await api(Object.assign({action:"invSalvar", campos}, novo?{}:{id:l.id}));
