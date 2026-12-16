@@ -1253,7 +1253,9 @@ function pintarTabs(){
     `<button class="tab ${ABA===k?"on":""}" title="${({obras:"Lista de obras e formulário de obra nova",atividades:"Atividades por pessoa — abre nas suas",alertas:"O que falta preencher ou decidir",contas:"Contas do Mais Controle e quais aparecem para escolha",investidores:"Cadastro de proprietários/investidores (só consulta)"})[k]||""}" onclick="ABA='${k}';FIXAS.clear();pintar()">${r}${k==="alertas"&&nAl?`<span class="nb">${nAl}</span>`:""}${k==="atividades"?`<span class="nb-atv" title="atividades em aberto">${D.atividades.filter(a=>!ehLig(a)&&!atvFeita(a)).length}</span>`:""}</button>`).join("");
 }
 function pintar(){
-  if(MODO_CONFIG){ if(ABA!=="contas"&&ABA!=="investidores") ABA="contas"; pintarTabs(); if(ABA==="contas") pintarContas(); else pintarInvestidores(); return; }
+  /* 16/12/26 (Morais): "Cadastros investidores" é a tela investidores.html (abas, filtros e editar ao clicar no nome);
+     a tabela antiga daqui (pintarInvestidores) não é mais aberta. */
+  if(MODO_CONFIG){ if(ABA==="investidores"){ location.href="investidores.html"; return; } if(ABA!=="contas") ABA="contas"; pintarTabs(); pintarContas(); return; }
   if(ABA!=="obras"&&ABA!=="atividades"&&ABA!=="alertas") ABA="obras"; pintarTabs(); if(ABA==="obras") pintarObras(); else if(ABA==="atividades") pintarAtividades(); else pintarAlertas(); }
 
 /* ===================== ABA OBRAS ===================== */
