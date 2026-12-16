@@ -255,7 +255,8 @@ function editor() {
   }
   if (m.testemunhas) {
     const ts = d.testemunhas || [];
-    h += '<div class="grupo"><h3>Testemunhas</h3>';
+    h += '<div class="grupo"><h3>Testemunhas' + (m.testemunhasOpcionais ? ' (opcional)' : '') + '</h3>' +
+      (m.testemunhasOpcionais ? '<p class="dica">Só entra no contrato e na Clicksign a testemunha preenchida.</p>' : '');
     for (let i = 0; i < m.testemunhas; i++) h += pessoaHtml(ts[i], "testemunha", "Testemunha " + (i + 1), testemunhas, i, "TESTEMUNHA");
     h += "</div>";
   }
