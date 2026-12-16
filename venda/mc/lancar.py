@@ -30,6 +30,7 @@ from . import condominio as C
 from . import regras as R
 from .erp import Erp, ErpErro, do_ambiente, faltam_segredos
 from .notion import Notion
+from .porteiro import PorteiroErro
 
 
 class FalhaNotion(Exception):
@@ -397,6 +398,11 @@ def main(argv=None) -> int:
     except ErpErro as e:
         _anotar_erro(notion, a.page, "o Mais Controle recusou — " + str(e)[:250])
         return sair({"situacao": "ERRO", "codigo": "ERP_RECUSOU"}, 1)
+    except PorteiroErro as e:
+        # 16/12: a aba do porteiro não completou um pedido ao MC. Antes saía só "falha inesperada (PorteiroErro)" e a
+        # mensagem (método, rota sem query e o erro da página, sem dado pessoal) se perdia. Como no sinal.py.
+        _anotar_erro(notion, a.page, "a aba do Mais Controle falhou — " + str(e)[:250] + " — confira no Mais Controle antes de repetir")
+        return sair({"situacao": "ERRO", "codigo": "ABA_FALHOU", "erro": str(e)[:250]}, 1)
     except Exception as e:   # rede, JSON, o que for: nunca deixar PROCESSANDO preso
         _anotar_erro(notion, a.page, "falha inesperada (%s) — tente de novo" % type(e).__name__)
         return sair({"situacao": "ERRO", "codigo": type(e).__name__}, 1)

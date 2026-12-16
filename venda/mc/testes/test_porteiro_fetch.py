@@ -39,3 +39,16 @@ def test_gravacao_nunca_repete():
     with pytest.raises(PorteiroErro):
         AbaPorteiro(p).fetch("POST", "https://h/readjustment-sales", {}, {"a": 1})
     assert p.chamadas == 1
+
+
+def test_get_tenta_tres_vezes_16_12(monkeypatch):
+    """16/12: duas prévias seguidas caíram na 2ª tentativa do GET da lista de parcelas; agora são 3."""
+    pausas = []
+    monkeypatch.setattr("venda.mc.porteiro.time.sleep", pausas.append)
+    p = Pagina(2)
+    assert AbaPorteiro(p).fetch("GET", "https://h/receipt-installments?page=0", {}) == (200, "ok")
+    assert p.chamadas == 3 and pausas == [2, 5]
+    p = Pagina(3)
+    with pytest.raises(PorteiroErro):
+        AbaPorteiro(p).fetch("GET", "https://h/receipt-installments?page=0", {})
+    assert p.chamadas == 3

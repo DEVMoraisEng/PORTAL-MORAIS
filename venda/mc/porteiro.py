@@ -149,13 +149,14 @@ class AbaPorteiro:
         mascarados). Gravação (POST/PUT) nunca repete: pode ter chegado ao ERP."""
         metodo = metodo.upper()
         args = [metodo, url, cabecalhos, None if corpo is None else json.dumps(corpo)]
-        for tentativa in (1, 2):
+        # 16/12: GET tenta 3 vezes (pausa de 2 s e de 5 s): duas prévias seguidas da mesma venda caíram na 2ª tentativa
+        for tentativa in (1, 2, 3):
             try:
                 r = self._page.evaluate(_JS_FETCH, args)
                 return int(r["status"]), str(r.get("texto") or "")
             except Exception as e:   # noqa: BLE001 — erro do Playwright/da página
-                if metodo == "GET" and tentativa == 1:
-                    time.sleep(2)
+                if metodo == "GET" and tentativa < 3:
+                    time.sleep(2 if tentativa == 1 else 5)
                     continue
                 raise PorteiroErro("fetch %s %s falhou na aba (%s): %s"
                                    % (metodo, _rota(url), type(e).__name__, _msg_segura(e))) from None

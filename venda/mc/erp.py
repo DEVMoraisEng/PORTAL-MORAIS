@@ -253,7 +253,7 @@ class Erp:
         out, pagina = [], 0
         while True:
             params = [("startDate", inicio), ("endDate", fim), ("dateField", "REFERENCE_DATE"),
-                      ("page", pagina), ("size", 2000)] + [("natureIds", n) for n in NATUREZAS_DE_VENDA]
+                      ("page", pagina), ("size", 500)] + [("natureIds", n) for n in NATUREZAS_DE_VENDA]
             j = self.pedir("GET", "/receipt-installments", params=params)
             if not isinstance(j, dict):
                 raise ErpErro("lista de recebimentos em formato inesperado")
@@ -262,8 +262,8 @@ class Erp:
             if j.get("last", True) or not lote:
                 return out
             pagina += 1
-            if pagina >= 30:
-                raise ErpErro("mais de 30 páginas de recebimentos; parei para não decidir com lista incompleta")
+            if pagina >= 120:   # 16/12: páginas de 500 (eram 2000): a de 2000 levava ~1 min e o MC cortava ("Failed to fetch")
+                raise ErpErro("mais de 120 páginas de recebimentos; parei para não decidir com lista incompleta")
 
     # -- 05/11/2026: recebimentos da casa de rua (venda/mc/recebimentos.py) -------------------------------
     # As rotas que GRAVAM ficam só aqui. CONFERIR NO 1º TESTE AO VIVO (portal de teste, venda de teste):
