@@ -159,10 +159,10 @@ function sel(rot, k, v, lista) {
   return '<label class="f">' + esc(rot) + '<select data-k="' + k + '"' + (editavel() ? "" : " disabled") + ">" + ops.join("") + "</select></label>";
 }
 /* um bloco de pessoa: tipo = empresa | pessoa | secretaria | testemunha */
-function pessoaHtml(p, tipo, titulo, lista, i) {
+function pessoaHtml(p, tipo, titulo, lista, i, cat) {
   p = p || {};
   const r = p.representante || {}, c = p.conjuge || {};
-  let h = '<div class="pess" data-tipo="' + tipo + '" data-i="' + (i || 0) + '"><div class="cab"><b>' + esc(titulo) + "</b>";
+  let h = '<div class="pess" data-tipo="' + tipo + '" data-i="' + (i || 0) + '"' + (cat ? ' data-cat="' + esc(cat) + '"' : '') + '><div class="cab"><b>' + esc(titulo) + "</b>";
   if (editavel() && lista && lista.length) h += '<select class="escolher" style="flex:1 1 220px" aria-label="Escolher do cadastro">' + opcoes(lista, "Escolher do cadastro…") + "</select>";
   if (editavel() && (tipo === "pessoa" && i > 0)) h += '<button class="btn perigo tirar" type="button">Tirar</button>';
   h += '</div><div class="grade">' + inp(tipo === "empresa" ? "Razão social" : "Nome completo", "nome", p.nome);
@@ -182,7 +182,8 @@ function pessoaHtml(p, tipo, titulo, lista, i) {
   h += '<details class="mais"' + (c.nome ? " open" : "") + "><summary>Cônjuge (se for casado)</summary>" +
     '<div class="grade" data-sub="conjuge">' + inp("Nome do cônjuge", "nome", c.nome) + inp("CPF do cônjuge", "cpf", c.cpf, ' inputmode="numeric"') +
     inp("E-mail do cônjuge (se preencher, ele assina também)", "email", c.email, ' type="email"') + inp("Profissão do cônjuge", "profissao", c.profissao) + "</div>" +
-    '<div class="grade">' + sel("Regime de bens", "regime", p.regime, REGIMES) + "</div></details></div>";
+    '<div class="grade">' + sel("Regime de bens", "regime", p.regime, REGIMES) + "</div></details>" +
+    (cat && editavel() ? '<button class="btn guardar" type="button">Guardar no cadastro de ' + esc(cat.toLowerCase()) + 's</button>' : '') + "</div>";
   return h;
 }
 function lerPessoa(el) {
@@ -214,7 +215,7 @@ function editor() {
   let h = '<div class="painel" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn" id="voltar">← Voltar</button>' +
     '<div style="flex:1 1 200px;min-width:0"><b style="font-size:16px">' + esc(doc.titulo) + '</b><div class="resumo">' + esc(doc.resumo || "Novo") + '</div></div><span class="selo ' + esc(doc.situacao) + '">' + esc(SITUACOES[doc.situacao]) + "</span></div>";
   if (!editavel() && ST.grava && doc.situacao === "ENVIADO") h += '<div class="aviso at">Documento na Clicksign. Para mudar o texto, cancele e faça outro.</div>';
-  if (m.daVenda && editavel()) h += '<div class="grupo"><h3>Puxar da venda</h3><p class="dica">Cole o link da venda (Gestão de Vendas › abrir a casa) ou o código dela: os compradores e o imóvel vêm preenchidos. No condomínio, preencha à mão.</p>' +
+  if (m.daVenda && editavel()) h += '<div class="grupo"><h3>Puxar da venda</h3><p class="dica">Cole o link da venda (Gestão de Vendas › abrir a casa, de rua ou do condomínio) ou o código dela: os compradores e o imóvel vêm preenchidos.</p>' +
     '<div class="linha2"><input id="venda-id" placeholder="Link ou código da venda" value="' + esc(d.vendaPagina || "") + '"><button class="btn" id="puxar" type="button">Puxar da venda</button></div></div>';
   h += '<div class="grupo"><h3>Dados do documento</h3><div class="grade">' + m.campos.map((c) => campoHtml(c, d.campos[c.c])).join("") + "</div></div>";
   for (const p of m.partes) {
@@ -222,14 +223,14 @@ function editor() {
     else if (p.chave === "secretaria") h += '<div class="grupo"><h3>' + esc(p.papel) + "</h3>" + pessoaHtml(d.secretaria, "secretaria", "Quem assina pela secretaria", ST.cad.pessoas.filter((x) => x.categoria === "COLABORADOR")) + "</div>";
     else {
       const ps = d.pessoas && d.pessoas.length ? d.pessoas : [null];
-      h += '<div class="grupo" id="g-pessoas"><h3>' + esc(p.papel) + (p.varios ? "S" : "") + "</h3>" + ps.map((x, i) => pessoaHtml(x, "pessoa", p.papel + (p.varios ? " " + (i + 1) : ""), listaPessoas, i)).join("") +
+      h += '<div class="grupo" id="g-pessoas"><h3>' + esc(p.papel) + (p.varios ? "S" : "") + "</h3>" + ps.map((x, i) => pessoaHtml(x, "pessoa", p.papel + (p.varios ? " " + (i + 1) : ""), listaPessoas, i, p.categoria)).join("") +
         (p.varios && editavel() ? '<button class="btn" id="mais-pessoa" type="button">+ Outro ' + esc(p.papel.toLowerCase()) + "</button>" : "") + "</div>";
     }
   }
   if (m.testemunhas) {
     const ts = d.testemunhas || [];
     h += '<div class="grupo"><h3>Testemunhas</h3>';
-    for (let i = 0; i < m.testemunhas; i++) h += pessoaHtml(ts[i], "testemunha", "Testemunha " + (i + 1), testemunhas, i);
+    for (let i = 0; i < m.testemunhas; i++) h += pessoaHtml(ts[i], "testemunha", "Testemunha " + (i + 1), testemunhas, i, "TESTEMUNHA");
     h += "</div>";
   }
   h += '<div class="grupo"><h3>Ações</h3><div class="botoes" id="acoes"></div>' +
@@ -246,7 +247,7 @@ function editor() {
   };
   $$(".pess .tirar").forEach((b) => { b.onclick = () => { b.closest(".pess").remove(); }; });
   $$(".pess .escolher").forEach((s) => { s.onchange = () => escolherDoCadastro(s); });
-  $$(".pess .guardar").forEach((b) => { b.onclick = () => guardarTestemunha(b.closest(".pess")); });
+  $$(".pess .guardar").forEach((b) => { b.onclick = () => guardarNoCadastro(b.closest(".pess")); });
   botoes();
 }
 function voltar() { api("listar").then((l) => { if (l.ok) ST.docs = l.documentos; lista(); }); }
@@ -267,14 +268,14 @@ function escolherDoCadastro(s) {
   if (p) preencher(el, p);
   s.value = "";
 }
-async function guardarTestemunha(el) {
-  const p = lerPessoa(el);
-  if (!p) return toast("Preencha o nome da testemunha.", true);
+async function guardarNoCadastro(el) {
+  const cat = el.dataset.cat || "TESTEMUNHA", p = lerPessoa(el);
+  if (!p) return toast("Preencha o nome.", true);
   const { nome, ...dados } = p;
-  const r = await api("pessoaSalvar", { categoria: "TESTEMUNHA", dados: { nome, ...dados } });
+  const r = await api("pessoaSalvar", { categoria: cat, dados: { nome, ...dados } });
   if (!r.ok) return toast(msgErro(r), true);
   ST.cad.pessoas = ST.cad.pessoas.filter((x) => x.id !== r.pessoa.id).concat([r.pessoa]);
-  toast("Testemunha guardada: na próxima vez é só escolher.");
+  toast("Guardado no cadastro: na próxima vez é só escolher.");
 }
 async function puxarVenda() {
   const v = ($("#venda-id").value || "").trim();
