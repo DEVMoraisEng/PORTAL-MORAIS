@@ -90,3 +90,16 @@ def test_main_devolve_e_imprime_so_o_resumo(monkeypatch, capsys):
     assert "SEGREDO" not in out
     assert enviados[0][0] == 7
     assert B.main(["--busca", "7", "--numero", "abc"]) == 1
+
+
+def test_teto_de_tempo_devolve_demorou_e_libera_a_fila(monkeypatch, capsys):
+    import time as _t
+    enviados, saiu = [], []
+    monkeypatch.setattr(B, "PRAZO_S", 0.2)
+    monkeypatch.setattr(B, "buscar", lambda busca, numero: _t.sleep(0.6) or {"ok": True, "doc": {"itens": [1]}})
+    monkeypatch.setattr(B, "devolver", lambda busca, corpo: enviados.append(corpo) or True)
+    monkeypatch.setattr(B.os, "_exit", lambda c: saiu.append(c))
+    B.main(["--busca", "7", "--numero", "4521"])
+    assert saiu == [0]
+    assert enviados[0]["erro"] == "DEMOROU"
+    assert '"codigo": "DEMOROU"' in capsys.readouterr().out
