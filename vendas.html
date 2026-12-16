@@ -140,6 +140,10 @@ html[data-tema="escuro"] .al .at-etapa.ass{color:#8ce0a5}
 .info-bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .icard{background:var(--sup);border:1px solid var(--border2);border-radius:10px;padding:9px 16px;min-width:104px;text-align:center}
 .ival{font-family:'Barlow Condensed';font-weight:800;font-size:21px;color:var(--azul-esc);line-height:1}
+.icard-bt{font:inherit;cursor:pointer;min-height:44px;transition:border-color .15s,background .15s}
+.icard-bt:hover{border-color:var(--azul)}
+.icard-bt.on{border-color:var(--azul);background:#e7f0f3;box-shadow:inset 0 0 0 1px var(--azul)}
+html[data-tema="escuro"] .icard-bt.on{background:rgba(80,140,170,.18)}
 .ilab{font-size:10px;text-transform:uppercase;letter-spacing:.3px;color:var(--text3);font-weight:700;margin-top:3px}
 .inote{width:100%;font-size:11px;color:#9A3412;background:#FFF7ED;border:1px solid #FED7AA;border-radius:8px;padding:6px 10px}
 
@@ -4368,6 +4372,12 @@ function renderTabela(ctx){
     lista.forEach(v=>{ const d=getV(v.valores,"DATA DA VENDA"); (d?comData:semData).push([v, String(d||"").slice(0,10)]); });
     comData.sort((a,b)=>a[1].localeCompare(b[1]));
     lista=comData.map(x=>x[0]).concat(semData.map(x=>x[0]));
+    /* 16/12/2026 (dono): primeiro o que ainda dá trabalho — prontas para vender (disponível), depois processo em
+       andamento (tem cliente e não está completo), depois o resto; as de processo completo vão para o fim (e ficam
+       escondidas até marcar "Mostrar concluídas"). Dentro de cada grupo segue a ordem pela data da venda. */
+    const grupo=v=>{ const t=situacoesDe(v.valores,v);
+      return t.indexOf("completo")>=0?3 : t.indexOf("disponivel")>=0?0 : t.indexOf("vendida")>=0?1 : 2; };
+    lista=lista.map((v,i)=>[v,grupo(v),i]).sort((a,b)=>(a[1]-b[1])||(a[2]-b[2])).map(x=>x[0]);
   }
   const linhas=[], meta=[];
   lista.forEach(v=>{
@@ -4567,6 +4577,8 @@ function renderLegenda(ctx){
     `<label class="sw"><input type="checkbox" data-v="sit2" ${on}><span class="dot sit2"></span> ⚠️ Tempo corrido &gt; 45 dias</label>`+
     `<label class="sw"><input type="checkbox" data-v="sit3" ${on}><span class="dot sit3"></span> 🚨 &gt; 45 dias e não recebeu</label>`+
     `<label class="sw"><input type="checkbox" data-v="completo" ${on}><span class="chkcompleto" style="margin-left:0">✓</span> Processo de vendas completo</label>`+
+    /* 16/12/2026 (dono): concluídas escondidas ao abrir; este chip mostra todas de volta */
+    `<label class="sw"><input type="checkbox" data-v="concluidas" ${on}> Mostrar concluídas</label>`+
     /* 26/11/2026: filtros do vencimento do GCAP */
     `<label class="sw"><input type="checkbox" data-v="gcap-vencido" ${on}><span class="dot gcap-vencido"></span> GCAP vencido</label>`+
     `<label class="sw"><input type="checkbox" data-v="gcap-semana" ${on}><span class="dot gcap-semana"></span> GCAP vence em até 7 dias</label>`+
@@ -4663,7 +4675,11 @@ function aplicarFiltros(ctx){
   // chips de prazo/pendência marcados (vazio = sem filtro, mostra tudo)
   const legBox=document.getElementById(ctx+"-legenda");
   const marcados=legBox?[...legBox.querySelectorAll("input[data-v]:checked")].map(i=>i.dataset.v):[];
-  const prazoFiltro=marcados.filter(v=>v!=="completo"&&v.indexOf("gcap-")!==0);
+  const prazoFiltro=marcados.filter(v=>v!=="completo"&&v!=="concluidas"&&v.indexOf("gcap-")!==0);
+  /* 16/12/2026 (dono): ao abrir, as casas com processo de vendas completo ficam escondidas; aparecem com o chip
+     "Mostrar concluídas", com o chip/filtro "Processo de vendas completo" ou numa busca. Os cartões do topo contam todas. */
+  const cf=_cardFiltro[ctx]||"";
+  const mostrarConc=!!cf||marcados.indexOf("concluidas")>=0||marcados.indexOf("completo")>=0||sit==="completo"||termos.length>0;
   const completoOn=marcados.indexOf("completo")>=0;
   /* 26/11/2026: GCAP — vencido / vence em até 7 dias / a pagar (todos os não pagos com contrato da Caixa) */
   const gcapFiltro=marcados.filter(v=>v.indexOf("gcap-")===0).map(v=>v.slice(5));
@@ -4672,7 +4688,8 @@ function aplicarFiltros(ctx){
      passam a olhar a lista inteira em memória (_metaTabela), e não só as linhas que já estão no DOM — a tabela entra em
      duas levas (60 + o resto) e, entre uma e outra, a conta saía com 60. No DOM só muda o display de quem mudou. */
   const meta=_metaTabela[ctx]||[];
-  const visivel=new Set();
+  const visivel=new Set(), noTopo=[];
+  let ocultas=0;
   meta.forEach(m=>{
     let ok = !termos.length || buscaBate(termos, m.b, BUSCA_SENS&&BUSCA_SENS[m.id.replace(/-/g,"")]);
     if(ok && cid) ok = m.cidade===cid;
@@ -4690,17 +4707,35 @@ function aplicarFiltros(ctx){
     if(ok && prazoFiltro.length) ok = prazoFiltro.indexOf(m.prazo)>=0;
     if(ok && completoOn) ok = (","+m.sit+",").indexOf(",completo,")>=0;
     if(ok && gcapFiltro.length) ok = gcapCasa(m.gcap||"");
-    if(ok) visivel.add(m.id);
+    if(!ok) return;
+    noTopo.push(m);
+    if(!bateCard(m,cf)) return;
+    if(!mostrarConc && (","+m.sit+",").indexOf(",completo,")>=0){ ocultas++; return; }
+    visivel.add(m.id);
   });
   document.querySelectorAll("#"+ctx+"-wrap tbody tr").forEach(tr=>{
     const d=visivel.has(String(tr.dataset.id))?"":"none";
     if(tr.style.display!==d) tr.style.display=d;
   });
-  document.getElementById(ctx+"-count").textContent = visivel.size+" obra(s)";
-  atualizarInformativo(ctx, meta.filter(m=>visivel.has(m.id)));
+  document.getElementById(ctx+"-count").textContent = visivel.size+" obra(s)"+(ocultas?" · "+ocultas+" concluída(s) escondida(s)":"");
+  atualizarInformativo(ctx, noTopo);
   renumerarTabela(ctx);
 }
-function infoCard(lab,val){ return `<div class="icard"><div class="ival">${val}</div><div class="ilab">${esc(lab)}</div></div>`; }
+/* 16/12/2026 (dono: "tornar em botões clicáveis"): cada cartão do topo filtra a lista pela própria situação; clicar
+   de novo tira o filtro. Os números continuam contando com os outros filtros, sem o do cartão. */
+const _cardFiltro={};
+function infoCard(lab,val,ctx,chave){
+  if(!ctx||!chave) return `<div class="icard"><div class="ival">${val}</div><div class="ilab">${esc(lab)}</div></div>`;
+  const on=_cardFiltro[ctx]===chave;
+  return `<button type="button" class="icard icard-bt${on?" on":""}" aria-pressed="${on}" title="${on?"Tirar o filtro":"Mostrar só estas casas"}" onclick="cardFiltrar('${ctx}','${chave}')"><div class="ival">${val}</div><div class="ilab">${esc(lab)}</div></button>`;
+}
+function cardFiltrar(ctx,chave){ _cardFiltro[ctx]=(_cardFiltro[ctx]===chave)?"":chave; aplicarFiltros(ctx); }
+function bateCard(m,cf){
+  if(!cf) return true;
+  if(cf==="breve") return m.breve==="1";
+  if(cf==="obra") return m.obra==="1";
+  return (","+(m.sit||"")+",").indexOf(","+cf+",")>=0;
+}
 function atualizarInformativo(ctx, visiveis){
   const box=document.getElementById(ctx+"-info"); if(!box) return;
   let vendidas=0, disponiveis=0, reservadas=0, breve=0, construcao=0;
@@ -4713,7 +4748,7 @@ function atualizarInformativo(ctx, visiveis){
     if(m.breve==="1") breve++;
     if(m.obra==="1") construcao++;
   });
-  let html = infoCard("Vendidas",vendidas)+infoCard("Disponíveis",disponiveis)+(reservadas?infoCard("Reservadas (contrato)",reservadas):"")+infoCard("Em breve",DOCS_OK?breve:"—")+infoCard("Em construção",DOCS_OK?construcao:"—");
+  let html = infoCard("Vendidas",vendidas,ctx,"vendida")+infoCard("Disponíveis",disponiveis,ctx,"disponivel")+(reservadas?infoCard("Reservadas (contrato)",reservadas,ctx,"reservada"):"")+infoCard("Em breve",DOCS_OK?breve:"—",DOCS_OK&&ctx,"breve")+infoCard("Em construção",DOCS_OK?construcao:"—",DOCS_OK&&ctx,"obra");
   if(!DOCS_OK) html += `<div class="inote">Contadores de "em breve"/"em construção" precisam do secret DOCUMENTOS_DB_ID configurado no GitHub — sem ele o pipeline não publica documentos.json.</div>`;
   box.innerHTML = html;
 }
