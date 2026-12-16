@@ -448,6 +448,13 @@ class Notion:
         self._ultimo = 0.0
 
     def req(self, metodo, caminho, corpo=None):
+        # 16/12 (Notion só como cópia): com ROBOS_FONTE=banco, página de base liberada lê e grava pelo portal
+        # (notion_portal.py, o mesmo caminho da fila de vendas e do venda/mc); o resto segue para o Notion.
+        if os.environ.get("ROBOS_FONTE"):
+            import notion_portal
+            r = notion_portal.atender(metodo, "/" + caminho.lstrip("/"), corpo, origem="robo_mc_bases")
+            if r is not None:
+                return r
         url = f"https://api.notion.com/v1/{caminho}"
         erro = ""
         for tent in range(6):
