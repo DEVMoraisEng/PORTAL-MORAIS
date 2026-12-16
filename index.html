@@ -503,6 +503,10 @@ const SISTEMAS=[
   /* 15/12/26 — CONFIGURAÇÕES › INVESTIDORES: cadastro editável dos proprietários das obras, com o cônjuge (o contrato da
      casa de rua e a Clicksign puxam daqui). Quem tem OBRAS ou VENDAS (a Secretaria mantém). PORTAL-API 0130. */
   {chave:"OBRAS",chaves:["VENDAS"],nome:"Investidores",desc:"Proprietários das obras: dados, cônjuge e conta que vão no contrato",ico:"I",link:"investidores.html",grupo:"CONFIGURAÇÕES"},
+  /* 16/12/26 — CONFIGURAÇÕES › CONTRATOS E TERMOS: gerar pelo portal o comodato de equipamento, a empreitada global e o
+     termo de recebimento do imóvel e mandar à Clicksign (PORTAL-API /api/documentos, 0135). Enquanto a chave docAvulsos
+     estiver em teste, só ADM e MASTER veem o botão; ao passar para novo, trocar soAdmMaster por chaves OBRAS/VENDAS. */
+  {chave:"CONTRATOS E TERMOS",nome:"Contratos e termos",desc:"Comodato, empreitada global e termo de recebimento: gerar e mandar para assinatura",ico:"T",link:"contratos-termos.html",grupo:"CONFIGURAÇÕES",soAdmMaster:true},
   {chave:"OBRAS",nome:"Contas bancárias",desc:"Contas bancárias do Mais Controle e quais aparecem para escolha na obra",ico:"$",link:"obras.html?config=contas",grupo:"CONFIGURAÇÕES"},
 
   /* ---------- AUTOMAÇÕES ----------
