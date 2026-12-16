@@ -22,7 +22,7 @@ import urllib.request
 import acesso_portal
 
 LEGACY = "https://legacy-api.maiscontroleerp.com.br/maiscontrole/services"
-PORTAL = "https://portal.moraisengenhariaeconstrucao.com/api/servico/mc-usuarios"
+PORTAL = "https://portal.moraisengenhariaeconstrucao.com/api/servico/base/mc-usuarios"
 CABECALHOS_MC = {"authorization", "organization-unit-id", "user-id", "company-id", "accept"}
 
 
