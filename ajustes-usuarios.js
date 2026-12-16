@@ -19,6 +19,8 @@ const ERROS = {
   EMAIL_JA_USADO:"Esse e-mail já é o login de outra pessoa.",
   EMAIL_DE_OUTRO_LOGIN:"Esse e-mail já é o login de outra pessoa.",
   JA_TEM_EMAIL:"Essa pessoa já tem e-mail de login.",
+  JA_ENTROU:"Essa pessoa já entrou no portal com esse e-mail; ele não muda por aqui.",
+  MESMO_EMAIL:"Esse já é o e-mail de login dela.",
   SEM_EMAIL:"Ligue um e-mail de login antes de mandar o convite.",
   SEM_CONTA:"Essa pessoa ainda não tem login no portal novo. Mande o convite primeiro.",
   DESATIVADO:"O login está desativado. Reative antes de mandar o convite.",
@@ -222,6 +224,7 @@ function abrir(l){
   const [et] = estadoDe(l);
   const c = l.conta, pendente = c && c.estado === "FORCE_CHANGE_PASSWORD", desativado = c && c.ativo === false;
   const cortado = l.bloqueado || desativado, corte = corteDe(l);
+  const trocaEmail = l.email && l.emailDe === "portal" && (!c || pendente);   // 16/12: e-mail errado de quem nunca entrou
   const rotConvite = !c ? "Mandar convite" : pendente ? "Reenviar convite" : "Mandar senha provisória nova";
   const expConvite = !c ? "Cria o login da pessoa e manda o e-mail com a senha provisória."
     : pendente ? "Manda de novo o e-mail com uma senha provisória NOVA (a anterior deixa de valer)."
@@ -238,7 +241,10 @@ function abrir(l){
     <hr class="sep">
     <h3 class="sub-tit">Login e senha</h3>
     ${l.email ? `<p class="dica">${esc(expConvite)}</p>
-      <div class="barra"><button type="button" class="btn" id="uConvite"${desativado || l.bloqueado ? " disabled" : ""}>${esc(rotConvite)}</button></div>`
+      <div class="barra"><button type="button" class="btn" id="uConvite"${desativado || l.bloqueado ? " disabled" : ""}>${esc(rotConvite)}</button></div>
+      ${trocaEmail ? `<p class="dica">E-mail errado? Como a pessoa ainda não entrou, dá para trocar. O e-mail antigo fica desativado; depois mande o convite de novo.</p>
+      <div class="linha2"><input id="uEmail" type="email" inputmode="email" autocapitalize="none" placeholder="e-mail certo" aria-label="Trocar o e-mail de login">
+      <button type="button" class="btn" id="uLigar">Trocar e-mail</button></div>` : ""}`
     : `<p class="dica">Esta pessoa ainda não tem e-mail de login. Ligue o e-mail e depois mande o convite.</p>
       <div class="linha2"><input id="uEmail" type="email" inputmode="email" autocapitalize="none" placeholder="nome@empresa.com" aria-label="E-mail de login">
       <button type="button" class="btn" id="uLigar">Ligar e-mail</button></div>`}
@@ -300,7 +306,8 @@ function abrir(l){
     const email = w.q("#uEmail").value.trim();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ T.toast(ERROS.EMAIL_INVALIDO, true); w.q("#uEmail").focus(); return; }
     const r = await enviar(w.q("#uLigar"), "email", { id: l.id, email, motivo });
-    depois(r, "E-mail ligado. Agora é só mandar o convite.");
+    depois(r, r && r.trocado ? "E-mail trocado. " + (l.bloqueado || desativado ? "Devolva o acesso e mande o convite." : "Agora mande o convite de novo.")
+      : "E-mail ligado. Agora é só mandar o convite.");
   };
 }
 
