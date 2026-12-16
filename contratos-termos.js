@@ -34,6 +34,10 @@ const ERROS = {
   CPF_CNPJ_INVALIDO: "CPF/CNPJ precisa ter 11 ou 14 números.",
   EMAIL_INVALIDO: "E-mail inválido.",
   FALTA_NOME: "Informe o nome.",
+  NAO_E_NOTA_FISCAL: "O arquivo não parece uma nota fiscal.",
+  NOTA_SEM_ITENS: "Não achei os produtos na nota. Preencha à mão.",
+  CHAVE_IA_FALTANDO: "A leitura por IA não está configurada no servidor.",
+  TIPO_DE_ARQUIVO: "Use PDF, JPG, PNG ou WEBP.",
   VALOR_INVALIDO: "Valor inválido",
   DATA_INVALIDA: "Data inválida",
   NUMERO_INVALIDO: "Número inválido",
@@ -85,11 +89,31 @@ function lista() {
     '<select id="sit" aria-label="Situação"><option value="">Todas as situações</option>' +
     Object.entries(SITUACOES).map(([k, v]) => '<option value="' + k + '"' + (ST.situacao === k ? " selected" : "") + ">" + v + "</option>").join("") + "</select>" +
     (ST.grava ? '<button class="btn pri" id="novo">+ Novo documento</button>' : "") + "</div>" +
-    '<div id="docs" class="lista"></div>';
+    '<div id="docs" class="lista"></div>' +
+    '<div class="grupo" id="guardados"><h3>Já guardados no portal (Arquivos)</h3><p class="dica">Os comodatos e documentos que já estavam em Processos e Arquivos, por pasta. Clique para abrir lá.</p><div id="pastas" class="dica">Carregando…</div></div>';
   $("#busca").oninput = () => { ST.busca = $("#busca").value; pintarLista(); };
   $("#sit").onchange = () => { ST.situacao = $("#sit").value; pintarLista(); };
   if ($("#novo")) $("#novo").onclick = escolherTipo;
   pintarLista();
+  pastas();
+}
+/* 16/12 (pedido do dono): os comodatos e afins que já estão na base de Arquivos do portal (arquivos.html), agrupados pela
+   Categoria, que vira a pasta. Só lê (procLista, a mesma ação da tela de Arquivos); abrir leva para lá. */
+async function pastas() {
+  const el = $("#pastas");
+  let r = null;
+  try { r = await ler({ action: "procLista", base: "arq" }, "arquivos"); } catch (e) { r = null; }
+  if (!el.isConnected) return;
+  const l = (r && r.ok && Array.isArray(r.processos)) ? r.processos : [];
+  if (!l.length) { el.textContent = r && r.ok ? "Nenhum arquivo guardado." : "Não consegui ler os Arquivos agora."; return; }
+  const grupos = {};
+  for (const p of l) for (const c of (p.categorias && p.categorias.length ? p.categorias : ["Sem pasta"])) (grupos[c] = grupos[c] || []).push(p);
+  const ordem = Object.keys(grupos).sort((a, b) => (b === "COMODATOS") - (a === "COMODATOS") || a.localeCompare(b, "pt-BR"));
+  el.className = "";
+  el.innerHTML = ordem.map((c) => '<details class="mais pasta"' + (c === "COMODATOS" ? " open" : "") + '><summary>📁 ' + esc(c) + " (" + grupos[c].length + ")</summary>" +
+    '<div class="lista">' + grupos[c].sort((a, b) => String(a.titulo).localeCompare(String(b.titulo), "pt-BR")).map((p) =>
+      '<a class="cart" target="_blank" rel="noopener" href="arquivos.html#' + encodeURIComponent(p.id) + '"><div class="top"><span class="nome">' + esc(p.titulo || "(sem título)") + "</span></div>" +
+      '<div class="sub">' + esc(p.status || "") + "</div></a>").join("") + "</div></details>").join("");
 }
 function pintarLista() {
   const b = ST.busca.trim().toLowerCase();
@@ -183,7 +207,7 @@ function pessoaHtml(p, tipo, titulo, lista, i, cat) {
     '<div class="grade" data-sub="conjuge">' + inp("Nome do cônjuge", "nome", c.nome) + inp("CPF do cônjuge", "cpf", c.cpf, ' inputmode="numeric"') +
     inp("E-mail do cônjuge (se preencher, ele assina também)", "email", c.email, ' type="email"') + inp("Profissão do cônjuge", "profissao", c.profissao) + "</div>" +
     '<div class="grade">' + sel("Regime de bens", "regime", p.regime, REGIMES) + "</div></details>" +
-    (cat && editavel() ? '<button class="btn guardar" type="button">Guardar no cadastro de ' + esc(cat.toLowerCase()) + 's</button>' : '') + "</div>";
+    (cat && editavel() ? '<button class="btn guardar" type="button">Guardar no cadastro de ' + esc({ EMPREITEIRO: "empreiteiros", COLABORADOR: "colaboradores" }[cat] || "pessoas") + '</button>' : '') + "</div>";
   return h;
 }
 function lerPessoa(el) {
@@ -210,13 +234,15 @@ function lerTela() {
 function editor() {
   const doc = ST.doc, m = modelo(doc.tipo), d = doc.dados || vazio(doc.tipo);
   const pessoaParte = m.partes.find((p) => p.chave === "pessoa");
-  const listaPessoas = pessoaParte && pessoaParte.investidor ? ST.cad.investidores : ST.cad.investidores.concat(ST.cad.pessoas.filter((p) => p.categoria !== "TESTEMUNHA"));
+  const listaPessoas = listaDaParte(pessoaParte);
   const testemunhas = ST.cad.pessoas.filter((p) => p.categoria === "TESTEMUNHA");
   let h = '<div class="painel" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn" id="voltar">← Voltar</button>' +
     '<div style="flex:1 1 200px;min-width:0"><b style="font-size:16px">' + esc(doc.titulo) + '</b><div class="resumo">' + esc(doc.resumo || "Novo") + '</div></div><span class="selo ' + esc(doc.situacao) + '">' + esc(SITUACOES[doc.situacao]) + "</span></div>";
   if (!editavel() && ST.grava && doc.situacao === "ENVIADO") h += '<div class="aviso at">Documento na Clicksign. Para mudar o texto, cancele e faça outro.</div>';
   if (m.daVenda && editavel()) h += '<div class="grupo"><h3>Puxar da venda</h3><p class="dica">Cole o link da venda (Gestão de Vendas › abrir a casa, de rua ou do condomínio) ou o código dela: os compradores e o imóvel vêm preenchidos.</p>' +
     '<div class="linha2"><input id="venda-id" placeholder="Link ou código da venda" value="' + esc(d.vendaPagina || "") + '"><button class="btn" id="puxar" type="button">Puxar da venda</button></div></div>';
+  if (m.notaFiscal && editavel()) h += '<div class="grupo"><h3>Nota fiscal do equipamento</h3><p class="dica">Anexe a nota fiscal (PDF ou foto): a IA lê e preenche o equipamento com marca, modelo e nº de série. Confira depois.</p>' +
+    '<label class="btn" style="position:relative;overflow:hidden">Anexar nota fiscal<input type="file" id="nf" accept="application/pdf,image/jpeg,image/png,image/webp" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label><div class="dica" id="nf-sit"></div></div>';
   h += '<div class="grupo"><h3>Dados do documento</h3><div class="grade">' + m.campos.map((c) => campoHtml(c, d.campos[c.c])).join("") + "</div></div>";
   for (const p of m.partes) {
     if (p.tipo === "empresa") h += '<div class="grupo"><h3>' + esc(p.papel) + " (empresa)</h3>" + pessoaHtml(d.empresa, "empresa", "Empresa", ST.cad.empresas) + "</div>";
@@ -238,6 +264,7 @@ function editor() {
   APP.innerHTML = h;
   $("#voltar").onclick = () => voltar();
   if ($("#puxar")) $("#puxar").onclick = puxarVenda;
+  if ($("#nf")) $("#nf").onchange = () => lerNotaFiscal($("#nf").files[0]);
   if ($("#mais-pessoa")) $("#mais-pessoa").onclick = () => {
     const dd = lerTela(), n = $$('.pess[data-tipo="pessoa"]').length;
     if (n >= 4) return toast("No máximo 4.", true);
@@ -256,7 +283,14 @@ function listaDo(el) {
   if (tipo === "empresa") return ST.cad.empresas;
   if (tipo === "testemunha") return ST.cad.pessoas.filter((p) => p.categoria === "TESTEMUNHA");
   if (tipo === "secretaria") return ST.cad.pessoas.filter((p) => p.categoria === "COLABORADOR");
-  return pp && pp.investidor ? ST.cad.investidores : ST.cad.investidores.concat(ST.cad.pessoas.filter((p) => p.categoria !== "TESTEMUNHA"));
+  return listaDaParte(pp);
+}
+/* quem aparece em "Escolher do cadastro": investidor = base de investidores; funcionário (comodatário) = quem tem login no
+   portal + colaboradores guardados aqui; o resto = investidores + pessoas guardadas (empreiteiros etc.) */
+function listaDaParte(pp) {
+  if (pp && pp.investidor) return ST.cad.investidores;
+  if (pp && pp.funcionario) return (ST.cad.funcionarios || []).concat(ST.cad.pessoas.filter((p) => p.categoria === "COLABORADOR")).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  return ST.cad.investidores.concat(ST.cad.pessoas.filter((p) => p.categoria !== "TESTEMUNHA"));
 }
 function preencher(el, p) {
   $$(":scope > .grade:not([data-sub]) [data-k], :scope > details > .grade:not([data-sub]) [data-k]", el).forEach((x) => { x.value = p[x.dataset.k] || ""; });
@@ -276,6 +310,22 @@ async function guardarNoCadastro(el) {
   if (!r.ok) return toast(msgErro(r), true);
   ST.cad.pessoas = ST.cad.pessoas.filter((x) => x.id !== r.pessoa.id).concat([r.pessoa]);
   toast("Guardado no cadastro: na próxima vez é só escolher.");
+}
+async function lerNotaFiscal(arq) {
+  if (!arq) return;
+  const sit = $("#nf-sit"), tipos = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+  if (!tipos.includes(arq.type)) return toast("Use PDF, JPG, PNG ou WEBP.", true);
+  if (arq.size > 20 * 1024 * 1024) return toast("Arquivo maior que 20 MB.", true);
+  sit.textContent = "Enviando a nota…";
+  const e = await api("nfEnviar", { tipo: arq.type, tamanho: arq.size });
+  if (!e.ok) { sit.textContent = ""; return toast(msgErro(e), true); }
+  try { const r = await fetch(e.url, { method: "PUT", headers: { "Content-Type": arq.type }, body: arq }); if (!r.ok) throw 0; }
+  catch (x) { sit.textContent = ""; return toast("Não consegui enviar a nota. Tente de novo.", true); }
+  sit.textContent = "Lendo a nota com a IA (uns 20 segundos)…";
+  const l = await api("nfLer", { caminho: e.caminho });
+  if (!l.ok) { sit.textContent = ""; return toast(msgErro(l), true); }
+  const c = $("[data-c=EQUIPAMENTO]"); if (c) c.value = l.equipamento;
+  sit.textContent = "Equipamento preenchido pela nota. Confira o texto.";
 }
 async function puxarVenda() {
   const v = ($("#venda-id").value || "").trim();
