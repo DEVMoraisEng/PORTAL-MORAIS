@@ -304,7 +304,7 @@ function pintar(){
 }
 
 function campoHtml(c, l, novo){
-  const v=l?(l.v[c.col]||""):"", id="c_"+ST.D.campos.indexOf(c), dis=!ST.D.podeEditar||(c.tipo==="title"&&!novo&&!ST.D.podeRenomear);
+  const v=l?(l.v[c.col]||""):"", id="c_"+ST.D.campos.indexOf(c), dis=!ST.D.podeEditar||(ST.D.restritos||[]).includes(c.col)||(c.tipo==="title"&&!novo&&!ST.D.podeRenomear);
   const n=nz(c.col), tipoIn = c.tipo==="email"?"email":"text", modo = /cpf|cnpj|agencia|conta$|operacao/.test(n)?' inputmode="numeric"':"";
   let campo;
   if(n==="regime de bens") campo=`<select id="${id}" ${dis?"disabled":""}><option value="">—</option>${REGIMES.concat(v&&REGIMES.indexOf(v)<0?[v]:[]).map(o=>`<option${o===v?" selected":""}>${esc(o)}</option>`).join("")}</select>`;
