@@ -886,9 +886,17 @@ PRAZO_ROBO_ANTIGO_S = 40 * 60
 #: Quem está na lista (com bases) roda com ROBOS_FONTE=banco e ROBOS_BANCO_BASES = só aquelas bases; quem não está
 #: roda como sempre (Notion). Lista vazia = desligado (nunca "todas"). Tirar do arquivo = volta ao Notion na rodada
 #: seguinte. Os filhos da fila (robôs de venda) não herdam a chave da fila.
+#: 16/12: os robôs de venda (filhos da fila) leem e gravam a venda pelo banco quando a FILA já está no banco, sem
+#: esperar alguém mexer no robos-portal.json do servidor. "venda": [] no arquivo desliga (volta ao Notion).
+VENDA_PADRAO = ["bfdc5ab532d3833983fc0130cffb8bac", "33cc5ab532d38047ae3aee8b87ac1f4d"]
+
+
 def fonte_banco(quem):
     try:
-        v = (json.loads(CONFIG.read_text(encoding="utf-8")).get("fonte_banco") or {}).get(quem)
+        fb = json.loads(CONFIG.read_text(encoding="utf-8")).get("fonte_banco") or {}
+        v = fb.get(quem)
+        if quem == "venda" and "venda" not in fb and fb.get("fila"):
+            v = VENDA_PADRAO
     except Exception:  # noqa: BLE001
         return []
     return [str(b).replace("-", "").strip().lower() for b in (v or []) if re.match(r"^[0-9a-fA-F-]{32,36}$", str(b).strip())]
