@@ -270,7 +270,9 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
   .tabs-outer{justify-content:flex-start}
   .painel,.painel.p2{width:100vw}
   .fgrid{grid-template-columns:1fr}
-  .busca{min-width:0;width:100%}
+  .busca{min-width:0;width:100%;font-size:16px;min-height:44px}
+  .toolbar select{font-size:16px}
+  .toolbar select,.toolbar .bt,.sair,.btema,.bt-recarregar{min-height:44px}
   .ph .end{font-size:20px}
   .pl,.resumo,.cont{padding-left:12px;padding-right:12px}
 }
@@ -293,6 +295,22 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
 .cont-proc{padding:6px 22px 30px}
 html[data-tema="escuro"] .pc .t,html[data-tema="escuro"] .gtit{color:var(--teal)}
 @media(max-width:680px){ .pcampos{grid-template-columns:1fr} }
+/* 16/12: gerador de contratos dentro de Arquivos (contratos-termos.html?embed=1 num iframe do painel) */
+.pbody.frame{padding:0;overflow:hidden;display:flex}
+.pbody.frame iframe{border:0;width:100%;flex:1;min-height:0;background:var(--bg)}
+.novo-sec{padding:16px 22px 0}
+.novo-sec h4{margin:0 0 8px;font-family:'Barlow Condensed';font-weight:800;font-size:16px;letter-spacing:.4px;text-transform:uppercase;color:var(--azul-esc)}
+html[data-tema="escuro"] .novo-sec h4{color:var(--teal)}
+.novo-sec p{margin:0 0 10px;font-size:12.5px;color:var(--text3)}
+.ger-tipos{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.ger-tipos button{background:var(--sup);border:1.5px solid var(--border);border-radius:10px;padding:10px 12px;text-align:left;font:inherit;color:var(--text);cursor:pointer}
+.ger-tipos button:hover{border-color:var(--azul)}
+.ger-tipos b{display:block;font-size:13px;color:var(--azul-esc)}
+html[data-tema="escuro"] .ger-tipos b{color:#8fd3ee}
+.ger-tipos span{font-size:11.5px;color:var(--text3)}
+.novo-linha{display:flex;gap:8px;flex-wrap:wrap}.novo-linha input{flex:1 1 220px;min-width:0}
+.pc.ger{border-left-color:var(--verde)}
+@media(max-width:680px){ .ger-tipos button,.novo-linha .bt,.novo-linha input{min-height:44px} .novo-linha input{font-size:16px} .pfechar{min-width:44px;min-height:44px} }
 /* v3 — barra de categorias não corta mais: quebra em linhas e centraliza */
 .tabs-outer{justify-content:flex-start}
 .tabs{flex-wrap:wrap;justify-content:center;width:100%}
@@ -381,9 +399,9 @@ function clsStatus(s){ const n=N(s); return n.indexOf("ATUALIZADO")===0?"st-ok":
 function tagStatus(s){ if(!s) return ""; const c=clsStatus(s); return `<span class="tag ${c==="st-ok"?"sim":c==="st-rev"?"nao":""}">${esc(s)}</span>`; }
 
 async function carregar(fresco){
-  const c=cacheGet(TXT.ck); if(c&&c.v&&!fresco){ D=c.v; CARREGOU=true; pintar(); }
+  const c=cacheGet(TXT.ck); if(c&&c.v&&!fresco){ D=c.v; gerJuntar(); CARREGOU=true; pintar(); }
   const r=await ler(Object.assign({action:"procLista",base:BASE},fresco?{fresco:true}:{}),TXT.ck);
-  if(r&&r.ok){ D=r; CARREGOU=true; pintar(); if(ABERTO) cabecalho(); preCarregar(); }
+  if(r&&r.ok){ D=r; gerJuntar(); CARREGOU=true; pintar(); if(ABERTO) cabecalho(); preCarregar(); }
   else if(!D.processos.length){ document.getElementById("tabs").innerHTML=""; }
   /* 28/09: a SITES MORAIS JÁ está conectada ao banco (conferido no Notion) —
      o servidor agora procura a fonte de dados pela API nova. Se ainda falhar,
@@ -410,6 +428,9 @@ function pintarTabs(){
 }
 function pintar(){ pintarTabs(); pintarLista(); }
 function card(p){
+  if(p.ger) return `<div class="pc ger" onclick="abrirGerado('${p.ger}')" title="Abrir">
+    <div class="t">${esc(p.titulo)}</div>
+    <div class="m">${p.status?`<span class="tag ${p.situacao==="ASSINADO"?"sim":p.situacao==="CANCELADO"?"nao":""}">${esc(p.status)}</span>`:""}${p.resumo?`<span>${esc(p.resumo)}</span>`:""}${p.editado?`<span>✎ ${dataBR(p.editado)}</span>`:""}</div></div>`;
   return `<div class="pc ${clsStatus(p.status)}" onclick="abrir('${p.id}')" title="Abrir">
     <div class="t">${p.icone?esc(p.icone)+" ":""}${esc(p.titulo)}</div>
     <div class="m">${tagStatus(p.status)}${p.dono?`<span>👤 ${esc(p.dono)}</span>`:""}<span>✎ ${dataBR(p.editado)}</span></div></div>`;
@@ -451,7 +472,7 @@ function cabecalho(){
 }
 function abrir(id){
   const p=proc(id); if(!p) return;
-  ABERTO=id; cabecalho();
+  ABERTO=id; cabecalho(); document.getElementById("p1-corpo").classList.remove("frame");
   const ro=ehSomenteLeitura(S);
   document.getElementById("p1-corpo").innerHTML=`
     <div class="pcampos">
@@ -468,8 +489,8 @@ function abrir(id){
   document.getElementById("ov1").classList.add("on"); document.getElementById("p1").classList.add("on");
   history.replaceState(null,"","#"+id);
 }
-function fechar(){ ABERTO=null; document.getElementById("ov1").classList.remove("on"); document.getElementById("p1").classList.remove("on"); history.replaceState(null,"",location.pathname); }
-document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&ABERTO) fechar(); });
+function fechar(){ ABERTO=null; document.getElementById("p1-corpo").classList.remove("frame"); document.getElementById("ov1").classList.remove("on"); document.getElementById("p1").classList.remove("on"); history.replaceState(null,"",location.pathname); }
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&(ABERTO||document.getElementById("p1").classList.contains("on"))) fechar(); });
 
 async function salvarProp(campo,valor,el){
   const p=proc(ABERTO); if(!p) return;
@@ -497,16 +518,82 @@ async function arquivar(){
   if(r&&r.ok){ D.processos=D.processos.filter(x=>x.id!==p.id); cacheSet(TXT.ck,D); fechar(); pintar(); toast(TXT.Um+" arquivado."); }
   else toast("Não arquivou: "+((r&&r.erro)||"erro"));
 }
-async function novoProcesso(){
-  if(ehSomenteLeitura(S)){ toast("Modo teste: não grava."); return; }
-  const t=prompt("Nome do novo "+TXT.um+":"); if(!t||!t.trim()) return;
-  const cat=(CAT!=="__todas"&&CAT!==SEM)?[CAT]:[];
-  toast("Criando…");
-  const r=await chamar({action:"procCriar",base:BASE,titulo:t.trim(),categorias:cat,status:D.status[0]||""},60000,true);
-  if(!(r&&r.ok)){ toast("Não criou: "+((r&&r.erro)||"erro")); return; }
-  D.processos.push({id:r.id,titulo:t.trim(),categorias:cat,status:D.status[0]||null,dono:S.nome||"",editado:new Date().toISOString(),icone:""});
-  cacheSet(TXT.ck,D); pintar(); abrir(r.id);
+/* 16/12 (pedido do dono): "+ Novo" não pergunta mais o nome numa janelinha. Abre o painel: gerar um contrato pelo portal
+   (comodato, empreitada, SCP, termo — o gerador de contratos-termos.html dentro do painel) ou criar um arquivo comum. */
+const GER={liga:false,grava:false,modelos:[],docs:[]};
+const GER_TXT={COMODATO:"Celular, notebook, ferramenta… com a nota fiscal",COMODATO_VEICULO:"Carro ou moto da empresa",
+  EMPREITADA:"Empreiteiro, com a planilha de repasses",EMPREITADA_GLOBAL:"Investidor contrata a construção",
+  SCP:"Acordo de sócios da SCP",TERMO_RECEBIMENTO:"Entrega das chaves (casa de rua ou condomínio)"};
+const GER_CAT=t=>/^COMODATO/.test(t)?"COMODATOS":"Contratos gerados pelo portal";
+const GER_SIT={RASCUNHO:"Rascunho",GERADO:"PDF gerado",ENVIADO:"Na Clicksign",ASSINADO:"Assinado",CANCELADO:"Cancelado"};
+async function gerApi(acao,corpo,metodo){
+  try{ const r=await fetch("/api/documentos/"+acao,{method:metodo||"POST",cache:"no-store",headers:{"X-Sessao":(S||{}).token||"","content-type":"application/json"},body:metodo==="GET"?undefined:JSON.stringify(corpo||{})});
+    return (await r.json().catch(()=>null))||{ok:false}; }catch(e){ return {ok:false}; }
 }
+async function gerCarregar(){
+  if(BASE!=="arq") return;
+  const lig=await gerApi("ligada",null,"GET"); if(!(lig&&lig.ok&&lig.ligada)) return;
+  GER.liga=true; GER.grava=!!lig.grava;
+  const [m,l]=await Promise.all([gerApi("modelos"),gerApi("listar")]);
+  if(m.ok) GER.modelos=m.modelos||[];
+  GER.docs=l.ok?(l.documentos||[]):[];
+  gerJuntar(); pintar();
+}
+function gerJuntar(){
+  D.processos=D.processos.filter(p=>!p.ger);
+  if(!GER.liga) return;
+  GER.docs.forEach(d=>D.processos.push({id:"doc:"+d.id,ger:d.id,titulo:d.titulo,categorias:[GER_CAT(d.tipo)],status:GER_SIT[d.situacao]||d.situacao,
+    situacao:d.situacao,resumo:d.resumo||"",editado:d.atualizadoEm||d.criadoEm,dono:d.criadoPor||""}));
+  D.processos.push({id:"doc:controle",ger:"controle",titulo:"Controle de comodatos (portal)",categorias:["COMODATOS"],status:"",resumo:"Equipamentos e veículos com quem está cada um"});
+  ["COMODATOS","Contratos gerados pelo portal"].forEach(c=>{ if(D.categorias.indexOf(c)<0) D.categorias.push(c); });
+}
+function painelFrame(titulo,sub,url){
+  ABERTO=null;
+  document.getElementById("p1-end").textContent=titulo; document.getElementById("p1-loc").textContent=sub||"";
+  const c=document.getElementById("p1-corpo"); c.classList.add("frame");
+  c.innerHTML=`<iframe src="${url}" title="${esc(titulo)}"></iframe>`;
+  document.getElementById("ov1").classList.add("on"); document.getElementById("p1").classList.add("on");
+}
+function abrirGerado(id){
+  if(id==="controle"){ painelFrame("Controle de comodatos","Com quem está cada equipamento e veículo","contratos-termos.html?embed=1&controle=1"); history.replaceState(null,"","#doc:controle"); return; }
+  const d=GER.docs.find(x=>x.id===id);
+  painelFrame(d?d.titulo:"Documento",d?(GER_SIT[d.situacao]||""):"","contratos-termos.html?embed=1&doc="+encodeURIComponent(id));
+  history.replaceState(null,"","#doc:"+id);
+}
+function gerarNovo(tipo){
+  const m=GER.modelos.find(x=>x.tipo===tipo);
+  painelFrame(m?m.titulo:"Novo documento","Preencha, veja a prévia e gere o PDF","contratos-termos.html?embed=1&tipo="+encodeURIComponent(tipo));
+}
+function novoProcesso(){
+  if(ehSomenteLeitura(S)){ toast("Modo teste: não grava."); return; }
+  ABERTO=null;
+  const cat=(CAT!=="__todas"&&CAT!==SEM)?CAT:"";
+  const tipos=GER.grava?GER.modelos.filter(m=>cat==="COMODATOS"?/^COMODATO/.test(m.tipo):true):[];
+  document.getElementById("p1-end").textContent="Novo "+TXT.um; document.getElementById("p1-loc").textContent=cat||"";
+  const c=document.getElementById("p1-corpo"); c.classList.remove("frame");
+  c.innerHTML=(BASE==="arq"&&tipos.length?`<div class="novo-sec"><h4>Gerar pelo portal</h4><p>Escolha o que é. Na próxima tela você põe para quem vai, anexa a nota fiscal (comodato), vê a prévia, gera o PDF e manda para assinatura.</p>
+      <div class="ger-tipos">${tipos.map(m=>`<button type="button" onclick="gerarNovo('${m.tipo}')"><b>${esc(m.titulo)}</b><span>${esc(GER_TXT[m.tipo]||"")}</span></button>`).join("")}</div></div>`:"")+
+    `<div class="novo-sec"><h4>${tipos.length?"Ou um arquivo comum":"Arquivo"}</h4><p>Título do ${TXT.um}; depois anexe e escreva o conteúdo.</p>
+      <div class="novo-linha"><input type="text" id="novo-tit" placeholder="Nome do ${TXT.um}" aria-label="Nome"><button class="bt" type="button" onclick="criarComum()">Criar ${TXT.um}</button></div></div>`;
+  document.getElementById("ov1").classList.add("on"); document.getElementById("p1").classList.add("on");
+  if(!tipos.length) setTimeout(()=>{ const i=document.getElementById("novo-tit"); if(i) i.focus(); },50);
+}
+async function criarComum(){
+  const i=document.getElementById("novo-tit"), t=(i&&i.value||"").trim(); if(!t){ if(i) i.focus(); toast("Escreva o nome."); return; }
+  const cat=(CAT!=="__todas"&&CAT!==SEM&&CAT!=="Contratos gerados pelo portal")?[CAT]:[];
+  toast("Criando…");
+  const r=await chamar({action:"procCriar",base:BASE,titulo:t,categorias:cat,status:D.status[0]||""},60000,true);
+  if(!(r&&r.ok)){ toast("Não criou: "+((r&&r.erro)||"erro")); return; }
+  D.processos.push({id:r.id,titulo:t,categorias:cat,status:D.status[0]||null,dono:S.nome||"",editado:new Date().toISOString(),icone:""});
+  cacheSet(TXT.ck,D.processos.some(p=>p.ger)?Object.assign({},D,{processos:D.processos.filter(p=>!p.ger)}):D); pintar(); abrir(r.id);
+}
+/* o gerador (no iframe) avisa quando fecha ou quando mudou algo */
+window.addEventListener("message",ev=>{
+  if(ev.origin!==location.origin||!ev.data||!ev.data.ct) return;
+  if(ev.data.ct==="fechar") fechar();
+  if(ev.data.ct==="mudou"||ev.data.ct==="fechar") gerApi("listar").then(l=>{ if(l&&l.ok){ GER.docs=l.documentos||[]; gerJuntar(); pintar(); } });
+  if(ev.data.ct==="titulo"&&ev.data.titulo) document.getElementById("p1-end").textContent=ev.data.titulo;
+});
 /* ao vivo: alguém criou/mudou processo → relê a lista */
 window.AO_VIVO_TRATA="processos";   // (Arquivos usa o mesmo aviso)
 window.addEventListener("portal-ao-vivo",ev=>{ const d=ev.detail||{}; if(!/^proc/.test(d.acao||"")) return;
@@ -514,6 +601,7 @@ window.addEventListener("portal-ao-vivo",ev=>{ const d=ev.detail||{}; if(!/^proc
 
 pintar();
 carregar(false).then(()=>{ const h=location.hash.slice(1); if(h&&proc(h)) abrir(h); });
+gerCarregar().then(()=>{ const h=location.hash.slice(1); if(/^doc:/.test(h)&&GER.liga) abrirGerado(h.slice(4)); });
 
 </script>
 <script src="natal.js?v=4" defer></script>

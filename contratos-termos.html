@@ -140,7 +140,18 @@ details.mais summary{min-height:0;padding:6px 0}
 .grade>.btn,.grade>label.btn{justify-self:start;align-self:end;width:auto;height:auto}
 .botoes .btn{flex:0 0 auto}
 .lista>.carregando{grid-column:1/-1;padding:20px 10px}
+/* 16/12: dentro do painel de Arquivos (?embed=1) — sem o cabeçalho próprio */
+html.emb header,html.emb footer,html.emb #voltar{display:none}
+html.emb body{min-height:0}
+html.emb main{padding:12px 14px 40px}
+.tbl-wrap{overflow-x:auto;max-width:100%}
+.tbl{border-collapse:collapse;width:100%;font-size:12.5px}
+.tbl th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text3);padding:7px 8px;border-bottom:1.5px solid var(--border);white-space:nowrap}
+.tbl td{padding:7px 8px;border-bottom:1px solid var(--border2);vertical-align:top}
+.tbl tr:nth-child(even) td{background:var(--bg2)}
+.acoes-l{white-space:nowrap;text-align:right}.acoes-l .btn{padding:5px 10px;margin-left:4px}
 @media(max-width:640px){
+  .acoes-l .btn{min-height:44px}
   .grupo>.btn,.grupo>label.btn,.pess>.btn,.pess>label.btn,.grade>.btn,.grade>label.btn{align-self:stretch;justify-self:stretch;width:100%}
   .botoes .btn{flex:1 1 140px}
   .hbar{padding:10px 14px}main{padding:14px 12px 48px}
@@ -168,7 +179,7 @@ details.mais summary{min-height:0;padding:6px 0}
 <footer id="rodape"></footer>
 
 <script src="app.js?v=51"></script>
-<script src="contratos-termos.js?v=4"></script>
+<script src="contratos-termos.js?v=5"></script>
 <script src="natal.js?v=4" defer></script>
 </body>
 </html>

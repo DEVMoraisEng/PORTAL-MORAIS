@@ -505,10 +505,8 @@ const SISTEMAS=[
   /* 16/12/26 (Morais): um cartão só, "Contas e Investidores", abrindo nos Cadastros investidores (investidores.html);
      a aba Contas bancárias fica no topo dessa tela para quem tem OBRAS. */
   {chave:"OBRAS",chaves:["VENDAS"],nome:"Contas e Investidores",desc:"Cadastro dos investidores (dados, cônjuge e conta que vão no contrato) e contas bancárias",ico:"I",link:"investidores.html",grupo:"CONFIGURAÇÕES"},
-  /* 16/12/26 — CONFIGURAÇÕES › CONTRATOS E TERMOS: gerar pelo portal o comodato de equipamento, a empreitada global e o
-     termo de recebimento do imóvel e mandar à Clicksign (PORTAL-API /api/documentos, 0135). Enquanto a chave docAvulsos
-     estiver em teste, só ADM e MASTER veem o botão; ao passar para novo, trocar soAdmMaster por chaves OBRAS/VENDAS. */
-  {chave:"CONTRATOS E TERMOS",nome:"Contratos e termos",desc:"Comodato, empreitada global e termo de recebimento: gerar e mandar para assinatura",ico:"T",link:"contratos-termos.html",grupo:"CONFIGURAÇÕES",soAdmMaster:true},
+  /* 16/12/26 (Morais): o cartão "Contratos e termos" saiu; o gerador (comodato, empreitada, SCP, termo) fica em
+     Processos e Arquivos › Arquivos › + Novo (contratos-termos.html só abre dentro do painel de Arquivos). */
 
   /* ---------- AUTOMAÇÕES ----------
      Mesma regra dos RAS: cada automação mora no PRÓPRIO repositório e entra
