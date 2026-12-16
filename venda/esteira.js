@@ -1,4 +1,4 @@
-/* Esteira da venda na Gestão de Vendas (15/12/2026, pedido do Morais): botão CASA VENDIDA na planilha do Gestor de
+/* Esteira da venda na Gestão de Vendas (15/12/2026, pedido do Morais): botão CRIAR VENDA + (até 16/12 CASA VENDIDA) na planilha do Gestor de
    Vendas, formulário do Hudson, sirene das vendas fora do prazo e o kanban (Hudson e Juliana). O servidor é o PORTAL-API
    (/api/esteira/*); chave desligada, endereço antigo ou sem internet = ATIVA fica false e a tela é a de sempre. */
 (function (raiz) {
@@ -123,7 +123,7 @@
       var dica = p.situacao === "ABERTO" ? (p.atrasado ? "Passou das 24 h: abra e veja o que falta" : "Abrir o formulário da venda") : "Formulário finalizado: aguardando o contrato";
       return '<button type="button" class="es-btcasa ' + (p.atrasado ? "atr" : "and") + '" data-esteira="' + id + '" title="' + dica + '">' + (p.atrasado ? "🚨 " : "") + "Processo da venda iniciado</button>";
     }
-    return '<button type="button" class="es-btcasa" data-esteira="' + id + '" title="Começar o processo da venda desta casa">Casa vendida</button>';
+    return '<button type="button" class="es-btcasa" data-esteira="' + id + '" title="Começar o processo da venda desta casa">Criar venda +</button>';
   }
   function naPlanilha(ctx) { return ATIVA && ctx === "set" && SETOR_ATUAL === "Gestor de Vendas"; }
   /* cliente, documento, contatos e data da venda vêm do formulário e do contrato: livres só na venda que já existia */
@@ -145,7 +145,7 @@
     var rec = vendaPorId(pageId), nome = nomeCasa(rec);
     janela({ titulo: nome, sub: "Começar o processo da venda", corpo: '<div class="es-bloco"><h3>Esta casa foi vendida?</h3><div class="es-passos"><div><span>1</span><span>Ela fica <b>reservada no mapa</b>, sem prazo, até o contrato ser assinado. Aí vira VENDIDA.</span></div>' +
       '<div><span>2</span><span>Abre o formulário da venda. Você preenche a sua parte e manda o link para o corretor.</span></div><div><span>3</span><span>Se o formulário não for finalizado em <b>24 horas</b>, você começa a receber alertas. A reserva não cai.</span></div></div><p class="es-erro" id="es-ini-erro" role="alert" style="color:#C0392B;font-weight:600"></p></div>',
-      pe: '<button type="button" class="es-bt claro" data-ac="fechar">Voltar</button><button type="button" class="es-bt" data-ac="iniciar">Sim, casa vendida</button>',
+      pe: '<button type="button" class="es-bt claro" data-ac="fechar">Voltar</button><button type="button" class="es-bt" data-ac="iniciar">Sim, criar venda</button>',
       acoes: { iniciar: async function (b) {
         b.disabled = true; var r = await pedir("iniciar", { pageId: pageId });
         if (!r || !r.ok) { b.disabled = false; document.getElementById("es-ini-erro").textContent = F.erroTxt(r && r.erro); return; }
