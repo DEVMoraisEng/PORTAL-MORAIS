@@ -5887,7 +5887,8 @@ const DIST_ERROS_NOVO={ DISTRATO_VALOR_INVALIDO:"Valor a devolver inválido.", D
 function distFim(pageId, motivo, r){
   if(window.Esteira) Esteira.distrato(pageId, motivo);
   fecharDistrato(); fecharObra();
-  toast("Distrato registrado ✓ — a venda foi limpa e o distrato está na área Distratos (Em andamento).");
+  toast(r&&r.arquivado?"Distrato registrado ✓ — a venda foi limpa e, sem contrato assinado, o distrato já foi arquivado na área Distratos."
+    :"Distrato registrado ✓ — a venda foi limpa e o distrato está na área Distratos (Em andamento).");
   ler({action:"atividades"},"atividades").then(x=>{ if(x&&x.ok){ ATIV_ALL=x.atividades; atualizarBadgesSetores(); if(document.getElementById("st-atividades").style.display!=="none") carregarAtividades(); } });
   carregarPlanilha(document.getElementById("view-setor").style.display!=="none"?"set":"hub");
 }
