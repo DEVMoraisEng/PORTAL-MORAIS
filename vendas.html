@@ -1515,7 +1515,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 
   <div class="toast" id="toast"></div>
 
-<script src="app.js?v=52"></script>
+<script src="app.js?v=54"></script>
 <script src="atv-contadores.js?v=1"></script>
 <script src="venda/painel-casa.js?v=14"></script>
 <script src="venda/FluxoLivre.js?v=32"></script><!-- 29/10: Alterar fluxo -->
@@ -2163,7 +2163,7 @@ async function abrirCondominio(){
   try{ if(window.ReservaPrazoUI) ReservaPrazoUI.faixa("rp-faixa-cond"); }catch(e){}   /* a faixa é para todos; o Adiar só para quem o servidor libera */
   if(!COND) await condCarregar(false); else condRender();
 }
-async function condCarregar(forcar){
+async function condCarregar(forcar, aoVivo){
   if(COND_CARREGANDO) return; COND_CARREGANDO=true;
   const wrap=document.getElementById("cd-wrap");
   if(!COND||forcar) wrap.innerHTML='<div class="vazio"><span class="load"></span> Carregando o banco de vendas do condomínio…</div>';
@@ -2175,8 +2175,11 @@ async function condCarregar(forcar){
       '<br><button class="cd-bt" style="margin-top:8px" onclick="condCarregar(true)">↻ Tentar de novo</button></div>';
     return;
   }
+  /* 16/12/2026: na releitura ao vivo mantém a rolagem da tabela e não refaz a varredura dos contratos (ela grava) */
+  const cw=aoVivo?document.getElementById("cd-wrap"):null, rol=cw?[cw.scrollLeft,cw.scrollTop]:null;
   COND=r; condOpcoesCond(); condRender();
-  setTimeout(condVarrerContratosEnviados, 1500);   /* 31/10: contrato enviado → proposta e unidade VENDIDA */
+  if(cw&&rol){ cw.scrollLeft=rol[0]; cw.scrollTop=rol[1]; }
+  if(!aoVivo) setTimeout(condVarrerContratosEnviados, 1500);   /* 31/10: contrato enviado → proposta e unidade VENDIDA */
 }
 /* 30/09 — filtro por CONDOMÍNIO (hoje só o Reserva dos Ipês; entra sozinho quem vier) */
 function condOpcoesCond(){
@@ -4098,7 +4101,27 @@ function assinaturaVendas(r, setor){
 }
 /* AO VIVO (15/12/26): outra pessoa gravou numa venda -> relê do banco e repinta as planilhas abertas sem "Carregando…",
    mantendo filtros e rolagem; a casa aberta no painel relê os campos se foi ela que mudou. Chamado pelo app.js. */
+/* 16/12/2026 (dono: "tudo ao vivo"): o banco avisa qualquer mudança (robôs, Secretaria, Notion); esta tela relê quando é
+   numa base que ela mostra — vendas/documentos/ligações/tipos de casa (planilhas e mapa) ou o banco do condomínio. */
+const COND_BASE_ID="bfdc5ab532d3833983fc0130cffb8bac";
+const _semTr=x=>String(x||"").replace(/-/g,"").toLowerCase();
+window.aoVivoBanco=function(d){
+  if(_semTr(d.base)===COND_BASE_ID) return !!COND;
+  const aps=Array.isArray(d.apelidos)?d.apelidos:[];
+  return ["vendas","documentos","ligacoes","tipos_casa"].some(a=>aps.indexOf(a)>=0);
+};
 window.aoVivoRecarregar=async function(avisos){
+  avisos=avisos||[];
+  const doCond=avisos.some(d=>d&&d.origem==="banco"&&_semTr(d.base)===COND_BASE_ID) || avisos.some(d=>d&&/^sims/.test(String(d.acao||"")));
+  const soCond=avisos.length>0 && avisos.every(d=>d&&d.origem==="banco"&&_semTr(d.base)===COND_BASE_ID);
+  if(doCond && COND && !COND_CARREGANDO){
+    try{
+      await condCarregar(false,true);
+      const ab=COND_ABERTA;
+      if(ab && avisos.some(d=>d&&(_semTr(d.id)===_semTr(ab)||(Array.isArray(d.ids)&&d.ids.some(i=>_semTr(i)===_semTr(ab))))) && COND.linhas.some(x=>x.id===ab)) condAbrir(ab);
+    }catch(e){}
+  }
+  if(soCond) return;
   const y=window.scrollY, rolagens={};
   Object.keys(_ULTIMA_PLANILHA).forEach(ctx=>{ const w=document.getElementById(ctx+"-wrap"); if(w) rolagens[ctx]=[w.scrollLeft,w.scrollTop]; });
   const [r]=await Promise.all([ lerEstatico("vendas.json","vendas"), carregarDocumentos().catch(()=>null), carregarLigacoes().catch(()=>null) ]);

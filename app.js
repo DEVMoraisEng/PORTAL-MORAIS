@@ -326,11 +326,15 @@ function telaPortal(){
   const t = (String(location.pathname||"").split("/").pop()||"index.html").replace(/\.html$/,"") || "index";
   return /^[a-z0-9-]{1,40}$/.test(t) ? t : "";
 }
+/* AO VIVO (16/12/26): hora (ms) do último aviso recebido; vai no X-Desde para o Worker não devolver a cópia guardada
+   de antes do aviso (ele remonta na hora). 0 = sem aviso ainda, cópia guardada serve. */
+let _aoVivoDesde = 0;
 async function apiPortal(url, tok){
   const ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
   const t = ctl ? setTimeout(() => ctl.abort(), TEMPO_BANCO) : 0;
   try{
-    const r = await fetch(url, { headers: { "X-Sessao": tok }, credentials: "same-origin", cache: "no-store",
+    const cab = { "X-Sessao": tok }; if(_aoVivoDesde > 0) cab["X-Desde"] = String(_aoVivoDesde);
+    const r = await fetch(url, { headers: cab, credentials: "same-origin", cache: "no-store",
                                  redirect: "manual", signal: ctl ? ctl.signal : undefined });
     if(!r || !r.ok) throw new Error("api " + (r && r.status));
     return await r.json();
@@ -2525,6 +2529,12 @@ async function recarregarTela(bt){
  * Sem a Propriedade SUPABASE_ANON_KEY no Apps Script, nada disso liga e o
  * portal funciona como antes.
  * ===================================================================== */
+/* 16/12/26 — ouvinte do aviso do banco para leituras que não passam por lerEstaticoJa (ações, arquivos dos robôs):
+   aoVivoQuando(d => (d.apelidos||[]).includes("atividades-emp"), avisos => lerMural())
+   Roda junto da releitura ao vivo: espera quem estiver digitando ou com janela aberta e junta vários avisos seguidos. */
+const _aoVivoOuvintes=[];
+function aoVivoQuando(teste, fn){ if(typeof teste==="function"&&typeof fn==="function") _aoVivoOuvintes.push({teste, fn}); }
+const aoVivoTemApelido=(d, ...aps)=>Array.isArray(d&&d.apelidos)&&aps.some(a=>d.apelidos.indexOf(a)>=0);
 (function aoVivo(){
   if(typeof document==="undefined") return;
   const tela=(location.pathname.split("/").pop()||"index.html").replace(/\.html$/,"")||"index";
@@ -2543,27 +2553,68 @@ async function recarregarTela(bt){
   function agendarAuto(ms){
     clearTimeout(_tAuto);
     _tAuto=setTimeout(async ()=>{
+      _tAuto=null;
       if(document.hidden){ _tAuto=-1; return; }                 // relê ao voltar para a aba
       if(_relendo||_criando>0||ocupado()){ agendarAuto(3000); return; }
       _relendo=true;
       try{
-        const avisos=_avisos; _avisos=[];
-        if(typeof window.aoVivoRecarregar==="function") await window.aoVivoRecarregar(avisos);
-        else{
-          const jobs=[..._aoVivoReler.values()].map(fn=>Promise.resolve().then(fn).catch(()=>{}));
-          for(const [chave,reg] of _storeReg) jobs.push(lerStore(reg.payload, chave, { ttl:reg.ttl, pintar:reg.pintar, forcar:true }).catch(()=>{}));
-          await Promise.all(jobs);
+        const todos=_avisos; _avisos=[];
+        /* 16/12/26: avisos do banco que só interessam a um ouvinte da tela (aoVivoQuando) não releem a tela inteira */
+        const avisos=todos.filter(d=>d.origem==="banco"?leDaBasePropria(d):TELAS[tela]===d.tela);
+        if(avisos.length || !todos.length){
+          if(typeof window.aoVivoRecarregar==="function") await window.aoVivoRecarregar(avisos);
+          else{
+            const jobs=[..._aoVivoReler.values()].map(fn=>Promise.resolve().then(fn).catch(()=>{}));
+            for(const [chave,reg] of _storeReg) jobs.push(lerStore(reg.payload, chave, { ttl:reg.ttl, pintar:reg.pintar, forcar:true }).catch(()=>{}));
+            await Promise.all(jobs);
+          }
+        }
+        for(const o of _aoVivoOuvintes){
+          const meus=todos.filter(d=>{ try{ return o.teste(d); }catch(e){ return false; } });
+          if(meus.length){ try{ await o.fn(meus); }catch(e){} }
         }
         const f=document.getElementById("faixa-ao-vivo"); if(f) f.remove();
       } finally { _relendo=false; }
     }, ms);
   }
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&_tAuto===-1){ _tAuto=null; agendarAuto(300); } });
+  /* 16/12/26 — O BANCO também avisa (PORTAL-API 0096): toda mudança numa base, venha do portal, da Secretaria, dos
+     robôs ou do Notion, chega com {origem:"banco", base, apelidos, ids}. A tela relê se lê aquela base: pelas leituras
+     que registrou (lerEstaticoJa → /api/base/<apelido> ou /api/vendas/dados) ou pelo window.aoVivoBanco(d) dela. */
+  function leDaBase(d){
+    if(leDaBasePropria(d)) return true;
+    return _aoVivoOuvintes.some(o=>{ try{ return o.teste(d); }catch(e){ return false; } });
+  }
+  function leDaBasePropria(d){
+    const aps=Array.isArray(d.apelidos)?d.apelidos:[];
+    for(const k of _aoVivoReler.keys()){
+      if(k.indexOf("est:")!==0) continue;
+      const conv=conversorDist(k.slice(4)); if(!conv) continue;
+      if(conv.urls.some(u=>(u==="/api/vendas/dados"&&aps.indexOf("vendas")>=0)||aps.some(a=>u==="/api/base/"+a))) return true;
+    }
+    try{ if(typeof window.aoVivoBanco==="function" && window.aoVivoBanco(d)) return true; }catch(e){}
+    return false;
+  }
+  function marcarDesde(d){
+    const em=Number(d.em)||Date.parse(d.em)||0;
+    if(em>_aoVivoDesde && em<=Date.now()+5*60*1000) _aoVivoDesde=em;
+  }
   function faixa(d){
+    if(d.origem==="banco"){
+      if(!leDaBase(d)) return;
+      marcarDesde(d);
+      _avisos.push(d);
+      if(document.hidden){ clearTimeout(_tAuto); _tAuto=-1; return; }
+      if(_tAuto&&_tAuto!==-1) return;                          // já tem releitura marcada: entra nela
+      agendarAuto(800+Math.floor(Math.random()*1200));         // espalha as telas: a 1ª remonta a cópia, as outras pegam pronta
+      return;
+    }
     if(window.AO_VIVO_TRATA===d.tela) return;                 // a tela cuida sozinha
-    if(TELAS[tela]!==d.tela) return;
+    const ouvinte=_aoVivoOuvintes.some(o=>{ try{ return o.teste(d); }catch(e){ return false; } });
+    if(TELAS[tela]!==d.tela && !ouvinte) return;
+    marcarDesde(d);
     const me=(sessao()||{}).nome||""; if(d.quem&&me&&d.quem===me) return;
-    if(podeSozinho()){
+    if(podeSozinho()||ouvinte){
       _avisos.push(d);
       if(document.hidden){ clearTimeout(_tAuto); _tAuto=-1; return; }   // relê ao voltar para a aba
       agendarAuto(800); return;                                // junta vários avisos seguidos numa leitura só

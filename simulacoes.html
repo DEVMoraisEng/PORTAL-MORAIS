@@ -855,7 +855,7 @@ html[data-tema="escuro"] .sim-tot td{background:var(--azul-esc)}
     </div>
   </div>
 
-<script src="app.js?v=52"></script>
+<script src="app.js?v=54"></script>
 <script src="venda/FluxoLivre.js?v=32" defer></script><!-- 29/10: Alterar fluxo -->
 <script src="venda/fluxo-personalizado.js?v=2" defer></script><!-- 14/11: fluxo personalizado sem proposta (só no portal) -->
 <script src="venda-dossie.js?v=118" defer></script><!-- 28/10: termo de reserva pela proposta (VendaBlocos.montarPreReserva) -->
@@ -881,7 +881,7 @@ function pollSoVisivel(fn, ms, slot){
 }
 function pollParar(slot){ if(!slot) return; if(slot.id) clearInterval(slot.id); if(slot.on) document.removeEventListener('visibilitychange', slot.on); slot.id = null; slot.on = null; }
 /*POLL-FIM*/
-const POLL_SIM_MS=180000;     // 01/11: era 60 s
+const POLL_SIM_MS=600000;     // 01/11: era 60 s; 16/12: reserva de 10 min, o aviso ao vivo relê na hora
 const POLL_EMAIL_MS=180000;
 const _pollSim={}, _pollEmail={};
 
@@ -975,6 +975,17 @@ function iniciar(){
         portalCarga(Math.round(prontas/tarefas.length*100),
                     tarefas.filter(function(_,i){ return i>=prontas; }).map(function(x){return x[0];}).join(", "));
       });
+    });
+    /* 16/12/2026 (dono: "tudo ao vivo"): simulações, propostas e unidades releem na hora em que o banco avisa
+       (robôs, correspondente, Notion, outra tela); o relógio de 3 min fica de reserva (10 min). */
+    if(typeof aoVivoQuando==="function") aoVivoQuando(function(d){
+      return d.origem==="banco" && (/SIMULA|PROPOSTA|UNIDADES RESERVA/i.test(String(d.titulo||"")) ||
+        (Array.isArray(d.apelidos)&&d.apelidos.some(function(a){ return /simula|proposta|unidade/i.test(a); })));
+    }, function(){
+      if(!document.getElementById("sim-modal").classList.contains("hide") || window._simRodando) return;
+      window._simRodando = true;
+      return Promise.all([simCarregar(true), propCarregar(true), simCarregarUnidades(true)].map(p=>Promise.resolve(p).catch(()=>{})))
+        .then(()=>{ window._simRodando = false; });
     });
     pollSoVisivel(function(){
       if(!document.getElementById("sim-modal").classList.contains("hide")) return;  // detalhe aberto

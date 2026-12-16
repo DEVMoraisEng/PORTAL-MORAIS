@@ -244,7 +244,18 @@ def main(argv=None) -> int:
         return 0 if erro == 0 else 1
     n = Notion(os.environ["NOTION_TOKEN"])
     props = (n.pagina(args.page) or {}).get("properties") or {}
-    res = gravar_pagina(n, E.do_ambiente, args.page, props, agora)
+    cliente = []
+
+    def obter():
+        if not cliente:
+            cliente.append(E.do_ambiente())
+        return cliente[0]
+    res = gravar_pagina(n, obter, args.page, props, agora)
+    try:   # 16/12: "Ler do Mais Controle" de uma venda também acerta a coluna "Comissão gerada?" (como o --todas)
+        from . import comissao as K
+        K.atualizar_situacao(n, obter(), args.page, (n.pagina(args.page) or {}).get("properties") or {})
+    except Exception:   # noqa: BLE001 — só a lista; nunca muda o resultado do retrato
+        pass
     if res == "sem_coluna":
         print("coluna MC - RETRATO não existe na página")
         return 2
