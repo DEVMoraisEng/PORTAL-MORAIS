@@ -13,7 +13,7 @@
     ["placa", "Placa", "txt", null, "v"], ["renavam", "Renavam", "num", null, "v"], ["chassi", "Chassi", "txt", null, "v"],
     ["anoModelo", "Ano/modelo", "txt", "2020/2021", "v"], ["marcaModelo", "Marca/modelo", "txt", null, "v"],
     ["licenciamento", "Último licenciamento (ano)", "num", "2026", "v"], ["proprietario", "Nome de quem está o carro", "txt", null, "v"],
-    ["valorVeiculo", "Valor combinado pelo veículo (opcional)", "rs", null, "v"], ["julio", "A permuta precisa do ok do Júlio", "conf", null, "v"],
+    ["valorVeiculo", "Valor do veículo (entra como sinal)", "rs", null, "v"], ["julio", "A permuta precisa do ok do Júlio", "conf", null, "v"],
     ["sinalValor", "Sinal: valor", "rs", null, "s"], ["sinalData", "Sinal: data", "data", null, "s"],
     ["taxaValor", "Taxa de vistoria: valor", "rs"], ["taxaData", "Taxa de vistoria: data", "data"]];
   var CLIENTE = [
@@ -95,7 +95,7 @@
           var qm = cx.querySelector(".es-quem"); if (qm) { qm.textContent = v ? "Por " + (e.hudson.julioPor || "") + " em " + quando(e.hudson.julioEm) : ""; cx.querySelector("button").textContent = v ? "✓ Confirmado com o Júlio" : "Confirmei com o Júlio"; }
         });
       });
-      var ob = raizEl.querySelector(".es-obs"); if (ob) { ob.textContent = "Observação que vai no contrato: " + (e.obsVeiculo || ""); ob.style.display = mostra("v", e) ? "" : "none"; }
+      var ob = raizEl.querySelector(".es-obs"); if (ob) { ob.textContent = "O carro entra como o sinal do contrato de compra e venda: o valor dele é descontado do que falta pagar. Observação que vai no contrato: " + (e.obsVeiculo || ""); ob.style.display = mostra("v", e) ? "" : "none"; }
       var foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.duv : "";
       raizEl.querySelector(".es-docs").innerHTML = (e.docs || []).map(function (d) {
         var rec = aviso[d.espaco] || (d.recusa && d.recusa.motivo), dv = (d.duvidas || []).length > 0, cls = dv ? "duv" : d.ok ? "ok" : rec ? "ruim" : "";
