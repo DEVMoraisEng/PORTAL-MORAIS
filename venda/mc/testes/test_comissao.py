@@ -1269,3 +1269,24 @@ def test_atualizar_situacao_le_os_titulos_lancados_e_grava_so_se_mudou():
     assert K.atualizar_situacao(n3, e, PAGE, n3.pg["properties"]) == "sem_coluna" and n3.gravado == []
     n4 = NotionFake(_pg_sit(col, "antiga"))   # ERP fora: a frase antiga fica
     assert K.atualizar_situacao(n4, ErpTitulos({}, erro=True), PAGE, n4.pg["properties"]) == "erro" and n4.gravado == []
+
+
+def test_situacao_depois_de_lancar_tenta_de_novo(monkeypatch):
+    # 16/12: unidade 34 lançada e a coluna "Comissão gerada?" ficou "não" (a leitura logo depois falhou em silêncio)
+    respostas, esperas = ["erro", "erro", "ok"], []
+    monkeypatch.setattr(K, "atualizar_situacao", lambda *a, **k: respostas.pop(0))
+    monkeypatch.setattr(K.time, "sleep", esperas.append)
+    n, e = NotionFake(pagina()), ErpFake()
+    K.processar(PAGE, n, e, "5000.00@2026-11-24", hoje=HOJE)
+    r = K.processar(PAGE, n, e, "5000.00@2026-11-24", aplicar=True, hoje=HOJE)
+    assert r["codigo"] == "LANCADA" and esperas == [3, 8] and not respostas
+    assert not any(x.startswith("SITUACAO_") for x in r["avisos"])
+
+
+def test_situacao_que_nao_grava_vira_aviso(monkeypatch):
+    monkeypatch.setattr(K, "atualizar_situacao", lambda *a, **k: "erro")
+    monkeypatch.setattr(K.time, "sleep", lambda s: None)
+    n, e = NotionFake(pagina()), ErpFake()
+    K.processar(PAGE, n, e, "5000.00@2026-11-24", hoje=HOJE)
+    r = K.processar(PAGE, n, e, "5000.00@2026-11-24", aplicar=True, hoje=HOJE)
+    assert r["codigo"] == "LANCADA" and "SITUACAO_ERRO" in r["avisos"]
