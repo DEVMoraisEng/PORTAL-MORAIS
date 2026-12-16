@@ -122,6 +122,55 @@ details.mais summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--t
 .ac{min-height:44px}
 .pdfjan{max-width:960px}
 .pdfjan iframe{width:100%;height:75vh;border:0;border-radius:0 0 14px 14px;background:#fff}
+/* 16/12/2026 (dono: "faça no estilo da casa de rua, casa de condomínio"): mesmos tamanhos do vendas.html — botões
+   .cd-bt/.bt, campos de 13 px, títulos .grp, voltar .btn-voltar, título .ph .end, abas .pn-abas. No celular (até 640 px)
+   campos com 16 px e alvos de 44 px, como o vendas.html. */
+.hbar{gap:12px;padding:13px 20px}
+.logo img{height:34px}
+.hbtn{padding:6px 11px;min-height:0;font-size:12px}
+main{max-width:1320px;padding:24px 20px 70px;gap:12px}
+.painel{border-radius:10px;padding:14px 18px}
+input,select{font-size:14px;border:1.5px solid var(--border);border-radius:8px;padding:8px 10px;min-height:0;background:var(--sup)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--verde);box-shadow:0 0 0 3px rgba(76,217,100,.2)}
+textarea{font-size:14px;border:1.5px solid var(--border);border-radius:8px;padding:8px 10px;min-height:70px;background:var(--sup)}
+.btn{border:1.5px solid var(--border);background:var(--sup);color:var(--azul);border-radius:8px;padding:8px 13px;font-size:12.5px;min-height:0}
+.btn:hover{background:var(--bg3);border-color:var(--border)}
+.btn.pri{background:var(--verde-btn);border-color:var(--verde-btn);color:#1a3347}
+.btn.perigo{background:var(--sup);color:#C0392B;border-color:#e3a59d}
+.botoes .btn{flex:0 0 auto}
+.btn#voltar,.btn.voltar{background:var(--azul-esc);border:1px solid rgba(143,220,210,.4);color:var(--teal);padding:9px 16px;
+  font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.btn#voltar:hover{background:#16303f}
+.volta h2{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:24px;letter-spacing:.5px;line-height:1.05;color:var(--azul)}
+html[data-tema="escuro"] .volta h2{color:var(--teal)}
+.grupo{border-radius:10px;padding:12px 16px}
+.grupo h3{font-size:15px;font-weight:800;letter-spacing:.5px;padding-bottom:7px;border-bottom:2px solid var(--verde)}
+.f{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.3px}
+.f input,.f select,.f textarea{text-transform:none;letter-spacing:0;font-weight:400}
+.dica{font-size:11.5px;text-transform:none;letter-spacing:0}
+.abas{gap:6px;padding:6px;border:2.5px solid var(--verde-btn);border-radius:12px;background:rgba(76,217,100,.06);justify-content:center}
+.aba{flex:0 1 auto;font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--text3);background:none;border:2px solid transparent;border-radius:8px;padding:9px 22px;min-height:0}
+.aba:hover{color:var(--azul-esc);background:rgba(76,217,100,.15);border-color:rgba(76,217,100,.4)}
+.aba.on{background:var(--verde-btn);border-color:var(--verde-btn);color:#1a3347}
+.cart{border-radius:10px;padding:11px 14px}
+.cart .nome{font-size:13.5px;color:var(--azul)}
+html[data-tema="escuro"] .cart .nome{color:var(--teal)}
+.aviso{font-size:12.5px;padding:9px 12px}
+.ev{font-size:12.5px}
+.ac{min-height:0;padding:4px 0;font-size:12.5px;border:0;border-radius:0;background:none}
+.ac.on{background:none}
+details.mais summary{min-height:0;padding:6px 0;font-size:12.5px}
+.jan h2{font-size:20px}
+@media(max-width:640px){
+  input,select,textarea{font-size:16px}
+  input,select{min-height:44px}
+  .btn,.hbtn,.aba,.ac,details.mais summary{min-height:44px}
+  .aba{flex:1 1 auto;padding:9px 12px;font-size:13px}
+  .hbar{padding:13px 14px}
+  main{padding:16px 12px 56px}
+  .volta h2{font-size:21px}
+}
 </style>
 </head>
 <body>
@@ -141,7 +190,7 @@ details.mais summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--t
 <footer id="rodape"></footer>
 
 <script src="app.js?v=51"></script>
-<script src="distratos.js?v=3"></script>
+<script src="distratos.js?v=4"></script>
 <script src="natal.js?v=4" defer></script>
 </body>
 </html>

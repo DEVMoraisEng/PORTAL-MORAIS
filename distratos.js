@@ -41,6 +41,7 @@ const ERROS = {
   ENVIO_DESLIGADO: "O envio pela Clicksign ainda está desligado.",
   EMAIL_INVALIDO: "E-mail inválido",
   LISTA_INVALIDA: "Lista de quem assina inválida.",
+  LIMPE_A_VENDA: "Limpe a venda antes de arquivar.",
   GERE_O_DOCUMENTO: "Gere o documento antes de limpar a venda.",
   VENDA_JA_LIMPA: "A venda já foi limpa.",
   MC_PENDENTE: "Esta venda foi lançada no Mais Controle. Confirme que o Mais Controle já foi acertado antes de limpar.",
@@ -227,6 +228,11 @@ function pintarDistrato() {
     <div class="volta"><button type="button" class="btn" id="voltar">← Distratos</button><h2>${h(titulo(d))}</h2><span class="selo ${h(d.situacao)}">${h(SITU[d.situacao] || d.situacao)}</span></div>
     <div class="resumo">${h(d.clientes || "sem cliente")}${d.empreendimento ? " · " + h(d.empreendimento) : ""} · aberto por ${h(d.criadoPor || "-")} em ${h(dataHora(d.criadoEm))}</div>
   </section>
+  ${d.semDocumento ? `<section class="painel grupo"><h3>Documento para o cliente</h3>
+    <p class="dica">Arquivado sem documento: o cliente não chegou a assinar o contrato, então a venda só foi limpa e o distrato guardado aqui.</p></section>` : `
+  ${ST.limpar && ST.grava && d.vendaLimpaEm && ["RASCUNHO", "DOCUMENTO"].includes(d.situacao) ? `<section class="painel grupo"><h3>Contrato não assinado?</h3>
+    <p class="dica">Se o cliente nem assinou o contrato, não precisa de documento: a venda já foi limpa e o distrato pode ser arquivado.</p>
+    <div class="botoes"><button type="button" class="btn pri" id="arquivar">Arquivar sem documento</button></div></section>` : ""}
   <section class="painel grupo">
     <h3>Documento para o cliente</h3>
     ${d.situacao === "RASCUNHO" || d.situacao === "DOCUMENTO" ? (f.length ? `<div class="aviso at">Antes de gerar, falta:<ul class="faltam">${f.map((x) => `<li>${h(x)}</li>`).join("")}</ul></div>` : "") : ""}
@@ -236,7 +242,7 @@ function pintarDistrato() {
       ${d.assinado ? '<button type="button" class="btn" data-pdf="assinado">Ver o assinado</button>' : ""}
     </div>
     <p class="dica">O texto é o dos distratos já assinados na Clicksign (8 cláusulas, foro de Goiânia), com as partes qualificadas como no contrato. Mudar um valor depois de gerar volta o distrato a rascunho. O envio pela Clicksign aparece abaixo quando estiver ligado.</p>
-  </section>
+  </section>`}
   ${quemAssinaHtml(d, edita)}
   ${ST.clicksign && ST.grava && ["DOCUMENTO", "ENVIADO"].includes(d.situacao) ? `<section class="painel grupo"><h3>Assinatura na Clicksign</h3>
     <div class="botoes">${d.situacao === "DOCUMENTO" ? '<button type="button" class="btn pri" id="cs-enviar">Enviar para assinatura</button>' : '<button type="button" class="btn" id="cs-atualizar">Atualizar situação</button>'}</div>
@@ -272,6 +278,7 @@ function pintarDistrato() {
   const mp = $("#mc-previa"); if (mp) mp.onclick = pedirPreviaMc;
   const lv = $("#lp-ver"); if (lv) lv.onclick = () => limpar(false);
   const lk = $("#lp-ok"); if (lk) lk.onclick = () => limpar(true);
+  const aq = $("#arquivar"); if (aq) aq.onclick = arquivar;
   const lc = $("#lp-ciente"); if (lc) lc.onchange = () => { $("#lp-ok").disabled = !lc.checked; };
   const cc = $("#concluir"); if (cc) cc.onclick = () => situacao("CONCLUIDO");
   const ca = $("#cancelar"); if (ca) ca.onclick = () => situacao("CANCELADO");
@@ -401,6 +408,15 @@ async function limpar(valer) {
   coletar(true);
   if (r.previa) { ST.plano = r; pintarDistrato(); return; }
   ST.d = Object.assign(ST.d, r.distrato); ST.plano = null; toast("Venda limpa.");
+  abrir(ST.d.id, true);
+}
+// 16/12 (dono): contrato não assinado = só limpar a venda e arquivar aqui, sem documento (PORTAL-API 0175)
+async function arquivar() {
+  const bt = $("#arquivar"); bt.disabled = true;
+  const r = await api("arquivar", { id: ST.d.id });
+  bt.disabled = false;
+  if (!r.ok) { toast(msgErro(r), true); return; }
+  toast("Distrato arquivado.");
   abrir(ST.d.id, true);
 }
 async function enviarCs() {
