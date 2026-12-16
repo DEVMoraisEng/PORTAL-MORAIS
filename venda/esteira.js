@@ -100,8 +100,10 @@
   function abrirPeloLink() {
     var id = new URLSearchParams(location.search).get("esteira"); if (!id) return;
     history.replaceState(null, "", location.pathname + location.hash);
-    abrirSetor("Gestor de Vendas"); abaSetor("esteira");
-    if (procDe(id) && vendaPorId(id)) clicar(id);
+    var p = procDe(id); if (p) id = p.pageId;                     // o link da atividade vem sem hífens
+    var juliana = !!p && p.situacao !== "ABERTO";   // 16/12: a atividade "gerar o contrato" abre do lado da Secretaria
+    abrirSetor(juliana ? "Secretaria de Vendas" : "Gestor de Vendas"); abaSetor("esteira");
+    if (p && vendaPorId(id)) { if (juliana) abrirCartao(id); else clicar(id); }
   }
   var procDe = function (id) { return MAPA[semT(id)] || null; };
   function guardar(pageId, e) {                               // resposta do formulário atualiza botão, sirene e kanban na hora
@@ -253,7 +255,7 @@
   }
 
   // ---------- kanban ----------
-  var BUSCA = "";
+  var BUSCA = "", ATV = "[]";
   function cartoes() {
     var base = (DADOS.hub && DADOS.hub.length ? DADOS.hub : DADOS.set) || [], out = {};
     ETAPAS.forEach(function (x) { out[x[0]] = []; });
@@ -269,6 +271,16 @@
     });
     Object.keys(out).forEach(function (k) { out[k].sort(function (a, c) { return (c.atrasado - a.atrasado) || ((c.dias || 0) - (a.dias || 0)); }); });
     return out;
+  }
+  /* atividade da Juliana (16/12): do formulário finalizado até o contrato de compra e venda ser gerado. Sai da situação da
+     venda, então some sozinha na devolução e volta quando o Hudson finaliza de novo. A do Hudson fica na página Atividades. */
+  function atividades(setor) {
+    if (!ATIVA || setor !== "Secretaria de Vendas") return [];
+    return Object.keys(MAPA).map(function (k) { return MAPA[k]; }).filter(function (p) { return p.situacao === "FINALIZADO" && !p.contratoEm && !p.assinadoEm; }).map(function (p) {
+      var rec = vendaPorId(p.pageId), cg = rec && getV(rec.valores, "CONTRATO GERADO");
+      if (!rec || armazenado(rec) || (Array.isArray(cg) && cg.some(function (f) { return /^CONTRATO - /i.test(String((f && (f.name || f.nome)) || "")); }))) return null;
+      return { id: "esteira" + semT(p.pageId), esteira: true, obraId: rec.id, tipo: "GERAR CONTRATO DE COMPRA E VENDA", nome: "Conferir e gerar o contrato: " + nomeCasa(rec), dataInicial: p.finalizadoEm, criado: p.finalizadoEm, dataFinal: new Date(Date.parse(p.finalizadoEm) + 864e5).toISOString() };
+    }).filter(Boolean);
   }
   function kanban() {
     var alvo = document.getElementById("es-kanban"); if (!alvo || !ATIVA) return;
@@ -321,9 +333,9 @@
     var r = await pedir("ver", { pageId: pageId }), alvo = document.getElementById("es-cart-docs");
     if (!alvo || !corpo.isConnected || !r || !r.ok) return;
     var c = r.corretor || {}, docs = (r.docs || []).filter(function (d) { return d.ok; });
-    var dados = [["Celular do comprador 1", c.telefone], ["E-mail do comprador 1", c.email], ["Celular do comprador 2", c.telefone2], ["E-mail do comprador 2", c.email2], ["Corretor", c.nome], ["Celular do corretor", c.telefoneCorretor], ["Iniciado", quando(r.iniciadoEm) + " por " + (r.iniciadoPor || "")], ["Finalizado", r.finalizadoEm ? quando(r.finalizadoEm) + " por " + (r.finalizadoPor || "") : ""]].filter(function (x) { return x[1]; });
+    var dados = [["Celular do comprador 1", c.telefone], ["E-mail do comprador 1", c.email], ["Celular do comprador 2", c.telefone2], ["E-mail do comprador 2", c.email2], ["Corretor", c.nome], ["Permuta confirmada com o Júlio", r.veiculo && r.hudson && r.hudson.julio ? quando(r.hudson.julioEm) + " por " + (r.hudson.julioPor || "") : ""], ["Celular do corretor", c.telefoneCorretor], ["Iniciado", quando(r.iniciadoEm) + " por " + (r.iniciadoPor || "")], ["Finalizado", r.finalizadoEm ? quando(r.finalizadoEm) + " por " + (r.finalizadoPor || "") : ""]].filter(function (x) { return x[1]; });
     alvo.innerHTML = '<section class="es-bloco"><h3>Documentos conferidos</h3><div class="es-docs" style="margin-top:8px">' + (docs.length ? docs.map(function (d) {
-      return '<div class="es-doc ok"><span class="ic" aria-hidden="true">✓</span><div style="min-width:0"><div class="n">' + esc(d.rotulo) + '</div><div class="r">' + esc(d.resumo) + "</div>" + (d.avisos || []).map(function (a) { return '<div class="a">' + esc(a) + "</div>"; }).join("") + '</div><div class="b">' + d.arquivos.map(function (a, n) { return '<button type="button" class="es-bt az" data-esp="' + d.espaco + '" data-n="' + n + '">Ver' + (d.arquivos.length > 1 ? " " + (n + 1) : "") + "</button>"; }).join("") + "</div></div>"; }).join("") : '<div class="es-vazio">Nenhum documento aceito ainda</div>') +
+      return '<div class="es-doc ok"><span class="ic" aria-hidden="true">✓</span><div style="min-width:0"><div class="n">' + esc(d.rotulo) + '</div><div class="r">' + esc(d.resumo) + "</div>" + (d.avisos || []).map(function (a) { return '<div class="a">' + esc(a) + "</div>"; }).join("") + F.quemConferiu(d) + (d.duvidas || []).map(function (x) { return '<div class="a">A IA leu com dúvida: ' + esc(x.rotulo) + " (" + esc(x.valor) + ")" + (x.motivo ? ". " + esc(x.motivo) : "") + "</div>"; }).join("") + '</div><div class="b">' + d.arquivos.map(function (a, n) { return '<button type="button" class="es-bt az" data-esp="' + d.espaco + '" data-n="' + n + '">Ver' + (d.arquivos.length > 1 ? " " + (n + 1) : "") + "</button>"; }).join("") + "</div></div>"; }).join("") : '<div class="es-vazio">Nenhum documento aceito ainda</div>') +
       '</div></section><section class="es-bloco" style="margin-top:14px"><h3>Contatos e processo</h3><div class="es-dados" style="margin-top:10px">' + dados.map(function (x) { return "<div><small>" + esc(x[0]) + "</small><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div>" + (r.veiculo ? '<div class="es-obs">' + esc(r.obsVeiculo) + "</div>" : "") + "</section>";
     alvo.onclick = function (ev) { var b = ev.target.closest("[data-esp]"); if (b) verArquivo(pageId, b.dataset.esp, Number(b.dataset.n)); };
   }
@@ -337,9 +349,11 @@
       if (DADOS.set && DADOS.set.length && naPlanilha("set")) { renderTabela("set"); aplicarFiltros("set"); }
     }
     document.querySelectorAll("#set-wrap td.es-td").forEach(function (td) { var r = vendaPorId(td.parentNode.dataset.id); if (r) { var h = botao(r); if (td.dataset.h !== h) { td.innerHTML = h; td.dataset.h = h; } } });
+    if (typeof atualizarBadgesSetores === "function") atualizarBadgesSetores();
+    if (typeof repintarAtividades === "function" && SETOR_ATUAL === "Secretaria de Vendas") { var sg = JSON.stringify(atividades(SETOR_ATUAL)); if (sg !== ATV) { ATV = sg; repintarAtividades(); } }
     sirene(); if (document.getElementById("es-kb") && document.getElementById("st-esteira").style.display !== "none") pintarKb();
   }
   async function distrato(pageId, motivo) { if (!ATIVA || !procDe(pageId)) return; var r = await pedir("distrato", { pageId: pageId, motivo: motivo, confirmado: true }); if (r && r.ok) { delete MAPA[semT(pageId)]; repintar(false); } }
-  raiz.Esteira = Object.assign(api, { ativa: function () { return ATIVA; }, carregar: carregar, botao: botao, naPlanilha: naPlanilha, travado: travado, reservaSemPrazo: reservaSemPrazo, AVISO_TRAVA: AVISO_TRAVA, clicar: clicar, sirene: sirene, kanban: kanban, distrato: distrato, abrirCartao: abrirCartao });
+  raiz.Esteira = Object.assign(api, { ativa: function () { return ATIVA; }, carregar: carregar, botao: botao, naPlanilha: naPlanilha, travado: travado, reservaSemPrazo: reservaSemPrazo, AVISO_TRAVA: AVISO_TRAVA, clicar: clicar, sirene: sirene, kanban: kanban, distrato: distrato, abrirCartao: abrirCartao, atividades: atividades });
   setInterval(function () { if (ATIVA && document.visibilityState === "visible") carregar(); }, 120000);
 })(typeof window !== "undefined" ? window : this);
