@@ -10,6 +10,17 @@
  * neste arquivo (repositório público).
  * ============================================================================= */
 (() => {   // tudo isolado: o app.js já tem esc, toast etc.
+/* 16/12 (pedido do dono): a tela própria saiu. O gerador abre dentro de Arquivos (arquivos.html), num painel com
+   ?embed=1. Quem abrir contratos-termos.html direto vai para Arquivos. */
+const Q0 = new URLSearchParams(location.search);
+const EMB = Q0.has("embed") && window.parent !== window;
+if (!EMB) {
+  const h = Q0.get("doc") ? "#doc:" + Q0.get("doc") : "";
+  location.replace("arquivos.html" + h);
+  return;
+}
+document.documentElement.classList.add("emb");
+const avisar = (ct, extra) => { try { window.parent.postMessage(Object.assign({ ct }, extra || {}), location.origin); } catch (e) { /* sem pai */ } };
 const SESS = exigirSessao();
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -19,7 +30,7 @@ const SITUACOES = { RASCUNHO: "Rascunho", GERADO: "PDF pronto", ENVIADO: "Na Cli
 const ESTADOS = ["solteiro(a)", "casado(a)", "divorciado(a)", "viúvo(a)", "separado(a) judicialmente", "união estável"];
 const REGIMES = ["comunhão parcial de bens", "comunhão universal de bens", "separação total de bens", "separação obrigatória de bens", "participação final nos aquestos"];
 const ERROS = {
-  AREA_DESLIGADA: "A área Contratos e termos ainda está em teste (só ADM).",
+  AREA_DESLIGADA: "O gerador de contratos ainda está em teste (só ADM).",
   SEM_PERMISSAO: "Seu login só pode ver esta área.",
   FALTAM_DADOS: "Faltam dados",
   GERE_O_PDF: "Gere o PDF antes de enviar.",
@@ -75,6 +86,7 @@ async function iniciar() {
   if (!m.ok) { APP.innerHTML = '<div class="aviso erro">' + esc(msgErro(m)) + "</div>"; return; }
   ST.modelos = m.modelos; if (c.ok) ST.cad = c; ST.docs = l.ok ? l.documentos : [];
   const q = new URLSearchParams(location.search);
+  if (q.get("controle")) return controle();
   if (q.get("doc")) return abrir(q.get("doc"));
   if (q.get("tipo") && modelo(q.get("tipo"))) { novo(q.get("tipo")); if (q.get("venda")) { $("#venda-id").value = q.get("venda"); puxarVenda(); } return; }
   lista();
@@ -82,6 +94,7 @@ async function iniciar() {
 
 /* ---------------- lista ---------------- */
 function lista() {
+  if (EMB) { avisar("fechar"); return; }
   ST.doc = null;
   history.replaceState(null, "", location.pathname);
   APP.innerHTML = '<div class="painel barra">' +
@@ -157,7 +170,7 @@ async function abrir(id) {
   const r = await api("abrir", { id });
   if (!r.ok) { toast(msgErro(r), true); return lista(); }
   ST.doc = r.doc;
-  history.replaceState(null, "", location.pathname + "?doc=" + encodeURIComponent(id));
+  history.replaceState(null, "", location.pathname + "?embed=1&doc=" + encodeURIComponent(id));
   editor();
 }
 const editavel = () => ST.grava && ["RASCUNHO", "GERADO"].includes(ST.doc.situacao);
@@ -278,7 +291,8 @@ function editor() {
   $$(".pess .guardar").forEach((b) => { b.onclick = () => guardarNoCadastro(b.closest(".pess")); });
   botoes();
 }
-function voltar() { api("listar").then((l) => { if (l.ok) ST.docs = l.documentos; lista(); }); }
+function voltar() { if (EMB) { avisar("fechar"); return; } voltarLista(); }
+function voltarLista() { api("listar").then((l) => { if (l.ok) ST.docs = l.documentos; lista(); }); }
 function listaDo(el) {
   const tipo = el.dataset.tipo, m = modelo(ST.doc.tipo), pp = m.partes.find((p) => p.chave === "pessoa");
   if (tipo === "empresa") return ST.cad.empresas;
@@ -326,7 +340,8 @@ async function lerNotaFiscal(arq) {
   const l = await api("nfLer", { caminho: e.caminho });
   if (!l.ok) { sit.textContent = ""; return toast(msgErro(l), true); }
   const c = $("[data-c=EQUIPAMENTO]"); if (c) c.value = l.equipamento;
-  sit.textContent = "Equipamento preenchido pela nota. Confira o texto.";
+  for (const [k, v] of Object.entries(l.campos || {})) { const x = $("[data-c=" + k + "]"); if (x && v && !x.value.trim()) x.value = v; }
+  sit.textContent = "Equipamento, modelo e série preenchidos pela nota. Confira.";
 }
 async function puxarVenda() {
   const v = ($("#venda-id").value || "").trim();
@@ -362,7 +377,11 @@ async function salvar() {
   const dados = lerTela();
   const r = await api("salvar", ST.doc.id ? { id: ST.doc.id, dados } : { tipo: ST.doc.tipo, dados });
   if (!r.ok) { toast(msgErro(r), true); return false; }
+  const novoDoc = !ST.doc.id;
   ST.doc.id = r.doc.id;
+  if (r.doc.titulo) ST.doc.titulo = r.doc.titulo;
+  if (novoDoc) history.replaceState(null, "", location.pathname + "?embed=1&doc=" + encodeURIComponent(r.doc.id));
+  avisar("mudou"); if (r.doc.titulo) avisar("titulo", { titulo: r.doc.titulo });
   return true;
 }
 async function acao(a, btn) {
@@ -442,6 +461,80 @@ async function confirmarEnvio() {
     await abrir(ST.doc.id);
     toast(e.aviso === "NOTIFICACAO_FALHOU" ? "Enviado, mas o e-mail da Clicksign não saiu. Reenvie pela Clicksign." : "Enviado para assinatura.");
   };
+}
+
+/* ---------------- controle de comodatos (16/12) ----------------
+   O mesmo da planilha "Controle de Comodatos - EXCEL" (abas Equipamentos e Veículos), agora no banco (PORTAL-API 0136).
+   O comodato gerado aqui entra sozinho; as linhas antigas vieram da planilha. Baixar = CSV que o Excel abre. */
+const CT = { linhas: [], aba: "EQUIPAMENTO", busca: "" };
+const COLS = {
+  EQUIPAMENTO: [["item", "Equipamento"], ["modelo", "Modelo"], ["serie", "Nº série"], ["setor", "Setor/Obra"], ["responsavel", "Responsável"], ["armazenado", "Contrato armazenado?"], ["fisicoDigital", "Físico ou digital?"]],
+  VEICULO: [["item", "Modelo do veículo"], ["placa", "Placa"], ["serie", "Chassi"], ["setor", "Setor/Obra"], ["responsavel", "Responsável"], ["observacoes", "Observações"]],
+};
+async function controle() {
+  const r = await api("controle");
+  if (!r.ok) { APP.innerHTML = '<div class="aviso erro">' + esc(msgErro(r)) + "</div>"; return; }
+  CT.linhas = r.linhas || [];
+  pintarControle();
+}
+function linhasControle() {
+  const b = CT.busca.trim().toLowerCase(), cols = COLS[CT.aba];
+  return CT.linhas.filter((x) => x.tipo === CT.aba && (!b || cols.some(([k]) => String(x[k] || "").toLowerCase().includes(b))));
+}
+function pintarControle() {
+  const cols = COLS[CT.aba];
+  APP.innerHTML = '<div class="painel barra"><div class="abas" role="tablist">' +
+    ["EQUIPAMENTO", "VEICULO"].map((a) => '<button class="aba' + (CT.aba === a ? " on" : "") + '" data-aba="' + a + '">' + (a === "EQUIPAMENTO" ? "Equipamentos" : "Veículos") +
+      " (" + CT.linhas.filter((x) => x.tipo === a).length + ")</button>").join("") + "</div>" +
+    '<input type="search" id="ct-busca" placeholder="Buscar" value="' + esc(CT.busca) + '" aria-label="Buscar">' +
+    (ST.grava ? '<button class="btn" id="ct-novo">+ Linha</button>' : "") + '<button class="btn" id="ct-csv">Baixar Excel</button></div>' +
+    '<div class="painel"><div class="tbl-wrap"><table class="tbl"><thead><tr>' + cols.map(([, t]) => "<th>" + esc(t) + "</th>").join("") + '<th></th></tr></thead><tbody id="ct-corpo"></tbody></table></div></div>';
+  pintarLinhas();
+  $$("[data-aba]").forEach((x) => { x.onclick = () => { CT.aba = x.dataset.aba; pintarControle(); }; });
+  $("#ct-busca").oninput = () => { CT.busca = $("#ct-busca").value; pintarLinhas(); };
+  $("#ct-csv").onclick = baixarCsv;
+  if ($("#ct-novo")) $("#ct-novo").onclick = () => editarLinha(null);
+}
+function pintarLinhas() {
+  const cols = COLS[CT.aba], l = linhasControle();
+  $("#ct-corpo").innerHTML = l.length ? l.map((x) => "<tr>" + cols.map(([k]) => "<td>" + esc(x[k] || "") + "</td>").join("") +
+    '<td class="acoes-l">' + (x.docId ? '<button class="btn" data-doc="' + esc(x.docId) + '">Contrato</button>' : "") +
+    (ST.grava ? '<button class="btn" data-ed="' + esc(x.id) + '">Editar</button>' : "") + "</td></tr>").join("")
+    : '<tr><td colspan="' + (cols.length + 1) + '" class="resumo">Nada aqui.</td></tr>';
+  $$("[data-ed]").forEach((x) => { x.onclick = () => editarLinha(CT.linhas.find((y) => y.id === x.dataset.ed)); });
+  $$("[data-doc]").forEach((x) => { x.onclick = () => { location.href = "contratos-termos.html?embed=1&doc=" + encodeURIComponent(x.dataset.doc); }; });
+}
+function editarLinha(x) {
+  const l = x || { tipo: CT.aba };
+  const cols = COLS[l.tipo];
+  const op = (k, ops) => '<select data-k="' + k + '">' + ops.map(([v, t]) => '<option value="' + v + '"' + ((l[k] || "") === v ? " selected" : "") + ">" + t + "</option>").join("") + "</select>";
+  janela(x ? "Editar linha" : "Nova linha", '<div class="grade">' + cols.map(([k, t]) => '<label class="f">' + esc(t) +
+    (k === "armazenado" ? op(k, [["", "—"], ["SIM", "SIM"], ["NÃO", "NÃO"]]) : k === "fisicoDigital" ? op(k, [["", "—"], ["FISICO", "FÍSICO"], ["DIGITAL", "DIGITAL"]])
+      : '<input data-k="' + k + '" value="' + esc(l[k] || "") + '">') + "</label>").join("") + "</div>",
+    (x ? '<button class="btn perigo" id="ct-tirar">Tirar do controle</button>' : "") + '<button class="btn" id="nao">Voltar</button><button class="btn pri" id="sim">Salvar</button>');
+  $("#nao").onclick = fecharJanela;
+  const gravar = async (extra) => {
+    const linha = { tipo: l.tipo };
+    $$(".jan [data-k]").forEach((i) => { linha[i.dataset.k] = i.value; });
+    Object.assign(linha, extra);
+    const r = await api("controleSalvar", x ? { id: x.id, linha } : { linha });
+    if (!r.ok) return toast(msgErro(r), true);
+    fecharJanela(); toast("Salvo."); controle();
+  };
+  $("#sim").onclick = () => gravar({});
+  if ($("#ct-tirar")) $("#ct-tirar").onclick = () => { if (confirm("Tirar esta linha do controle?")) gravar({ ativo: false }); };
+}
+function baixarCsv() {
+  const linhas = [];
+  for (const a of ["EQUIPAMENTO", "VEICULO"]) {
+    linhas.push(a === "EQUIPAMENTO" ? "EQUIPAMENTOS" : "VEÍCULOS");
+    linhas.push(COLS[a].map(([, t]) => t).join(";"));
+    CT.linhas.filter((x) => x.tipo === a).forEach((x) => linhas.push(COLS[a].map(([k]) => '"' + String(x[k] || "").replace(/"/g, '""') + '"').join(";")));
+    linhas.push("");
+  }
+  const blob = new Blob(["﻿" + linhas.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Controle de Comodatos.csv"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 iniciar();
