@@ -88,3 +88,55 @@ def test_sessao_salva_valida_nao_chama_e_vencida_chama():
     final, chamadas, guardado, _ = rodar(NOVO, salvo=token(agora - 1000))
     assert final.endswith("/index.html") and len(chamadas) == 1
     assert json.loads(guardado)["login"] == "gdias"
+
+
+# ---- 16/12/26: o botão do aviso no WhatsApp abre vendas.html?esteira=<venda>; sem sessão, o login devolve para a venda ----
+VENDAS = (RAIZ / "vendas.html").read_text(encoding="utf-8")
+APP = (RAIZ / "app.js").read_text(encoding="utf-8")
+VENDA = "vendas.html?esteira=437c5ab532d381c1a56ed86fb6213b09"
+
+
+def abrir_link(caminho, guardado=None):
+    """Abre o link sem sessão. O vendas.html é só o trecho real da sessão (do comentário do link até a limpeza) e o real de app.js."""
+    i = VENDAS.index("/* 16/12/26 — o botão do aviso no WhatsApp")
+    trecho = VENDAS[i:VENDAS.index("\n", VENDAS.index('removeItem("morais_voltar")', i))]
+    a = APP[APP.index("function sessao(){"):APP.index("function exigirSessao(){")] + \
+        APP[APP.index("function exigirSessao(){"):].split("\n")[0]
+    pagina = ("<title>VENDAS</title><script>const LOGIN='login.html',KEY='morais_sessao';" + a + "\n" + trecho + "</script>").encode()
+    with sync_api.sync_playwright() as pw:
+        try:
+            nav = pw.chromium.launch()
+        except Exception as e:
+            pytest.skip("chromium indisponível: %s" % e)
+        ctx = nav.new_context()
+
+        def servir(route):
+            c = route.request.url.split("?")[0][len(NOVO):]
+            if c == "/api/sessao":
+                return route.fulfill(status=200, content_type="application/json", body=json.dumps(
+                    {"ok": True, "token": token(int(time.time() * 1000) + 3600e3), "sessao": {"login": "x"}}))
+            corpo = {"/PORTAL-MORAIS/login.html": LOGIN, "/PORTAL-MORAIS/vendas.html": pagina,
+                     "/PORTAL-MORAIS/index.html": b"<title>INDEX</title>"}.get(c)
+            return route.fulfill(status=200 if corpo else 404, content_type="text/html; charset=utf-8", body=corpo or b"")
+
+        ctx.route("**/*", servir)
+        pg = ctx.new_page()
+        if guardado is not None:
+            pg.goto(NOVO + "/PORTAL-MORAIS/index.html")
+            pg.evaluate("v => sessionStorage.setItem('morais_voltar', v)", guardado)
+        pg.goto(NOVO + "/PORTAL-MORAIS/" + caminho)
+        pg.wait_for_timeout(1500)
+        r = pg.url, pg.evaluate("sessionStorage.getItem('morais_voltar')")
+        nav.close()
+    return r
+
+
+def test_link_do_aviso_volta_para_a_venda_depois_do_login():
+    assert abrir_link(VENDA) == (NOVO + "/PORTAL-MORAIS/" + VENDA, None)
+    assert abrir_link("vendas.html?esteira=todas") == (NOVO + "/PORTAL-MORAIS/vendas.html?esteira=todas", None)
+
+
+def test_sem_link_de_venda_o_login_segue_para_o_portal():
+    assert abrir_link("vendas.html")[0].endswith("/index.html")
+    for ruim in ("https://exemplo.com/", "//exemplo.com", "vendas.html?esteira=1&x=2", "javascript:alert(1)"):
+        assert abrir_link("login.html", guardado=ruim)[0] == NOVO + "/PORTAL-MORAIS/index.html"

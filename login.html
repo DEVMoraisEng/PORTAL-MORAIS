@@ -107,7 +107,10 @@ button:disabled{opacity:.6;cursor:default}
    Obs.: se você usa vários e-mails Google, confira que a URL NÃO tem "/u/2/"
    no meio — use a /exec limpa. */
 const API = "https://script.google.com/macros/s/AKfycbwvMnVHZd7y5k-GP8_Dg9zkWyD2fqqH8UI4gaXsQ0iJnm9QNSsyyUhODFMyMW6BfAk/exec";
-const DESTINO = "index.html";   // pra onde vai depois de logar (portal)
+/* pra onde vai depois de logar: o portal ou, vindo do botão do aviso no WhatsApp, a venda do link (guardado pelo
+   vendas.html). Só aceita esse formato exato: nunca um endereço de fora. */
+const DESTINO = (function(){ try{ const v = sessionStorage.getItem("morais_voltar") || "";
+  if(/^vendas\.html\?esteira=[\w-]{1,40}$/.test(v)) return v; }catch(e){} return "index.html"; })();
 /* =========================================== */
 
 const KEY = "morais_sessao";
