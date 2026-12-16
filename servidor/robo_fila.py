@@ -295,7 +295,11 @@ class Fila:
         e.update({"NOTION_TOKEN": self.token, "MC_VIA": "porteiro", "PYTHONIOENCODING": "utf-8"})
         for n in ("MC_ROBO_EMAIL", "MC_ROBO_SENHA", "MC_ROBO_APARELHO"):   # no servidor nunca há senha
             e.pop(n, None)
-        aplicar_fonte(e, None)            # 13/12: os filhos da fila não herdam a chave da fila (cada robô tem a sua)
+        # 13/12: os filhos da fila não herdam a chave da fila (cada robô tem a sua). 16/12: a dos robôs de venda é
+        # "venda" no fonte_banco (bases das vendas). Com ela, leem e gravam a venda pelo banco, como as telas: antes, o
+        # resultado ia direto ao Notion e a fila banco -> Notion copiava por cima o PROCESSANDO que o portal tinha
+        # gravado no banco (prévia da comissão de 16/12 11h07: o robô respondeu em 64 s e a tela ficou em PROCESSANDO).
+        aplicar_fonte(e, "venda")
         return e
 
     def atender(self, linha: dict) -> str:
@@ -745,6 +749,65 @@ def rodada() -> int:
     return erro
 
 
+def so_pedidos() -> int:
+    """16/12: o que a rodada faz com os pedidos, sem o sinal, a saúde e o Coordenador (que são de minuto em minuto).
+    Chamada pelo toque do portal (servidor/toque_fila.py), com a mesma trava da fila."""
+    erro = 0
+    for fila in carregar():
+        try:
+            pedidos = sorted(fila.pendentes(), key=lambda l: texto(l["properties"].get(COL["tipo"])) != "boleto-segurar")
+            for linha in pedidos:
+                fila.atender(linha)
+        except Exception as e:  # noqa: BLE001 — a passada seguinte tenta de novo
+            log("[%s] FALHA no toque %s: %s" % (fila.nome, type(e).__name__, str(e)[:200]))
+            erro = 1
+    return erro
+
+
+#: 16/12: a rodada fica escutando o toque do portal até ~52 s depois de começar (o Agendador abre a próxima no minuto
+#: seguinte e não abre outra enquanto esta estiver viva). Desligar: _central\SEM_TOQUE.txt.
+SEM_TOQUE = CENTRAL / "SEM_TOQUE.txt"
+ESCUTA_ATE_S = float(os.environ.get("ROBO_ESCUTA_S") or 52)
+
+
+def abrir_toque(log_=None):
+    """Liga a escuta do canal robo-fila (endereço e chave pública pelo Worker, com o token de serviço da fila).
+    None = sem toque (desligado, sem token, Worker antigo): a fila segue de minuto em minuto, como antes."""
+    if SEM_TOQUE.exists():
+        return None
+    try:
+        if str(RAIZ) not in sys.path:
+            sys.path.insert(0, str(RAIZ))
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+        import notion_portal
+        import toque_fila
+        cfg = notion_portal.Portal()._pedir("GET", "aovivo")
+        return toque_fila.Toque(cfg["url"], cfg["anon"], cfg.get("canal") or "robo-fila", cfg.get("evento") or "pedido",
+                                log=log_ or (lambda m: log(m, tela=False))).iniciar()
+    except Exception as e:  # noqa: BLE001
+        log("[toque] desligado nesta rodada (%s: %s)" % (type(e).__name__, str(e)[:120]), tela=False)
+        return None
+
+
+def escutar(toque, inicio: float, atender=None, relogio=time.monotonic, ate_s: float | None = None) -> int:
+    """Até `inicio + ate_s`: a cada toque, atende os pedidos (com a trava da fila). Devolve quantos toques houve."""
+    if toque is None:
+        return 0
+    atender = atender or (lambda: com_trava(so_pedidos))
+    limite = inicio + (ESCUTA_ATE_S if ate_s is None else ate_s)
+    n = 0
+    try:
+        # o que chegou enquanto a rodada fazia o resto (código, Escritório, correções) também vale
+        while relogio() < limite:
+            if toque.esperar(min(5.0, limite - relogio())):
+                n += 1
+                log("[toque] pedido novo: atendendo agora", tela=False)
+                atender()
+    finally:
+        toque.parar()
+    return n
+
+
 def indices() -> int:
     """Tarefa das 9h (antes no GitHub): grava só com o arquivo _central\\INDICES_APLICAR.txt."""
     env = dict(os.environ, MC_VIA="porteiro", PYTHONIOENCODING="utf-8")
@@ -1131,14 +1194,19 @@ def main(argv=None) -> int:
     vigia = threading.Timer(LIMITE_RODADA_S, _encerrar_por_prazo, args=("fila", LIMITE_RODADA_S))
     vigia.daemon = True
     vigia.start()
+    inicio = time.monotonic()
     try:
         aplicar_fonte(os.environ, "fila")     # 13/12: a fila lê e marca os pedidos pelo portal (se ligada)
+        toque = abrir_toque()                 # 16/12: escuta desde já; o aviso que chegar durante a rodada fica guardado
         codigo = com_trava(rodada)
+        if toque is not None:
+            toque.esperar(0)                  # o aviso de um pedido que a rodada acabou de atender não vale de novo
         atualizar_codigo()
         publicar_escritorio()
         cuidar_correcoes()
         cuidar_agente()
         cuidar_usuarios_mc()
+        escutar(toque, inicio)
         return codigo
     finally:
         vigia.cancel()
