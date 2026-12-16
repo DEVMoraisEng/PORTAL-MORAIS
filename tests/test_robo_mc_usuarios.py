@@ -82,3 +82,36 @@ def test_fila_abre_o_robo_com_pedido_ou_retrato_velho(tmp_path, monkeypatch):
     assert R.cuidar_usuarios_mc(abrir, pendentes=lambda: 0, rodando=lambda: [], agora=lambda: 1060 + 2 * 3600 + 1) == "aberto"
     assert len(abertos) == 2
     assert "usuarios" in R.ROBOS
+
+
+def test_fila_sem_token_nao_derruba_e_avisa_a_cada_2h(tmp_path, monkeypatch):
+    import acesso_portal
+    monkeypatch.setattr(R, "USUARIOS_ULTIMA", tmp_path / "ultima.txt")
+    monkeypatch.setattr(R, "log", lambda *a, **k: None)
+    monkeypatch.setattr(acesso_portal, "credenciais", lambda *a, **k: None)
+    abertos = []
+    abrir = lambda argv, **kw: abertos.append(argv)
+    assert R.cuidar_usuarios_mc(abrir, rodando=lambda: [], agora=lambda: 10_000) == "sem_token"
+    assert R.cuidar_usuarios_mc(abrir, rodando=lambda: [], agora=lambda: 10_060) is None
+    assert abertos == []
+
+
+def test_fila_engole_systemexit(tmp_path, monkeypatch):
+    monkeypatch.setattr(R, "USUARIOS_ULTIMA", tmp_path / "ultima.txt")
+    monkeypatch.setattr(R, "log", lambda *a, **k: None)
+
+    def sai():
+        raise SystemExit("x")
+    assert R.cuidar_usuarios_mc(lambda *a, **k: None, pendentes=sai, rodando=lambda: [], agora=lambda: 1) == "falhou"
+
+
+def test_portal_sem_token_e_erro_comum(monkeypatch):
+    import acesso_portal
+    monkeypatch.setattr(acesso_portal, "credenciais", lambda *a, **k: None)
+    try:
+        U.portal("GET")
+    except U.SemToken:
+        pass
+    else:
+        raise AssertionError("devia levantar SemToken")
+    assert issubclass(U.SemToken, Exception)

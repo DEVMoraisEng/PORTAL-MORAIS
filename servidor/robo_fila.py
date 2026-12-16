@@ -1310,6 +1310,14 @@ def cuidar_usuarios_mc(abrir=subprocess.Popen, pendentes=None, rodando=None, ago
             ultima = 0.0
         if pendentes is None:
             sys.path.insert(0, str(RAIZ))
+            import acesso_portal
+            if not acesso_portal.credenciais():
+                # 16/12: sem o token de serviço no cofre o robô não fala com o portal; avisa a cada USUARIOS_RETRATO_S
+                if agora() - ultima < USUARIOS_RETRATO_S:
+                    return None
+                USUARIOS_ULTIMA.write_text(str(agora()), encoding="utf-8")
+                log("[usuarios] sem o token de serviço do portal (cofre 'portal-acesso'): robô não aberto", tela=False)
+                return "sem_token"
             import robo_mc_usuarios as RU
             n = int((RU.portal("GET", "?contar=1", timeout=20) or {}).get("pendentes") or 0)
         else:
@@ -1322,7 +1330,7 @@ def cuidar_usuarios_mc(abrir=subprocess.Popen, pendentes=None, rodando=None, ago
               creationflags=flags, close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         log("[usuarios] %s: robô aberto" % ("%d pedido(s)" % n if n else "retrato das contas"), tela=False)
         return "aberto"
-    except Exception as e:
+    except (Exception, SystemExit) as e:
         log("[usuarios] FALHOU %s: %s" % (type(e).__name__, str(e)[:150]), tela=False)
         return "falhou"
 
