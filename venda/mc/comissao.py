@@ -17,6 +17,7 @@ import argparse
 import datetime as _dt
 import hashlib
 import json
+import time
 import os
 import re
 import sys
@@ -910,10 +911,20 @@ def processar(page_id: str, notion, erp, parcelas_txt: str, favorecido_id: str =
     if not bate:
         linha += " — releitura NÃO bateu: confira no Mais Controle"
     fim("LANCADA", "", "LANCADA", depois=[linha], obrigatorio=True)
-    try:   # 07/12/2026: a coluna "Comissão gerada?" já sai certa (sem esperar o retrato do dia seguinte)
-        atualizar_situacao(notion, erp, page_id, (notion.pagina(page_id) or {}).get("properties") or {})
-    except Exception:   # noqa: BLE001
-        pass
+    # 07/12/2026: a coluna "Comissão gerada?" já sai certa (sem esperar o retrato do dia seguinte). 16/12: a unidade 34
+    # ficou "não" depois de lançada (a leitura logo após o lançamento falhou em silêncio): tenta 3 vezes e avisa.
+    sit = "erro"
+    for espera in (0, 3, 8):
+        if espera:
+            time.sleep(espera)
+        try:
+            sit = atualizar_situacao(notion, erp, page_id, (notion.pagina(page_id) or {}).get("properties") or {})
+        except Exception:   # noqa: BLE001
+            sit = "erro"
+        if sit in ("ok", "igual", "sem_coluna"):
+            break
+    if sit not in ("ok", "igual"):
+        res["avisos"].append("SITUACAO_" + sit.upper())
     if res["codigo"] == "LANCADA_SEM_ANOTAR" and trocou:
         res["codigo"] = "LANCADA"            # a linha LANÇADA (recibos pendentes) ficou; só a contagem não entrou
         res["avisos"].append("RECIBOS_NAO_ANOTADOS")
