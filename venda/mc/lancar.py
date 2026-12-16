@@ -63,7 +63,7 @@ def sondar(page_id: str, notion, erp) -> dict:
     if len(obras) != 1:
         txt, cod = "SONDA: obra %s no Mais Controle" % ("não encontrada" if not obras else "repetida"), "SONDA_SEM_OBRA"
     else:
-        recs = [r for r in erp.recebimentos() if R.chave(r.get("workName")) == R.chave(obras[0]["name"])]
+        recs = [r for r in erp.recebimentos(obra_id=obras[0].get("id")) if R.chave(r.get("workName")) == R.chave(obras[0]["name"])]
         mesma, sem_casa = R.venda_da_casa(recs, obras[0]["name"], d["casa"])
         vendas_obra = {r.get("saleId") for r in recs if r.get("saleId")}
         if mesma:
@@ -155,7 +155,7 @@ def processar(page_id: str, notion, erp, aplicar: bool = False, dias: int = R.DI
         res["motivos"] = [m]
         return fim("RECUSADA", "RECUSADA: " + m, codigo="OBRA_SEM_CONTA")
 
-    mesma, sem_casa = R.venda_da_casa(erp.recebimentos(), obra["name"], d["casa"])
+    mesma, sem_casa = R.venda_da_casa(erp.recebimentos(obra_id=obra.get("id")), obra["name"], d["casa"])
     if mesma:
         v = mesma[0]
         res["venda"] = {"id": v["id"], "todas": [x["id"] for x in mesma]}

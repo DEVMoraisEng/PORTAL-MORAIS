@@ -56,7 +56,7 @@ class ErpFake:
         self.v = {x["id"]: x for x in vendas}
         self.puts = []
 
-    def recebimentos(self):
+    def recebimentos(self, **kw):
         return [{"saleId": vid, "workName": OBRA, "description": x["description"], "customerName": "SPE EXEMPLO",
                  "referenceDate": "2026-08-18"} for vid, x in self.v.items()]
 
