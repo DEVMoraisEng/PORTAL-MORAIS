@@ -137,7 +137,10 @@ const ST = { D:null, busca:"", filtro:"", aba:"inv" };
    qualquer campo). Os demais cadastros da base ficam na aba "Outros cadastros": nada é apagado e o contrato lê todos.
    Nenhum nome de cliente fica neste arquivo (repositório público). */
 const MARCA = "#investidor";
-const temMarca = l => val(l,"OBSERVAÇÕES").toLowerCase().includes(MARCA);
+/* 16/12: campo próprio INVESTIDOR (caixa de marcar na base; o Worker devolve "SIM" ou ""). A marca em OBSERVAÇÕES
+   fica só como leitura de reserva, enquanto a base não tiver a coluna. */
+const COL_INV = () => (ST.D.campos.find(c=>nz(c.col)==="investidor")||{}).col;
+const temMarca = l => (COL_INV() && (l.v[COL_INV()]||"")==="SIM") || val(l,"OBSERVAÇÕES").toLowerCase().includes(MARCA);
 /* 16/12/26 (pedido do dono): na aba Investidores só quem tem obra ATIVA (em andamento, não começou ou pronta com casa à
    venda). Quem só tem obra já toda vendida vai para "Sem obra ativa" (oculto, nada apagado). Antes do obras.json chegar,
    vale o "ativo" do servidor (invLista: obra fora de Finalizado/Cancelado ou com venda não armazenada). */
@@ -271,7 +274,7 @@ function campoHtml(c, l, novo){
 function abrir(l){
   const D=ST.D, novo=!l;
   const fundo=document.createElement("div"); fundo.className="fundo";
-  const grupos=Object.keys(GRUPOS).map(g=>{ const cs=D.campos.filter(c=>c.grupo===g); if(!cs.length) return "";
+  const grupos=Object.keys(GRUPOS).map(g=>{ const cs=D.campos.filter(c=>c.grupo===g&&c.tipo!=="checkbox"); if(!cs.length) return "";
     return `<section class="grupo" data-g="${g}"><h3>${GRUPOS[g]}</h3>${DICAS[g]?`<p class="dica">${DICAS[g]}</p>`:""}<div class="grade">${cs.map(c=>campoHtml(c,l,novo)).join("")}</div></section>`; }).join("");
   fundo.innerHTML=`<div class="jan" role="dialog" aria-modal="true" aria-label="${novo?"Novo investidor":"Cadastro"}">
     <h2><span>${novo?"Novo investidor":esc(l.nome)}</span><button type="button" class="btn" id="fechar" aria-label="Fechar">×</button></h2>
@@ -293,7 +296,8 @@ function abrir(l){
   const cpfIn=fundo.querySelector(idDe("CPF/CNPJ")); if(cpfIn) cpfIn.addEventListener("input",ajustar); ajustar();
   fundo.querySelectorAll("input,select,textarea").forEach(el=>el.addEventListener("input",()=>el.classList.add("alterado")));
   const idObs=idDe("OBSERVAÇÕES"), obs=idObs&&fundo.querySelector(idObs);
-  const marcar=(cx)=>{ if(!obs) return; const m=MARCA; const resto=obs.value.replace(new RegExp("\\s*"+m,"ig"),"").trim(); obs.value=cx.checked?(resto?resto+" "+m:m):resto; obs.classList.add("alterado"); cx.parentNode.classList.toggle("on",cx.checked); };
+  const colInv=COL_INV();
+  const marcar=(cx)=>{ cx.parentNode.classList.toggle("on",cx.checked); if(colInv||!obs) return; const m=MARCA; const resto=obs.value.replace(new RegExp("\\s*"+m,"ig"),"").trim(); obs.value=cx.checked?(resto?resto+" "+m:m):resto; obs.classList.add("alterado"); cx.parentNode.classList.toggle("on",cx.checked); };
   fundo.querySelectorAll("[data-marca]").forEach(cx=>{ cx.onchange=()=>marcar(cx); if(novo&&cx.checked) marcar(cx); });
   const fechar=()=>{ fundo.remove(); document.removeEventListener("keydown",esc_); };
   const esc_=e=>{ if(e.key==="Escape") fechar(); };
@@ -301,7 +305,9 @@ function abrir(l){
   $("#fechar").onclick=fechar; $("#cancelar").onclick=fechar;
   const sv=$("#salvar"); if(sv) sv.onclick=async()=>{
     const campos={};
-    D.campos.forEach((c,i)=>{ const el=fundo.querySelector("#c_"+i); if(!el||el.disabled) return; const v=el.value.trim(); if(novo ? v : v!==(l.v[c.col]||"")) campos[c.col]=v; });
+    D.campos.forEach((c,i)=>{ const el=fundo.querySelector("#c_"+i); if(!el||el.disabled||c.tipo==="checkbox") return; const v=el.value.trim(); if(novo ? v : v!==(l.v[c.col]||"")) campos[c.col]=v; });
+    const cxInv=fundo.querySelector("[data-marca]");
+    if(colInv&&cxInv&&!cxInv.disabled){ const v=cxInv.checked?"SIM":""; if(novo ? v : v!==(l.v[colInv]||"")) campos[colInv]=v; }
     if(!Object.keys(campos).length){ fechar(); return; }
     sv.disabled=true; sv.textContent="Salvando…";
     const r=await api(Object.assign({action:"invSalvar", campos}, novo?{}:{id:l.id}));
