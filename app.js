@@ -2009,7 +2009,7 @@ function filaPendente(){ return fila().length > 0; }
 
 /* ---------- textos de erro amigáveis ---------- */
 const ERROS_TEXTO = {
-  CAMPO_DA_ESTEIRA: "esse campo vem do formulário da venda. Clique em CASA VENDIDA na planilha do Gestor de Vendas",
+  CAMPO_DA_ESTEIRA: "esse campo vem do formulário da venda. Clique em CRIAR VENDA + na planilha do Gestor de Vendas",
   OFFLINE_SEM_CACHE: "sem internet e sem dados salvos ainda",
   /* conferência de ADM no sábado do pós obra (programa novo: senha do Cognito, PORTAL-API 0037) */
   SENHA_PRECISA_TROCAR: "esse ADM ainda está com a senha provisória — entre no portal novo e troque a senha antes",
