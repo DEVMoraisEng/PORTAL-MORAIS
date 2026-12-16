@@ -11,7 +11,7 @@
 const SESS = exigirSessao();
 const $ = (s) => document.querySelector(s);
 const APP = $("#app");
-const ST = { grava: false, lista: [], aba: "abertos", busca: "", d: null };
+const ST = { grava: false, mc: false, limpar: false, clicksign: false, lista: [], aba: "abertos", busca: "", d: null, mcEstado: null, plano: null };
 const h = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const MOTIVOS = { PRAZO_FINANCIAMENTO: "Financiamento não concluído em 45 dias", DESISTENCIA: "Cliente desistiu", TROCA_UNIDADE: "Troca de unidade", OUTRO: "Outro motivo" };
 const TRATAMENTOS = { RETER: "Reter o sinal", DEVOLVER: "Devolver ao cliente", OUTRA_UNIDADE: "Usar o sinal na outra unidade" };
@@ -37,12 +37,28 @@ const ERROS = {
   CONTRATO_FALHOU: "Não consegui ler os dados do contrato desta venda.",
   PDF_FALHOU: "O gerador de PDF falhou; tente de novo em 1 minuto.",
   UPLOAD_FALHOU: "Não consegui guardar o PDF; tente de novo.",
+  PASSO_DESLIGADO: "Este passo está desligado para o seu usuário.",
+  ENVIO_DESLIGADO: "O envio pela Clicksign ainda está desligado.",
+  EMAIL_INVALIDO: "E-mail inválido",
+  LISTA_INVALIDA: "Lista de quem assina inválida.",
+  GERE_O_DOCUMENTO: "Gere o documento antes de limpar a venda.",
+  VENDA_JA_LIMPA: "A venda já foi limpa.",
+  MC_PENDENTE: "Esta venda foi lançada no Mais Controle. Confirme que o Mais Controle já foi acertado antes de limpar.",
+  GRAVACAO_FECHADA: "A gravação na base está fechada no banco; nada mais foi gravado.",
+  LIMPAR_FALHOU: "A limpeza parou no meio; veja o histórico e tente de novo.",
+  FILA_FECHADA: "A fila do robô está fechada no banco.",
+  FILA_FALHOU: "Não consegui pedir ao robô; tente de novo.",
+  JA_ENVIADO: "Já foi enviado para assinatura.",
+  CLICKSIGN_FALHOU: "A Clicksign recusou",
+  PDF_SUMIU: "Não achei o PDF do documento; gere de novo.",
 };
 function msgErro(r) {
   const c = String((r && r.erro) || "erro");
   let t = ERROS[c] || (typeof erroTexto === "function" ? erroTexto(c) : c);
   if (r && r.faltas && r.faltas.length) t += ": " + r.faltas.join("; ");
   if (r && r.campo) t += " (" + r.campo + ")";
+  if (r && r.papel) t += " (" + r.papel + ")";
+  if (r && r.passo) t += " no passo " + r.passo + (r.detalhe ? " — " + r.detalhe : "");
   return t;
 }
 let _tt = null;
@@ -102,7 +118,7 @@ const titulo = (d) => [d.endereco, d.casa ? "Casa " + String(d.casa).replace(/^c
 async function iniciar() {
   const lig = await api("ligada", null, "GET");
   if (!lig.ok || !lig.ligada) { APP.innerHTML = '<div class="aviso at">' + h(lig.ok ? ERROS.AREA_DESLIGADA : msgErro(lig)) + "</div>"; return; }
-  ST.grava = !!lig.grava;
+  ST.grava = !!lig.grava; ST.mc = !!lig.mc; ST.limpar = !!lig.limpar; ST.clicksign = !!lig.clicksign;
   const q = new URLSearchParams(location.search);
   if (q.get("id")) return abrir(q.get("id"));
   if (q.get("venda")) return novo(q.get("venda"));
@@ -169,7 +185,7 @@ async function abrir(id, sem) {
   APP.innerHTML = '<div class="carregando">Abrindo o distrato…</div>';
   const r = await api("abrir", { id });
   if (!r.ok) { APP.innerHTML = '<div class="aviso erro">' + h(msgErro(r)) + '</div><button type="button" class="btn" onclick="listar()">← Distratos</button>'; return; }
-  ST.d = r.distrato; pintarDistrato();
+  ST.d = r.distrato; ST.mcEstado = r.mc || null; ST.plano = null; pintarDistrato();
 }
 const CAMPOS = [
   ["motivoTipo", "Motivo", "sel", MOTIVOS], ["motivo", "Detalhe do motivo / unidade nova", "txt"],
@@ -219,8 +235,15 @@ function pintarDistrato() {
       ${d.temDocumento ? '<button type="button" class="btn" data-pdf="documento">Ver o documento</button>' : ""}
       ${d.assinado ? '<button type="button" class="btn" data-pdf="assinado">Ver o assinado</button>' : ""}
     </div>
-    <p class="dica">O texto é o dos distratos já assinados na Clicksign (8 cláusulas, foro de Goiânia), com as partes qualificadas como no contrato. Mudar um valor depois de gerar volta o distrato a rascunho. O envio para assinatura pela Clicksign entra numa próxima etapa.</p>
+    <p class="dica">O texto é o dos distratos já assinados na Clicksign (8 cláusulas, foro de Goiânia), com as partes qualificadas como no contrato. Mudar um valor depois de gerar volta o distrato a rascunho. O envio pela Clicksign aparece abaixo quando estiver ligado.</p>
   </section>
+  ${quemAssinaHtml(d, edita)}
+  ${ST.clicksign && ST.grava && ["DOCUMENTO", "ENVIADO"].includes(d.situacao) ? `<section class="painel grupo"><h3>Assinatura na Clicksign</h3>
+    <div class="botoes">${d.situacao === "DOCUMENTO" ? '<button type="button" class="btn pri" id="cs-enviar">Enviar para assinatura</button>' : '<button type="button" class="btn" id="cs-atualizar">Atualizar situação</button>'}</div>
+    <p class="dica">${d.situacao === "DOCUMENTO" ? "Vai o PDF gerado, para as pessoas da lista acima, com autenticação por e-mail." : "Enviado: quando todos assinarem, o PDF assinado aparece aqui."}</p></section>` : ""}
+  ${ST.mc && ST.grava && !["CONCLUIDO", "CANCELADO"].includes(d.situacao) ? mcHtml(d) : ""}
+  ${ST.limpar && ST.grava && !d.vendaLimpaEm && ["DOCUMENTO", "ENVIADO", "ASSINADO", "CONCLUIDO"].includes(d.situacao) ? limparHtml(d) : ""}
+  ${d.vendaLimpaEm ? `<section class="painel resumo">Venda limpa em ${h(dataHora(d.vendaLimpaEm))}: a casa voltou para venda. A cópia de como estava fica no histórico.</section>` : ""}
   <section class="painel grupo">
     <h3>Valores e motivo</h3>
     <div class="grade" id="campos">${CAMPOS.filter((c) => visivel(c[0], d)).map((c) => campoHtml(c, d, sug, edita)).join("")}</div>
@@ -243,6 +266,13 @@ function pintarDistrato() {
   ["motivoTipo", "tratamento"].forEach((k) => { const el = $("#c-" + k); if (el && edita) el.onchange = () => { coletar(true); pintarDistrato(); }; });
   APP.querySelectorAll("#campos input,#campos select,#campos textarea").forEach((el) => el.addEventListener("input", () => el.classList.add("alterado")));
   const co = $("#com-ok"); if (co) co.onclick = comentar;
+  const qs = $("#qa-salvar"); if (qs) qs.onclick = salvarQuemAssina;
+  const ce = $("#cs-enviar"); if (ce) ce.onclick = enviarCs;
+  const ca2 = $("#cs-atualizar"); if (ca2) ca2.onclick = atualizarCs;
+  const mp = $("#mc-previa"); if (mp) mp.onclick = pedirPreviaMc;
+  const lv = $("#lp-ver"); if (lv) lv.onclick = () => limpar(false);
+  const lk = $("#lp-ok"); if (lk) lk.onclick = () => limpar(true);
+  const lc = $("#lp-ciente"); if (lc) lc.onchange = () => { $("#lp-ok").disabled = !lc.checked; };
   const cc = $("#concluir"); if (cc) cc.onclick = () => situacao("CONCLUIDO");
   const ca = $("#cancelar"); if (ca) ca.onclick = () => situacao("CANCELADO");
   $("#rodape").textContent = "Distrato " + d.id.slice(0, 8) + " · venda " + d.vendaPagina.slice(0, 8);
@@ -313,3 +343,77 @@ async function situacao(sit) {
   toast(sit === "CANCELADO" ? "Distrato cancelado." : "Distrato concluído."); abrir(ST.d.id, true);
 }
 iniciar();
+
+/* ---------------- quem assina, Mais Controle, limpar a venda, Clicksign (0127) ---------------- */
+function quemAssinaHtml(d, edita) {
+  const l = d.signatarios || [];
+  if (!l.length && !d.temDocumento) return "";
+  const ed = edita && ST.grava;
+  return `<section class="painel grupo"><h3>Quem assina</h3>
+    ${l.length ? `<div class="evs">${l.map((s, i) => `<div class="ev"><span class="q">${h(s.papel)}</span>${h(s.nome)}
+      ${ed ? `<label class="f" style="margin-top:6px">E-mail<input type="email" data-qa="${i}" value="${h(s.email || "")}" autocomplete="off"></label>` : `<br><span class="resumo">${h(s.email || "sem e-mail")}</span>`}</div>`).join("")}</div>`
+      : '<p class="dica">A lista sai do cadastro do contrato quando o documento é gerado.</p>'}
+    ${ed && l.length ? '<div class="botoes"><button type="button" class="btn" id="qa-salvar">Salvar e-mails</button></div>' : ""}
+    <p class="dica">São os mesmos do contrato (compradores, vendedor e testemunhas), sem corretor. Corrigir aqui vale só para este distrato.</p></section>`;
+}
+async function salvarQuemAssina() {
+  const l = (ST.d.signatarios || []).map((s, i) => { const el = APP.querySelector(`[data-qa="${i}"]`); return Object.assign({}, s, { email: el ? el.value.trim() : s.email }); });
+  const bt = $("#qa-salvar"); bt.disabled = true;
+  const r = await api("signatarios", { id: ST.d.id, lista: l });
+  bt.disabled = false;
+  if (!r.ok) { toast(msgErro(r), true); return; }
+  coletar(true); ST.d = Object.assign(ST.d, r.distrato); pintarDistrato(); toast("E-mails salvos.");
+}
+function mcHtml(d) {
+  const e = ST.mcEstado || {};
+  return `<section class="painel grupo"><h3>Mais Controle</h3>
+    ${e.vendaId ? `<p class="dica">Venda lançada no Mais Controle pelo robô.${d.mcPreviaEm ? " Prévia pedida em " + h(dataHora(d.mcPreviaEm)) + "." : ""}</p>
+      ${e.estado ? `<div class="ev">${h(e.estado)}</div>` : ""}
+      <div class="botoes"><button type="button" class="btn" id="mc-previa">Pedir prévia ao robô</button></div>
+      <p class="dica">A prévia só lê o Mais Controle e mostra aqui o que mudaria (em alguns minutos; abra o distrato de novo para ver). Lançar de verdade ainda é feito fora do portal novo.</p>`
+      : '<p class="dica">Esta venda não tem venda lançada pelo robô no Mais Controle. Se foi lançada à mão, acerte lá à mão.</p>'}</section>`;
+}
+async function pedirPreviaMc() {
+  const bt = $("#mc-previa"); bt.disabled = true;
+  const r = await api("mcPrevia", { id: ST.d.id });
+  bt.disabled = false;
+  if (!r.ok) { toast(msgErro(r), true); return; }
+  toast(r.semErp ? "Sem venda no Mais Controle." : r.repetido ? "Já pedido há pouco; aguarde o robô." : "Prévia pedida ao robô.");
+  if (r.distrato) { coletar(true); ST.d = Object.assign(ST.d, r.distrato); pintarDistrato(); }
+}
+function limparHtml(d) {
+  const p = ST.plano;
+  return `<section class="painel grupo"><h3>Limpar a venda</h3>
+    <p class="dica">Apaga da venda os dados do comprador e da negociação e manda as atividades da venda para a lixeira, para a casa voltar a ficar à venda. Ficam os dados da casa (endereço, matrícula, alvará, fotos...). <b>Não tem como desfazer pelo site</b>; a cópia de antes fica no histórico deste distrato.</p>
+    ${p ? `<div class="ev"><span class="q">O que acontece</span>${p.limpar.length} campos serão limpos e ${p.atividades} atividades irão para a lixeira.${p.limpar.length ? "\nCampos: " + h(p.limpar.join(", ")) : ""}</div>
+      ${p.mcVendaId ? '<label class="ac"><input type="checkbox" id="lp-mc"> O Mais Controle desta venda já foi acertado</label>' : ""}
+      <label class="ac"><input type="checkbox" id="lp-ciente"> Entendi que não tem como desfazer pelo site</label>
+      <div class="botoes"><button type="button" class="btn perigo" id="lp-ok" disabled>Limpar a venda agora</button></div>`
+      : '<div class="botoes"><button type="button" class="btn" id="lp-ver">Ver o que será limpo</button></div>'}</section>`;
+}
+async function limpar(valer) {
+  const bt = $(valer ? "#lp-ok" : "#lp-ver"); bt.disabled = true;
+  const corpo = { id: ST.d.id };
+  if (valer) { corpo.confirmar = "LIMPAR"; const mc = $("#lp-mc"); if (mc) corpo.mcResolvido = mc.checked; }
+  const r = await api("limpar", corpo);
+  bt.disabled = false;
+  if (!r.ok) { toast(msgErro(r), true); return; }
+  coletar(true);
+  if (r.previa) { ST.plano = r; pintarDistrato(); return; }
+  ST.d = Object.assign(ST.d, r.distrato); ST.plano = null; toast("Venda limpa.");
+  abrir(ST.d.id, true);
+}
+async function enviarCs() {
+  const bt = $("#cs-enviar"); bt.disabled = true; bt.textContent = "Enviando…";
+  const r = await api("enviar", { id: ST.d.id });
+  if (!r.ok) { bt.disabled = false; bt.textContent = "Enviar para assinatura"; toast(msgErro(r), true); return; }
+  toast(r.aviso ? "Enviado, mas o aviso por e-mail falhou." : "Enviado para assinatura."); abrir(ST.d.id, true);
+}
+async function atualizarCs() {
+  const bt = $("#cs-atualizar"); bt.disabled = true;
+  const r = await api("clicksign", { id: ST.d.id });
+  bt.disabled = false;
+  if (!r.ok) { toast(msgErro(r), true); return; }
+  toast(r.situacaoClicksign === "closed" ? "Assinado por todos." : r.situacaoClicksign === "canceled" ? "Cancelado na Clicksign." : "Ainda aguardando assinaturas.");
+  abrir(ST.d.id, true);
+}
