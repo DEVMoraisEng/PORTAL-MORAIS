@@ -14,7 +14,7 @@
     ["anoModelo", "Ano/modelo", "txt", "2020/2021", "v"], ["marcaModelo", "Marca/modelo", "txt", null, "v"],
     ["licenciamento", "Último licenciamento (ano)", "num", "2026", "v"], ["proprietario", "Nome de quem está o carro", "txt", null, "v"],
     ["valorVeiculo", "Valor do veículo (entra como sinal)", "rs", null, "v"], ["julio", "A permuta precisa do ok do Júlio", "conf", null, "v"],
-    ["sinalValor", "Sinal: valor", "rs", null, "s"], ["sinalData", "Sinal: data", "data", null, "s"]];
+    ["sinalValor", "Sinal: valor", "rs", null, "s"]];
   var CLIENTE = [
     ["compradores", "Possui cônjuge ou mais de um comprador?", "op", [["1", "Não, só um"], ["2", "Sim, são dois"]]],
     ["telefone", "Celular do comprador 1", "tel"], ["email", "E-mail do comprador 1", "mail"],
