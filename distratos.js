@@ -242,7 +242,7 @@ function pintarDistrato() {
     <div class="botoes">${d.situacao === "DOCUMENTO" ? '<button type="button" class="btn pri" id="cs-enviar">Enviar para assinatura</button>' : '<button type="button" class="btn" id="cs-atualizar">Atualizar situação</button>'}</div>
     <p class="dica">${d.situacao === "DOCUMENTO" ? "Vai o PDF gerado, para as pessoas da lista acima, com autenticação por e-mail." : "Enviado: quando todos assinarem, o PDF assinado aparece aqui."}</p></section>` : ""}
   ${ST.mc && ST.grava && !["CONCLUIDO", "CANCELADO"].includes(d.situacao) ? mcHtml(d) : ""}
-  ${ST.limpar && ST.grava && !d.vendaLimpaEm && ["DOCUMENTO", "ENVIADO", "ASSINADO", "CONCLUIDO"].includes(d.situacao) ? limparHtml(d) : ""}
+  ${ST.limpar && ST.grava && !d.vendaLimpaEm && (["DOCUMENTO", "ENVIADO", "ASSINADO", "CONCLUIDO"].includes(d.situacao) || (d.mcPreviaEm && d.situacao !== "CANCELADO")) ? limparHtml(d) : ""}
   ${d.vendaLimpaEm ? `<section class="painel resumo">Venda limpa em ${h(dataHora(d.vendaLimpaEm))}: a casa voltou para venda. A cópia de como estava fica no histórico.</section>` : ""}
   <section class="painel grupo">
     <h3>Valores e motivo</h3>

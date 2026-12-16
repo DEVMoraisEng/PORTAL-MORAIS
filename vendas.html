@@ -314,8 +314,13 @@ tr.setor-detalhe td{background:var(--bg2);padding:12px 16px}
 /* entrega 8: perguntas e prévia do distrato */
 .dist-op{display:flex;gap:16px;margin:0 0 12px;font-size:13px}
 #distoverlay textarea,#distoverlay input[type=text],#distoverlay input[type=date]{width:100%;box-sizing:border-box;margin:0 0 12px;font:inherit}
+/* 16/12: 16 px para o iPhone não dar zoom; opções Sim/Não com 44 px de toque */
+#distoverlay textarea,#distoverlay input[type=text],#distoverlay input[type=date],#dist-senha{font-size:16px}
+#distoverlay input[type=text],#distoverlay input[type=date]{min-height:44px}
+.dist-op label{display:inline-flex;align-items:center;gap:6px;min-height:44px}
 .dist-previa{white-space:pre-wrap;font-size:12.5px;line-height:1.45;margin:4px 0 12px;max-height:180px;overflow:auto}
 .dist-previa:empty{display:none}
+#dist-tipo{width:100%;min-height:44px;padding:9px 11px;border:1.5px solid var(--border);background:var(--sup);border-radius:8px;font-size:16px;box-sizing:border-box;margin-bottom:12px}
 #dist-senha{width:100%;padding:9px 11px;border:1.5px solid var(--border);background:var(--sup);border-radius:8px;font-size:14px;box-sizing:border-box}
 .dist-erro{color:#c0392b;font-size:12.5px;min-height:18px;margin-top:6px}
 .dist-acoes{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
@@ -1449,7 +1454,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
       <h3>Confirmar distrato</h3>
       <p class="dist-obra" id="dist-end"></p>
       <p class="dist-aviso" id="dist-novo" style="display:none">Antes de limpar: <a id="dist-novo-a" href="distratos.html" style="font-weight:700">abrir o distrato na área Distratos</a> (documento para o cliente assinar, valores retido/devolvido e os comentários desta venda).</p>
-      <p class="dist-aviso">Isto <b>apaga os dados da venda</b> e as atividades desta obra, e volta os campos de marcação para NÃO. Permanecem apenas: <span id="dist-mantem"></span>.<br>Antes de limpar, uma cópia completa da venda vai para a base <b>DISTRATOS</b>.<br><b>Não tem como desfazer pelo site.</b></p>
+      <p class="dist-aviso">Isto <b>apaga os dados da venda</b> e as atividades desta obra, e volta os campos de marcação para NÃO. Permanecem apenas: <span id="dist-mantem"></span>.<br><span id="dist-copia-antiga">Antes de limpar, uma cópia completa da venda vai para a base <b>DISTRATOS</b>.</span><span id="dist-copia-nova" style="display:none">Antes de limpar, uma cópia completa da venda, os documentos e os comentários vão para a área <b>Distratos</b>, onde depois se gera o termo para o cliente assinar. Se a venda estiver no Mais Controle, ele é acertado junto.</span><br><b>Não tem como desfazer pelo site.</b></p>
       <!-- entrega 8: perguntas do distrato + prévia do que acontece no Mais Controle -->
       <label class="dist-lab">Houve sinal/pagamento recebido?</label>
       <div class="dist-op"><label><input type="radio" name="dist-sinal" value="SIM" onchange="distMudou()"> Sim</label>
@@ -1465,10 +1470,16 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
         <label class="dist-lab">Data prevista da devolução (vazio = hoje + 30 dias)</label>
         <input type="date" id="dist-data" onchange="distMudou()">
       </div>
+      <div id="dist-tipo-bloco" style="display:none">
+        <label class="dist-lab" for="dist-tipo">Por que o distrato?</label>
+        <select id="dist-tipo"><option value="">Escolha…</option><option value="PRAZO_FINANCIAMENTO">Financiamento não saiu em 45 dias</option>
+          <option value="DESISTENCIA">Cliente desistiu</option><option value="TROCA_UNIDADE">Troca de unidade</option><option value="OUTRO">Outro motivo</option></select>
+      </div>
       <label class="dist-lab">Motivo do distrato</label>
       <textarea id="dist-motivo" rows="2" placeholder="Ex.: cliente desistiu; crédito negado..."></textarea>
-      <div class="dist-acoes"><button type="button" class="bt ghost" id="dist-prev-bt" onclick="pedirPreviaDistrato()">Ver o que acontece no Mais Controle</button></div>
+      <div class="dist-acoes" id="dist-prev-linha"><button type="button" class="bt ghost" id="dist-prev-bt" onclick="pedirPreviaDistrato()">Ver o que acontece no Mais Controle</button></div>
       <div class="dist-previa" id="dist-previa"></div>
+      <div id="dist-senha-bloco">
       <label class="dist-lab">Sua senha</label>
       <!-- item 4: campo isca. O gerenciador de senhas procura um campo de
            texto para casar com o campo de senha abaixo; sem esta isca ele
@@ -1478,6 +1489,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
       <input type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true"
              style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
       <input type="password" id="dist-senha" name="dist-senha" autocomplete="current-password" onkeydown="if(event.key==='Enter')document.getElementById('dist-ok').click()">
+      </div>
       <div class="dist-erro" id="dist-erro"></div>
       <div class="dist-acoes">
         <button type="button" class="bt ghost" onclick="fecharDistrato()">Cancelar</button>
@@ -5766,7 +5778,7 @@ const DISTRATO_MANTEM="ENDEREÇO, CASA, TIPO, MODELO?, REF, SETOR, CIDADE, ENG. 
    mostra a PRÉVIA do robô do Mais Controle e só então libera a senha.
    Quem decide e confere tudo é o Apps Script (ações distratoPrevia,
    distratoEstado e distrato); aqui só se pergunta e se mostra. */
-let DIST_PAGE=null, DIST_PREVIA_OK=false, DIST_POLL=null;
+let DIST_PAGE=null, DIST_PREVIA_OK=false, DIST_POLL=null, DIST_NOVO=false;
 function distResp(){
   const s=(document.querySelector('input[name="dist-sinal"]:checked')||{}).value||"";
   const d=s==="SIM"?((document.querySelector('input[name="dist-destino"]:checked')||{}).value||""):"";
@@ -5781,7 +5793,7 @@ function distMudou(){
   // resposta mudou: a prévia antiga não vale mais
   DIST_PREVIA_OK=false; if(DIST_POLL){ clearTimeout(DIST_POLL); DIST_POLL=null; }
   document.getElementById("dist-previa").textContent="";
-  document.getElementById("dist-ok").disabled=true;
+  document.getElementById("dist-ok").disabled=!DIST_NOVO;
 }
 function pedirDistrato(pageId){
   const v=vendaPorId(pageId);
@@ -5793,24 +5805,37 @@ function pedirDistrato(pageId){
   senha.value=""; document.getElementById("dist-erro").textContent="";
   document.querySelectorAll('input[name="dist-sinal"],input[name="dist-destino"]').forEach(x=>x.checked=false);
   document.getElementById("dist-valor").value=""; document.getElementById("dist-data").value="";
-  document.getElementById("dist-motivo").value="";
-  distMudou();
+  document.getElementById("dist-motivo").value=""; document.getElementById("dist-tipo").value="";
+  DIST_NOVO=false; distModo(false); distMudou();
   document.getElementById("dist-ok").onclick=()=>confirmarDistrato(pageId);
   document.getElementById("distoverlay").classList.add("on");
   distAreaNova(pageId);
 }
+/* 16/12/26 (dono): "no distrato nao precisa de senha" e "nao precisa desse botão 'ver o que acontece no mais controle',
+   pode só fazer o que for necessário sem nem avisar". Com a área Distratos e o limpar ligados (PORTAL-API
+   /api/distratos/direto), a janela não pede senha nem prévia: o portal registra o distrato na área, acerta o Mais
+   Controle pelo robô quando a venda está lá e limpa a venda. Desligado, segue o fluxo antigo (Apps Script). */
+function distModo(novo){
+  const mostra=(id,sim)=>{ const e=document.getElementById(id); if(e) e.style.display=sim?"":"none"; };
+  mostra("dist-senha-bloco",!novo); mostra("dist-prev-linha",!novo); mostra("dist-copia-antiga",!novo);
+  mostra("dist-copia-nova",novo); mostra("dist-tipo-bloco",novo);
+  if(novo) mostra("dist-novo",false);
+}
 /* 16/12/26 — área Distratos (PORTAL-API /api/distratos, 0125/0126): o atalho só aparece quando a chave dtDistratos está
    ligada para esta sessão. Abre o registro da venda (documento, valores, comentários) ANTES de limpar a venda. */
 var _distLig=null;
-function distLigada(){
+function distCfg(){
   if(!_distLig) _distLig=fetch("/api/distratos/ligada",{ headers:{ "X-Sessao":S.token }, cache:"no-store" })
-    .then(r=>r.json()).then(j=>!!(j&&j.ok&&j.ligada)).catch(()=>false);
+    .then(r=>r.json()).then(j=>(j&&j.ok)?j:{}).catch(()=>({}));
   return _distLig;
 }
+function distLigada(){ return distCfg().then(j=>!!j.ligada); }
 async function distAreaNova(pageId){
   const p=document.getElementById("dist-novo"); if(!p) return;
   p.style.display="none";
-  if(!(await distLigada())||DIST_PAGE!==pageId) return;
+  const cfg=await distCfg();
+  if(!cfg.ligada||DIST_PAGE!==pageId) return;
+  if(cfg.grava&&cfg.limpar){ DIST_NOVO=true; distModo(true); distMudou(); return; }
   document.getElementById("dist-novo-a").href="distratos.html?venda="+encodeURIComponent(String(pageId).replace(/-/g,""));
   p.style.display="";
 }
@@ -5852,7 +5877,53 @@ async function pedirPreviaDistrato(){
   };
   DIST_POLL=setTimeout(olhar,15000);
 }
+const DIST_ERROS_NOVO={ DISTRATO_VALOR_INVALIDO:"Valor a devolver inválido.", DISTRATO_DATA_INVALIDA:"Data da devolução inválida.",
+  VENDA_FORA_DO_ESPELHO:"Não achei esta venda no banco do portal. Tente de novo em alguns minutos.",
+  FILA_FALHOU:"Não consegui pedir ao robô do Mais Controle. Nada foi limpo — tente de novo.",
+  FILA_FECHADA:"O pedido ao robô do Mais Controle está fechado no banco. Nada foi limpo.",
+  GRAVACAO_FECHADA:"A gravação da venda está fechada no banco. O distrato ficou na área Distratos, mas a venda não foi limpa.",
+  LIMPAR_FALHOU:"A limpeza da venda parou no meio. O distrato ficou na área Distratos; abra-o lá para terminar.",
+  PASSO_DESLIGADO:"O distrato pelo portal novo está desligado.", SEM_PERMISSAO:"Seu usuário não tem permissão para dar distrato." };
+function distFim(pageId, motivo, r){
+  if(window.Esteira) Esteira.distrato(pageId, motivo);
+  fecharDistrato(); fecharObra();
+  toast("Distrato registrado ✓ — a venda foi limpa e o distrato está na área Distratos (Em andamento).");
+  ler({action:"atividades"},"atividades").then(x=>{ if(x&&x.ok){ ATIV_ALL=x.atividades; atualizarBadgesSetores(); if(document.getElementById("st-atividades").style.display!=="none") carregarAtividades(); } });
+  carregarPlanilha(document.getElementById("view-setor").style.display!=="none"?"set":"hub");
+}
+async function distApi(acao, corpo){
+  const r=await fetch("/api/distratos/"+acao,{ method:"POST", headers:{ "X-Sessao":S.token, "Content-Type":"application/json" }, body:JSON.stringify(corpo) });
+  return r.json();
+}
+async function confirmarDistratoNovo(pageId){
+  const erro=document.getElementById("dist-erro"), btn=document.getElementById("dist-ok"), out=document.getElementById("dist-previa");
+  const motivo=document.getElementById("dist-motivo").value.trim(), tipo=document.getElementById("dist-tipo").value;
+  const resp=distResp();
+  if(!resp.houveSinal){ erro.textContent=DIST_ERROS.DISTRATO_SINAL_FALTA; return; }
+  if(resp.houveSinal==="SIM"&&!resp.destino){ erro.textContent=DIST_ERROS.DISTRATO_DESTINO_FALTA; return; }
+  if(!tipo){ erro.textContent="Escolha por que o distrato."; return; }
+  if(motivo.length<5){ erro.textContent=DIST_ERROS.DISTRATO_MOTIVO_FALTA; return; }
+  if(!navigator.onLine){ erro.textContent="Sem internet. O distrato precisa ser feito online."; return; }
+  erro.textContent=""; btn.disabled=true; btn.innerHTML='<span class="load"></span>';
+  let r; try{ r=await distApi("direto",Object.assign({ pageId:String(pageId).replace(/-/g,""), motivo:motivo, motivoTipo:tipo }, resp)); }catch(e){ r={ok:false,erro:"REDE"}; }
+  const volta=()=>{ btn.disabled=false; btn.textContent="Confirmar distrato"; };
+  if(!r||!r.ok){ volta(); erro.textContent=DIST_ERROS_NOVO[(r&&r.erro)||""]||DIST_ERROS[(r&&r.erro)||""]||("Não foi possível: "+erroTexto((r&&r.erro)||"REDE")); return; }
+  if(r.limpa) return distFim(pageId, motivo, r);
+  const id=r.distrato&&r.distrato.id, marca=r.marca, inicio=Date.now();
+  out.innerHTML='<span class="load"></span> Acertando o Mais Controle (leva 1 a 3 minutos)…';
+  const olhar=async()=>{
+    if(DIST_PAGE!==pageId) return;
+    let e; try{ e=await distApi("diretoEstado",{ id:id, marca:marca }); }catch(x){ e=null; }
+    if(e&&e.ok&&e.limpa){ out.textContent=""; volta(); return distFim(pageId, motivo, Object.assign({ distrato:{ id:id } }, e)); }
+    if(e&&!e.ok){ out.textContent=e.texto||""; volta();
+      erro.textContent=e.erro==="MC_PAROU"?"O Mais Controle não foi acertado (leia acima). A venda não foi limpa; o distrato está na área Distratos.":(DIST_ERROS_NOVO[e.erro]||("Não foi possível: "+erroTexto(e.erro))); return; }
+    if(Date.now()-inicio>6*60*1000){ volta(); out.textContent=""; erro.textContent="O robô do Mais Controle não respondeu em 6 minutos. O distrato está na área Distratos: abra-o lá e use “Limpar a venda” quando o Mais Controle estiver acertado."; return; }
+    DIST_POLL=setTimeout(olhar,8000);
+  };
+  DIST_POLL=setTimeout(olhar,10000);
+}
 async function confirmarDistrato(pageId){
+  if(DIST_NOVO) return confirmarDistratoNovo(pageId);
   const erro=document.getElementById("dist-erro");
   const btn=document.getElementById("dist-ok");
   const senha=document.getElementById("dist-senha").value;
