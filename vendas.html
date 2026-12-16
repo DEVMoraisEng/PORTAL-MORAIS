@@ -1250,8 +1250,8 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
         <button class="tab" data-t="esteira" onclick="abaSetor('esteira')">Esteira de Vendas</button>
         <button class="tab" data-t="alertas" onclick="abaSetor('alertas')">Alertas</button>
         <button class="tab" data-t="atrasados" onclick="abaSetor('atrasados')">Situação do Processo</button>
-        <button class="tab" data-t="planilha" onclick="abaSetor('planilha')">Planilha Casas de Rua</button>
-        <button class="tab" data-t="condominio" onclick="abaSetor('condominio')">Planilha Casas Condomínio</button>
+        <button class="tab" data-t="planilha" onclick="abaSetor('planilha')">Casas de Rua</button>
+        <button class="tab" data-t="condominio" onclick="abaSetor('condominio')">Casas Condomínio</button>
         <button class="tab" data-t="modelo" onclick="abaSetor('modelo')">Casas Modelo</button>
         <button class="tab" data-t="semtipo" onclick="abaSetor('semtipo')">Casas Liberadas sem Tipo</button>
         <button class="tab" data-t="estoque" onclick="abaSetor('estoque')">Estoque de Casas</button>
@@ -1965,7 +1965,7 @@ async function abrirCondNaCelula(id, col){
   abrirSetor(setor); abaSetor("condominio");
   for(let i=0;i<120 && !(COND&&COND.linhas);i++) await new Promise(r=>setTimeout(r,500));
   const tr=document.querySelector('#cd-wrap tr[data-id="'+CSS.escape(id)+'"]');
-  if(!tr){ alert("Não achei esta unidade na Planilha Casas Condomínio."); return; }
+  if(!tr){ alert("Não achei esta unidade na aba Casas Condomínio."); return; }
   const td=[...tr.querySelectorAll("td[data-col]")].find(x=>cdNorm(x.dataset.col)===cdNorm(col||"Email"));
   tr.scrollIntoView({block:"center",inline:"nearest"});
   if(td){ td.scrollIntoView({block:"center",inline:"center"}); condEditar(td); }
