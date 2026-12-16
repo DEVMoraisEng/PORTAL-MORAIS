@@ -546,6 +546,10 @@ html[data-tema="escuro"] .orc-tab tr.ft td{background:#2b2414}
 /* 17/11: Enviar ao Mais Controle — botão em destaque, faixa do envio travado e as janelas de confirmar/desbloquear */
 .bt.envmc{background:var(--verde-btn);color:#0c3f22;font-weight:800;box-shadow:0 3px 10px rgba(76,217,100,.35)}
 .bt.envmc:hover:not(:disabled){filter:brightness(1.05)}
+.bt.ligmc{background:var(--azul);color:#fff;font-weight:800;border-color:var(--azul)}
+.bt.ligmc:hover:not(:disabled){filter:brightness(1.1)}
+.bt.ligmc:disabled{background:var(--bg3);color:var(--text4);border-color:var(--border2);cursor:not-allowed}
+.om-ul{margin:0;padding-left:20px;font-size:13px;line-height:1.5}
 .bt.envmc:disabled{background:var(--bg3);color:var(--text4);box-shadow:none;cursor:not-allowed}
 .orc-envio{border:2px solid var(--azul);background:rgba(41,87,120,.07);border-radius:12px;padding:10px 14px;margin:0 0 12px;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
 .orc-envio.ok{border-color:var(--verde);background:rgba(42,157,92,.08)}
@@ -988,7 +992,7 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
 <script src="app.js?v=54"></script>
 <script src="rf-rotas.js?v=11"></script>
 <script src="atv-contadores.js?v=1"></script>
-<script src="js/obra-orcamento.js?v=33"></script>
+<script src="js/obra-orcamento.js?v=34"></script>
 <script src="js/obra-obs-projeto.js?v=3"></script>
 <script>
 /* ---------- tema ---------- */

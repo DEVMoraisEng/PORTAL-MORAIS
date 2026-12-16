@@ -1396,14 +1396,20 @@
         ${pendenciasMC(s, item)}
         ${mudou ? `<div class="oe-m rd">A planilha mudou depois do envio (agora versão ${escH(s.versao)}). O Mais Controle recebe a versão ${escH(e.versao)}; para mandar a nova é preciso desbloquear.</div>` : ""}
         <div class="oe-b"><button class="bt ghost" onclick="OrcObra.envioAtualizar()">↻ Atualizar situação</button>
-          <button class="bt ghost" onclick="OrcObra.desbloquear(${q})">🔓 Desbloquear (senha: ${escH(nomeP)})</button></div>
+          <button class="bt ghost" onclick="OrcObra.desbloquear(${q})">🔓 Desbloquear (senha: ${escH(nomeP)})</button>
+          ${item === "orcamento" && ["NA FILA", "TRABALHANDO"].indexOf(e.situacao) < 0 ? `<button class="bt ligmc" ${s.podeSalvar === false || s.salvando ? "disabled" : ""} title="Liga esta planilha ao orçamento que já está no Mais Controle, sem apagar nada. Como o envio está travado, pede a senha de ${escH(nomeP)}" onclick="OrcObra.ligarMC()">🔗 Ligar ao orçamento do MC</button>` : ""}</div>
       </div>`;
     }
     const pode = s.podeSalvar !== false && s.salvoEm && !s.sujo && !s.salvando;
     const tit = s.podeSalvar === false ? "Sem permissão para enviar" : !s.salvoEm ? "Salve a planilha antes de enviar" : s.sujo ? "Há alterações não salvas — salve antes de enviar" : "Envia esta versão salva ao Mais Controle";
     const ult = e && (normEnvio(s.envio).historico || []).filter(x => x.acao === "desbloqueio" && x.item === item).slice(-1)[0];
-    return `<div class="orc-envio pronto"><span>📤 Enviar <b>${escH(rot)}</b> ao Mais Controle${e ? ` <small class="mu">· desbloqueado${ult ? " por " + escH(ult.por || "") + " com a senha de " + escH(ult.autorizou || "") : ""}; último envio em ${escH(new Date(e.pedido_em).toLocaleString("pt-BR"))} (versão ${escH(e.versao)})</small>` : ""}${!pode ? ` <small class="mu">· ${escH(tit)}</small>` : ""}</span>
-      <button class="bt envmc" ${pode ? "" : "disabled"} title="${escH(tit)}" onclick="OrcObra.enviarMC(${q})">📤 Enviar ${item === "orcamento" ? "orçamento" : "contrato " + escH(item.slice(3))}</button></div>`;
+    /* 16/12/26 (equipe: "não achamos o botão para ligar o portal ao MC nas obras em que o orçamento não foi feito pelo
+       portal"): a ligação era a 3ª opção dentro do Enviar, que só libera com a planilha salva. Agora tem botão próprio,
+       sempre à vista; ele salva a planilha sozinho antes de pedir a ligação ao robô. */
+    const podeLig = s.podeSalvar !== false && !s.salvando && !s.carregando;
+    const btLigar = item !== "orcamento" ? "" : `<button class="bt ligmc" ${podeLig ? "" : "disabled"} title="${escH(podeLig ? "O orçamento desta obra já foi feito direto no Mais Controle? Liga os dois sem apagar nada" : s.podeSalvar === false ? "Sem permissão para ligar" : "Espere terminar de salvar")}" onclick="OrcObra.ligarMC()">🔗 Ligar ao orçamento do MC</button>`;
+    return `<div class="orc-envio pronto"><span>📤 Enviar <b>${escH(rot)}</b> ao Mais Controle${e ? ` <small class="mu">· desbloqueado${ult ? " por " + escH(ult.por || "") + " com a senha de " + escH(ult.autorizou || "") : ""}; último envio em ${escH(new Date(e.pedido_em).toLocaleString("pt-BR"))} (versão ${escH(e.versao)})</small>` : ""}${!pode ? ` <small class="mu">· ${escH(tit)}</small>` : ""}${item === "orcamento" ? `<br><small class="mu">Orçamento já feito direto no Mais Controle? Use <b>🔗 Ligar ao orçamento do MC</b>.</small>` : ""}</span>
+      <span class="oe-b">${btLigar}<button class="bt envmc" ${pode ? "" : "disabled"} title="${escH(tit)}" onclick="OrcObra.enviarMC(${q})">📤 Enviar ${item === "orcamento" ? "orçamento" : "contrato " + escH(item.slice(3))}</button></span></div>`;
   }
   function janela(htmlInt) {
     fecharJanela();
@@ -1459,8 +1465,39 @@
     g.toast && g.toast(r && r.ok ? "Enviado para a fila do robô ✓ — o envio ficou travado" : "Não enviou: " + (ERR_ENVIO[r && r.erro] || (r && r.erro) || "erro"));
     g.OrcObra.repintar();
   }
-  function pedirDesbloqueio(o, item) {
+  /* 16/12/26: "🔗 Ligar ao orçamento do MC" — o mesmo modo "ligar" do envio, sem precisar achar a opção nem salvar antes.
+     Envio travado (ex.: prévia antiga) continua pedindo a senha de quem desbloqueia. */
+  function pedirLigar(o) {
     const s = ST[sT(o.id)]; if (!s) return;
+    if (travado(s, "orcamento")) { pedirDesbloqueio(o, "orcamento", true); return; }
+    const salvaAntes = !s.salvoEm || s.sujo;
+    janela(`<h3>🔗 Ligar ao orçamento do Mais Controle</h3>
+      <div class="om-l"><span>Obra</span><b>${escH(o.titulo || "")}</b></div>
+      <p>Para obra com o orçamento já feito direto no MC. O robô acha o orçamento pelo endereço, <b>não apaga nada</b> e relaciona os itens pelo código:</p>
+      <ul class="om-ul"><li>está nos dois: vale a <b>quantidade do MC</b>;</li><li>só no MC: <b>entra aqui</b>;</li><li>só aqui: fica, destacado (<b>⚠ só no portal</b>);</li><li>orçamento do MC <b>vazio</b>: esta planilha é importada nele.</li></ul>
+      <p class="mu">Depois disso, portal e MC ficam sincronizados nos dois sentidos, e a planilha trava: para editar aqui é preciso a senha de ${escH(quemDesbloqueia(s))}.${salvaAntes ? " A planilha vai ser salva antes de ligar." : ""}</p>
+      <div class="om-er" id="om-er"></div>
+      <div class="om-b"><button class="bt ghost" onclick="OrcObra.fecharJanela()">Cancelar</button><button class="bt envmc" id="om-ok" onclick="OrcObra.ligarConfirmado()">🔗 Ligar</button></div>`);
+  }
+  async function ligarConfirmado(o) {
+    const s = ST[sT(o.id)]; if (!s || s.salvando) return;
+    const b = document.getElementById("om-ok"), er = t => { const e = document.getElementById("om-er"); if (e) e.textContent = t; if (b) { b.disabled = false; b.textContent = "🔗 Ligar"; } };
+    if (b) { b.disabled = true; b.textContent = "Ligando…"; }
+    if (!s.salvoEm || s.sujo) {
+      await salvar(o, "Planilha salva ✓ — ligando ao Mais Controle…");
+      if (!s.salvoEm || s.sujo) { er("Não liguei: a planilha não foi salva. Tente de novo."); return; }
+    }
+    let r; try { r = await g.chamar({ action: "orcEnviarMC", obra_id: o.id, versao: s.versao, item: "orcamento", modo: "ligar" }, 60000); } catch (e) { r = { ok: false, erro: "sem conexão" }; }
+    if (r && (r.ok || r.erro === "JA_ENVIADO" || r.erro === "JA_SINCRONIZADO") && r.envio) s.envio = r.envio;
+    if (!(r && r.ok)) { er("Não liguei: " + (ERR_ENVIO[r && r.erro] || (r && r.erro) || "erro")); g.OrcObra.repintar(); return; }
+    fecharJanela();
+    g.toast && g.toast("Pedido na fila ✓ — o robô liga em até 2 min (até 15 com o MC ocupado). Use ↻ Atualizar situação");
+    g.OrcObra.repintar();
+  }
+  let LIGAR_DEPOIS = "";      /* obra que pediu a ligação com o envio travado: desbloqueou, abre a janela de ligar */
+  function pedirDesbloqueio(o, item, ligar) {
+    const s = ST[sT(o.id)]; if (!s) return;
+    LIGAR_DEPOIS = ligar ? sT(o.id) : "";
     const nome = quemDesbloqueia(s), varios = / ou /.test(nome);
     janela(`<h3>🔓 ${item === "orcamento" && syncOn(s) ? "Liberar a planilha para editar" : "Desbloquear o envio " + escH(rotuloItem(s, item).replace(/^o /, "do "))}</h3>
       <p>Quem desbloqueia: <b>${escH(nome)}</b>. ${varios ? "Peça para um deles digitar a própria senha do portal." : "Peça para digitar a senha do portal."}</p>
@@ -1476,7 +1513,8 @@
     if (b) { b.disabled = true; b.textContent = "Conferindo…"; }
     let r; try { r = await g.chamar({ action: "orcEnvioDesbloquear", obra_id: o.id, senha: senha, item: item }, 60000); } catch (e) { r = { ok: false, erro: "sem conexão" }; }
     if (i) i.value = "";
-    if (r && r.ok) { s.envio = r.envio; fecharJanela(); g.toast && g.toast(item === "orcamento" && syncOn(s) ? "Planilha liberada para editar ✓ — ao salvar, o robô leva ao MC" : "Envio desbloqueado ✓"); g.OrcObra.repintar(); return; }
+    if (r && r.ok) { s.envio = r.envio; fecharJanela(); g.toast && g.toast(item === "orcamento" && syncOn(s) ? "Planilha liberada para editar ✓ — ao salvar, o robô leva ao MC" : "Envio desbloqueado ✓"); g.OrcObra.repintar();
+      if (LIGAR_DEPOIS === sT(o.id) && item === "orcamento") { LIGAR_DEPOIS = ""; pedirLigar(o); } return; }
     if (b) { b.disabled = false; b.textContent = "Desbloquear"; }
     if (er) er.textContent = (ERR_ENVIO[r && r.erro] || (r && r.erro) || "erro") + (r && r.restantes != null ? " Restam " + r.restantes + " tentativa(s)." : "") + (r && r.nomes && r.nomes.length ? " (" + r.nomes.join(", ") + ")" : "");
   }
@@ -1491,7 +1529,12 @@
   async function envioAtualizar(o) {
     const s = ST[sT(o.id)]; if (!s) return;
     let p = null; try { p = await g.chamar({ action: "orcPreviaLer", obra_id: o.id }, 30000, true); } catch (e) {}
-    if (p && p.ok && p.previa) { s.envio = p.previa.envio || null; if (p.desbloqueio) s.desbloqueio = p.desbloqueio; g.OrcObra.repintar(); }
+    /* 16/12/26: ao ligar, o robô troca a planilha (quantidades e itens do MC): só trocar a situação deixava a tela com a
+       planilha velha. Versão nova no servidor e nada por salvar aqui (ou acabou de ligar) → lê a planilha de novo. */
+    if (p && p.ok && p.previa) {
+      const ligou = !syncOn(s) && !!((normEnvio(p.previa.envio).sync) || {}).ligado;
+      if (Number(p.previa.versao) !== Number(s.versao) && (ligou || !s.sujo)) { delete ST[sT(o.id)]; await abrir(o, g.ctxOrcamento ? g.ctxOrcamento(o) : {}); return; }
+      s.envio = p.previa.envio || null; if (p.desbloqueio) s.desbloqueio = p.desbloqueio; g.OrcObra.repintar(); }
     else g.toast && g.toast("Não consegui ler a situação agora");
   }
 
@@ -1820,6 +1863,8 @@
     resumo: o => { const s = ST[sT(o.id)]; return s && s.linhas.length ? { total: total(s), linhas: s.linhas.length, avisos: avisos(s).length, salvo: !!s.salvoEm, sujo: !!s.sujo } : null; },
     totalContrato: totalContrato,
     salvar: () => { const a = atual(); return a.o ? salvar(a.o) : null; },
+    ligarMC: () => { const a = atual(); if (a.o) pedirLigar(a.o); },
+    ligarConfirmado: () => { const a = atual(); if (a.o) ligarConfirmado(a.o); },
     enviarMC: item => { const a = atual(); if (a.o) confirmarEnvio(a.o, item || "orcamento"); },
     enviarConfirmado: item => { const a = atual(); if (a.o) enviarConfirmado(a.o, item || "orcamento"); },
     desbloquear: item => { const a = atual(); if (a.o) pedirDesbloqueio(a.o, item || "orcamento"); },
