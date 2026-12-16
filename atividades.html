@@ -1913,6 +1913,7 @@ async function abrirOutra(id){
   const ext=EXTRA_OUT.find(i=>i.id===id);
   if(ext){ location.href=ext.link; return; }          // 16/11: Pós Obra e RAS abrem na própria página
   id=String(id||"").replace(/-/g,"");
+  const est=(OUT.itens||[]).find(i=>i.id===id&&i.direto); if(est){ location.href=est.link; return; }   // 16/12: esteira da venda abre na própria venda
   const x=(OUT.itens||[]).find(i=>i.id===id)||{id,titulo:"Atividade",origem:""};
   OUTRA={id,origem:x.origem,titulo:x.titulo,campos:[],carregando:true,x};
   pintarOutra();

@@ -13,7 +13,7 @@
     ["placa", "Placa", "txt", null, "v"], ["renavam", "Renavam", "num", null, "v"], ["chassi", "Chassi", "txt", null, "v"],
     ["anoModelo", "Ano/modelo", "txt", "2020/2021", "v"], ["marcaModelo", "Marca/modelo", "txt", null, "v"],
     ["licenciamento", "Último licenciamento (ano)", "num", "2026", "v"], ["proprietario", "Nome de quem está o carro", "txt", null, "v"],
-    ["valorVeiculo", "Valor combinado pelo veículo (opcional)", "rs", null, "v"],
+    ["valorVeiculo", "Valor combinado pelo veículo (opcional)", "rs", null, "v"], ["julio", "A permuta precisa do ok do Júlio", "conf", null, "v"],
     ["sinalValor", "Sinal: valor", "rs", null, "s"], ["sinalData", "Sinal: data", "data", null, "s"],
     ["taxaValor", "Taxa de vistoria: valor", "rs"], ["taxaData", "Taxa de vistoria: data", "data"]];
   var CLIENTE = [
@@ -44,6 +44,7 @@
     var id = "es-" + parte + "-" + d[0], dis = travado ? " disabled" : "", k = ' data-parte="' + parte + '" data-k="' + d[0] + '"';
     if (d[2] === "op") return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><span class="es-rot" id="' + id + '">' + esc(d[1]) + '</span><div class="es-op" role="group" aria-labelledby="' + id + '">' +
       d[3].map(function (o) { return '<button type="button"' + k + ' data-v="' + esc(o[0]) + '" aria-pressed="false"' + dis + ">" + esc(o[1]) + "</button>"; }).join("") + '</div><span class="es-erro" role="alert"></span></div>';
+    if (d[2] === "conf") return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><span class="es-rot" id="' + id + '">' + esc(d[1]) + '</span><div class="es-op uma" role="group" aria-labelledby="' + id + '"><button type="button"' + k + ' data-v="SIM" data-solta="1" aria-pressed="false"' + dis + '>Confirmei com o Júlio</button></div><span class="es-quem"></span><span class="es-erro" role="alert"></span></div>';
     var at = { txt: 'type="text" autocapitalize="characters"', num: 'type="text" inputmode="numeric"', rs: 'type="text" inputmode="decimal" placeholder="0,00"', data: 'type="date"', tel: 'type="tel" inputmode="tel" placeholder="(62) 90000-0000"', mail: 'type="email" inputmode="email" autocapitalize="none" placeholder="nome@gmail.com"' }[d[2]];
     return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><label for="' + id + '">' + esc(d[1]) + '</label><input id="' + id + '" ' + at + (typeof d[3] === "string" ? ' placeholder="Ex.: ' + esc(d[3]) + '"' : "") + k + ' autocomplete="off" maxlength="140"' + dis + '><span class="es-erro" role="alert"></span></div>';
   }
@@ -65,9 +66,11 @@
     });
   }
 
+  var quando = function (iso) { return iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""; };
+  function quemConferiu(d) { return (d.conferidos || []).map(function (c) { return '<div class="r">' + esc(c.rotulo) + (c.corrigido ? " corrigido" : " conferido") + " por " + esc(c.por) + " em " + esc(quando(c.em)) + "</div>"; }).join(""); }
   /* op = { estado, interno, chamar(acao, corpo) -> Promise(resposta), aoMudar(estado), verArquivo(espaco, n) } */
   function montar(raizEl, op) {
-    var e = op.estado, lendo = {}, aviso = {}, fechado = e.situacao !== "ABERTO";
+    var e = op.estado, lendo = {}, aviso = {}, digitando = {}, erroDuv = {}, fechado = e.situacao !== "ABERTO";
     raizEl.innerHTML = '<div class="es-f"><section class="es-bloco es-falta" aria-live="polite"></section>' +
       (op.interno ? '<section class="es-bloco"><h3>Parte do Hudson</h3><p class="es-sub">O corretor não vê estes campos.</p>' + grade("hudson", HUDSON, fechado) + '<div class="es-obs" data-se="v"></div></section>' : "") +
       '<section class="es-bloco"><h3>Cliente</h3><p class="es-sub">Pode preencher aos poucos: tudo fica salvo.</p>' + grade("corretor", CLIENTE, fechado) + '<div class="es-docs"></div></section>' +
@@ -89,21 +92,43 @@
           var v = (e[g[0]] || {})[d[0]], i = cx.querySelector("input");
           if (i) { if (document.activeElement !== i && !cx.classList.contains("ruim")) i.value = v == null ? "" : d[2] === "rs" ? brl(v) : v; i.disabled = fechado; }
           else cx.querySelectorAll("button").forEach(function (b) { var on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.disabled = fechado; });
+          var qm = cx.querySelector(".es-quem"); if (qm) { qm.textContent = v ? "Por " + (e.hudson.julioPor || "") + " em " + quando(e.hudson.julioEm) : ""; cx.querySelector("button").textContent = v ? "✓ Confirmado com o Júlio" : "Confirmei com o Júlio"; }
         });
       });
       var ob = raizEl.querySelector(".es-obs"); if (ob) { ob.textContent = "Observação que vai no contrato: " + (e.obsVeiculo || ""); ob.style.display = mostra("v", e) ? "" : "none"; }
+      var foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.duv : "";
       raizEl.querySelector(".es-docs").innerHTML = (e.docs || []).map(function (d) {
-        var rec = aviso[d.espaco] || (d.recusa && d.recusa.motivo), cls = d.ok ? "ok" : rec ? "ruim" : "";
-        return '<div class="es-doc ' + cls + '"><span class="ic" aria-hidden="true">' + (d.ok ? "✓" : rec ? "!" : "") + '</span><div style="min-width:0"><div class="n">' + esc(d.rotulo) + "</div>" +
-          (d.ok ? '<div class="r">' + esc(d.resumo) + "</div>" : "") + (d.avisos || []).map(function (a) { return '<div class="a">' + esc(a) + "</div>"; }).join("") +
+        var rec = aviso[d.espaco] || (d.recusa && d.recusa.motivo), dv = (d.duvidas || []).length > 0, cls = dv ? "duv" : d.ok ? "ok" : rec ? "ruim" : "";
+        return '<div class="es-doc ' + cls + '"><span class="ic" aria-hidden="true">' + (dv ? "?" : d.ok ? "✓" : rec ? "!" : "") + '</span><div style="min-width:0"><div class="n">' + esc(d.rotulo) + "</div>" +
+          (d.ok ? '<div class="r">' + esc(d.resumo) + "</div>" : "") + (d.avisos || []).map(function (a) { return '<div class="a">' + esc(a) + "</div>"; }).join("") + quemConferiu(d) + (d.duvidas || []).map(function (x) { return duvida(d.espaco, x); }).join("") +
           (rec ? '<div class="m">' + (d.ok ? "O último envio foi recusado: " : "Recusado: ") + esc(rec) + "</div>" : "") + (!d.pedido ? '<div class="r">Não é mais pedido nesta venda.</div>' : "") + "</div>" +
           '<div class="b">' + (lendo[d.espaco] ? '<span class="es-lendo">' + esc(lendo[d.espaco]) + "</span>" :
             (d.ok && op.verArquivo ? d.arquivos.map(function (a, n) { return '<button type="button" class="es-bt az" data-ver="' + d.espaco + '" data-n="' + n + '">Ver' + (d.arquivos.length > 1 ? " " + (n + 1) : "") + "</button>"; }).join("") : "") +
             (fechado ? "" : '<button type="button" class="es-bt ' + (d.ok ? "claro" : "") + '" data-env="' + d.espaco + '">' + (d.ok ? "Trocar" : "Enviar") + "</button>" +
               (d.ok && !d.pedido ? '<button type="button" class="es-bt claro" data-tirar="' + d.espaco + '">Tirar</button>' : ""))) + "</div></div>";
       }).join("");
+      if (foco) { var fi = raizEl.querySelector('input[data-duv="' + foco + '"]'); if (fi) { fi.focus(); fi.setSelectionRange(fi.value.length, fi.value.length); } }
       if (erros) Object.keys(erros).forEach(function (p) { Object.keys(erros[p]).forEach(function (k) { marcar(p, k, erros[p][k]); }); });
     }
+    // campo que a IA leu com dúvida: mostra o que ela leu; confirma como está ou corrige ali mesmo
+    function duvida(espaco, x) {
+      var id = espaco + "." + x.campo, v = digitando[id] == null ? x.valor : digitando[id];
+      return '<div class="es-duv"><b>A IA leu com dúvida: ' + esc(x.rotulo) + "</b>" + (x.motivo ? "<span>" + esc(x.motivo) + "</span>" : "") +
+        (fechado ? "<span>" + esc(x.valor) + "</span>" : '<div class="es-link"><input type="text" data-duv="' + id + '" aria-label="' + esc(x.rotulo) + '" autocomplete="off" maxlength="300" value="' + esc(v) + '"><button type="button" class="es-bt" data-conf="' + id + '">' + (v.trim() === x.valor ? "Está certo" : "Salvar correção") + "</button></div>" +
+          '<span class="es-erro" role="alert">' + esc(erroDuv[id] || "") + "</span>") + "</div>";
+    }
+    function conferir(b) {
+      var id = b.dataset.conf, p = id.split("."), i = raizEl.querySelector('input[data-duv="' + id + '"]'); b.disabled = true;
+      op.chamar("conferir", { espaco: p[0], campo: p[1], valor: i.value.trim() }).then(function (r) {
+        if (!r || !r.ok || r.erroConferir) { erroDuv[id] = r && r.erroConferir ? r.erroConferir.motivo : erroTxt(r && r.erro); digitando[id] = i.value; pintar(); return; }
+        delete erroDuv[id]; delete digitando[id]; receber(r);
+      });
+    }
+    raizEl.oninput = function (ev) {
+      var id = ev.target.dataset.duv; if (!id) return; digitando[id] = ev.target.value;
+      var p = id.split("."), d = (e.docs || []).find(function (x) { return x.espaco === p[0]; }), x = d && d.duvidas.find(function (y) { return y.campo === p[1]; });
+      raizEl.querySelector('[data-conf="' + id + '"]').textContent = x && ev.target.value.trim() === x.valor ? "Está certo" : "Salvar correção";
+    };
     function marcar(p, k, txt) { var cx = raizEl.querySelector('[data-caixa="' + p + "." + k + '"]'); if (!cx) return; cx.classList.toggle("ruim", !!txt); cx.querySelector(".es-erro").textContent = txt || ""; }
     function receber(r, erros) { e = r; if (op.aoMudar) op.aoMudar(e); pintar(erros); }
     var fila = Promise.resolve();
@@ -142,7 +167,8 @@
     }
     raizEl.onclick = function (ev) {
       var b = ev.target.closest("button"); if (!b || b.disabled) return;
-      if (b.dataset.k) { if (!b.classList.contains("on")) salvar(b.dataset.parte, b.dataset.k, b.dataset.v); return; }
+      if (b.dataset.conf) { conferir(b); return; }
+      if (b.dataset.k) { var lig = b.classList.contains("on"); if (!lig || b.dataset.solta) salvar(b.dataset.parte, b.dataset.k, lig ? null : b.dataset.v); return; }
       if (b.dataset.env) { espacoDaVez = b.dataset.env; arq.value = ""; arq.click(); return; }
       if (b.dataset.ver) { op.verArquivo(b.dataset.ver, Number(b.dataset.n)); return; }
       if (b.dataset.tirar) { b.disabled = true; op.chamar("remover", { espaco: b.dataset.tirar }).then(function (r) { if (r && r.ok) receber(r); else { aviso[b.dataset.tirar] = erroTxt(r && r.erro); pintar(); } }); }
@@ -155,5 +181,5 @@
     pintar();
     return { atualizar: function (x) { e = x; pintar(); }, estado: function () { return e; }, esperar: function () { return fila; } };
   }
-  raiz.EsteiraForm = { montar: montar, erroTxt: erroTxt, esc: esc, brl: brl };
+  raiz.EsteiraForm = { montar: montar, quemConferiu: quemConferiu, erroTxt: erroTxt, esc: esc, brl: brl };
 })(window);

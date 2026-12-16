@@ -18,6 +18,9 @@
 .es-op button.on{background:var(--azul);border-color:var(--azul);color:#fff}
 .es-op button:disabled{opacity:.6;cursor:default}
 .es-obs{margin-top:12px;background:#FFF7ED;border:1px solid #FED7AA;color:#8a4210;border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.5}
+.es-op.uma{grid-template-columns:1fr}.es-quem{font-size:12.5px;color:var(--text3)}
+.es-duv{margin-top:8px;border:1px solid #FED7AA;background:#FFF7ED;color:#8a4210;border-radius:8px;padding:9px 10px;font-size:13px;display:flex;flex-direction:column;gap:5px}
+.es-duv .es-link{margin:2px 0 0}.es-doc.duv{grid-template-columns:30px minmax(0,1fr);align-items:start;border-color:#FED7AA}.es-doc.duv .ic{background:#B45309;color:#fff}.es-doc.duv .b{grid-column:2;justify-content:flex-start}
 .es-docs{display:flex;flex-direction:column;gap:10px;margin-top:14px}
 .es-doc{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:center;border:1px solid var(--border2);border-radius:10px;padding:11px 12px;background:var(--bg2);min-width:0}
 .es-doc .ic{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:800;background:var(--bg3);color:var(--text3)}
@@ -125,6 +128,7 @@ html[data-tema="escuro"] .es-obs{background:#3a2a17;border-color:#6d4a1c;color:#
 html[data-tema="escuro"] .es-bloco>h3,html[data-tema="escuro"] .es-col>header .t,html[data-tema="escuro"] .es-tag,html[data-tema="escuro"] .es-bt.claro{color:var(--text)}
 html[data-tema="escuro"] .es-vendida,html[data-tema="escuro"] .es-tag.ok,html[data-tema="escuro"] .es-passos .ok{color:#8ce0a5}
 html[data-tema="escuro"] .es-c .es-erro,html[data-tema="escuro"] .es-doc .m{color:#ff9d92}
+html[data-tema="escuro"] .es-duv{background:#3a2a14;border-color:#6b4a1c;color:#f3c27c}
 html[data-tema="escuro"] .es-doc .a{color:#f3c27c}
 html[data-tema="escuro"] .es-btcasa.and,html[data-tema="escuro"] .es-tag.am{background:#4a3314;color:#ffd9a8}
 html[data-tema="escuro"] .es-cart .e{color:var(--text)}html[data-tema="escuro"] .es-cart .dt b.atr{color:#ff9d92}html[data-tema="escuro"] .es-cart .dt b.am{color:#f3c27c}

@@ -91,3 +91,13 @@ def test_sirene_na_entrada_so_para_o_hudson():
     for tela in ("index.html", "vendas.html"):
         html = (RAIZ / tela).read_text(encoding="utf-8")
         assert 'id="es-entrada"' in html and "venda/esteira-alerta.js" in html and "venda/esteira.css" in html
+
+
+def test_atividades_da_esteira_16_12():
+    """16/12/2026: gerar o contrato aparece na Secretaria e fecha sozinha; na página Atividades o clique abre a venda."""
+    from pathlib import Path
+    raiz = Path(__file__).resolve().parent.parent
+    v, a, e = ((raiz / n).read_text(encoding="utf-8") for n in ("vendas.html", "atividades.html", "venda/esteira.js"))
+    assert "Esteira.atividades(nome)" in v and "if(a.esteira){" in v
+    assert "i.direto" in a
+    assert "if (p) id = p.pageId" in e            # o link da atividade vem sem hífens
