@@ -138,8 +138,13 @@ const ST = { D:null, busca:"", filtro:"", aba:"inv" };
    Nenhum nome de cliente fica neste arquivo (repositório público). */
 const MARCA = "#investidor";
 const temMarca = l => val(l,"OBSERVAÇÕES").toLowerCase().includes(MARCA);
-const NA_ABA = { inv: l => l.obras.length>0 || temMarca(l), outros: l => !NA_ABA.inv(l) };
-const ABAS = [["inv","Investidores"],["outros","Outros cadastros"]];
+/* 16/12/26 (pedido do dono): na aba Investidores só quem tem obra ATIVA (em andamento, não começou ou pronta com casa à
+   venda). Quem só tem obra já toda vendida vai para "Sem obra ativa" (oculto, nada apagado). Antes do obras.json chegar,
+   vale o "ativo" do servidor (invLista: obra fora de Finalizado/Cancelado ou com venda não armazenada). */
+const temObra = l => ST.obras ? obrasDe(l.nome).minhas.length>0 : l.obras.length>0;
+const temAtiva = l => ST.obras ? obrasDe(l.nome).minhas.some(o=>situacao(o).g!=="vendida") : (l.ativo!==undefined ? l.ativo : l.obras.length>0);
+const NA_ABA = { inv: l => temAtiva(l) || temMarca(l), enc: l => !NA_ABA.inv(l) && temObra(l), outros: l => !NA_ABA.inv(l) && !NA_ABA.enc(l) };
+const ABAS = [["inv","Investidores"],["enc","Sem obra ativa"],["outros","Outros cadastros"]];
 const GRUPOS = { dados:"Dados do investidor", conjuge:"Cônjuge (se for casado)", representante:"Representante (empresa)", conta:"Conta para receber", obs:"Observações" };
 const DICAS = {
   conjuge:"Preencha quando o investidor for casado: o contrato sai com os dados do cônjuge e ele assina junto na Clicksign. CPF e regime de bens são obrigatórios; o e-mail é o que vai para a assinatura.",
