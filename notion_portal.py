@@ -298,6 +298,19 @@ class Portal:
             self._base_da_pagina[_limpo(p["id"])] = _limpo(b)
         return out
 
+    def ler_pagina(self, base, pid):
+        """16/12 (PORTAL-API 0180): só a página pedida (?pagina=), sem baixar a base inteira. Um Worker antigo ignora o
+        ?pagina= e devolve a base toda: a página é procurada na lista do mesmo jeito."""
+        pid = _limpo(pid)
+        r = self._pedir("GET", _limpo(base) + "?pagina=" + pid)
+        if not isinstance(r.get("paginas"), list) or not isinstance(r.get("esquema"), dict):
+            raise ErroPortal("resposta do portal em formato inesperado")
+        b = r.get("base") or _limpo(base)
+        for p in r["paginas"]:
+            if _limpo(p.get("id")) == pid:
+                return como_notion(p, r["esquema"], b)
+        return None
+
     def base_da_pagina(self, pid):
         pid = _limpo(pid)
         if pid not in self._base_da_pagina:
@@ -339,7 +352,7 @@ class Portal:
             if not base or not self.liberada(base):
                 return None
             if metodo == "GET":
-                pg = next((p for p in self.ler(base) if _limpo(p["id"]) == pid), None)
+                pg = self.ler_pagina(base, pid)
                 if pg is None:
                     raise ErroPortal("página não está no portal")
                 if any(f.get("type") == "file" for pr in pg["properties"].values() if pr.get("type") == "files"

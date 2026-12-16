@@ -155,3 +155,11 @@ def test_fonte_banco_por_robo(tmp_path, monkeypatch):
     env = {}
     RF.aplicar_fonte(env, "fila")
     assert env == {}
+
+
+def test_ler_pagina_pede_so_uma(portal):
+    """16/12 (PORTAL-API 0180): GET /pages/<id> pede ?pagina=<id>, sem baixar a base inteira."""
+    p, w = portal
+    assert p.atender("GET", f"/pages/{P1}")["properties"]["N"]["number"] == 2
+    gets = [u for (m, u, _, _) in w.pedidos if m == "GET" and not u.split("/api/servico/base/")[1].startswith("pagina/")]
+    assert gets == [NP.URL + B + "?pagina=" + P1]
