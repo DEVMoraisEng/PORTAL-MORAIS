@@ -8,7 +8,7 @@
 <script>(function(){try{var t=localStorage.getItem("morais_tema");
   if(t!=="claro"&&t!=="escuro") t="claro";
   document.documentElement.dataset.tema=t;}catch(e){}})();</script>
-<title>Investidores · Morais Engenharia</title>
+<title>Contas e Investidores · Morais Engenharia</title>
 <link rel="icon" href="img/logo-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -99,6 +99,21 @@ textarea{font:inherit;font-size:16px;color:var(--text);background:var(--bg2);bor
 .abas{display:flex;gap:6px;flex-wrap:wrap}
 .aba{flex:1 1 150px;font:inherit;font-weight:700;font-size:13.5px;min-height:44px;border-radius:9px;border:1px solid var(--border);background:var(--bg2);color:var(--text);cursor:pointer;padding:0 10px}
 .aba.on{background:var(--azul);border-color:var(--azul);color:#fff}
+/* 16/12/26 (Morais): a lista virou tabela, como a antiga "Cadastros investidores"; clicar no nome ou em Editar abre os dados. */
+.tbl-wrap{overflow-x:auto;min-width:0;max-width:100%;background:var(--sup);border:1px solid var(--border2);border-radius:12px}
+.tinv{border-collapse:collapse;width:100%;font-size:13px}
+.tinv th{background:var(--azul);color:#fff;text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;padding:9px 10px;white-space:nowrap}
+.tinv td{padding:7px 10px;border-top:1px solid var(--border2);vertical-align:top}
+.tinv tr:nth-child(even) td{background:var(--bg2)}
+.tinv .stick{position:sticky;left:0;background:var(--sup);z-index:1;min-width:170px;max-width:240px}
+.tinv th.stick{background:var(--azul)}
+.tinv tr:nth-child(even) td.stick{background:var(--bg2)}
+.tinv .nw{white-space:nowrap}.tinv .obr{min-width:240px}
+.lnk{background:none;border:0;padding:6px 0;min-height:44px;font:inherit;font-weight:700;color:var(--azul);text-align:left;cursor:pointer;text-decoration:underline}
+html[data-tema="escuro"] .lnk{color:var(--teal)}
+.trocar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.trocar a,.trocar span{flex:1 1 160px;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:9px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;font-size:13px;text-decoration:none;border:1px solid var(--border);color:var(--text);background:var(--bg2)}
+.trocar span{background:var(--verde-btn);border-color:var(--verde-btn);color:#123}
 .alterado{border-color:var(--verde)!important;box-shadow:0 0 0 2px var(--ok-bg)}
 </style>
 </head>
@@ -107,8 +122,8 @@ textarea{font:inherit;font-size:16px;color:var(--text);background:var(--bg2);bor
   <div class="hbar">
     <span class="logo"><img src="img/logo.png" alt="Morais" onerror="this.parentNode.style.display='none'"></span>
     <div style="min-width:0">
-      <div class="htitle">Investidores</div>
-      <div class="hsub">Quem aporta nas obras · dados do contrato</div>
+      <div class="htitle">Contas e Investidores</div>
+      <div class="hsub">Configurações · Cadastros investidores</div>
     </div>
     <div class="hspace"></div>
     <a class="hbtn" href="index.html">← Portal</a>
@@ -291,6 +306,7 @@ function pintar(){
   });
   const nPend=D.linhas.filter(l=>NA_ABA[ST.aba](l) && pendencias(l).length).length;
   APP.innerHTML=`
+  <nav class="trocar" aria-label="Contas e Investidores">${podeAcessar(SESS,"OBRAS")?'<a href="obras.html?config=contas">Contas bancárias</a>':""}<span aria-current="page">Cadastros investidores</span></nav>
   <section class="painel"><div class="abas" role="tablist" style="margin-bottom:10px">${ABAS.map(([k,n])=>`<button type="button" role="tab" class="aba${ST.aba===k?" on":""}" aria-selected="${ST.aba===k}" data-aba="${k}">${n} (${D.linhas.filter(NA_ABA[k]).length})</button>`).join("")}</div><div class="barra">
     <input type="search" id="busca" placeholder="Buscar por nome, CPF/CNPJ, cônjuge ou obra…" value="${esc(ST.busca)}" autocomplete="off" aria-label="Buscar">
     <select id="fFiltro" aria-label="Filtrar"><option value="">Todos</option><option value="pend"${ST.filtro==="pend"?" selected":""}>Com dado faltando (${nPend})</option><option value="conj"${ST.filtro==="conj"?" selected":""}>Com cônjuge</option></select>
@@ -301,17 +317,20 @@ function pintar(){
   ${(ST.aba==="spe" ? [["SPEs",lista.filter(l=>/\bspe\b/.test(nz(l.nome))&&!/\bscp\b/.test(nz(l.nome)))],["SCPs",lista.filter(l=>/\bscp\b/.test(nz(l.nome)))],["Construtoras e incorporadoras",lista.filter(l=>!/\b(spe|scp)\b/.test(nz(l.nome)))]]
      : ST.aba==="inv" ? [["Sócios",lista.filter(l=>socioDe(l).length)],["Pessoas físicas",lista.filter(l=>!ehEmpresa(l)&&!socioDe(l).length)],["Empresas e SCPs",lista.filter(ehEmpresa)]]
      : [["Pessoas físicas",lista.filter(l=>!ehEmpresa(l))],["Empresas e SCPs",lista.filter(ehEmpresa)]]).filter(g=>g[1].length).map(([titulo,grupo])=>`<h3 class="titgrupo">${titulo} (${grupo.length})</h3>
-  <div class="lista">${grupo.map(l=>{ const p=pendencias(l), cj=val(l,"CÔNJUGE NOME"); return `<button type="button" class="cart" data-id="${esc(l.id)}">
-    <span class="top"><span class="nome">${esc(l.nome||"(sem nome)")}</span><span class="tipo">${ehPJ(l)?"EMPRESA":"PESSOA"}</span></span>
-    <span class="sub">${esc(val(l,"CPF/CNPJ")||"sem CPF/CNPJ")}${cj?` · cônjuge: ${esc(cj)}`:""}</span>
-    ${obrasNoCartao(l)}
-    <span class="chips">${p.length?`<span class="selo at">falta: ${esc(p.join(", "))}</span>`:'<span class="selo ok">completo para o contrato</span>'}</span>
-  </button>`; }).join("")}</div>`).join("")}`;
+  <div class="tbl-wrap"><table class="tinv"><thead><tr><th class="stick">Nome</th><th>Tipo</th><th>CPF/CNPJ</th><th>Cônjuge</th><th>Obras e sócios</th><th>Falta para o contrato</th><th></th></tr></thead><tbody>${grupo.map(l=>{ const p=pendencias(l), cj=val(l,"CÔNJUGE NOME"); return `<tr>
+    <td class="stick"><button type="button" class="lnk abre" data-id="${esc(l.id)}" title="Ver e editar os dados">${esc(l.nome||"(sem nome)")}</button></td>
+    <td>${ehPJ(l)?"Empresa":"Pessoa"}</td>
+    <td class="nw">${esc(val(l,"CPF/CNPJ")||"—")}</td>
+    <td>${esc(cj||"—")}</td>
+    <td class="obr">${obrasNoCartao(l)||"—"}</td>
+    <td>${p.length?`<span class="selo at">${esc(p.join(", "))}</span>`:'<span class="selo ok">completo</span>'}</td>
+    <td><button type="button" class="btn abre" data-id="${esc(l.id)}">✎ Editar</button></td>
+  </tr>`; }).join("")}</tbody></table></div>`).join("")}`;
   APP.querySelectorAll(".aba").forEach(b=>b.onclick=()=>{ ST.aba=b.dataset.aba; ST.filtro=""; pintar(); });
   const bu=$("#busca"); bu.oninput=()=>{ ST.busca=bu.value; const pos=bu.selectionStart; pintar(); const n=$("#busca"); n.focus(); n.setSelectionRange(pos,pos); };
   $("#fFiltro").onchange=e=>{ ST.filtro=e.target.value; pintar(); };
   const nv=$("#novo"); if(nv) nv.onclick=()=>abrir(null);
-  APP.querySelectorAll(".cart").forEach(c=>c.onclick=()=>abrir(D.linhas.find(l=>l.id===c.dataset.id)));
+  APP.querySelectorAll(".abre").forEach(c=>c.onclick=()=>abrir(D.linhas.find(l=>l.id===c.dataset.id)));
 }
 
 function campoHtml(c, l, novo){
