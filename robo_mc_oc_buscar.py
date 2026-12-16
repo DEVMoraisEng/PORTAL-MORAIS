@@ -10,7 +10,8 @@ o portal põe um pedido "mc-oc" na FILA ROBÔ e o servidor/robo_fila.py roda est
     python robo_mc_oc_buscar.py --busca <id da busca> --numero <nº da OC>
 
 1. acha a OC pelo número na lista de Compras › Ordem de Compra (o mesmo pedido que a tela faz, copiado como o
-   robo_mc_ocs.py faz: primeiro com o número na busca da tela; se não der, as OCs dos últimos OC_BUSCA_DIAS dias);
+   robo_mc_ocs.py faz: primeiro com o número na busca da tela; se não der, as OC_BUSCA_PAGINAS páginas mais recentes);
+   teto de OC_BUSCA_PRAZO_S (100 s) para tudo: passou, devolve DEMOROU e a tela pede o PDF (a fila não fica presa);
 2. abre a OC (#/purchase-order/edit/<id>) e guarda as respostas que a própria tela recebe do Mais Controle;
 3. monta a OC no formato da leitura por IA da conferência (itens com código, descrição, unidade, quantidade, valor
    unitário e total; fornecedor, CNPJ, obra, totais). Sem itens nas respostas, lê a tabela da tela;
@@ -23,7 +24,6 @@ A última linha impressa (vai para a fila e o log público) não tem nome, CNPJ 
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 import re
 import sys
@@ -31,9 +31,26 @@ import time
 
 import robo_mc_ocs as OCS
 
-DIAS = 400                 # janela da procura pela lista (a OC que a Ana confere é recente; 400 cobre atraso de NF)
-MAX_PAGINAS_BUSCA = 3      # com o número na busca da tela, a OC está na 1ª página
-ESPERA_TELA_S = 45
+import os
+import threading
+
+MAX_PAGINAS_BUSCA = 2      # com o número na busca da tela, a OC está na 1ª página
+#: 16/12 tarde: a 1ª versão lia 400 dias de OCs e levou 7 e 22 min, segurando a fila (prévias de comissão esperando).
+#: Agora: só as páginas mais recentes da lista e um TETO para a busca inteira. Passou do teto, devolve DEMOROU e a tela
+#: pede o PDF da OC. A fila fica livre.
+MAX_PAGINAS_LISTA = int(os.environ.get("OC_BUSCA_PAGINAS") or 6)
+PRAZO_S = int(os.environ.get("OC_BUSCA_PRAZO_S") or 100)
+ESPERA_TELA_S = 20
+_INICIO = time.monotonic()
+TEMPOS: dict = {}
+
+
+def _resta() -> float:
+    return PRAZO_S - (time.monotonic() - _INICIO)
+
+
+def _marca(nome: str) -> None:
+    TEMPOS[nome] = round(time.monotonic() - _INICIO, 1)
 
 _QTD = re.compile(r"^(quantity|amount|qty|quantidade|qtd|purchasedAmount|purchaseAmount|orderedAmount|requestedQuantity|"
                   r"quantityPurchased|purchasedQuantity|itemAmount)$", re.I)
@@ -343,7 +360,7 @@ def montar_doc(numero: str, respostas: list, no_lista: dict | None, tabela: dict
 
 # ------------------------------------------------------------------ Mais Controle (só leitura)
 def achar_no_da_oc(aba, numero: str) -> dict | None:
-    """O nó da lista com esse número: 1º com o número na busca da tela; senão, a lista dos últimos DIAS dias."""
+    """O nó da lista com esse número: 1º com o número na busca da tela; senão, as páginas mais recentes da lista."""
     alvo = int(numero)
     visto = OCS.capturar_lista(aba)
     if visto["tipo"] == "graphql":
@@ -369,9 +386,33 @@ def achar_no_da_oc(aba, numero: str) -> dict | None:
                 if not info.get("hasNextPage") or not info.get("endCursor"):
                     break
                 v2["after"] = info["endCursor"]
-    desde = (dt.date.today() - dt.timedelta(days=DIAS)).isoformat()
-    nos, _est = OCS.ler_ocs(aba, desde=desde)
-    return next((n for n in nos if isinstance(n, dict) and OCS.oc_do_no(n)["numero"] == alvo), None)
+    if visto["tipo"] != "graphql":
+        return None                                   # lista por REST: sem busca rápida (a tela pede o PDF)
+    # as páginas mais recentes da lista, como a tela mostra (a OC que a Ana confere é recente)
+    v = json.loads(json.dumps(visto["vars"]))
+    esp = v.get("specification") if isinstance(v.get("specification"), dict) else None
+    for k in ("keyword", "search", "text", "searchText"):
+        if esp is not None:
+            esp.pop(k, None)
+    if "after" in v:
+        v["after"] = None
+    for _ in range(MAX_PAGINAS_LISTA):
+        if _resta() < 30:
+            break
+        st, txt = aba.fetch("POST", visto["url"], visto["cab"], {"query": visto["query"], "variables": v})
+        if st >= 300:
+            break
+        j = json.loads(txt or "{}")
+        if j.get("errors"):
+            break
+        nos, info = OCS._lista_da_resposta(j)
+        for no in nos:
+            if isinstance(no, dict) and OCS.oc_do_no(no)["numero"] == alvo:
+                return no
+        if not info.get("hasNextPage") or not info.get("endCursor"):
+            break
+        v["after"] = info["endCursor"]
+    return None
 
 
 def ler_detalhe(aba, oc_id: str) -> tuple[list, list, dict | None]:
@@ -401,7 +442,7 @@ def ler_detalhe(aba, oc_id: str) -> tuple[list, list, dict | None]:
         page.evaluate("() => { location.hash = '#/home' }")
         page.wait_for_timeout(1200)
         page.evaluate("h => { location.hash = h }", "#/purchase-order/edit/%s" % oc_id)
-        limite = time.monotonic() + ESPERA_TELA_S
+        limite = time.monotonic() + max(5, min(ESPERA_TELA_S, _resta() - 8))
         while time.monotonic() < limite:
             page.wait_for_timeout(500)
             try:
@@ -409,7 +450,7 @@ def ler_detalhe(aba, oc_id: str) -> tuple[list, list, dict | None]:
                     break
             except Exception:
                 pass
-        page.wait_for_timeout(2500)        # o resto dos pedidos da tela (itens por centro de custo, totais)
+        page.wait_for_timeout(1500)        # o resto dos pedidos da tela (itens por centro de custo, totais)
         try:
             from robo_mc_comum import ler_tabela
             tabela = ler_tabela(page)
@@ -436,15 +477,20 @@ def devolver(busca: int, corpo: dict) -> bool:
 def buscar(busca: int, numero: str) -> dict:
     from venda.mc.porteiro import AbaPorteiro, PorteiroErro
     try:
-        aba = AbaPorteiro.abrir()
+        aba = AbaPorteiro.abrir(espera=30)
     except PorteiroErro as e:
         log(str(e))
         return {"ok": False, "erro": "PORTEIRO_FORA"}
     try:
+        _marca("aba")
         no = achar_no_da_oc(aba, numero)
+        _marca("lista")
         if not no:
-            return {"ok": False, "erro": "OC_NAO_ACHADA"}
+            return {"ok": False, "erro": "OC_NAO_ACHADA", "estrutura": [{"pedido": "tempos", "chaves": dict(TEMPOS)},
+                                                                       {"pedido": "tela pediu", "chaves": list(OCS.VISTOS_TELA)[:30]}]}
         respostas, estrutura, tabela = ler_detalhe(aba, str(no.get("id") or ""))
+        _marca("detalhe")
+        estrutura.insert(0, {"pedido": "tempos", "chaves": dict(TEMPOS)})
         estrutura.insert(0, {"pedido": "lista", "chaves": esqueleto(no)})
         if tabela and tabela.get("cab"):
             estrutura.append({"pedido": "tabela da tela", "chaves": [str(c)[:40] for c in tabela["cab"]][:30]})
@@ -471,7 +517,16 @@ def main(argv=None) -> int:
     if not numero or len(numero) > 12 or a.busca <= 0:
         print(json.dumps({"situacao": "ERRO", "codigo": "PEDIDO_INVALIDO"}))
         return 1
+    # teto da busca inteira: passou, avisa o portal (a tela pede o PDF) e sai, para não segurar a fila
+    def estourou():
+        devolver(a.busca, {"ok": False, "erro": "DEMOROU", "estrutura": [{"pedido": "tempos", "chaves": dict(TEMPOS)}]})
+        print(json.dumps({"situacao": "ERRO", "codigo": "DEMOROU", "itens": 0, "devolvido": True}), flush=True)
+        os._exit(0)
+    vigia = threading.Timer(PRAZO_S, estourou)
+    vigia.daemon = True
+    vigia.start()
     r = buscar(a.busca, numero)
+    vigia.cancel()
     entregue = devolver(a.busca, r)
     resumo = {"situacao": "FEITO" if r.get("ok") else "ERRO", "codigo": r.get("erro") or "OK",
               "itens": len((r.get("doc") or {}).get("itens") or []), "devolvido": entregue}
