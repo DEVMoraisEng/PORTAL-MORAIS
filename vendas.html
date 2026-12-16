@@ -1447,6 +1447,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
     <div class="modal">
       <h3>Confirmar distrato</h3>
       <p class="dist-obra" id="dist-end"></p>
+      <p class="dist-aviso" id="dist-novo" style="display:none">Antes de limpar: <a id="dist-novo-a" href="distratos.html" style="font-weight:700">abrir o distrato na área Distratos</a> (documento para o cliente assinar, valores retido/devolvido e os comentários desta venda).</p>
       <p class="dist-aviso">Isto <b>apaga os dados da venda</b> e as atividades desta obra, e volta os campos de marcação para NÃO. Permanecem apenas: <span id="dist-mantem"></span>.<br>Antes de limpar, uma cópia completa da venda vai para a base <b>DISTRATOS</b>.<br><b>Não tem como desfazer pelo site.</b></p>
       <!-- entrega 8: perguntas do distrato + prévia do que acontece no Mais Controle -->
       <label class="dist-lab">Houve sinal/pagamento recebido?</label>
@@ -5786,6 +5787,21 @@ function pedirDistrato(pageId){
   distMudou();
   document.getElementById("dist-ok").onclick=()=>confirmarDistrato(pageId);
   document.getElementById("distoverlay").classList.add("on");
+  distAreaNova(pageId);
+}
+/* 16/12/26 — área Distratos (PORTAL-API /api/distratos, 0125/0126): o atalho só aparece quando a chave dtDistratos está
+   ligada para esta sessão. Abre o registro da venda (documento, valores, comentários) ANTES de limpar a venda. */
+let DIST_AREA=null;
+async function distAreaNova(pageId){
+  const p=document.getElementById("dist-novo"); if(!p) return;
+  p.style.display="none";
+  if(DIST_AREA===null){
+    try{ const r=await fetch("/api/distratos/ligada",{ headers:{ "X-Sessao":S.token }, cache:"no-store" }); const j=await r.json(); DIST_AREA=!!(j&&j.ok&&j.ligada); }
+    catch(e){ DIST_AREA=false; }
+  }
+  if(!DIST_AREA||DIST_PAGE!==pageId) return;
+  document.getElementById("dist-novo-a").href="distratos.html?venda="+encodeURIComponent(String(pageId).replace(/-/g,""));
+  p.style.display="";
 }
 function fecharDistrato(){
   document.getElementById("distoverlay").classList.remove("on"); document.getElementById("dist-senha").value="";
