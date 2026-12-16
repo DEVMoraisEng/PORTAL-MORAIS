@@ -103,3 +103,27 @@ def test_teto_de_tempo_devolve_demorou_e_libera_a_fila(monkeypatch, capsys):
     assert saiu == [0]
     assert enviados[0]["erro"] == "DEMOROU"
     assert '"codigo": "DEMOROU"' in capsys.readouterr().out
+
+
+# formato real do Mais Controle (16/12, nomes dos campos lidos da busca 10031; valores inventados):
+# o detalhe não traz itens; eles vêm numa lista à parte, por tarefa, com pricePurchased/quantityPurchased
+DETALHE_LEGADO = {"id":"oc-9","number":10031,"value":160.0,"freightPrice":10.0,"taxes":0,"discount":0,"addition":0,
+  "creationDate":"2026-12-15T12:00:00Z","buyerName":"COMPRADOR","purchaseStatus":"APPROVED",
+  "participant":{"id":"p1","cpf":None,"cnpj":"00.000.000/0001-91","name":"FORNECEDOR X","corporateName":"FORNECEDOR X LTDA","type":"SUPPLIER"},
+  "costCentreDetails":[{"id":"c1","name":"OBRA EXEMPLO - CC","secondaryId":"x","purchaseRequestNumber":77}],
+  "invoicing":{"id":"f1","name":"MORAIS","cpfCnpj":"11.111.111/0001-11"}}
+ITENS_LEGADO = [{"id":"t1","task":{"id":"k","name":"HIDRAULICA","index":"1","discriminator":"T"},"type":"X",
+  "work":{"id":"w","cei":None,"name":"OBRA EXEMPLO","status":"A","customer":{"id":"c","name":"CLIENTE"},"planning":{"id":"p"}},
+  "items":[{"id":"i1","description":None,"creationDate":"2026","quotationItem":{"id":"q","code":"1020","name":"TUBO PVC 100MM","unit":"BR","@type":"x","group":"g","itemId":"ii","description":None,"creationDate":"x","discriminator":"d","quantityQuoted":2},"pricePurchased":50.0,"quantityPurchased":2,"hasQuotationOnQuotationItem":True},
+           {"id":"i2","description":None,"creationDate":"2026","quotationItem":{"id":"q2","code":"1031","name":"JOELHO","unit":"UN","quantityQuoted":10},"pricePurchased":5.0,"quantityPurchased":10,"hasQuotationOnQuotationItem":True}],
+  "opened":True,"origin":"o","position":1,"creationDate":"x","hasQuotation":True,"purchaseRequestInfo":{"id":"r","number":77}}]
+
+
+def test_itens_do_formato_real_price_purchased():
+    doc, erro = B.montar_doc("10031", [DETALHE_LEGADO, ITENS_LEGADO, {"number": 10031}], None, None)
+    assert erro == ""
+    assert [(i["codigo"], i["descricao"], i["unidade"], i["quantidade"], i["valor_unitario"], i["valor_total"])
+            for i in doc["itens"]] == [("1020", "TUBO PVC 100MM", "BR", 2.0, 50.0, 100.0),
+                                       ("1031", "JOELHO", "UN", 10.0, 5.0, 50.0)]
+    assert doc["fornecedor_nome"] == "FORNECEDOR X" and doc["fornecedor_cnpj"] == "00.000.000/0001-91"
+    assert doc["totais"]["valor_total"] == 160.0 and doc["totais"]["frete"] == 10.0

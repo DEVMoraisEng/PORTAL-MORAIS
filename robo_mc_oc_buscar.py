@@ -54,7 +54,8 @@ def _marca(nome: str) -> None:
 
 _QTD = re.compile(r"^(quantity|amount|qty|quantidade|qtd|purchasedAmount|purchaseAmount|orderedAmount|requestedQuantity|"
                   r"quantityPurchased|purchasedQuantity|itemAmount)$", re.I)
-_PRECO = re.compile(r"unit(ary)?_?(value|price|cost)|^(price|preco|pre[cç]o|valorUnitario|valor_unitario|unitValue)$", re.I)
+_PRECO = re.compile(r"unit(ary)?_?(value|price|cost)|^(price|preco|pre[cç]o|valorUnitario|valor_unitario|unitValue|"
+                    r"pricePurchased|purchasedPrice|purchasePrice|priceQuoted)$", re.I)
 _TOTAL = re.compile(r"^(total|totalValue|totalPrice|totalAmount|valorTotal|valor_total|subtotal|subTotal|netValue|"
                     r"totalItemValue|itemTotal|amountValue)$", re.I)
 _DESCONTO = re.compile(r"^(discount|discountValue|desconto|valorDesconto)$", re.I)
@@ -66,7 +67,7 @@ _UNIDADE = re.compile(r"^(unit|unidade|unitOfMeasure|unitOfMeasurement|measureUn
 _CNPJ = re.compile(r"cnpj|cpfcnpj|document|federal|taxid|inscri", re.I)
 _TOTAL_OC = re.compile(r"^(total|totalValue|totalAmount|orderValue|totalOrderValue|value|valorTotal|grandTotal|netTotal)$", re.I)
 _TOTAL_PROD = re.compile(r"^(productsValue|totalProducts|itemsValue|totalItems|subtotal|subTotal|valorProdutos)$", re.I)
-_FRETE = re.compile(r"^(freight|freightValue|frete|shipping|shippingValue|valorFrete)$", re.I)
+_FRETE = re.compile(r"^(freight|freightValue|freightPrice|frete|shipping|shippingValue|valorFrete)$", re.I)
 _DATA = ("creationDate", "createdAt", "issueDate", "emissionDate", "date", "orderDate")
 
 
