@@ -115,6 +115,63 @@ html[data-tema="escuro"] .lnk{color:var(--teal)}
 .trocar a,.trocar span{flex:1 1 160px;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:9px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;font-size:13px;text-decoration:none;border:1px solid var(--border);color:var(--text);background:var(--bg2)}
 .trocar span{background:var(--verde-btn);border-color:var(--verde-btn);color:#123}
 .alterado{border-color:var(--verde)!important;box-shadow:0 0 0 2px var(--ok-bg)}
+/* 16/12/26 (Morais: "faça no estilo da casa de rua, casa de condomínio"): tamanhos iguais aos de obras.html/vendas.html —
+   botão .bt 12,5 px, busca 13 px, abas verdes do Contas e Investidores, faixa .sec, tabela 12,5 px com cabeçalho 10 px.
+   O alvo de 44 px e a fonte de 16 px só valem no celular (até 700 px), como nas outras telas. */
+main{max-width:1320px;padding:24px 20px 70px;gap:0}
+.hbtn{min-height:0;padding:6px 10px;font-size:15px;line-height:1}
+.crumb{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.btn-voltar{display:inline-flex;align-items:center;gap:6px;background:var(--azul-esc);border:1px solid rgba(143,220,210,.4);border-radius:8px;padding:9px 16px;font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:700;color:var(--teal);letter-spacing:.08em;text-transform:uppercase;text-decoration:none}
+.tabs-outer{background:var(--bg2);border:1.5px solid var(--border);border-radius:14px;padding:12px;margin:8px 0 20px;display:flex;justify-content:center;overflow-x:auto}
+.tabs{display:flex;gap:6px;padding:6px;border:2.5px solid var(--verde-btn);border-radius:12px;background:rgba(76,217,100,.06)}
+.tab{padding:11px 30px;font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:800;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;border-radius:8px;border:2px solid transparent;white-space:nowrap;text-decoration:none}
+.tab:hover{color:var(--azul-esc);background:rgba(76,217,100,.15)}
+.tab.on{background:var(--verde-btn);color:#1a3347;border-color:var(--verde-btn);box-shadow:0 3px 10px rgba(76,217,100,.35)}
+.sec{display:flex;align-items:center;gap:10px;background:var(--bg3);border-left:4px solid var(--verde);border-radius:8px;padding:9px 14px;margin:6px 0 16px}
+.sec .cond{font-family:'Barlow Condensed',Inter,sans-serif;font-size:19px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--azul-esc)}
+html[data-tema="escuro"] .sec .cond{color:var(--teal)}
+.sec .qtd{margin-left:auto;background:var(--border2);color:var(--text3);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
+.painel{background:none;border:0;padding:0;margin-bottom:6px}
+.abas{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.aba.sw{flex:0 0 auto;min-height:0;display:inline-flex;align-items:center;cursor:pointer;background:var(--sup);border:1.5px solid var(--border);border-radius:20px;padding:6px 13px;color:var(--text3);font-weight:600;font-size:12px}
+.aba.sw:hover{border-color:var(--text3)}
+.aba.sw.on{border-color:var(--azul);color:var(--azul);background:#e7f0f3}
+html[data-tema="escuro"] .aba.sw.on{background:var(--bg3);color:var(--teal);border-color:var(--teal)}
+.barra{gap:10px}
+input,select{font-size:13px;min-height:0;padding:8px 10px;border:1.5px solid var(--border);border-radius:8px;background:var(--sup)}
+.barra input.busca{flex:1 1 220px}.barra select{flex:0 1 220px}
+textarea{font-size:13px;border:1.5px solid var(--border);border-radius:8px;background:var(--sup)}
+.bt{border:0;border-radius:8px;padding:9px 14px;font:inherit;font-weight:700;font-size:12.5px;color:#fff;background:var(--verde);cursor:pointer;white-space:nowrap}
+.bt:hover{filter:brightness(1.06)}.bt.ghost{background:#e7f0f3;color:var(--azul)}
+html[data-tema="escuro"] .bt.ghost{background:var(--bg3);color:var(--teal)}
+.btn{min-height:0;padding:9px 14px;font-size:12.5px;border-radius:8px}
+.resumo{font-size:12px}
+.titgrupo{font-size:11.5px;color:var(--text3);margin:18px 0 8px;letter-spacing:.08em}
+.tbl-wrap{border-radius:10px}
+.tinv{border-collapse:separate;border-spacing:0;font-size:12.5px}
+.tinv th{font-size:10px;letter-spacing:.4px;padding:9px 11px;font-weight:700}
+.tinv td{padding:8px 11px;vertical-align:middle}
+.tinv td.stick{font-weight:700;border-right:2px solid var(--border)}
+.tinv tbody tr:hover td{background:#e9f6ef}
+html[data-tema="escuro"] .tinv tbody tr:hover td{background:var(--bg3)}
+.tinv .obs-g{font-size:12px}
+.lnk{min-height:0;padding:0;font-weight:700;text-decoration:none;color:var(--azul-esc)}
+.lnk:hover{text-decoration:underline}
+.selo{font-size:11px;padding:2px 9px}
+.jan{max-width:720px;border-radius:12px}
+.jan h2{font-size:19px;padding:12px 16px}
+.jan h2 .btn{padding:4px 10px;font-size:16px}
+.grupo h3{font-size:15px}
+.f{font-size:12px}
+@media (max-width:700px){
+  main{padding:16px 12px 56px}
+  input,select,textarea{font-size:16px}
+  input,select,.bt,.btn,.aba.sw,.tab,.btn-voltar,.hbtn{min-height:44px}
+  .aba.sw,.btn-voltar,.tab{display:inline-flex;align-items:center;justify-content:center}
+  .tab{padding:0 16px}
+  .tabs-outer{padding:8px;justify-content:flex-start}
+  .lnk{min-height:44px;display:inline-flex;align-items:center}
+}
 </style>
 </head>
 <body>
@@ -126,7 +183,6 @@ html[data-tema="escuro"] .lnk{color:var(--teal)}
       <div class="hsub">Configurações · Cadastros investidores</div>
     </div>
     <div class="hspace"></div>
-    <a class="hbtn" href="index.html">← Portal</a>
     <button class="hbtn" onclick="(function(){var e=document.documentElement,t=e.dataset.tema==='escuro'?'claro':'escuro';e.dataset.tema=t;try{localStorage.setItem('morais_tema',t)}catch(x){}})()" aria-label="Alternar claro/escuro">◐</button>
   </div>
 </header>
@@ -306,11 +362,13 @@ function pintar(){
   });
   const nPend=D.linhas.filter(l=>NA_ABA[ST.aba](l) && pendencias(l).length).length;
   APP.innerHTML=`
-  <nav class="trocar" aria-label="Contas e Investidores">${podeAcessar(SESS,"OBRAS")?'<a href="obras.html?config=contas">Contas bancárias</a>':""}<span aria-current="page">Cadastros investidores</span></nav>
-  <section class="painel"><div class="abas" role="tablist" style="margin-bottom:10px">${ABAS.map(([k,n])=>`<button type="button" role="tab" class="aba${ST.aba===k?" on":""}" aria-selected="${ST.aba===k}" data-aba="${k}">${n} (${D.linhas.filter(NA_ABA[k]).length})</button>`).join("")}</div><div class="barra">
-    <input type="search" id="busca" placeholder="Buscar por nome, CPF/CNPJ, cônjuge ou obra…" value="${esc(ST.busca)}" autocomplete="off" aria-label="Buscar">
+  <div class="crumb"><a class="btn-voltar" href="index.html">← Voltar para o Dashboard</a></div>
+  <div class="tabs-outer"><div class="tabs">${podeAcessar(SESS,"OBRAS")?'<a class="tab" href="obras.html?config=contas">Contas bancárias</a>':""}<span class="tab on" aria-current="page">Cadastros investidores</span></div></div>
+  <div class="sec"><span class="cond">Cadastros investidores</span><span class="qtd">${D.linhas.filter(l=>!oculto(l)).length}</span></div>
+  <section class="painel"><div class="abas" role="tablist">${ABAS.map(([k,n])=>`<button type="button" role="tab" class="aba sw${ST.aba===k?" on":""}" aria-selected="${ST.aba===k}" data-aba="${k}">${n} (${D.linhas.filter(NA_ABA[k]).length})</button>`).join("")}</div><div class="barra">
+    <input type="search" id="busca" class="busca" placeholder="Buscar por nome, CPF/CNPJ, cônjuge ou obra…" value="${esc(ST.busca)}" autocomplete="off" aria-label="Buscar">
     <select id="fFiltro" aria-label="Filtrar"><option value="">Todos</option><option value="pend"${ST.filtro==="pend"?" selected":""}>Com dado faltando (${nPend})</option><option value="conj"${ST.filtro==="conj"?" selected":""}>Com cônjuge</option></select>
-    ${D.podeEditar?'<button type="button" class="btn pri" id="novo">+ Novo investidor</button>':""}
+    ${D.podeEditar?'<button type="button" class="bt" id="novo">+ Novo investidor</button>':""}
   </div>
   <div class="barra" style="margin-top:8px"><span class="resumo">${lista.length} de ${D.linhas.filter(NA_ABA[ST.aba]).length} · toque num nome para ver e editar</span></div>
   </section>
@@ -324,7 +382,7 @@ function pintar(){
     <td>${esc(cj||"—")}</td>
     <td class="obr">${obrasNoCartao(l)||"—"}</td>
     <td>${p.length?`<span class="selo at">${esc(p.join(", "))}</span>`:'<span class="selo ok">completo</span>'}</td>
-    <td><button type="button" class="btn abre" data-id="${esc(l.id)}">✎ Editar</button></td>
+    <td><button type="button" class="bt ghost abre" data-id="${esc(l.id)}">✎ Editar</button></td>
   </tr>`; }).join("")}</tbody></table></div>`).join("")}`;
   APP.querySelectorAll(".aba").forEach(b=>b.onclick=()=>{ ST.aba=b.dataset.aba; ST.filtro=""; pintar(); });
   const bu=$("#busca"); bu.oninput=()=>{ ST.busca=bu.value; const pos=bu.selectionStart; pintar(); const n=$("#busca"); n.focus(); n.setSelectionRange(pos,pos); };
