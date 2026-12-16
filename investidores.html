@@ -227,12 +227,18 @@ const ligado = l => { const c=col("LIGADO A COMPRADOR"); return !!c && (l.v[c]||
    sem sócio, sem ser holding de participações) não aparece. Nada é apagado na base: só some da tela. */
 const ehTeste = l => /^teste\b/.test(nz(l.nome));
 const ehSpe = l => ehEmpresa(l) && /\b(spe|scp|constru\w*|incorpora\w*|engenharia|empreendimentos?)\b/.test(nz(l.nome));
-const oculto = l => ehTeste(l) || ligado(l) || (ehEmpresa(l) && !ehSpe(l) && !temObra(l) && !temMarca(l)
+/* 16/12/26 (Morais): cadastros que ele pediu para tirar da tela (o dele e o do Yuri). Só o id da página, sem nome no repo;
+   nada apagado na base. */
+const OCULTOS_PEDIDOS = ["3fac5ab532d381c58491f67e4a0e78ec","3e2c5ab532d38131ad8fda51f49e262d"];
+const pedidoOculto = l => OCULTOS_PEDIDOS.includes(String(l.id||"").replace(/-/g,"").toLowerCase());
+/* Holding de participações que não é investidora (sem obra ativa nem marca) vai para a aba SPE (Morais, 16/12). */
+const ehHoldingSpe = l => ehEmpresa(l) && /\bparticipa/.test(nz(l.nome)) && !(temAtiva(l) || temMarca(l) || socioDe(l).length>0);
+const oculto = l => pedidoOculto(l) || ehTeste(l) || ligado(l) || (ehEmpresa(l) && !ehSpe(l) && !temObra(l) && !temMarca(l)
   && !socioDe(l).length && !/\bparticipa/.test(nz(l.nome)));
-const NA_ABA = { spe: l => !oculto(l) && ehSpe(l),
-  inv: l => !oculto(l) && !ehSpe(l) && (temAtiva(l) || temMarca(l) || socioDe(l).length>0),
-  enc: l => !oculto(l) && !ehSpe(l) && !NA_ABA.inv(l) && temObra(l),
-  outros: l => !oculto(l) && !ehSpe(l) && !NA_ABA.inv(l) && !NA_ABA.enc(l) };
+const NA_ABA = { spe: l => !oculto(l) && (ehSpe(l) || ehHoldingSpe(l)),
+  inv: l => !oculto(l) && !ehSpe(l) && !ehHoldingSpe(l) && (temAtiva(l) || temMarca(l) || socioDe(l).length>0),
+  enc: l => !oculto(l) && !ehSpe(l) && !ehHoldingSpe(l) && !NA_ABA.inv(l) && temObra(l),
+  outros: l => !oculto(l) && !ehSpe(l) && !ehHoldingSpe(l) && !NA_ABA.inv(l) && !NA_ABA.enc(l) };
 const ABAS = [["inv","Investidores"],["enc","Sem obra ativa"],["spe","SPE"],["outros","Outros cadastros"]];
 const GRUPOS = { dados:"Dados do investidor", conjuge:"Cônjuge (se for casado)", representante:"Representante (empresa)", conta:"Conta para receber", obs:"Observações" };
 const DICAS = {
@@ -372,7 +378,7 @@ function pintar(){
   </div>
   <div class="barra" style="margin-top:8px"><span class="resumo">${lista.length} de ${D.linhas.filter(NA_ABA[ST.aba]).length} · toque num nome para ver e editar</span></div>
   </section>
-  ${(ST.aba==="spe" ? [["SPEs",lista.filter(l=>/\bspe\b/.test(nz(l.nome))&&!/\bscp\b/.test(nz(l.nome)))],["SCPs",lista.filter(l=>/\bscp\b/.test(nz(l.nome)))],["Construtoras e incorporadoras",lista.filter(l=>!/\b(spe|scp)\b/.test(nz(l.nome)))]]
+  ${(ST.aba==="spe" ? [["SPEs",lista.filter(l=>/\bspe\b/.test(nz(l.nome))&&!/\bscp\b/.test(nz(l.nome)))],["SCPs",lista.filter(l=>/\bscp\b/.test(nz(l.nome)))],["Construtoras e incorporadoras",lista.filter(l=>!/\b(spe|scp)\b/.test(nz(l.nome))&&!ehHoldingSpe(l))],["Holdings de participações",lista.filter(ehHoldingSpe)]]
      : ST.aba==="inv" ? [["Sócios",lista.filter(l=>socioDe(l).length)],["Pessoas físicas",lista.filter(l=>!ehEmpresa(l)&&!socioDe(l).length)],["Empresas e SCPs",lista.filter(ehEmpresa)]]
      : [["Pessoas físicas",lista.filter(l=>!ehEmpresa(l))],["Empresas e SCPs",lista.filter(ehEmpresa)]]).filter(g=>g[1].length).map(([titulo,grupo])=>`<h3 class="titgrupo">${titulo} (${grupo.length})</h3>
   <div class="tbl-wrap"><table class="tinv"><thead><tr><th class="stick">Nome</th><th>Tipo</th><th>CPF/CNPJ</th><th>Cônjuge</th><th>Obras e sócios</th><th>Falta para o contrato</th><th></th></tr></thead><tbody>${grupo.map(l=>{ const p=pendencias(l), cj=val(l,"CÔNJUGE NOME"); return `<tr>
