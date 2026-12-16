@@ -145,6 +145,14 @@ def assinatura(plano: dict) -> str:
     return hashlib.sha256(chave.encode("utf-8")).hexdigest()[:8]
 
 
+def partes_da_assinatura(plano: dict) -> dict:
+    """16/12: 4 letras de hash de cada parte do carimbo (sem dado pessoal), no resultado da fila: quando o lançamento
+    é recusado por PREVIA_DESATUALIZADA, comparar com o da prévia mostra qual parte mudou."""
+    return {k: hashlib.sha256(json.dumps(plano.get(k), sort_keys=True, ensure_ascii=False, default=str)
+                              .encode("utf-8")).hexdigest()[:4]
+            for k in ("parcelas", "favorecido_id", "comissao", "ja_lancado", "pix", "conta_id", "descricao")}
+
+
 def assinatura_do_texto(texto) -> str | None:
     m = re.search(r"\[#([0-9a-f]{8})\]", str(texto or ""))
     return m.group(1) if m else None
@@ -783,6 +791,7 @@ def processar(page_id: str, notion, erp, parcelas_txt: str, favorecido_id: str =
         plano = {"parcelas": parcelas, "favorecido_id": fav_chave, "comissao": comissao, "ja_lancado": ja,
                  "pix": pix, "conta_id": str(conta["id"]), "descricao": desc}
         assin = assinatura(plano)
+        res["partes"] = partes_da_assinatura(plano)
 
         # 8. prévia
         if not aplicar:
@@ -816,6 +825,7 @@ def processar(page_id: str, notion, erp, parcelas_txt: str, favorecido_id: str =
 
         # 9. aplicar: só o que a prévia mostrou
         if assinatura_do_texto(estado) != assin:
+            res["avisos"].append("CARIMBO_VISTO_%s_AGORA_%s" % (assinatura_do_texto(estado) or "NENHUM", assin))
             raise Recusa("PREVIA_DESATUALIZADA", "a comissão, as parcelas, o favorecido ou o Pix mudaram depois da "
                          "prévia (ou não há prévia) — nada foi lançado; peça a prévia de novo")
         # 10. favorecido no MC antes do título: o ERP copia a chave do cadastro para o pagamento (paidToBankAccount)
@@ -1011,6 +1021,8 @@ def main(argv=None) -> int:
         out = {"situacao": res.get("situacao"), "codigo": res.get("codigo"), "avisos": res.get("avisos") or []}
         if str(res.get("codigo") or "").endswith("_SEM_ANOTAR") and res.get("titulo"):
             out["titulo"] = res["titulo"]      # id do título (não é dado pessoal): para achar no ERP à mão
+        if res.get("partes"):
+            out["partes"] = res["partes"]      # 4 letras de hash por parte do carimbo (sem dado pessoal)
         print(json.dumps(out, ensure_ascii=False))
         return cod
 
