@@ -233,6 +233,16 @@ def test_aplicar_sem_previa_ou_previa_vencida():
     assert K.processar(PAGE, n, e, "6000.00@2026-11-24", aplicar=True, hoje=HOJE)["codigo"] == "PREVIA_DESATUALIZADA"
     assert e.posts == []
 
+
+def test_partes_do_carimbo_mostram_o_que_mudou():
+    n, e = NotionFake(pagina()), ErpFake()
+    a = K.processar(PAGE, n, e, "5000.00@2026-11-24", hoje=HOJE)
+    b = K.processar(PAGE, n, e, "6000.00@2026-11-24", aplicar=True, hoje=HOJE)
+    assert b["codigo"] == "PREVIA_DESATUALIZADA"
+    mudou = sorted(k for k in a["partes"] if a["partes"][k] != b["partes"][k])
+    assert mudou == ["parcelas"] and all(len(v) == 4 for v in a["partes"].values())
+    assert any(x.startswith("CARIMBO_VISTO_") for x in b["avisos"])
+
 def test_saldo_conta_o_que_ja_foi_lancado_na_coluna():
     n = NotionFake(pagina("PRÉVIA OK [#00000000]\nLANÇADA | título tp-0 | R$ 8.000,00 | 1 parcela(s) | recibos: 1/1 | 24/11 10:00"))
     r = K.processar(PAGE, n, ErpFake(), "3000.00@2026-12-24", hoje=HOJE)
