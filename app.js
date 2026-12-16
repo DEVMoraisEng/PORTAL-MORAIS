@@ -2610,7 +2610,33 @@ async function recarregarTela(bt){
 })();
 
 /* ---------- service worker (abre offline) ---------- */
-if("serviceWorker" in navigator){ window.addEventListener("load", ()=>navigator.serviceWorker.register("sw.js").catch(()=>{})); }
+/* 16/12/26 — versão nova entra sozinha, sem F5: procura sw.js novo ao abrir, a cada 5 min e ao voltar para a aba;
+   quando o novo assume (controllerchange), recarrega a tela UMA vez, esperando a pessoa parar de digitar ou fechar
+   a janela aberta. A tela de vendas volta ao mesmo setor/aba/casa pelo lugar guardado. */
+if("serviceWorker" in navigator){
+  window.addEventListener("load", ()=>{
+    const tinha=!!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register("sw.js").then(reg=>{
+      const procurar=()=>{ try{ reg.update().catch(()=>{}); }catch(e){} };
+      setInterval(procurar, 5*60*1000);
+      document.addEventListener("visibilitychange",()=>{ if(!document.hidden) procurar(); });
+    }).catch(()=>{});
+    let indo=false;
+    function ocupadoSw(){
+      const a=document.activeElement;
+      if(a&&a!==document.body&&(/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||a.isContentEditable)) return true;
+      return [...document.querySelectorAll(".modal,.modal-overlay,.overlay,.modal-fundo,dialog[open]")]
+        .some(el=>el.offsetWidth>0||el.offsetHeight>0);
+    }
+    function recarregar(){
+      if(indo) return;
+      if(document.hidden){ document.addEventListener("visibilitychange", function v(){ if(!document.hidden){ document.removeEventListener("visibilitychange",v); recarregar(); } }); return; }
+      if(ocupadoSw()){ setTimeout(recarregar,3000); return; }
+      indo=true; location.reload();
+    }
+    navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(tinha) recarregar(); });
+  });
+}
 
 /* =======================================================================
  * 23/09/26 — DICAS NOS BOTÕES E DESEMPENHO, EM TODAS AS TELAS
