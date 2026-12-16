@@ -14,8 +14,7 @@
     ["anoModelo", "Ano/modelo", "txt", "2020/2021", "v"], ["marcaModelo", "Marca/modelo", "txt", null, "v"],
     ["licenciamento", "Último licenciamento (ano)", "num", "2026", "v"], ["proprietario", "Nome de quem está o carro", "txt", null, "v"],
     ["valorVeiculo", "Valor do veículo (entra como sinal)", "rs", null, "v"], ["julio", "A permuta precisa do ok do Júlio", "conf", null, "v"],
-    ["sinalValor", "Sinal: valor", "rs", null, "s"], ["sinalData", "Sinal: data", "data", null, "s"],
-    ["taxaValor", "Taxa de vistoria: valor", "rs"], ["taxaData", "Taxa de vistoria: data", "data"]];
+    ["sinalValor", "Sinal: valor", "rs", null, "s"], ["sinalData", "Sinal: data", "data", null, "s"]];
   var CLIENTE = [
     ["compradores", "Possui cônjuge ou mais de um comprador?", "op", [["1", "Não, só um"], ["2", "Sim, são dois"]]],
     ["telefone", "Celular do comprador 1", "tel"], ["email", "E-mail do comprador 1", "mail"],
@@ -27,11 +26,11 @@
     ["razaoSocial", "Razão social", "txt", null, "i"], ["cnpj", "CNPJ", "num", null, "i"], ["creciJ", "CRECI/J", "txt", null, "i"],
     ["nome", "Nome do representante ou corretor", "txt"], ["cpf", "CPF do representante ou corretor", "num"],
     ["telefoneCorretor", "Celular do corretor", "tel"], ["emailCorretor", "E-mail do corretor", "mail"], ["creciF", "CRECI/F", "txt", null, "a"]];
-  var ERROS = { PROCESSO_FINALIZADO: "Esta venda já foi finalizada. Não dá mais para alterar.", LINK_INVALIDO: "Este link não vale mais. Peça o novo ao Hudson.",
+  var ERROS = { PROCESSO_FINALIZADO: "Esta venda já foi finalizada. Não dá mais para alterar.", LINK_INVALIDO: "Este link não vale mais. Peça o novo ao Gestor de Vendas.",
     LEITURA_FALHOU: "Não consegui ler o arquivo agora. Tente de novo em um minuto.", TIPO_DE_ARQUIVO: "Envie foto (JPG ou PNG) ou PDF.", ARQUIVO_GRANDE: "Arquivo grande demais: até 10 MB cada.",
-    QUANTIDADE_DE_ARQUIVOS: "Envie até 4 arquivos por documento.", MUITAS_LEITURAS: "Muitos envios nesta venda. Fale com o Hudson.", LIMITE: "Muitas tentativas seguidas. Espere alguns minutos.",
+    QUANTIDADE_DE_ARQUIVOS: "Envie até 4 arquivos por documento.", MUITAS_LEITURAS: "Muitos envios nesta venda. Fale com o Gestor de Vendas.", LIMITE: "Muitas tentativas seguidas. Espere alguns minutos.",
     SEM_PERMISSAO: "Seu usuário não pode alterar esta venda.", SEM_PERMISSAO_TESTES: "Usuário de testes não grava.", NAO_AUTORIZADO: "Sua sessão venceu. Entre de novo no portal.",
-    ARQUIVO_NAO_CHEGOU: "O arquivo não chegou inteiro. Envie de novo.", CHAVE_IA_FALTANDO: "A leitura automática está fora do ar. Avise o Hudson.", REDE: "Sem conexão. Confira a internet e tente de novo.",
+    ARQUIVO_NAO_CHEGOU: "O arquivo não chegou inteiro. Envie de novo.", CHAVE_IA_FALTANDO: "A leitura automática está fora do ar. Avise o Gestor de Vendas.", REDE: "Sem conexão. Confira a internet e tente de novo.",
     CASA_JA_VENDIDA: "Esta casa já tem cliente ou contrato.", CONTRATO_JA_GERADO: "O contrato já foi gerado: não dá para devolver.", CANCELAR_PELO_DISTRATO: "O contrato já foi gerado. Para desfazer, use o Distrato.",
     MOTIVO_OBRIGATORIO: "Escreva o motivo.", SITUACAO_MUDOU: "Outra pessoa mexeu nesta venda agora. Recarregue.", FALTA_PREENCHER: "Ainda falta preencher." };
   function erroTxt(e) { return ERROS[e] || "Não deu certo agora. Tente de novo."; }
@@ -72,7 +71,7 @@
   function montar(raizEl, op) {
     var e = op.estado, lendo = {}, aviso = {}, digitando = {}, erroDuv = {}, fechado = e.situacao !== "ABERTO";
     raizEl.innerHTML = '<div class="es-f"><section class="es-bloco es-falta" aria-live="polite"></section>' +
-      (op.interno ? '<section class="es-bloco"><h3>Parte do Hudson</h3><p class="es-sub">O corretor não vê estes campos.</p>' + grade("hudson", HUDSON, fechado) + '<div class="es-obs" data-se="v"></div></section>' : "") +
+      (op.interno ? '<section class="es-bloco"><h3>Parte do Gestor de Vendas</h3><p class="es-sub">O corretor não vê estes campos.</p>' + grade("hudson", HUDSON, fechado) + '<div class="es-obs" data-se="v"></div></section>' : "") +
       '<section class="es-bloco"><h3>Cliente</h3><p class="es-sub">Pode preencher aos poucos: tudo fica salvo.</p>' + grade("corretor", CLIENTE, fechado) + '<div class="es-docs"></div></section>' +
       '<section class="es-bloco"><h3>Corretor</h3><p class="es-sub">Dados que vão no contrato.</p>' + grade("corretor", CORRETOR, fechado) + "</section></div>" +
       '<input type="file" hidden multiple accept="image/jpeg,image/png,image/webp,application/pdf">';
@@ -82,9 +81,9 @@
       fechado = e.situacao !== "ABERTO";
       var f = e.faltas || [], fl = raizEl.querySelector(".es-falta"), li = function (x) { return "<li>" + esc(x) + "</li>"; };
       fl.classList.toggle("pronto", !f.length);
-      fl.innerHTML = fechado ? "<h3>Formulário finalizado</h3>" : !f.length ? "<h3>Tudo certo</h3>" + (op.interno ? "Confira os documentos e clique em Finalizar." : "Recebemos tudo. O Hudson vai conferir e finalizar.")
+      fl.innerHTML = fechado ? "<h3>Formulário finalizado</h3>" : !f.length ? "<h3>Tudo certo</h3>" + (op.interno ? "Confira os documentos e clique em Finalizar." : "Recebemos tudo. O Gestor de Vendas vai conferir e finalizar.")
         : "<h3>" + (f.length === 1 ? "Falta 1 item" : "Faltam " + f.length + " itens") + "</h3>" + (op.interno ? ["HUDSON", "CORRETOR"].map(function (q) {
-          var l = f.filter(function (x) { return x.quem === q; }); return l.length ? '<b class="q">' + (q === "HUDSON" ? "Hudson" : "Corretor") + "</b><ul>" + l.map(function (x) { return li(x.texto); }).join("") + "</ul>" : ""; }).join("") : "<ul>" + f.map(li).join("") + "</ul>");
+          var l = f.filter(function (x) { return x.quem === q; }); return l.length ? '<b class="q">' + (q === "HUDSON" ? "Gestor de Vendas" : "Corretor") + "</b><ul>" + l.map(function (x) { return li(x.texto); }).join("") + "</ul>" : ""; }).join("") : "<ul>" + f.map(li).join("") + "</ul>");
       [["hudson", HUDSON], ["corretor", CLIENTE], ["corretor", CORRETOR]].forEach(function (g) {
         g[1].forEach(function (d) {
           var cx = raizEl.querySelector('[data-caixa="' + g[0] + "." + d[0] + '"]'); if (!cx) return;
