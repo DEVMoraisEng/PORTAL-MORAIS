@@ -233,7 +233,11 @@ const OCULTOS_PEDIDOS = ["3fac5ab532d381c58491f67e4a0e78ec","3e2c5ab532d38131ad8
 const pedidoOculto = l => OCULTOS_PEDIDOS.includes(String(l.id||"").replace(/-/g,"").toLowerCase());
 /* Holding de participações que não é investidora (sem obra ativa nem marca) vai para a aba SPE (Morais, 16/12). */
 const ehHoldingSpe = l => ehEmpresa(l) && /\bparticipa/.test(nz(l.nome)) && !(temAtiva(l) || temMarca(l) || socioDe(l).length>0);
-const oculto = l => pedidoOculto(l) || ehTeste(l) || ligado(l) || (ehEmpresa(l) && !ehSpe(l) && !temObra(l) && !temMarca(l)
+/* 16/12/26 (Morais): quem é cônjuge de outro cadastro (nome igual ao CÔNJUGE NOME dele) não aparece sozinho: já está
+   dentro do cadastro do marido ou da esposa. */
+const conjugesDaBase = () => new Set(ST.D.linhas.map(x=>nz(val(x,"CÔNJUGE NOME")).trim()).filter(Boolean));
+const ehConjugeDeOutro = l => !(temAtiva(l) || temMarca(l) || socioDe(l).length>0) && conjugesDaBase().has(nz(l.nome).trim());
+const oculto = l => pedidoOculto(l) || ehConjugeDeOutro(l) || ehTeste(l) || ligado(l) || (ehEmpresa(l) && !ehSpe(l) && !temObra(l) && !temMarca(l)
   && !socioDe(l).length && !/\bparticipa/.test(nz(l.nome)));
 const NA_ABA = { spe: l => !oculto(l) && (ehSpe(l) || ehHoldingSpe(l)),
   inv: l => !oculto(l) && !ehSpe(l) && !ehHoldingSpe(l) && (temAtiva(l) || temMarca(l) || socioDe(l).length>0),
