@@ -1,0 +1,315 @@
+"use strict";
+/* ===== DISTRATOS DAS CASAS DE RUA (16/12/26, pedido do dono) =================================================
+ * Área do distrato pelo programa novo, sem Apps Script (PORTAL-API /api/distratos, 0125, e a ação de venda
+ * distratoDocumento, 0126). Cada distrato guarda: a fotografia da venda antes de limpar, os comentários da negociação
+ * (os da página da venda vêm para cá e saem da aba da venda), os valores recebido/retido/devolvido e o documento para
+ * o cliente assinar (o mesmo texto dos 43 distratos assinados na Clicksign, com as correções aprovadas).
+ * Envio à Clicksign, limpar a venda e o Mais Controle ainda NÃO estão aqui (próximas etapas; envio só com o ok do dono).
+ * Quem vê: ADM/MASTER enquanto a chave dtDistratos estiver em teste; depois, quem tem VENDAS. MASTER/TESTES só leem.
+ * Nenhum dado de cliente fica neste arquivo (repositório público).
+ * ========================================================================================================== */
+const SESS = exigirSessao();
+const $ = (s) => document.querySelector(s);
+const APP = $("#app");
+const ST = { grava: false, lista: [], aba: "abertos", busca: "", d: null };
+const h = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const MOTIVOS = { PRAZO_FINANCIAMENTO: "Financiamento não concluído em 45 dias", DESISTENCIA: "Cliente desistiu", TROCA_UNIDADE: "Troca de unidade", OUTRO: "Outro motivo" };
+const TRATAMENTOS = { RETER: "Reter o sinal", DEVOLVER: "Devolver ao cliente", OUTRA_UNIDADE: "Usar o sinal na outra unidade" };
+const SITU = { RASCUNHO: "Rascunho", DOCUMENTO: "Documento gerado", ENVIADO: "Enviado p/ assinatura", ASSINADO: "Assinado", CONCLUIDO: "Concluído", CANCELADO: "Cancelado" };
+const ABAS = [["abertos", "Em andamento", (d) => !["CONCLUIDO", "CANCELADO"].includes(d.situacao)], ["CONCLUIDO", "Concluídos", (d) => d.situacao === "CONCLUIDO"], ["CANCELADO", "Cancelados", (d) => d.situacao === "CANCELADO"]];
+const PRAZO_PADRAO = 30;   // dono, 15/12: "em até 30 dias, podendo ocorrer antes"
+const ERROS = {
+  AREA_DESLIGADA: "A área Distratos está desligada para o seu usuário.",
+  SEM_PERMISSAO: "Seu usuário só pode ver os distratos (gravar é da Secretaria de vendas ou ADM).",
+  VENDA_FORA_DO_ESPELHO: "Não achei esta venda no banco do portal novo.",
+  PAGINA_INVALIDA: "Link da venda inválido.",
+  MOTIVO_TIPO_FALTA: "Escolha o motivo do distrato.",
+  DISTRATO_TRAVADO: "Este distrato já foi enviado ou encerrado e não muda mais.",
+  RETIDO_MAIOR_QUE_RECEBIDO: "O valor retido não pode passar do valor recebido.",
+  VALOR_INVALIDO: "Valor inválido",
+  DATA_INVALIDA: "Data inválida",
+  FALTAM_DADOS: "Falta preencher",
+  SEM_DOCUMENTO: "Ainda não há documento.",
+  TEXTO_VAZIO: "Escreva o comentário.",
+  MOTIVO_FALTA: "Escreva o motivo.",
+  DISTRATO_DE_OUTRA_VENDA: "Este distrato é de outra venda.",
+  ACAO_DESLIGADA: "A geração do documento está desligada para o seu usuário.",
+  CONTRATO_FALHOU: "Não consegui ler os dados do contrato desta venda.",
+  PDF_FALHOU: "O gerador de PDF falhou; tente de novo em 1 minuto.",
+  UPLOAD_FALHOU: "Não consegui guardar o PDF; tente de novo.",
+};
+function msgErro(r) {
+  const c = String((r && r.erro) || "erro");
+  let t = ERROS[c] || (typeof erroTexto === "function" ? erroTexto(c) : c);
+  if (r && r.faltas && r.faltas.length) t += ": " + r.faltas.join("; ");
+  if (r && r.campo) t += " (" + r.campo + ")";
+  return t;
+}
+let _tt = null;
+function toast(t, erro) { let e = $(".toast"); if (!e) { e = document.createElement("div"); e.className = "toast"; e.setAttribute("role", "status"); document.body.appendChild(e); } e.textContent = t; e.classList.toggle("erro", !!erro); e.classList.remove("hide"); clearTimeout(_tt); _tt = setTimeout(() => e.classList.add("hide"), erro ? 7000 : 2600); }
+async function post(url, corpo, metodo) {
+  try {
+    const r = await fetch(url, { method: metodo || "POST", cache: "no-store", headers: { "X-Sessao": SESS.token, "content-type": "application/json" },
+      body: metodo === "GET" ? undefined : JSON.stringify(corpo || {}) });
+    const j = await r.json().catch(() => null);
+    return j || { ok: false, erro: "Resposta vazia do servidor (" + r.status + ")" };
+  } catch (e) { return { ok: false, erro: "Sem conexão com o servidor — tente de novo." }; }
+}
+const api = (acao, corpo, metodo) => post("/api/distratos/" + acao, corpo, metodo);
+const dataBR = (s) => { if (!s) return ""; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s)); if (m && String(s).length <= 10) return m[3] + "/" + m[2] + "/" + m[1]; const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("pt-BR"); };
+const dataHora = (s) => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("pt-BR") + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); };
+const moeda = (n) => n == null || n === "" ? "" : Number(n).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const nz = (x) => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+/* valor da fotografia da venda (resolver do Worker: número, texto "R$ 5.000,00" ou lista) -> número ou null */
+function numDt(v) {
+  if (Array.isArray(v)) v = v[0];
+  if (v == null || v === "") return null;
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  let t = String(v).replace(/R\$|\s/g, "");
+  if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+function daVenda(antes, ...nomes) {
+  if (!antes) return null;
+  const alvo = nomes.map(nz);
+  for (const [k, v] of Object.entries(antes)) if (alvo.includes(nz(k))) { const n = numDt(v); if (n != null && n > 0) return n; }
+  return null;
+}
+/* sugestões tiradas da venda: o dono (15/12) — retido é em geral o sinal, a secretaria confirma */
+function sugestoes(d) {
+  const a = d.vendaAntes || {};
+  let sinal = daVenda(a, "CONTRATO - SINAL VALOR");
+  if (sinal == null) { const p = ["VALOR SINAL ATO", "VALOR SINAL 30 DIAS", "VALOR SINAL 60 DIAS", "VALOR SINAL 90 DIAS"].map((c) => daVenda(a, c) || 0).reduce((x, y) => x + y, 0); sinal = p || null; }
+  return { valorContrato: daVenda(a, "VALOR DE COMPRA E VENDA NO CONTRATO (VENDIDA)", "VALOR DE VENDA"), valorSinal: sinal };
+}
+/* o mesmo conferido pelo Worker antes do PDF (distrato_rua.js faltas) */
+function faltas(d) {
+  const f = [], n = (x) => (x == null || x === "" ? null : Number(x));
+  if (!d.tratamento) f.push("O que acontece com o valor pago");
+  if (d.motivoTipo === "PRAZO_FINANCIAMENTO" && !d.docsEnviadosEm) f.push("Data da entrega dos documentos ao banco");
+  if ((d.motivoTipo === "TROCA_UNIDADE" || d.motivoTipo === "OUTRO" || d.tratamento === "OUTRA_UNIDADE") && String(d.motivo || "").trim().length < 5)
+    f.push(d.motivoTipo === "OUTRO" ? "Texto do motivo" : "Unidade nova (no campo do motivo)");
+  if (d.tratamento === "RETER" && n(d.valorRetido ?? d.valorSinal) === null) f.push("Valor retido (o sinal)");
+  if (d.tratamento === "DEVOLVER" && n(d.valorDevolver) === null) f.push("Valor a devolver");
+  if (d.tratamento === "OUTRA_UNIDADE" && n(d.valorSinal) === null) f.push("Valor do sinal");
+  return f;
+}
+const titulo = (d) => [d.endereco, d.casa ? "Casa " + String(d.casa).replace(/^casa\s*/i, "") : ""].filter(Boolean).join(" · ") || "(sem endereço)";
+
+/* ---------------- início ---------------- */
+async function iniciar() {
+  const lig = await api("ligada", null, "GET");
+  if (!lig.ok || !lig.ligada) { APP.innerHTML = '<div class="aviso at">' + h(lig.ok ? ERROS.AREA_DESLIGADA : msgErro(lig)) + "</div>"; return; }
+  ST.grava = !!lig.grava;
+  const q = new URLSearchParams(location.search);
+  if (q.get("id")) return abrir(q.get("id"));
+  if (q.get("venda")) return novo(q.get("venda"));
+  listar();
+}
+window.addEventListener("popstate", () => { const q = new URLSearchParams(location.search); if (q.get("id")) abrir(q.get("id"), true); else listar(true); });
+function ir(qs, sem) { if (!sem) history.pushState(null, "", "distratos.html" + (qs ? "?" + qs : "")); }
+
+/* ---------------- lista ---------------- */
+async function listar(sem) {
+  ir("", sem);
+  APP.innerHTML = '<div class="carregando">Carregando os distratos…</div>';
+  const r = await api("listar", {});
+  if (!r.ok) { APP.innerHTML = '<div class="aviso erro">' + h(msgErro(r)) + "</div>"; return; }
+  ST.lista = r.distratos || []; ST.d = null;
+  pintarLista();
+}
+function pintarLista() {
+  const b = nz(ST.busca), filtro = ABAS.find((a) => a[0] === ST.aba)[2];
+  const lista = ST.lista.filter(filtro).filter((d) => !b || nz([d.endereco, d.casa, d.clientes, d.empreendimento].join(" ")).includes(b));
+  APP.innerHTML = `
+  <section class="painel">
+    <div class="abas" role="tablist" style="margin-bottom:10px">${ABAS.map(([k, n, f]) => `<button type="button" role="tab" class="aba${ST.aba === k ? " on" : ""}" aria-selected="${ST.aba === k}" data-aba="${k}">${n} (${ST.lista.filter(f).length})</button>`).join("")}</div>
+    <div class="barra"><input type="search" id="busca" placeholder="Buscar por endereço, casa ou cliente…" value="${h(ST.busca)}" autocomplete="off" aria-label="Buscar"></div>
+    <p class="dica" style="margin-top:8px">Um distrato novo começa pela venda: em Gestão de Vendas, abra a casa e use <b>Distrato</b> › “abrir o distrato na área Distratos”.</p>
+  </section>
+  ${lista.length ? `<div class="lista">${lista.map((d) => `<button type="button" class="cart" data-id="${h(d.id)}">
+    <span class="top"><span class="nome">${h(titulo(d))}</span><span class="selo ${h(d.situacao)}">${h(SITU[d.situacao] || d.situacao)}</span></span>
+    <span class="sub">${h(d.clientes || "sem cliente")}${d.empreendimento ? " · " + h(d.empreendimento) : ""}</span>
+    <span class="sub">${h(MOTIVOS[d.motivoTipo] || "")}${d.tratamento ? " · " + h(TRATAMENTOS[d.tratamento]) : ""} · aberto em ${h(dataBR(d.criadoEm))}</span>
+  </button>`).join("")}</div>` : '<div class="painel resumo">Nenhum distrato aqui.</div>'}`;
+  APP.querySelectorAll(".aba").forEach((x) => x.onclick = () => { ST.aba = x.dataset.aba; pintarLista(); });
+  const bu = $("#busca"); bu.oninput = () => { ST.busca = bu.value; const p = bu.selectionStart; pintarLista(); const n = $("#busca"); n.focus(); n.setSelectionRange(p, p); };
+  APP.querySelectorAll(".cart").forEach((c) => c.onclick = () => abrir(c.dataset.id));
+  $("#rodape").textContent = ST.lista.length + " distratos no portal novo · os antigos ficam na Clicksign e na base DISTRATOS do Notion";
+}
+
+/* ---------------- novo (vem da venda) ---------------- */
+function novo(pageId) {
+  if (!ST.grava) { APP.innerHTML = '<div class="aviso at">' + h(ERROS.SEM_PERMISSAO) + "</div>"; return; }
+  APP.innerHTML = `<section class="painel" style="display:flex;flex-direction:column;gap:12px">
+    <div class="volta"><button type="button" class="btn" id="voltar">← Distratos</button><h2>Novo distrato</h2></div>
+    <p class="dica">Abre o registro do distrato desta venda: guarda uma cópia da venda como está agora e traz os comentários da negociação (eles saem da aba Comentários da venda). <b>Não limpa a venda</b> nem mexe no Mais Controle.</p>
+    <label class="f">Motivo
+      <select id="n-motivo">${Object.entries(MOTIVOS).map(([k, v]) => `<option value="${k}">${h(v)}</option>`).join("")}</select></label>
+    <label class="f">Detalhe (opcional; na troca, a unidade nova)
+      <textarea id="n-texto" rows="2"></textarea></label>
+    <div class="botoes"><button type="button" class="btn pri" id="n-ok">Abrir o distrato</button></div>
+  </section>`;
+  $("#voltar").onclick = () => listar();
+  $("#n-ok").onclick = async () => {
+    const bt = $("#n-ok"); bt.disabled = true; bt.textContent = "Abrindo…";
+    const r = await api("criar", { pageId, motivoTipo: $("#n-motivo").value, motivo: $("#n-texto").value.trim() });
+    if (!r.ok) { bt.disabled = false; bt.textContent = "Abrir o distrato"; toast(msgErro(r), true); return; }
+    toast(r.repetido ? "Esta venda já tinha um distrato aberto." : r.aviso ? "Distrato aberto, mas os comentários do Notion não vieram." : "Distrato aberto.", !!r.aviso);
+    history.replaceState(null, "", "distratos.html?id=" + r.distrato.id);
+    abrir(r.distrato.id, true);
+  };
+}
+
+/* ---------------- um distrato ---------------- */
+async function abrir(id, sem) {
+  ir("id=" + encodeURIComponent(id), sem);
+  APP.innerHTML = '<div class="carregando">Abrindo o distrato…</div>';
+  const r = await api("abrir", { id });
+  if (!r.ok) { APP.innerHTML = '<div class="aviso erro">' + h(msgErro(r)) + '</div><button type="button" class="btn" onclick="listar()">← Distratos</button>'; return; }
+  ST.d = r.distrato; pintarDistrato();
+}
+const CAMPOS = [
+  ["motivoTipo", "Motivo", "sel", MOTIVOS], ["motivo", "Detalhe do motivo / unidade nova", "txt"],
+  ["docsEnviadosEm", "Entrega dos documentos ao banco", "data"], ["valorContrato", "Valor do contrato", "valor"],
+  ["valorRecebido", "Valor recebido do cliente", "valor"], ["valorSinal", "Valor do sinal", "valor"],
+  ["tratamento", "O que acontece com o valor pago", "sel", TRATAMENTOS], ["valorRetido", "Valor retido", "valor"],
+  ["valorDevolver", "Valor a devolver", "valor"], ["devolucaoPrazoDias", "Prazo da devolução (dias)", "int"],
+];
+function visivel(k, d) {
+  if (k === "docsEnviadosEm") return d.motivoTipo === "PRAZO_FINANCIAMENTO";
+  if (k === "valorRetido") return d.tratamento === "RETER";
+  if (k === "valorDevolver" || k === "devolucaoPrazoDias") return d.tratamento === "DEVOLVER";
+  return true;
+}
+const valorTela = (v) => v == null || v === "" ? "" : Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function campoHtml([k, rot, tipo, ops], d, sug, edita) {
+  const v = d[k], dis = edita ? "" : " disabled";
+  let c, dica = "";
+  if (tipo === "sel") c = `<select id="c-${k}"${dis}>${k === "tratamento" ? '<option value="">— escolher —</option>' : ""}${Object.entries(ops).map(([o, n]) => `<option value="${o}"${o === v ? " selected" : ""}>${h(n)}</option>`).join("")}</select>`;
+  else if (tipo === "txt") c = `<textarea id="c-${k}" rows="2"${dis}>${h(v || "")}</textarea>`;
+  else if (tipo === "data") c = `<input type="date" id="c-${k}" value="${h(v ? String(v).slice(0, 10) : "")}"${dis}>`;
+  else if (tipo === "int") c = `<input type="text" inputmode="numeric" id="c-${k}" value="${h(v == null ? PRAZO_PADRAO : v)}"${dis}>`;
+  else {
+    let pre = v;
+    if (pre == null && k === "valorRetido") pre = d.valorSinal ?? sug.valorSinal;
+    if (pre == null && sug[k] != null) pre = sug[k];
+    if (v == null && pre != null) dica = '<span class="dica">Sugerido pela venda — confira.</span>';
+    c = `<input type="text" inputmode="decimal" id="c-${k}" value="${h(valorTela(pre))}" placeholder="0,00"${dis}${v == null && pre != null ? ' data-sug="1"' : ""}>`;
+  }
+  return `<label class="f" data-k="${k}"${tipo === "txt" ? ' style="grid-column:1/-1"' : ""}>${h(rot)}${c}${dica}</label>`;
+}
+function pintarDistrato() {
+  const d = ST.d, edita = ST.grava && ["RASCUNHO", "DOCUMENTO"].includes(d.situacao), sug = sugestoes(d);
+  const f = faltas(Object.assign({}, d, { valorSinal: d.valorSinal ?? sug.valorSinal, valorContrato: d.valorContrato ?? sug.valorContrato }));
+  const eventos = (d.eventos || []).slice().reverse();
+  const antes = Object.entries(d.vendaAntes || {}).filter(([, v]) => v !== null && v !== "" && !(Array.isArray(v) && !v.length));
+  APP.innerHTML = `
+  <section class="painel" style="display:flex;flex-direction:column;gap:10px">
+    <div class="volta"><button type="button" class="btn" id="voltar">← Distratos</button><h2>${h(titulo(d))}</h2><span class="selo ${h(d.situacao)}">${h(SITU[d.situacao] || d.situacao)}</span></div>
+    <div class="resumo">${h(d.clientes || "sem cliente")}${d.empreendimento ? " · " + h(d.empreendimento) : ""} · aberto por ${h(d.criadoPor || "-")} em ${h(dataHora(d.criadoEm))}</div>
+  </section>
+  <section class="painel grupo">
+    <h3>Documento para o cliente</h3>
+    ${d.situacao === "RASCUNHO" || d.situacao === "DOCUMENTO" ? (f.length ? `<div class="aviso at">Antes de gerar, falta:<ul class="faltam">${f.map((x) => `<li>${h(x)}</li>`).join("")}</ul></div>` : "") : ""}
+    <div class="botoes">
+      ${edita ? `<button type="button" class="btn pri" id="gerar"${f.length ? " disabled" : ""}>${d.temDocumento ? "Gerar de novo" : "Gerar o documento"}</button>` : ""}
+      ${d.temDocumento ? '<button type="button" class="btn" data-pdf="documento">Ver o documento</button>' : ""}
+      ${d.assinado ? '<button type="button" class="btn" data-pdf="assinado">Ver o assinado</button>' : ""}
+    </div>
+    <p class="dica">O texto é o dos distratos já assinados na Clicksign (8 cláusulas, foro de Goiânia), com as partes qualificadas como no contrato. Mudar um valor depois de gerar volta o distrato a rascunho. O envio para assinatura pela Clicksign entra numa próxima etapa.</p>
+  </section>
+  <section class="painel grupo">
+    <h3>Valores e motivo</h3>
+    <div class="grade" id="campos">${CAMPOS.filter((c) => visivel(c[0], d)).map((c) => campoHtml(c, d, sug, edita)).join("")}</div>
+    ${edita ? '<div class="botoes"><button type="button" class="btn pri" id="salvar">Salvar</button></div>' : ""}
+  </section>
+  <section class="painel grupo">
+    <h3>Comentários da negociação</h3>
+    ${ST.grava && d.situacao !== "CANCELADO" ? '<textarea id="com-txt" rows="2" placeholder="Escreva um comentário…" aria-label="Comentário"></textarea><div class="botoes"><button type="button" class="btn" id="com-ok">Comentar</button></div>' : ""}
+    <div class="evs">${eventos.length ? eventos.map((e) => `<div class="ev ${h(e.tipo)}"><span class="q">${h(e.autor || "-")} · ${h(dataHora(e.quando))}${e.tipo === "COMENTARIO_VENDA" ? " · veio da venda" : e.tipo === "HISTORICO" ? " · histórico" : ""}</span>${h(e.texto)}</div>`).join("") : '<span class="resumo">Nenhum comentário.</span>'}</div>
+  </section>
+  ${antes.length ? `<section class="painel"><details class="mais"><summary>Como a venda estava ao abrir o distrato (${antes.length} campos)</summary>
+    <dl class="kv">${antes.map(([k, v]) => `<dt>${h(k)}</dt><dd>${h(Array.isArray(v) ? v.map((x) => (x && x.nome) || x).join(", ") : typeof v === "object" ? (v.nome || v.url || JSON.stringify(v)) : v)}</dd>`).join("")}</dl></details></section>` : ""}
+  ${ST.grava && !["CONCLUIDO", "CANCELADO"].includes(d.situacao) ? `<section class="painel grupo"><h3>Encerrar</h3>
+    <label class="f">Motivo (obrigatório para cancelar ou concluir)<textarea id="sit-txt" rows="2"></textarea></label>
+    <div class="botoes"><button type="button" class="btn" id="concluir">Marcar como concluído</button><button type="button" class="btn perigo" id="cancelar">Cancelar o distrato</button></div></section>` : ""}`;
+  $("#voltar").onclick = () => listar();
+  APP.querySelectorAll("[data-pdf]").forEach((b) => b.onclick = () => verPdf(b.dataset.pdf, b));
+  const g = $("#gerar"); if (g) g.onclick = gerar;
+  const s = $("#salvar"); if (s) s.onclick = salvar;
+  ["motivoTipo", "tratamento"].forEach((k) => { const el = $("#c-" + k); if (el && edita) el.onchange = () => { coletar(true); pintarDistrato(); }; });
+  APP.querySelectorAll("#campos input,#campos select,#campos textarea").forEach((el) => el.addEventListener("input", () => el.classList.add("alterado")));
+  const co = $("#com-ok"); if (co) co.onclick = comentar;
+  const cc = $("#concluir"); if (cc) cc.onclick = () => situacao("CONCLUIDO");
+  const ca = $("#cancelar"); if (ca) ca.onclick = () => situacao("CANCELADO");
+  $("#rodape").textContent = "Distrato " + d.id.slice(0, 8) + " · venda " + d.vendaPagina.slice(0, 8);
+}
+/* lê a tela; local=true só guarda no ST.d (para repintar sem perder o digitado) */
+function coletar(local) {
+  const d = ST.d, mud = {};
+  CAMPOS.forEach(([k, , tipo]) => {
+    const el = $("#c-" + k); if (!el || el.disabled) return;
+    let v = el.value.trim();
+    if (tipo === "valor") v = v === "" ? null : v;
+    else if (tipo === "int") v = v === "" ? null : Number(v);
+    else if (tipo === "data") v = v || null;
+    const antes = d[k] == null ? null : d[k];
+    const igual = tipo === "valor" ? (v == null ? antes == null : antes != null && numDt(v) === Number(antes)) : String(v ?? "") === String(antes ?? "");
+    if (!igual || el.dataset.sug || (tipo === "int" && antes == null && v != null)) mud[k] = v;
+  });
+  if (local) Object.entries(mud).forEach(([k, v]) => { d[k] = CAMPOS.find((c) => c[0] === k)[2] === "valor" && v != null ? numDt(v) : v; });
+  return mud;
+}
+async function salvar() {
+  const mud = coletar(false);
+  if (!Object.keys(mud).length) { toast("Nada mudou."); return; }
+  const bt = $("#salvar"); bt.disabled = true; bt.textContent = "Salvando…";
+  const r = await api("salvar", { id: ST.d.id, dados: mud });
+  if (!r.ok) { bt.disabled = false; bt.textContent = "Salvar"; toast(msgErro(r), true); return; }
+  ST.d = Object.assign(ST.d, r.distrato); pintarDistrato(); toast("Salvo.");
+}
+async function gerar() {
+  const mud = coletar(false);
+  if (Object.keys(mud).length) { await salvar(); if (Object.keys(coletar(false)).length) return; }
+  const bt = $("#gerar"); bt.disabled = true; bt.textContent = "Gerando o PDF…";
+  const r = await post("/api/venda/distratoDocumento", { pageId: ST.d.vendaPagina, id: ST.d.id });
+  if (!r.ok) { bt.disabled = false; bt.textContent = ST.d.temDocumento ? "Gerar de novo" : "Gerar o documento"; toast(msgErro(r), true); return; }
+  toast("Documento gerado.");
+  await abrir(ST.d.id, true);
+  const v = APP.querySelector('[data-pdf="documento"]'); if (v) verPdf("documento", v);
+}
+async function verPdf(qual, bt) {
+  bt.disabled = true;
+  const r = await api("pdf", { id: ST.d.id, qual });
+  bt.disabled = false;
+  if (!r.ok) { toast(msgErro(r), true); return; }
+  const fundo = document.createElement("div"); fundo.className = "fundo";
+  fundo.innerHTML = `<div class="jan pdfjan" role="dialog" aria-modal="true" aria-label="Documento"><h2><span>${qual === "assinado" ? "Distrato assinado" : "Distrato para assinar"}</span>
+    <a class="btn" href="${h(r.url)}" target="_blank" rel="noopener">Abrir</a><button type="button" class="btn" aria-label="Fechar">×</button></h2>
+    <iframe src="${h(r.url)}" title="PDF do distrato"></iframe></div>`;
+  document.body.appendChild(fundo);
+  const fechar = () => { fundo.remove(); document.removeEventListener("keydown", tecla); };
+  const tecla = (e) => { if (e.key === "Escape") fechar(); };
+  document.addEventListener("keydown", tecla);
+  fundo.querySelector('button[aria-label="Fechar"]').onclick = fechar;
+  fundo.onclick = (e) => { if (e.target === fundo) fechar(); };
+}
+async function comentar() {
+  const t = $("#com-txt").value.trim(); if (!t) { toast(ERROS.TEXTO_VAZIO, true); return; }
+  const bt = $("#com-ok"); bt.disabled = true;
+  const r = await api("comentar", { id: ST.d.id, texto: t });
+  bt.disabled = false;
+  if (!r.ok) { toast(msgErro(r), true); return; }
+  ST.d.eventos = (ST.d.eventos || []).concat([{ id: r.id, tipo: "COMENTARIO", autor: SESS.n || SESS.u || "você", texto: t, quando: new Date().toISOString() }]);
+  coletar(true); pintarDistrato();
+}
+async function situacao(sit) {
+  const m = $("#sit-txt").value.trim(); if (!m) { toast(ERROS.MOTIVO_FALTA, true); return; }
+  const r = await api("situacao", { id: ST.d.id, situacao: sit, motivo: m });
+  if (!r.ok) { toast(msgErro(r), true); return; }
+  toast(sit === "CANCELADO" ? "Distrato cancelado." : "Distrato concluído."); abrir(ST.d.id, true);
+}
+iniciar();
