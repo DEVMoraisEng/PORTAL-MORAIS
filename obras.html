@@ -985,7 +985,7 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=53"></script>
+<script src="app.js?v=54"></script>
 <script src="rf-rotas.js?v=11"></script>
 <script src="atv-contadores.js?v=1"></script>
 <script src="js/obra-orcamento.js?v=33"></script>
@@ -1522,6 +1522,18 @@ function mostrarProcurando(on){
    só aquela obra (obraVivo), em ~1 s, sem recarregar nada. */
 window.AO_VIVO_TRATA="obras";
 const _vivoFila={};
+/* 16/12/2026 (dono: "tudo ao vivo"): o banco também avisa (robôs, Notion, outras telas) com os ids das páginas que
+   mudaram; obra ou atividade que está nesta tela é relida do mesmo jeito, em silêncio. */
+window.addEventListener("portal-ao-vivo",ev=>{
+  const d=ev.detail||{}; if(d.origem!=="banco"||!D||!Array.isArray(d.ids)) return;
+  const sem=x=>String(x||"").replace(/-/g,"");
+  const obras=new Set();
+  d.ids.forEach(i=>{ const id=sem(i);
+    const at=D.atividades.find(x=>sem(x.id)===id);
+    if(at&&at.obra_id) obras.add(at.obra_id); else { const o=D.obras.find(x=>sem(x.id)===id); if(o) obras.add(o.id); } });
+  obras.forEach(obraId=>{ clearTimeout(_vivoFila[obraId]);
+    _vivoFila[obraId]=setTimeout(()=>atualizarObraVivo(obraId).catch(()=>{}),800+Math.floor(Math.random()*1200)); });
+});
 window.addEventListener("portal-ao-vivo",ev=>{
   const d=ev.detail||{}; if(d.tela!=="obras"||!D) return;
   const me=(sessao()||{}).nome||"";
