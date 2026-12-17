@@ -84,11 +84,11 @@
       fechado = e.situacao !== "ABERTO";
       var f = e.faltas || [], fl = raizEl.querySelector(".es-falta"), li = function (x) { return "<li>" + esc(x) + "</li>"; };
       var dvl = !op.interno && !fechado && !!e.devolvidoMotivo; fl.classList.toggle("pronto", !f.length && !dvl);
-      fl.innerHTML = fechado ? "<h3>Formulário finalizado</h3>" : !f.length ? (dvl ? "<h3>Corrija o que foi pedido</h3>" : "<h3>Tudo certo</h3>") + (op.interno ? "Confira os documentos e clique em Finalizar." : dvl ? "Nenhum item está faltando. Troque ou corrija só o que a Secretaria de Vendas apontou." : "Recebemos tudo. O Gestor de Vendas vai conferir e finalizar.")
+      fl.innerHTML = fechado ? "<h3>Formulário finalizado</h3>" : !f.length ? (dvl ? "<h3>Corrija o que foi pedido</h3>" : "<h3>Tudo certo</h3>") + (op.interno ? "Confira os documentos e clique em Finalizar." : dvl ? "Nenhum item está faltando. Troque ou corrija só o que foi apontado acima." : "Recebemos tudo. O Gestor de Vendas vai conferir e finalizar.")
         : "<h3>" + (f.length === 1 ? "Falta 1 item" : "Faltam " + f.length + " itens") + "</h3>" + (op.interno ? ["HUDSON", "CORRETOR"].map(function (q) {
           var l = f.filter(function (x) { return x.quem === q; }); return l.length ? '<b class="q">' + (q === "HUDSON" ? "Gestor de Vendas" : "Corretor") + "</b><ul>" + l.map(function (x) { return li(x.texto); }).join("") + "</ul>" : ""; }).join("") : "<ul>" + f.map(li).join("") + "</ul>");
       // 17/12: a Secretaria devolveu a venda: o corretor também lê o que está errado
-      var dev = raizEl.querySelector("[data-dev]"); if (dev) { dev.hidden = fechado || !e.devolvidoMotivo; dev.style.display = dev.hidden ? "none" : ""; dev.innerHTML = dev.hidden ? "" : "<b>A Secretaria de Vendas devolveu para corrigir:</b> " + esc(e.devolvidoMotivo) + "<br>Se for um dado ou documento seu, corrija aqui mesmo e avise o Gestor de Vendas."; }
+      var dev = raizEl.querySelector("[data-dev]"); if (dev) { dev.hidden = fechado || !e.devolvidoMotivo; dev.style.display = dev.hidden ? "none" : ""; dev.innerHTML = dev.hidden ? "" : "<b>A venda voltou para corrigir:</b> " + esc(e.devolvidoMotivo) + "<br>Se for um dado ou documento seu, corrija aqui mesmo e avise o Gestor de Vendas."; }
       [["hudson", HUDSON], ["hudson", OBS], ["corretor", CLIENTE], ["corretor", CORRETOR]].forEach(function (g) {
         g[1].forEach(function (d) {
           var cx = raizEl.querySelector('[data-caixa="' + g[0] + "." + d[0] + '"]'); if (!cx) return;
