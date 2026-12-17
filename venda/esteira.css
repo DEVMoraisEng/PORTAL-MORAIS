@@ -163,3 +163,7 @@ html[data-tema="escuro"] .es-sirene .es-bt{background:#fff;color:#8f1d14}
 html[data-tema="escuro"] .es-conta>div{background:#16341f;border-color:#2b5e3b;color:#a9e8ba}
 html[data-tema="escuro"] .es-conta>.dif{background:#3a2a17;border-color:#6d4a1c;color:#ffd9a8}
 html[data-tema="escuro"] .ro:has(.es-trava){background:var(--bg3);color:var(--text)}
+
+.es-pix-v{display:flex;flex-direction:column;gap:4px;margin-top:12px;max-width:260px}.es-pix-v small{font-size:12px;color:var(--text2)}
+.es-pix-v input{min-height:44px;font-size:16px;border:1.5px solid var(--border);border-radius:8px;padding:8px 11px;background:var(--bg2);color:var(--text);font-family:inherit;width:100%;min-width:0}
+.es-pix-qr{width:min(280px,100%);margin:10px auto;background:#fff;border-radius:8px;padding:4px}.es-pix-qr svg{display:block;width:100%;height:auto}

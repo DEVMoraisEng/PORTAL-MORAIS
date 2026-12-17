@@ -208,6 +208,7 @@
         guardar(pageId, r); fechar(); toast("Venda finalizada ✓ A Secretaria de Vendas já pode gerar o contrato.");
       },
       trocar: async function (b) { b.disabled = true; if (form) await form.esperar(); trocarCasa(pageId); },
+      pix: async function () { if (form) await form.esperar(); pixSinal(pageId, function () { abrirFormulario(pageId); }); },
       cancelar: function () { pedirMotivo(pageId, "Cancelar a venda", "A casa volta a ficar disponível no mapa e tudo o que foi preenchido e anexado nesta venda é limpo da planilha.", "cancelar", "Cancelar a venda"); } } });
     var e = pronto || await pedir("ver", { pageId: pageId });
     if (!JAN || !corpo.isConnected) return;
@@ -215,7 +216,10 @@
     var aberto = e.situacao === "ABERTO";
     corpo.innerHTML = (e.devolvidoMotivo ? '<div class="es-obs" style="margin:0"><b>' + esc(quemDevolveu(e)) + ':</b> ' + esc(e.devolvidoMotivo) + "</div>" : "") +
       (aberto ? '<section class="es-bloco es-casa"><div><h3>Casa da venda</h3><p>' + esc(nome) + '</p></div><button type="button" class="es-bt claro" data-ac="trocar">Trocar a casa</button></section>' +
-        '<section class="es-bloco"><h3>Link do corretor</h3><p class="es-sub">Copie e mande ao corretor. Ele só vê a parte dele e não precisa de login.</p><div class="es-link"><input id="es-link-i" readonly aria-label="Link do corretor" value="Gerando…"><button type="button" class="es-bt" data-ac="copiar">Copiar link</button><button type="button" class="es-bt claro" data-ac="novo">Link novo</button></div></section>' : "") + '<div id="es-form"></div>';
+        '<section class="es-bloco"><h3>Link do corretor</h3><p class="es-sub">Copie e mande ao corretor. Ele só vê a parte dele e não precisa de login.</p><div class="es-link"><input id="es-link-i" readonly aria-label="Link do corretor" value="Gerando…"><button type="button" class="es-bt" data-ac="copiar">Copiar link</button><button type="button" class="es-bt claro" data-ac="novo">Link novo</button></div></section>' : "") +
+      // 17/12/2026 (Morais): o Pix do sinal sai daqui, do formulário da venda
+      '<section class="es-bloco es-casa"><div><h3>Pix do sinal</h3><p class="es-sub" style="font-weight:400">QR Code e copia e cola para o comprador mandar o sinal.</p></div><button type="button" class="es-bt" data-ac="pix">Gerar Pix do sinal</button></section>' +
+      '<div id="es-form"></div>';
     var sub = document.querySelector("#es-ov .cab .s"), pe = document.querySelector("#es-ov .pe");
     var rodape = function (x) {
       if (!pe.isConnected) return; sub.textContent = "Formulário da venda" + (textoPrazo(procDe(pageId)) ? " · " + textoPrazo(procDe(pageId)) : "");
@@ -354,6 +358,61 @@
     }).join("");
     kb.scrollLeft = x; document.getElementById("es-tot").textContent = total + (total === 1 ? " venda em andamento" : " vendas em andamento") + (atr ? ", " + atr + " em atraso" : "");
   }
+  // ---------- Pix do sinal (17/12, pedido do Morais): QR Code e copia e cola para o comprador mandar o sinal ----------
+  // O servidor (pixSinalPrevia/pixSinalGerar, PORTAL-API 0185) monta o BR Code do Banco Central com a chave Pix da conta
+  // da obra (ou do vendedor), o valor, a casa e o nome do comprador, e guarda cada Pix gerado. Aqui só desenha o QR.
+  function qrSvg(txt) {
+    if (typeof qrcode !== "function") return "";
+    var q = qrcode(0, "M"); q.addData(txt); q.make();
+    return q.createSvgTag({ cellSize: 6, margin: 4, scalable: true });
+  }
+  async function pixSinal(pageId, voltar) {
+    var rec = vendaPorId(pageId), nome = nomeCasa(rec), pe0 = '<button type="button" class="es-bt claro" data-ac="voltar">Voltar</button>';
+    var acoes = { voltar: voltar, gerar: async function (b) {
+      var v = moedaParse(document.getElementById("es-pix-valor").value);
+      if (!(v > 0)) { toast("Digite o valor do sinal."); return; }
+      b.disabled = true; b.textContent = "Gerando…";
+      var g = await chamar({ action: "pixSinalGerar", pageId: pageId, valor: v });
+      b.disabled = false; b.textContent = "Gerar Pix";
+      if (!g || !g.ok) { toast("Não gerou: " + erroTexto((g && g.erro) || "REDE")); return; }
+      mostrarQr(g);
+    } };
+    var corpo = janela({ titulo: nome, sub: "Pix do sinal", corpo: '<span class="es-lendo">Carregando…</span>', pe: pe0, acoes: acoes });
+    var r = await chamar({ action: "pixSinalPrevia", pageId: pageId });
+    if (!document.body.contains(corpo)) return;
+    if (!r || !r.ok) { corpo.innerHTML = '<div class="es-obs" style="margin:0">Não consegui ler a venda agora (' + esc((r && r.erro) || "REDE") + ").</div>"; return; }
+    var dados = [["Comprador", r.comprador], ["Casa", r.casa], ["Obra", r.obra], ["Recebe", r.conta ? r.conta.nome + (r.conta.banco ? " (" + r.conta.banco + ")" : "") : ""]].filter(function (x) { return x[1]; });
+    corpo.innerHTML = (r.falta.length ? '<section class="es-bloco es-falta"><h3>Falta para gerar o Pix</h3><ul>' + r.falta.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></section>" : "") +
+      '<section class="es-bloco"><h3>Dados do Pix</h3><div class="es-dados" style="margin-top:10px">' + dados.map(function (x) { return "<div><small>" + esc(x[0]) + "</small><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div>" +
+      '<label class="es-pix-v"><small>Valor do sinal (R$)</small><input id="es-pix-valor" inputmode="decimal" value="' + esc(r.valor ? F.brl(r.valor) : "") + '" placeholder="0,00"></label>' +
+      '<p class="es-sub">O comprador vê a mensagem com a casa e o nome dele na hora de pagar. Alguns bancos não mostram essa mensagem no extrato.</p></section>' +
+      '<div id="es-pix-qr"></div>' +
+      (r.gerados.length ? '<section class="es-bloco"><h3>Pix já gerados</h3><div class="es-dados" style="margin-top:10px">' + r.gerados.map(function (g) { return "<div><small>" + esc(quando(g.criado_em)) + " por " + esc(g.criado_por) + "</small><span>R$ " + esc(F.brl(g.valor)) + "</span></div>"; }).join("") + "</div></section>" : "");
+    var pe = corpo.parentNode.querySelector(".pe");
+    pe.innerHTML = pe0 + (r.falta.length ? "" : '<button type="button" class="es-bt" data-ac="gerar">Gerar Pix</button>');
+    function mostrarQr(g) {
+      var alvo = document.getElementById("es-pix-qr"); if (!alvo) return;
+      alvo.innerHTML = '<section class="es-bloco es-pix"><h3>Pix de R$ ' + esc(F.brl(g.valor)) + (g.novo ? "" : " (o mesmo de antes)") + '</h3>' +
+        '<div class="es-pix-qr" id="es-pix-img">' + qrSvg(g.payload) + "</div>" +
+        '<div class="es-link"><input id="es-pix-cc" readonly aria-label="Pix copia e cola" value="' + esc(g.payload) + '"><button type="button" class="es-bt" data-pix="copiar">Copiar</button><button type="button" class="es-bt claro" data-pix="baixar">Baixar QR</button></div></section>';
+      alvo.onclick = async function (ev) {
+        var b = ev.target.closest("[data-pix]"); if (!b) return;
+        if (b.dataset.pix === "copiar") { var i = document.getElementById("es-pix-cc"); try { await navigator.clipboard.writeText(i.value); } catch (x) { i.select(); document.execCommand("copy"); } b.textContent = "Copiado"; setTimeout(function () { b.textContent = "Copiar"; }, 1800); }
+        else baixarQr(g);
+      };
+      alvo.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    function baixarQr(g) {
+      var svg = document.querySelector("#es-pix-img svg"); if (!svg) return;
+      var img = new Image(), url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }));
+      img.onload = function () {
+        var c = document.createElement("canvas"); c.width = c.height = 600; var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 600, 600); x.drawImage(img, 0, 0, 600, 600); URL.revokeObjectURL(url);
+        var a = document.createElement("a"); a.download = "pix-sinal-" + String(g.casa || "casa").replace(/[^\w]+/g, "-") + ".png"; a.href = c.toDataURL("image/png"); a.click();
+      };
+      img.src = url;
+    }
+  }
+
   async function abrirCartao(pageId) {
     var rec = vendaPorId(pageId); if (!rec) return;
     var p = procDe(pageId), cg = getV(rec.valores, "CONTRATO GERADO"), ks = Object.keys(rec.sens || {}).find(function (k) { return norm(k) === "CONTRATO GERADO"; });
@@ -373,8 +432,9 @@
         '<section class="es-bloco"><h3>Esteira</h3><div class="es-passos" style="margin-top:8px">' + ETAPAS.map(function (x, n) { return '<div class="' + (n < i ? "ok" : n === i ? "agora" : "dep") + '"><span>' + (n < i ? "✓" : n === i ? "➜" : "○") + "</span><span>" + esc(x[1]) + (n === i && na ? "<small>entrou " + esc(na.data) + (na.tempo ? ", " + esc(na.tempo) : "") + "</small>" : n < i && passou(pas, x[0], Date.now()) ? "<small>" + esc(passou(pas, x[0], Date.now())) + "</small>" : "") + "</span></div>"; }).join("") + "</div></section>",
       pe: (p && p.situacao === "ABERTO" ? '<button type="button" class="es-bt" data-ac="form">Abrir o formulário</button>' : "") +
         (p && p.situacao === "FINALIZADO" && !p.contratoEm && !p.assinadoEm ? '<button type="button" class="es-bt claro" data-ac="devolver">Devolver ao Gestor de Vendas</button>' : "") +
+        '<button type="button" class="es-bt claro" data-ac="pix">Gerar Pix do sinal</button>' +
         '<button type="button" class="es-bt az" data-ac="casa">' + (e.etapa === "contrato" && !gestor ? "Conferir e gerar o contrato" : "Abrir a casa") + "</button>",
-      acoes: { form: function () { abrirFormulario(pageId); }, casa: function () { VOLTA = null; fechar(); abrirObra(pageId); if (e.etapa === "contrato" && !gestor) setTimeout(function () { pnTrocarAba("contrato"); }, 50); },
+      acoes: { form: function () { abrirFormulario(pageId); }, pix: function () { pixSinal(pageId, function () { abrirCartao(pageId); }); }, casa: function () { VOLTA = null; fechar(); abrirObra(pageId); if (e.etapa === "contrato" && !gestor) setTimeout(function () { pnTrocarAba("contrato"); }, 50); },
         devolver: function () { pedirMotivo(pageId, "Devolver ao Gestor de Vendas", "Escreva o que está errado. O Gestor de Vendas recebe este texto no WhatsApp e o corretor lê no link dele. O formulário reabre e as 24 horas recomeçam.", "devolver", "Devolver"); } } });
     if (!p) return;
     var r = await pedir("ver", { pageId: pageId }), alvo = document.getElementById("es-cart-docs");
@@ -402,6 +462,6 @@
     sirene(); if (document.getElementById("es-kb") && document.getElementById("st-esteira").style.display !== "none") pintarKb();
   }
   async function distrato(pageId, motivo) { if (!ATIVA || !procDe(pageId)) return; var r = await pedir("distrato", { pageId: pageId, motivo: motivo, confirmado: true }); if (r && r.ok) { delete MAPA[semT(pageId)]; repintar(false); } }
-  raiz.Esteira = Object.assign(api, { ativa: function () { return ATIVA; }, carregar: carregar, botao: botao, naPlanilha: naPlanilha, travado: travado, reservaSemPrazo: reservaSemPrazo, avisoTrava: avisoTrava, clicar: clicar, sirene: sirene, kanban: kanban, distrato: distrato, abrirCartao: abrirCartao, atividades: atividades });
+  raiz.Esteira = Object.assign(api, { ativa: function () { return ATIVA; }, carregar: carregar, botao: botao, naPlanilha: naPlanilha, travado: travado, reservaSemPrazo: reservaSemPrazo, avisoTrava: avisoTrava, clicar: clicar, sirene: sirene, kanban: kanban, distrato: distrato, abrirCartao: abrirCartao, formulario: abrirFormulario, pixSinal: pixSinal, atividades: atividades });
   setInterval(function () { if (ATIVA && document.visibilityState === "visible") carregar(); }, 120000);
 })(typeof window !== "undefined" ? window : this);
