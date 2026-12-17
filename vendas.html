@@ -631,7 +631,8 @@ html[data-tema="escuro"] .pn-alerta.vermelho{color:#ff8a7a}html[data-tema="escur
 @media (max-width:600px){ .pn-grade>.pn-par{grid-template-columns:1fr} .pn-busca input{font-size:16px;min-height:44px} }
 .pn-grade>.campo:has(.msgrid),.pn-grade>.campo:has(textarea){grid-column:1/-1}
 .pn-vazio{margin:18px 22px;color:var(--text3);font-size:13px}
-@media (max-width:600px){ .pn-grade{grid-template-columns:1fr} .pn-abas .tab{padding:8px 2px;font-size:11px} }
+@media (max-width:600px){ .pn-grade{grid-template-columns:1fr} .pn-abas .tab{padding:8px 2px;font-size:11px}
+  #pn-body .ri input:not([type=checkbox]):not([type=file]),#pn-body .ri select,#pn-body .campo input:not([type=checkbox]):not([type=file]),#pn-body .campo select,#coment-btn{min-height:44px;font-size:16px} } /* 17/12: toque e fonte do celular */
 /* 31/10/2026 (dono quer o cartão bom no celular): abaixo de 600 px as 6 abas ficam em 3 x 2 (nenhuma escondida) e as
    tabelas da conferência e das parcelas viram blocos empilhados — cada célula com o nome do campo (data-rot), os
    botões embaixo na largura toda. Reserva, Contrato e Andamento já cabem e não mudam. */
@@ -1199,7 +1200,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 @media(max-width:900px){ .hupd{display:none} }
 
 </style>
-<link rel="stylesheet" href="venda/esteira.css?v=6"><!-- 15/12: esteira da venda -->
+<link rel="stylesheet" href="venda/esteira.css?v=7"><!-- 15/12: esteira da venda -->
 </head>
 <body>
   <header>
@@ -1531,16 +1532,19 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 
 <script src="app.js?v=56"></script>
 <script src="atv-contadores.js?v=1"></script>
-<script src="venda/painel-casa.js?v=14"></script>
+<script src="venda/painel-casa.js?v=15"></script>
 <script src="venda/FluxoLivre.js?v=32"></script><!-- 29/10: Alterar fluxo -->
 <script src="venda/quadro-fluxo.js?v=1"></script><!-- 31/10: quadro do pro soluto segue o fluxo alterado -->
 <script src="venda/Antecipacao.js?v=1"></script><!-- 31/10: Antecipação — a conta roda no navegador -->
 <script src="venda-dossie.js?v=118"></script>
 <script src="venda/contrato-vendida.js?v=4"></script>
 <script src="venda/atualizar-venda.js?v=1"></script><!-- 07/11: Atualizar venda pela proposta -->
-<script src="venda/qrcode.js?v=1"></script><script src="venda/esteira-form.js?v=9"></script><script src="venda/esteira.js?v=11"></script><script src="venda/esteira-alerta.js?v=1" defer></script><!-- 15/12: esteira da venda (botão CASA VENDIDA, formulário, sirene e kanban) -->
+<script src="venda/qrcode.js?v=1"></script><script src="venda/esteira-form.js?v=10"></script><script src="venda/esteira.js?v=12"></script><script src="venda/esteira-alerta.js?v=1" defer></script><!-- 15/12: esteira da venda (botão CASA VENDIDA, formulário, sirene e kanban) -->
 <script src="venda/reserva-prazo-ui.js?v=1"></script><!-- 12/11: faixa "a reserva cai amanhã" -->
 <script>
+/* 17/12/26 (v610): as atividades de Vendas saem do programa novo (PORTAL-API 0185, ação "atividades");
+   a chave no banco decide (antigo / teste / novo) — desligada, segue pelo Apps Script como antes. */
+try{ if(typeof ACOES_PROGRAMA_NOVO!=="undefined") ACOES_PROGRAMA_NOVO.add("atividades"); }catch(e){}
 /* claro/escuro — a escolha vale só para quem clicou, no navegador dele.
    Mesma chave (morais_tema) das outras páginas do portal. */
 const TEMA_KEY="morais_tema";
@@ -4235,7 +4239,7 @@ function celulaHtml(c,val,rec){
   const editavel=editavelNaCelula(c) && !deEsteira;
   const fora=rec && celulaForaDaFaixa(c, rec.valores);
   const cls=(editavel?"edt":"")+(fora?" fora-faixa":"");
-  const tit=fora?"⚠️ Fora da faixa esperada (R$1.000 a R$50.000)":(editavel?"Clique para editar":(deEsteira?Esteira.AVISO_TRAVA:""));
+  const tit=fora?"⚠️ Fora da faixa esperada (R$1.000 a R$50.000)":(editavel?"Clique para editar":(deEsteira?Esteira.avisoTrava(c.nome):""));
   const attrs=(cls.trim()?` class="${cls.trim()}"`:"")+(editavel?` data-col="${esc(c.nome)}"`:"")+(tit?` title="${esc(tit)}"`:"");
   if((c.tipo==="select"||c.tipo==="status") && (val==="SIM"||val==="NÃO")) return `<td${attrs}>${tagSimNao(val)}</td>`;
   const txt=celulaTexto(c,val);
@@ -5106,7 +5110,7 @@ async function editarPessoa(pageId,prop,sel){
   toast(r.ok?(r.enfileirado?"Salvo aqui ✓ — sobe quando reconectar":"Salvo ✓"):("Erro: "+erroTexto(r.erro)));
 }
 function inputControl(c,valor,pageId){
-  if(daEsteira(c.nome,pageId)) return `<div class="ro">${esc((c.tipo==="date"&&valor?String(valor).slice(0,10).split("-").reverse().join("/"):valor)||"—")}<span class="es-trava">${esc(Esteira.AVISO_TRAVA)}</span></div>`;
+  if(daEsteira(c.nome,pageId)) return `<div class="ro">${esc((c.tipo==="date"&&valor?String(valor).slice(0,10).split("-").reverse().join("/"):valor)||"—")}<span class="es-trava">${esc(Esteira.avisoTrava(c.nome))}</span></div>`;
   const on=`onchange='editar(${jsArg(pageId)},${jsArg(c.nome)},${jsArg(c.tipo)},this.value,this)'`;
   if(c.tipo==="select"||c.tipo==="status"){
     if(ehSimNao(c.opcoes)) return toggleSimNao(c,valor,pageId);
@@ -5342,8 +5346,11 @@ function pnEspelhoComprador1(V,pageId,sensPendente){
   return lista.map(x=>{
     const c=campoPorNome(x.coluna); if(!c||nomeExcluido(c.nome,"painel")) return "";
     const rot=`${esc(x.rotulo)} <span style="color:var(--text4);font-weight:500">(o mesmo do Resumo)</span>`;
-    const corpo=(c.sensivel&&sensPendente)?`<div class="sens-ro">••• carregando…</div>`:inputControl(c,getV(V,c.nome),pageId);
-    return `<div class="campo" data-espelho="${esc(normNome(c.nome))}"><label>${rot}</label>${corpo}</div>`;
+    /* 17/12/2026 (dono): venda com dois compradores — aqui sai só o nome do comprador 1 (no Resumo continuam os dois) */
+    let val=getV(V,c.nome), rotulo=rot;
+    if(normNome(c.nome)==="CLIENTES"&&daEsteira(c.nome,pageId)){ const um=window.PainelCasa.soComprador1(val,getV(V,"COMPRADOR 2 - NOME")); if(um!==val){ val=um; rotulo=esc(x.rotulo); } }
+    const corpo=(c.sensivel&&sensPendente)?`<div class="sens-ro">••• carregando…</div>`:inputControl(c,val,pageId);
+    return `<div class="campo" data-espelho="${esc(normNome(c.nome))}"><label>${rotulo}</label>${corpo}</div>`;
   }).join("");
 }
 function pnEspelhar(prop,valor,el){

@@ -316,7 +316,7 @@ html[data-tema="escuro"] .logo{background:#fff}
   padding:6px 10px;font:inherit;font-size:15px;line-height:1;cursor:pointer}
 .btema:hover{background:rgba(255,255,255,.22)}
 </style>
-<link rel="stylesheet" href="venda/esteira.css?v=5">
+<link rel="stylesheet" href="venda/esteira.css?v=7">
 </head>
 <body>
   <header>
@@ -374,6 +374,9 @@ html[data-tema="escuro"] .logo{background:#fff}
 <script src="fogos.js?v=2"></script>
 <script src="atv-alertas.js?v=9"></script>
 <script>
+/* 17/12/26 (v610): as atividades de Vendas do painel saem do programa novo (PORTAL-API 0185, ação "atividades");
+   a chave no banco decide (antigo / teste / novo) — desligada, segue pelo Apps Script como antes. */
+try{ if(typeof ACOES_PROGRAMA_NOVO!=="undefined") ACOES_PROGRAMA_NOVO.add("atividades"); }catch(e){}
 /* claro/escuro — a escolha vale só para quem clicou, no navegador dele */
 const TEMA_KEY = "morais_tema";
 function temaAtual(){ return document.documentElement.dataset.tema === "escuro" ? "escuro" : "claro"; }

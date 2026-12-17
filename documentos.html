@@ -1091,6 +1091,9 @@ th.th-ord .seta{font-size:10px;opacity:.9}
 <script src="alertas-docs.js?v=1"></script>
 <script src="painel-abas.js?v=3"></script>
 <script>
+/* 17/12/26 (v611): o CPF/CNPJ e o CPF/CNPJ-AUTO dos alertas saem do programa novo (PORTAL-API 0186, ação
+   "docsSensiveis") — o Apps Script já não tinha essa ação. A chave no banco decide (antigo / teste / novo). */
+try{ if(typeof ACOES_PROGRAMA_NOVO!=="undefined") ACOES_PROGRAMA_NOVO.add("docsSensiveis"); }catch(e){}
 /* claro/escuro — mesma chave (morais_tema) das outras páginas do portal. */
 const TEMA_KEY="morais_tema";
 function temaAtual(){ return document.documentElement.dataset.tema==="escuro"?"escuro":"claro"; }

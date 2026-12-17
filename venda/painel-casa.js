@@ -226,6 +226,13 @@
    * acompanha (vendas.html, pnEspelhar). Nada de coluna nova nem cópia. */
   var ESPELHO_COMPRADOR1 = [{ coluna: "CLIENTES", rotulo: "Nome" }, { coluna: "CPF", rotulo: "CPF" },
                             { coluna: "Nº Whatsapp", rotulo: "Nº WhatsApp" }, { coluna: "Email", rotulo: "E-mail" }];
+  /* 17/12/2026 (dono): CLIENTES guarda os dois compradores ("FULANO E BELTRANA"); no grupo Comprador 1 sai só o primeiro.
+   * Mesma regra do contrato (ContratoVenda.nomeComprador1): corta onde começa o nome do comprador 2. */
+  function soComprador1(clientes, nome2) {
+    var c = String(clientes == null ? "" : clientes).trim(), n = String(nome2 == null ? "" : nome2).trim();
+    var p = n ? c.toUpperCase().lastIndexOf(n.toUpperCase()) : -1;
+    return p > 0 && /[\s&,\/]/.test(c.charAt(p - 1)) ? c.slice(0, p).replace(/(?:\s+E\s*|[\s,\/&]+)+$/i, "").trim() : c;
+  }
   /* COMPRADOR 1 - E-MAIL é coluna antiga: o contrato e a Clicksign leem o e-mail do comprador 1 da coluna "Email"
    * (GerarContrato.gs: COMPRADOR1.email = cv("Email"); ClicksignVenda ONDE_EMAIL.comprador1 = "coluna Email").
    * No painel ela só aparece se tiver algo DIFERENTE do Email (para ninguém perder o que digitou ali); vazia ou
@@ -481,7 +488,7 @@
     return { nivel: "laranja", texto: "Antes de agendar a pré-vistoria, anexe o protocolo de transferência de " + nomes + "." };
   }
 
-  var api = { OCULTOS: OCULTOS, PROCESSO: PROCESSO, resolverProcesso: resolverProcesso, ESPELHO_COMPRADOR1: ESPELHO_COMPRADOR1, EMAIL_ANTIGO_C1: EMAIL_ANTIGO_C1,
+  var api = { OCULTOS: OCULTOS, PROCESSO: PROCESSO, resolverProcesso: resolverProcesso, ESPELHO_COMPRADOR1: ESPELHO_COMPRADOR1, soComprador1: soComprador1, EMAIL_ANTIGO_C1: EMAIL_ANTIGO_C1,
               emailAntigoVisivel: emailAntigoVisivel, PREFIXOS_OCULTOS: PREFIXOS_OCULTOS, GRUPOS: GRUPOS, ocultoNoPainel: ocultoNoPainel,
               grupoDoCampo: grupoDoCampo, ordenar: ordenar, ordenarArquivos: ordenarArquivos,
               ABAS: ABAS, ABAS_LISTA: ABAS_LISTA, abaDoCampo: abaDoCampo, ETAPAS: ETAPAS, etapa: etapa, porEtapa: porEtapa,
