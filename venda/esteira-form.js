@@ -69,7 +69,7 @@
   /* op = { estado, interno, chamar(acao, corpo) -> Promise(resposta), aoMudar(estado), verArquivo(espaco, n) } */
   function montar(raizEl, op) {
     var e = op.estado, lendo = {}, aviso = {}, digitando = {}, erroDuv = {}, fechado = e.situacao !== "ABERTO";
-    raizEl.innerHTML = '<div class="es-f"><section class="es-bloco es-falta" aria-live="polite"></section>' +
+    raizEl.innerHTML = '<div class="es-f">' + (op.interno ? "" : '<div class="es-obs" data-dev role="status" style="margin:0" hidden></div>') + '<section class="es-bloco es-falta" aria-live="polite"></section>' +
       (op.interno ? '<section class="es-bloco"><h3>Parte do Gestor de Vendas</h3><p class="es-sub">O corretor não vê estes campos. Se tiver carro na permuta, os documentos do carro aparecem no link dele.</p>' + grade("hudson", HUDSON, fechado) + '<div class="es-obs" data-se="v"></div></section>' : "") +
       '<section class="es-bloco"><h3>Cliente</h3><p class="es-sub">Pode preencher aos poucos: tudo fica salvo.</p>' + grade("corretor", CLIENTE, fechado) + '<div class="es-docs"></div></section>' +
       '<section class="es-bloco"><h3>Corretor</h3><p class="es-sub">Dados que vão no contrato.</p>' + grade("corretor", CORRETOR, fechado) + "</section></div>" +
@@ -80,9 +80,11 @@
       fechado = e.situacao !== "ABERTO";
       var f = e.faltas || [], fl = raizEl.querySelector(".es-falta"), li = function (x) { return "<li>" + esc(x) + "</li>"; };
       fl.classList.toggle("pronto", !f.length);
-      fl.innerHTML = fechado ? "<h3>Formulário finalizado</h3>" : !f.length ? "<h3>Tudo certo</h3>" + (op.interno ? "Confira os documentos e clique em Finalizar." : "Recebemos tudo. O Gestor de Vendas vai conferir e finalizar.")
+      fl.innerHTML = fechado ? "<h3>Formulário finalizado</h3>" : !f.length ? "<h3>Tudo certo</h3>" + (op.interno ? "Confira os documentos e clique em Finalizar." : e.devolvidoMotivo ? "Todos os itens estão preenchidos. Confira o que foi pedido acima." : "Recebemos tudo. O Gestor de Vendas vai conferir e finalizar.")
         : "<h3>" + (f.length === 1 ? "Falta 1 item" : "Faltam " + f.length + " itens") + "</h3>" + (op.interno ? ["HUDSON", "CORRETOR"].map(function (q) {
           var l = f.filter(function (x) { return x.quem === q; }); return l.length ? '<b class="q">' + (q === "HUDSON" ? "Gestor de Vendas" : "Corretor") + "</b><ul>" + l.map(function (x) { return li(x.texto); }).join("") + "</ul>" : ""; }).join("") : "<ul>" + f.map(li).join("") + "</ul>");
+      // 17/12: a Secretaria devolveu a venda: o corretor também lê o que está errado
+      var dev = raizEl.querySelector("[data-dev]"); if (dev) { dev.hidden = fechado || !e.devolvidoMotivo; dev.style.display = dev.hidden ? "none" : ""; dev.innerHTML = dev.hidden ? "" : "<b>A Secretaria de Vendas devolveu para corrigir:</b> " + esc(e.devolvidoMotivo) + "<br>Se for um dado ou documento seu, corrija aqui mesmo e avise o Gestor de Vendas."; }
       [["hudson", HUDSON], ["corretor", CLIENTE], ["corretor", CORRETOR]].forEach(function (g) {
         g[1].forEach(function (d) {
           var cx = raizEl.querySelector('[data-caixa="' + g[0] + "." + d[0] + '"]'); if (!cx) return;
@@ -93,7 +95,7 @@
           var qm = cx.querySelector(".es-quem"); if (qm) { qm.textContent = v ? "Por " + (e.hudson.julioPor || "") + " em " + quando(e.hudson.julioEm) : ""; cx.querySelector("button").textContent = v ? "✓ Confirmado com o Júlio" : "Confirmei com o Júlio"; }
         });
       });
-      var ob = raizEl.querySelector(".es-obs"); if (ob) { ob.textContent = "O carro entra como o sinal do contrato de compra e venda: o valor dele é descontado do que falta pagar. Observação que vai no contrato: " + (e.obsVeiculo || ""); ob.style.display = mostra("v", e) ? "" : "none"; }
+      var ob = raizEl.querySelector('.es-obs[data-se="v"]'); if (ob) { ob.textContent = "O carro entra como o sinal do contrato de compra e venda: o valor dele é descontado do que falta pagar. Observação que vai no contrato: " + (e.obsVeiculo || ""); ob.style.display = mostra("v", e) ? "" : "none"; }
       var foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.duv : "";
       raizEl.querySelector(".es-docs").innerHTML = (e.docs || []).map(function (d) {
         var rec = aviso[d.espaco] || (d.recusa && d.recusa.motivo), dv = (d.duvidas || []).length > 0, cls = dv ? "duv" : d.ok ? "ok" : rec ? "ruim" : "";
