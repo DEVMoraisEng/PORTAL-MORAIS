@@ -16,7 +16,7 @@
     ["valorVeiculo", "Valor do veículo (entra como sinal)", "rs", null, "v"], ["julio", "A permuta precisa do ok do Júlio", "conf", null, "v"],
     ["sinalValor", "Sinal: valor", "rs", null, "s"]];
   // 17/12: o que o contrato precisa e mora na planilha. Já preenchido lá: só aparece. Em branco: o Gestor de Vendas informa
-  var VALORES = [["valorMao", "Valor na mão", "rs"], ["comissao", "Comissão", "rs"], ["financiamento", "Valor do financiamento", "rs"], ["banco", "Banco", "sel"], ["correspondente", "Correspondente", "sel"]];
+  var VALORES = [["valorMao", "Valor na mão", "rs"], ["comissao", "Comissão", "rs"], ["financiamento", "Valor do financiamento", "rs"], ["banco", "Banco", "sel"], ["correspondente", "Correspondente", "busca"]];
   var OBS = [["observacoes", "O que a Secretaria de Vendas precisa saber? (opcional)", "obs"]];   // 17/12: vai na mensagem do WhatsApp dela
   var CLIENTE = [
     ["compradores", "Possui cônjuge ou mais de um comprador?", "op", [["1", "Não, só um"], ["2", "Sim, são dois"]]],
@@ -36,6 +36,8 @@
     CASA_JA_VENDIDA: "Esta casa já tem cliente ou contrato.", CASA_COM_PROCESSO: "Esta casa já tem um processo de venda aberto.", MESMA_CASA: "A venda já é desta casa.",
     TROCA_PENDENTE: "A troca anterior ainda está terminando. Espere 5 minutos e tente de novo.", CONTRATO_JA_GERADO_TROCA: "O contrato já foi gerado: não dá mais para trocar a casa.", CONTRATO_JA_GERADO: "O contrato já foi gerado: não dá para devolver.", CANCELAR_PELO_DISTRATO: "O contrato já foi gerado. Para desfazer, use o Distrato.",
     MOTIVO_OBRIGATORIO: "Escreva o motivo.", SITUACAO_MUDOU: "Outra pessoa mexeu nesta venda agora. Recarregue.", FALTA_PREENCHER: "Ainda falta preencher." };
+  var FALTA = "Falta preencher";
+  var limpo = function (s) { return String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim(); };
   function erroTxt(e) { return ERROS[e] || "Não deu certo agora. Tente de novo."; }
 
   function mostra(q, e) {
@@ -47,6 +49,8 @@
     if (d[2] === "op") return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><span class="es-rot" id="' + id + '">' + esc(d[1]) + '</span><div class="es-op" role="group" aria-labelledby="' + id + '">' +
       d[3].map(function (o) { return '<button type="button"' + k + ' data-v="' + esc(o[0]) + '" aria-pressed="false"' + dis + ">" + esc(o[1]) + "</button>"; }).join("") + '</div><span class="es-erro" role="alert"></span></div>';
     if (d[2] === "conf") return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><span class="es-rot" id="' + id + '">' + esc(d[1]) + '</span><div class="es-op uma" role="group" aria-labelledby="' + id + '"><button type="button"' + k + ' data-v="SIM" data-solta="1" aria-pressed="false"' + dis + '>Confirmei com o Júlio</button></div><span class="es-quem"></span><span class="es-erro" role="alert"></span></div>';
+    // 17/12: lista longa: digita e ela filtra; só vale nome que está na lista
+    if (d[2] === "busca") return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><label for="' + id + '">' + esc(d[1]) + '</label><div class="es-combo"><input id="' + id + '" type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="' + id + '-l" data-busca="' + d[0] + '" data-parte="' + parte + '" placeholder="Digite para pesquisar" autocomplete="off" spellcheck="false" maxlength="140"' + dis + '><div class="es-ops" id="' + id + '-l" role="listbox" hidden></div></div><span class="es-nota"></span><span class="es-erro" role="alert"></span></div>';
     if (d[2] === "sel") return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><label for="' + id + '">' + esc(d[1]) + '</label><select id="' + id + '"' + k + dis + '></select><span class="es-nota"></span><span class="es-erro" role="alert"></span></div>';
     if (d[2] === "obs") return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><label for="' + id + '">' + esc(d[1]) + '</label><textarea id="' + id + '" rows="3" maxlength="500"' + k + dis + '></textarea><span class="es-erro" role="alert"></span></div>';
     var at = { txt: 'type="text" autocapitalize="characters"', num: 'type="text" inputmode="numeric"', rs: 'type="text" inputmode="decimal" placeholder="0,00"', data: 'type="date"', tel: 'type="tel" inputmode="tel" placeholder="(62) 90000-0000"', mail: 'type="email" inputmode="email" autocapitalize="none" placeholder="nome@gmail.com"' }[d[2]];
@@ -74,7 +78,7 @@
   function quemConferiu(d) { return (d.conferidos || []).map(function (c) { return '<div class="r">' + esc(c.rotulo) + (c.corrigido ? " corrigido" : " conferido") + " por " + esc(c.por) + " em " + esc(quando(c.em)) + "</div>"; }).join(""); }
   /* op = { estado, interno, chamar(acao, corpo) -> Promise(resposta), aoMudar(estado), verArquivo(espaco, n) } */
   function montar(raizEl, op) {
-    var e = op.estado, lendo = {}, aviso = {}, digitando = {}, erroDuv = {}, fechado = e.situacao !== "ABERTO";
+    var e = op.estado, lendo = {}, aviso = {}, digitando = {}, erroDuv = {}, fechado = e.situacao !== "ABERTO", apontando = false;
     raizEl.innerHTML = '<div class="es-f">' + (op.interno ? "" : '<div class="es-obs" data-dev role="status" style="margin:0" hidden></div>') + '<section class="es-bloco es-falta" aria-live="polite"></section>' +
       (op.interno ? '<section class="es-bloco"><h3>Parte do Gestor de Vendas</h3><p class="es-sub">O corretor não vê estes campos. Se tiver carro na permuta, os documentos do carro aparecem no link dele.</p>' + grade("hudson", HUDSON, fechado) + '<div class="es-obs" data-se="v"></div></section>' +
       '<section class="es-bloco"><h3>Valores e banco</h3><p class="es-sub">O contrato precisa destes dados. O que já estava na planilha aparece pronto; o que faltar, preencha aqui.</p>' + grade("hudson", VALORES, fechado) + '<div class="es-conta" data-conta role="status"></div></section>' : "") +
@@ -102,6 +106,9 @@
           if (d[2] === "sel") { var ops = ((e.opcoes || {})[d[0]] || []).slice(); if (v && ops.indexOf(v) < 0) ops.unshift(v); i.innerHTML = '<option value="">Escolha…</option>' + ops.map(function (o) { return '<option value="' + esc(o) + '">' + esc(o) + "</option>"; }).join(""); }
           if (pl) { var nt = cx.querySelector(".es-nota"); if (!nt) { nt = document.createElement("span"); nt.className = "es-nota"; i.after(nt); } nt.textContent = preso ? "Já estava na planilha" : ""; }
           if (i) { if (document.activeElement !== i && !cx.classList.contains("ruim")) i.value = v == null ? "" : d[2] === "rs" ? brl(v) : v; i.disabled = fechado || preso; }
+          // clicou em Finalizar com algo faltando: cada campo vazio fica marcado até ser preenchido
+          var vazio = apontando && !fechado && !cx.hidden && d[2] !== "obs" && (v == null || v === ""), er = cx.querySelector(".es-erro");
+          cx.classList.toggle("falta", vazio); if (vazio && !er.textContent) er.textContent = FALTA; else if (!vazio && er.textContent === FALTA) er.textContent = "";
           else cx.querySelectorAll("button").forEach(function (b) { var on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.disabled = fechado; });
           var qm = cx.querySelector(".es-quem"); if (qm) { qm.textContent = v ? "Por " + (e.hudson.julioPor || "") + " em " + quando(e.hudson.julioEm) : ""; cx.querySelector("button").textContent = v ? "✓ Confirmado com o Júlio" : "Confirmei com o Júlio"; }
         });
@@ -110,7 +117,7 @@
       var ob = raizEl.querySelector('.es-obs[data-se="v"]'); if (ob) { ob.textContent = "O carro entra como o sinal do contrato de compra e venda: o valor dele é descontado do que falta pagar. Observação que vai no contrato: " + (e.obsVeiculo || ""); ob.style.display = mostra("v", e) ? "" : "none"; }
       var foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.duv : "";
       raizEl.querySelector(".es-docs").innerHTML = (e.docs || []).map(function (d) {
-        var rec = aviso[d.espaco] || (d.recusa && d.recusa.motivo), dv = (d.duvidas || []).length > 0, cls = dv ? "duv" : d.ok ? "ok" : rec ? "ruim" : "";
+        var rec = aviso[d.espaco] || (d.recusa && d.recusa.motivo), dv = (d.duvidas || []).length > 0, cls = (dv ? "duv" : d.ok ? "ok" : rec ? "ruim" : "") + (apontando && !fechado && d.pedido && !d.ok ? " falta" : "");
         return '<div class="es-doc ' + cls + '"><span class="ic" aria-hidden="true">' + (dv ? "?" : d.ok ? "✓" : rec ? "!" : "") + '</span><div style="min-width:0"><div class="n">' + esc(d.rotulo) + "</div>" +
           (d.ok ? '<div class="r">' + esc(d.resumo) + "</div>" : "") + (d.avisos || []).map(function (a) { return '<div class="a">' + esc(a) + "</div>"; }).join("") + quemConferiu(d) + (d.duvidas || []).map(function (x) { return duvida(d.espaco, x); }).join("") +
           (rec ? '<div class="m">' + (d.ok ? "O último envio foi recusado: " : "Recusado: ") + esc(rec) + "</div>" : "") + (!d.pedido ? '<div class="r">Não é mais pedido nesta venda.</div>' : "") + "</div>" +
@@ -151,7 +158,42 @@
         delete erroDuv[id]; delete digitando[id]; receber(r);
       });
     }
+    // ---------- campo com pesquisa ----------
+    function opcoesDe(i) { var v = (e.planilha || {})[i.dataset.busca], l = ((e.opcoes || {})[i.dataset.busca] || []).slice(); if (v && l.indexOf(v) < 0) l.unshift(v); return l; }
+    function listar(i, tudo) {
+      var q = tudo ? [] : limpo(i.value).split(/\s+/).filter(Boolean), cx = i.nextElementSibling, at = (e.planilha || {})[i.dataset.busca];
+      var l = opcoesDe(i).filter(function (o) { var n = limpo(o); return q.every(function (p) { return n.indexOf(p) >= 0; }); });
+      if (q.length) l.sort(function (a, b) { return (limpo(a).indexOf(q[0]) === 0 ? 0 : 1) - (limpo(b).indexOf(q[0]) === 0 ? 0 : 1); });
+      cx.innerHTML = l.map(function (o, n) { return '<div role="option" id="' + i.id + "-" + n + '" data-op="' + esc(o) + '" aria-selected="' + (o === at) + '">' + esc(o) + "</div>"; }).join("") || '<div class="nada">Nenhum nome com "' + esc(i.value.trim()) + '"</div>';
+      cx.hidden = false; i.setAttribute("aria-expanded", "true"); i.removeAttribute("aria-activedescendant");
+      if (q.length && l.length) ativar(i, 0); else cx.scrollTop = 0;
+      cx.scrollIntoView({ block: "nearest" });
+    }
+    function ativar(i, n) {
+      var cx = i.nextElementSibling, l = cx.querySelectorAll("[data-op]"); if (!l.length) return; n = (n + l.length) % l.length;
+      l.forEach(function (o, k) { o.classList.toggle("on", k === n); }); i.setAttribute("aria-activedescendant", l[n].id);
+      var o = l[n]; if (o.offsetTop < cx.scrollTop) cx.scrollTop = o.offsetTop; else if (o.offsetTop + o.offsetHeight > cx.scrollTop + cx.clientHeight) cx.scrollTop = o.offsetTop + o.offsetHeight - cx.clientHeight;
+    }
+    function fecharLista(i) { i.nextElementSibling.hidden = true; i.setAttribute("aria-expanded", "false"); i.removeAttribute("aria-activedescendant"); }
+    function escolher(i, o) { fecharLista(i); i.value = o; if (o === (e.planilha || {})[i.dataset.busca]) { marcar(i.dataset.parte, i.dataset.busca, ""); return; } salvar(i.dataset.parte, i.dataset.busca, o); }
+    raizEl.addEventListener("focusin", function (ev) { var i = ev.target; if (i.dataset && i.dataset.busca) { i.select(); listar(i, true); } });
+    raizEl.addEventListener("focusout", function (ev) {
+      var i = ev.target; if (!i.dataset || !i.dataset.busca) return; fecharLista(i);
+      var t = limpo(i.value), at = (e.planilha || {})[i.dataset.busca] || "", o = opcoesDe(i).find(function (x) { return limpo(x) === t; });
+      if (o && o !== at) return escolher(i, o);
+      if (t && !o) marcar(i.dataset.parte, i.dataset.busca, '"' + i.value.trim() + '" não está na lista. Pesquise e escolha um dos nomes.'); else marcar(i.dataset.parte, i.dataset.busca, "");
+      i.value = at;
+    });
+    raizEl.addEventListener("mousedown", function (ev) { if (ev.target.closest(".es-ops")) ev.preventDefault(); });
+    raizEl.addEventListener("keydown", function (ev) {
+      var i = ev.target; if (!i.dataset || !i.dataset.busca) return;
+      var cx = i.nextElementSibling, l = [].slice.call(cx.querySelectorAll("[data-op]")), n = l.findIndex(function (o) { return o.classList.contains("on"); });
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); if (cx.hidden) listar(i, true); else ativar(i, ev.key === "ArrowDown" ? n + 1 : n < 0 ? l.length - 1 : n - 1); }
+      else if (ev.key === "Enter" && !cx.hidden) { ev.preventDefault(); if (n >= 0) escolher(i, l[n].dataset.op); }
+      else if (ev.key === "Escape" && !cx.hidden) { ev.preventDefault(); i.value = (e.planilha || {})[i.dataset.busca] || ""; fecharLista(i); }
+    });
     raizEl.oninput = function (ev) {
+      if (ev.target.dataset.busca) { marcar(ev.target.dataset.parte, ev.target.dataset.busca, ""); listar(ev.target, !ev.target.value.trim()); return; }
       var id = ev.target.dataset.duv; if (!id) return; digitando[id] = ev.target.value;
       var p = id.split("."), d = (e.docs || []).find(function (x) { return x.espaco === p[0]; }), x = d && d.duvidas.find(function (y) { return y.campo === p[1]; });
       raizEl.querySelector('[data-conf="' + id + '"]').textContent = x && ev.target.value.trim() === x.valor ? "Está certo" : "Salvar correção";
@@ -193,6 +235,8 @@
       } catch (err) { fim(erroTxt("REDE")); }
     }
     raizEl.onclick = function (ev) {
+      var op1 = ev.target.closest("[data-op]"); if (op1) { escolher(op1.closest(".es-combo").querySelector("input"), op1.dataset.op); return; }
+      if (ev.target.dataset.busca && ev.target.nextElementSibling.hidden && !ev.target.disabled) { listar(ev.target, true); return; }
       var b = ev.target.closest("button"); if (!b || b.disabled) return;
       if (b.dataset.conf) { conferir(b); return; }
       if (b.dataset.k) { var lig = b.classList.contains("on"); if (!lig || b.dataset.solta) salvar(b.dataset.parte, b.dataset.k, lig ? null : b.dataset.v); return; }
@@ -206,7 +250,13 @@
       if (i.dataset.k) salvar(i.dataset.parte, i.dataset.k, i.value.trim());
     };
     pintar();
-    return { atualizar: function (x) { e = x; pintar(); }, estado: function () { return e; }, esperar: function () { return fila; } };
+    return { atualizar: function (x) { e = x; pintar(); }, estado: function () { return e; }, esperar: function () { return fila; },
+      // Finalizar com pendência: marca o que falta e leva até o primeiro
+      apontar: function () {
+        apontando = true; pintar();
+        var a = raizEl.querySelector(".es-c.falta,.es-c.ruim,.es-doc.falta,.es-doc.duv") || raizEl.querySelector(".es-falta"), i = a.querySelector("input:not([type=file]),select,button");
+        a.scrollIntoView({ block: "center" }); if (i && !i.dataset.busca && !a.classList.contains("es-falta")) i.focus({ preventScroll: true });
+      } };
   }
   raiz.EsteiraForm = { montar: montar, quemConferiu: quemConferiu, erroTxt: erroTxt, esc: esc, brl: brl };
 })(window);
