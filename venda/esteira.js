@@ -169,7 +169,7 @@
       document.addEventListener("keydown", function (ev) {
         if (!ov.classList.contains("on")) return;
         if (ev.key === "Escape") { ev.stopPropagation(); fechar(); }
-        if (ev.key === "Tab") { var l = [].filter.call(ov.querySelectorAll("button,input,a[href],select"), function (x) { return !x.disabled && x.offsetParent; }); if (!l.length) return;
+        if (ev.key === "Tab") { var l = [].filter.call(ov.querySelectorAll("button,input,textarea,a[href],select"), function (x) { return !x.disabled && x.offsetParent; }); if (!l.length) return;
           if (ev.shiftKey && document.activeElement === l[0]) { ev.preventDefault(); l[l.length - 1].focus(); } else if (!ev.shiftKey && document.activeElement === l[l.length - 1]) { ev.preventDefault(); l[0].focus(); } }
       }, true);
     }
@@ -203,13 +203,15 @@
         if (!r || !r.ok) { b.textContent = "Finalizar"; b.disabled = false; toast(F.erroTxt(r && r.erro)); return; }
         guardar(pageId, r); fechar(); toast("Venda finalizada ✓ A Secretaria de Vendas já pode gerar o contrato.");
       },
+      trocar: async function (b) { b.disabled = true; if (form) await form.esperar(); trocarCasa(pageId); },
       cancelar: function () { pedirMotivo(pageId, "Cancelar a venda", "A casa volta a ficar disponível no mapa e tudo o que foi preenchido e anexado nesta venda é limpo da planilha.", "cancelar", "Cancelar a venda"); } } });
     var e = pronto || await pedir("ver", { pageId: pageId });
     if (!JAN || !corpo.isConnected) return;
     if (!e || !e.ok) { corpo.innerHTML = '<div class="es-bloco">' + esc(F.erroTxt(e && e.erro)) + "</div>"; return; }
     var aberto = e.situacao === "ABERTO";
     corpo.innerHTML = (e.devolvidoMotivo ? '<div class="es-obs" style="margin:0"><b>A Secretaria de Vendas devolveu:</b> ' + esc(e.devolvidoMotivo) + "</div>" : "") +
-      (aberto ? '<section class="es-bloco"><h3>Link do corretor</h3><p class="es-sub">Copie e mande ao corretor. Ele só vê a parte dele e não precisa de login.</p><div class="es-link"><input id="es-link-i" readonly aria-label="Link do corretor" value="Gerando…"><button type="button" class="es-bt" data-ac="copiar">Copiar link</button><button type="button" class="es-bt claro" data-ac="novo">Link novo</button></div></section>' : "") + '<div id="es-form"></div>';
+      (aberto ? '<section class="es-bloco es-casa"><div><h3>Casa da venda</h3><p>' + esc(nome) + '</p></div><button type="button" class="es-bt claro" data-ac="trocar">Trocar a casa</button></section>' +
+        '<section class="es-bloco"><h3>Link do corretor</h3><p class="es-sub">Copie e mande ao corretor. Ele só vê a parte dele e não precisa de login.</p><div class="es-link"><input id="es-link-i" readonly aria-label="Link do corretor" value="Gerando…"><button type="button" class="es-bt" data-ac="copiar">Copiar link</button><button type="button" class="es-bt claro" data-ac="novo">Link novo</button></div></section>' : "") + '<div id="es-form"></div>';
     var sub = document.querySelector("#es-ov .cab .s"), pe = document.querySelector("#es-ov .pe");
     var rodape = function (x) {
       if (!pe.isConnected) return; sub.textContent = "Formulário da venda" + (textoPrazo(procDe(pageId)) ? " · " + textoPrazo(procDe(pageId)) : "");
@@ -222,6 +224,46 @@
     if (aberto) pedir("link", { pageId: pageId }).then(function (r) { var i = document.getElementById("es-link-i"); if (i) i.value = r && r.ok ? r.link : "Não consegui gerar o link agora"; });
     // o corretor preenche ao mesmo tempo: atualiza de minuto em minuto enquanto a janela está aberta
     var t = setInterval(async function () { if (!document.getElementById("es-form")) return clearInterval(t); if (document.visibilityState !== "visible") return; var r = await pedir("ver", { pageId: pageId }); if (r && r.ok && document.getElementById("es-form")) { form.atualizar(r); guardar(pageId, r); rodape(r); } }, 60000);
+  }
+  /* 17/12/2026 (dono): "em vez de ter que gerar tudo novamente, ele só muda a casa e já transfere tudo para lá". Só entram as casas
+     que hoje mostram o botão "Criar venda +"; quem confere de verdade é o servidor. */
+  function casasLivres(menos) {
+    var base = typeof DADOS !== "undefined" ? (DADOS.hub && DADOS.hub.length ? DADOS.hub : DADOS.set) || [] : [];
+    return base.filter(function (r) { return semT(r.id) !== semT(menos) && !procDe(r.id) && !temCliente(r) && !armazenado(r) && String(getV(r.valores, "ENDEREÇO") || "").trim(); })
+      .map(function (r) { return { id: r.id, nome: nomeCasa(r), reservada: norm(getV(r.valores, "RESERVADA")) === "SIM" }; })
+      .sort(function (a, b) { return a.nome.localeCompare(b.nome, "pt-BR", { numeric: true }); });
+  }
+  function trocarCasa(pageId) {
+    var de = nomeCasa(vendaPorId(pageId)), livres = casasLivres(pageId), MAX = 40;
+    var voltar = '<button type="button" class="es-bt claro" data-ac="voltar">Voltar ao formulário</button>';
+    function escolher() {
+      var corpo = janela({ titulo: "Trocar a casa", sub: "Hoje a venda é da " + de, corpo: '<div class="es-bloco"><div class="es-c"><label for="es-busca">Para qual casa?</label><input id="es-busca" type="search" placeholder="Digite o endereço" autocomplete="off"></div><div class="es-casas" id="es-lista"></div></div>', pe: voltar,
+        acoes: { voltar: function () { abrirFormulario(pageId); } } });
+      var l = corpo.querySelector("#es-lista"), i = corpo.querySelector("#es-busca");
+      function listar() {
+        var q = norm(i.value).split(" ").filter(Boolean), achou = livres.filter(function (c) { var n = norm(c.nome); return q.every(function (p) { return n.indexOf(p) >= 0; }); });
+        l.innerHTML = achou.slice(0, MAX).map(function (c) { return '<button type="button" data-para="' + esc(c.id) + '"><span>' + esc(c.nome) + "</span>" + (c.reservada ? "<small>Reservada</small>" : "") + "</button>"; }).join("") +
+          (achou.length > MAX ? '<div class="es-vazio">Mais ' + (achou.length - MAX) + " casas: digite parte do endereço.</div>" : !achou.length ? '<div class="es-vazio">Nenhuma casa disponível com esse endereço.</div>' : "");
+      }
+      i.oninput = listar; l.onclick = function (ev) { var b = ev.target.closest("[data-para]"); if (b) confirmar(livres.find(function (c) { return c.id === b.dataset.para; })); };
+      listar(); i.focus();
+    }
+    function confirmar(c) {
+      janela({ titulo: "Trocar a casa", sub: "Confira antes de trocar", corpo: '<div class="es-bloco"><div class="es-dados"><div><small>Sai de</small><span>' + esc(de) + "</span></div><div><small>Vai para</small><span>" + esc(c.nome) + "</span></div></div>" +
+        (c.reservada ? '<div class="es-obs">A ' + esc(c.nome) + " está marcada como reservada. Confirme se a reserva é deste cliente.</div>" : "") +
+        '<div class="es-passos" style="margin-top:14px"><div><span>1</span><span>Vai tudo junto: dados, documentos, dados do corretor, observações e o prazo.</span></div><div><span>2</span><span>O link do corretor continua o mesmo.</span></div>' +
+        "<div><span>3</span><span>A " + esc(de) + " volta a ficar disponível no mapa e a " + esc(c.nome) + " fica reservada.</span></div></div>" +
+        '<div class="es-obs">Confira se a aprovação da Caixa e o valor do sinal valem para a casa nova.</div><p class="es-erro" id="es-troca-erro" role="alert" style="color:#C0392B;font-weight:600"></p></div>',
+        pe: '<button type="button" class="es-bt claro" data-ac="voltar">Escolher outra</button><button type="button" class="es-bt" data-ac="ok">Trocar a casa</button>',
+        acoes: { voltar: escolher, ok: async function (b) {
+          b.disabled = true; b.textContent = "Trocando…"; var r = await pedir("trocar", { pageId: pageId, para: c.id });
+          if (!r || !r.ok) { b.disabled = false; b.textContent = "Trocar a casa"; var er = document.getElementById("es-troca-erro"); if (er) er.textContent = F.erroTxt(r && r.erro); return; }
+          delete MAPA[semT(pageId)]; guardar(c.id, r); toast("Casa trocada ✓ Tudo foi para a " + c.nome + ".");
+          if (typeof carregarPlanilha === "function") carregarPlanilha("set");
+          if (document.getElementById("es-ov").classList.contains("on")) abrirFormulario(c.id, r);
+        } } });
+    }
+    escolher();
   }
   function pedirMotivo(pageId, titulo, texto, acao, botaoTxt) {
     janela({ titulo: titulo, sub: nomeCasa(vendaPorId(pageId)), corpo: '<div class="es-bloco"><p style="margin:0 0 12px">' + esc(texto) + '</p><div class="es-c"><label for="es-motivo">Motivo</label><input id="es-motivo" maxlength="280" autocomplete="off"><span class="es-erro" role="alert"></span></div></div>',
@@ -334,7 +376,8 @@
     if (!alvo || !corpo.isConnected || !r || !r.ok) return;
     var c = r.corretor || {}, docs = (r.docs || []).filter(function (d) { return d.ok; });
     var dados = [["Celular do comprador 1", c.telefone], ["E-mail do comprador 1", c.email], ["Celular do comprador 2", c.telefone2], ["E-mail do comprador 2", c.email2], ["Corretor", c.nome], ["Permuta confirmada com o Júlio", r.veiculo && r.hudson && r.hudson.julio ? quando(r.hudson.julioEm) + " por " + (r.hudson.julioPor || "") : ""], ["Celular do corretor", c.telefoneCorretor], ["Iniciado", quando(r.iniciadoEm) + " por " + (r.iniciadoPor || "")], ["Finalizado", r.finalizadoEm ? quando(r.finalizadoEm) + " por " + (r.finalizadoPor || "") : ""]].filter(function (x) { return x[1]; });
-    alvo.innerHTML = '<section class="es-bloco"><h3>Documentos conferidos</h3><div class="es-docs" style="margin-top:8px">' + (docs.length ? docs.map(function (d) {
+    var obs = r.hudson && r.hudson.observacoes;
+    alvo.innerHTML = (obs ? '<section class="es-bloco" style="margin-bottom:14px"><h3>Observações do Gestor de Vendas</h3><div class="es-texto" style="margin-top:6px">' + esc(obs) + "</div></section>" : "") + '<section class="es-bloco"><h3>Documentos conferidos</h3><div class="es-docs" style="margin-top:8px">' + (docs.length ? docs.map(function (d) {
       return '<div class="es-doc ok"><span class="ic" aria-hidden="true">✓</span><div style="min-width:0"><div class="n">' + esc(d.rotulo) + '</div><div class="r">' + esc(d.resumo) + "</div>" + (d.avisos || []).map(function (a) { return '<div class="a">' + esc(a) + "</div>"; }).join("") + F.quemConferiu(d) + (d.duvidas || []).map(function (x) { return '<div class="a">A IA leu com dúvida: ' + esc(x.rotulo) + " (" + esc(x.valor) + ")" + (x.motivo ? ". " + esc(x.motivo) : "") + "</div>"; }).join("") + '</div><div class="b">' + d.arquivos.map(function (a, n) { return '<button type="button" class="es-bt az" data-esp="' + d.espaco + '" data-n="' + n + '">Ver' + (d.arquivos.length > 1 ? " " + (n + 1) : "") + "</button>"; }).join("") + "</div></div>"; }).join("") : '<div class="es-vazio">Nenhum documento aceito ainda</div>') +
       '</div></section><section class="es-bloco" style="margin-top:14px"><h3>Contatos e processo</h3><div class="es-dados" style="margin-top:10px">' + dados.map(function (x) { return "<div><small>" + esc(x[0]) + "</small><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div>" + (r.veiculo ? '<div class="es-obs">' + esc(r.obsVeiculo) + "</div>" : "") + "</section>";
     alvo.onclick = function (ev) { var b = ev.target.closest("[data-esp]"); if (b) verArquivo(pageId, b.dataset.esp, Number(b.dataset.n)); };

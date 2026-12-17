@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="venda/esteira.css?v=4">
+<link rel="stylesheet" href="venda/esteira.css?v=5">
 <!-- Formulário do corretor (15/12/2026). Sem login: quem abre é o link assinado daquela venda, depois do # (nunca vai ao
      servidor na URL). Só a parte do corretor chega aqui; a do Hudson nem é enviada. O link morre quando a venda é finalizada. -->
 <style>
@@ -36,7 +36,7 @@ main{max-width:760px;margin:0 auto;padding:16px 14px;min-width:0}
 <body>
 <div class="topo"><div><img src="img/logo.png" alt="Morais Engenharia"><div><h1 id="casa">Documentos da venda</h1><p>Envie os documentos e os dados do cliente e os seus.</p></div></div></div>
 <main id="main"><div class="msg">Carregando…</div></main>
-<script src="venda/esteira-form.js?v=7"></script>
+<script src="venda/esteira-form.js?v=8"></script>
 <script>
 (function(){
   "use strict";
@@ -51,7 +51,7 @@ main{max-width:760px;margin:0 auto;padding:16px 14px;min-width:0}
   }
   function msg(h,p){ main.innerHTML='<div class="msg"><h2>'+esc(h)+'</h2>'+esc(p)+'</div>'; form=null; }
   function fim(s){ if(s==="FINALIZADO") msg("Tudo entregue","Esta venda já foi conferida e finalizada. Obrigado! Se precisar corrigir algo, fale com o Gestor de Vendas."); else msg("Link encerrado","Este processo de venda foi encerrado. Se precisar, fale com o Gestor de Vendas."); }
-  function prazo(e){ var p=document.getElementById("prazo"); if(!p) return; var d=new Date(e.venceEm).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",weekday:"long",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+  function prazo(e){ if(e.casa) document.getElementById("casa").textContent=e.casa; var p=document.getElementById("prazo"); if(!p) return; var d=new Date(e.venceEm).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",weekday:"long",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
     p.className="prazo"+(e.atrasado?" atr":""); p.innerHTML=e.atrasado?"<b>O prazo venceu "+esc(d)+".</b> Envie o que falta o quanto antes.":"Prazo para enviar tudo: <b>"+esc(d)+"</b>."; }
   async function abrir(){
     if(!t) return msg("Link incompleto","Abra o link inteiro que o Gestor de Vendas enviou.");
