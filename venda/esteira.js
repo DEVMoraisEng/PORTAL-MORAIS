@@ -170,7 +170,7 @@
       });
       document.addEventListener("keydown", function (ev) {
         if (!ov.classList.contains("on")) return;
-        if (ev.key === "Escape") { ev.stopPropagation(); fechar(); }
+        if (ev.key === "Escape" && !ov.querySelector(".es-ops:not([hidden])")) { ev.stopPropagation(); fechar(); }
         if (ev.key === "Tab") { var l = [].filter.call(ov.querySelectorAll("button,input,textarea,a[href],select"), function (x) { return !x.disabled && x.offsetParent; }); if (!l.length) return;
           if (ev.shiftKey && document.activeElement === l[0]) { ev.preventDefault(); l[l.length - 1].focus(); } else if (!ev.shiftKey && document.activeElement === l[l.length - 1]) { ev.preventDefault(); l[0].focus(); } }
       }, true);
@@ -195,15 +195,22 @@
     return h < 0 || p.atrasado ? "Atrasado há " + (a >= 48 ? Math.round(a / 24) + " dias" : Math.max(a, 1) + " h") : h < 1 ? "Falta menos de 1 h para finalizar" : "Faltam " + h + " h para finalizar";
   }
 
+  function porque(x) {
+    var f = (x.faltas || []).map(function (y) { return y.texto; });
+    return "Não dá para finalizar. " + (f.length === 1 ? "Falta: " : "Faltam " + f.length + " itens: ") + f.slice(0, 3).join(", ") + (f.length > 3 ? " e mais " + (f.length - 3) : "") + ".";
+  }
+
   // ---------- formulário do Hudson ----------
   async function abrirFormulario(pageId, pronto) {
-    var rec = vendaPorId(pageId), nome = nomeCasa(rec), form = null;
+    var rec = vendaPorId(pageId), nome = nomeCasa(rec), form = null, sub, pe, rodape;
     var corpo = janela({ titulo: nome, sub: "Formulário da venda", corpo: '<span class="es-lendo">Carregando…</span>', pe: "", aoFechar: function () { if (typeof recarregarCamposCasa === "function") recarregarCamposCasa(pageId); }, acoes: {
       copiar: async function (b) { var i = document.getElementById("es-link-i"); try { await navigator.clipboard.writeText(i.value); } catch (x) { i.select(); document.execCommand("copy"); } b.textContent = "Copiado"; setTimeout(function () { b.textContent = "Copiar link"; }, 1800); },
       novo: async function (b) { if (!confirm("Criar um link novo? O link antigo para de funcionar na hora.")) return; b.disabled = true; var r = await pedir("link", { pageId: pageId, novo: true }); b.disabled = false; if (r.ok) document.getElementById("es-link-i").value = r.link; else toast(F.erroTxt(r.erro)); },
       finalizar: async function (b) {
-        if (form) await form.esperar();
+        // 17/12 (dono): faltando informação não finaliza, e diz o que falta
+        if (form) { await form.esperar(); if (!form.estado().podeFinalizar) { form.apontar(); toast(porque(form.estado())); return; } b = document.querySelector("#es-ov [data-ac=finalizar]") || b; }
         b.disabled = true; b.textContent = "Finalizando…"; var r = await pedir("finalizar", { pageId: pageId });
+        if (r && r.erro === "FALTA_PREENCHER" && form) { var n = await pedir("ver", { pageId: pageId }); if (n && n.ok) { guardar(pageId, n); form.atualizar(n); rodape(n); form.apontar(); toast(porque(n)); return; } }
         if (!r || !r.ok) { b.textContent = "Finalizar"; b.disabled = false; toast(F.erroTxt(r && r.erro)); return; }
         guardar(pageId, r); fechar(); toast("Venda finalizada ✓ A Secretaria de Vendas já pode gerar o contrato.");
       },
@@ -220,11 +227,12 @@
       // 17/12/2026 (Morais): o Pix do sinal sai daqui, do formulário da venda
       '<section class="es-bloco es-casa"><div><h3>Pix do sinal</h3><p class="es-sub" style="font-weight:400">QR Code e copia e cola para o comprador mandar o sinal.</p></div><button type="button" class="es-bt" data-ac="pix">Gerar Pix do sinal</button></section>' +
       '<div id="es-form"></div>';
-    var sub = document.querySelector("#es-ov .cab .s"), pe = document.querySelector("#es-ov .pe");
-    var rodape = function (x) {
+    sub = document.querySelector("#es-ov .cab .s"); pe = document.querySelector("#es-ov .pe");
+    rodape = function (x) {
       if (!pe.isConnected) return; sub.textContent = "Formulário da venda" + (textoPrazo(procDe(pageId)) ? " · " + textoPrazo(procDe(pageId)) : "");
       pe.innerHTML = x.situacao !== "ABERTO" ? '<button type="button" class="es-bt claro" data-ac="fechar">Fechar</button>' :
-        '<button type="button" class="es-bt claro" data-ac="cancelar">Cancelar a venda</button><button type="button" class="es-bt" data-ac="finalizar"' + (x.podeFinalizar ? "" : " disabled") + ">Finalizar</button>";
+        (x.podeFinalizar ? "" : '<div class="es-porque" role="status">' + esc(porque(x)) + "</div>") +
+        '<button type="button" class="es-bt claro" data-ac="cancelar">Cancelar a venda</button><button type="button" class="es-bt' + (x.podeFinalizar ? "" : " trava") + '" data-ac="finalizar">Finalizar</button>';
     };
     guardar(pageId, e); rodape(e);
     form = F.montar(document.getElementById("es-form"), { estado: e, interno: true, chamar: function (a, c) { return pedir(a, Object.assign({ pageId: pageId }, c)); },

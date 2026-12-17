@@ -59,6 +59,10 @@ td.es-td{white-space:nowrap}
 .es-btcasa.atr{background:#C0392B;color:#fff}
 .es-btcasa:hover{filter:brightness(1.06)}
 .es-vendida{display:inline-block;border-radius:8px;padding:6px 13px;font-weight:800;font-size:11.5px;letter-spacing:.03em;background:rgba(42,157,92,.14);color:var(--verde-esc)}
+.es-combo{position:relative}.es-ops{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;max-height:268px;overflow-y:auto;background:var(--sup);border:1.5px solid var(--border);border-radius:8px;box-shadow:0 10px 28px rgba(10,30,45,.22)}
+.es-ops>div{min-height:44px;display:flex;align-items:center;padding:8px 12px;font-size:15px;cursor:pointer;overflow-wrap:anywhere}.es-ops>div[aria-selected=true]{font-weight:700}.es-ops>div.on,.es-ops>div[data-op]:hover{background:var(--azul);color:#fff}.es-ops>.nada{color:var(--text3);cursor:default}
+.es-c.falta input,.es-c.falta select,.es-c.falta .es-op button,.es-doc.falta{border-color:#C0392B}.es-c.falta .es-rot,.es-c.falta label{color:#C0392B}
+.es-jan>.pe>.es-porque{flex:1 1 100%}.es-porque{font-size:13.5px;line-height:1.45;font-weight:600;color:#A93226;overflow-wrap:anywhere}.es-bt.trava{opacity:.55}
 .es-nota{font-size:12.5px;color:var(--text3)}.es-nota:empty{display:none}
 .es-c input:disabled,.es-c select:disabled{background:var(--bg3,#eef3f5);color:var(--text);opacity:1;cursor:default}
 .es-conta{margin-top:12px;display:grid;gap:8px;font-size:13.5px;line-height:1.5}
@@ -167,3 +171,5 @@ html[data-tema="escuro"] .ro:has(.es-trava){background:var(--bg3);color:var(--te
 .es-pix-v{display:flex;flex-direction:column;gap:4px;margin-top:12px;max-width:260px}.es-pix-v small{font-size:12px;color:var(--text2)}
 .es-pix-v input{min-height:44px;font-size:16px;border:1.5px solid var(--border);border-radius:8px;padding:8px 11px;background:var(--bg2);color:var(--text);font-family:inherit;width:100%;min-width:0}
 .es-pix-qr{width:min(280px,100%);margin:10px auto;background:#fff;border-radius:8px;padding:4px}.es-pix-qr svg{display:block;width:100%;height:auto}
+html[data-tema="escuro"] .es-porque,html[data-tema="escuro"] .es-c.falta .es-rot,html[data-tema="escuro"] .es-c.falta label{color:#ff9c8f}
+html[data-tema="escuro"] .es-c.falta input,html[data-tema="escuro"] .es-c.falta select,html[data-tema="escuro"] .es-c.falta .es-op button,html[data-tema="escuro"] .es-doc.falta{border-color:#ff8a7a}
