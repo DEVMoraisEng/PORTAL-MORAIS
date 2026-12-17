@@ -72,6 +72,41 @@
     cad.forEach(x=>BGS.set(x,achou));
     return achou;
   }
+  /* ---------- 2b) FUNDOS CLAROS (17/12/26) ----------
+     Pedido do Felipe: no escuro ainda sobravam blocos BRANCOS (filtros e cards
+     de indicadores do Gestão de Vendas, etiquetas, avisos, faixas da planilha),
+     porque cada tela tem fundos claros escritos à mão — no CSS ou no próprio
+     JavaScript — que nenhuma regra do escuro alcançava.
+     Aqui: todo fundo de cor CLARA (luminância alta) vira a versão escura da
+     MESMA cor — cinza/branco vira a superfície do tema; amarelo continua
+     amarelo, vermelho continua vermelho, só que escuros. Assim as cores que
+     significam algo (situação da venda, legendas, alertas) continuam
+     distinguíveis. Depois a conferência de contraste acerta a letra.
+     Fica de fora o que é claro de propósito: logo, imagens, PDF, a prévia de
+     documento e qualquer coisa marcada com data-te-pula. */
+  const NAO_ESCURECER=".logo,.pt-logo,.topo img,.previa,#pdf,.pdf-bar,.pdfjan,iframe,[data-te-pula],"+
+                      ".natal-luzes,.natal-noel,.natal-gorro,#natal-sax";   /* enfeites de Natal brilham de propósito */
+  const SUPERFICIE={r:21,g:34,b:44};
+  const MEMO_BG=new Map();
+  function escurecerFundo(c){
+    const k=c.r+","+c.g+","+c.b; if(MEMO_BG.has(k)) return MEMO_BG.get(k);
+    const x=hsl(c); let out;
+    if(x.s<0.18){ out="rgb("+SUPERFICIE.r+","+SUPERFICIE.g+","+SUPERFICIE.b+")"; }
+    else { const d=deHsl(x.h,Math.min(x.s,0.5),0.19); out="rgb("+d.r+","+d.g+","+d.b+")"; }
+    MEMO_BG.set(k,out); return out;
+  }
+  function conferirFundo(e){
+    if(PULA.test(e.tagName.toUpperCase())||e.closest("svg")) return;
+    if(e.hasAttribute("data-te-bg")){ const o=e.getAttribute("data-te-bg"); if(o) e.style.backgroundColor=o; else e.style.removeProperty("background-color"); e.removeAttribute("data-te-bg"); }
+    if(e.closest(NAO_ESCURECER)) return;
+    if(!e.getClientRects().length) return;
+    const c=rgb(getComputedStyle(e).backgroundColor); if(!c||c.a<0.5) return;
+    /* só o que é claro de verdade: luminância alta (branco, cinza claro) OU cor
+       pastel (rosa, laranja e amarelo claros têm luminância baixa, mas são claros) */
+    if(lum(c)<0.6 && hsl(c).l<0.7) return;
+    e.setAttribute("data-te-bg",e.style.backgroundColor||"");
+    e.style.setProperty("background-color",escurecerFundo(c),"important");
+  }
   const PULA=/^(SCRIPT|STYLE|SVG|PATH|IMG|CANVAS|VIDEO|IFRAME|BR|HR|NOSCRIPT|OPTION)$/;
   function temTexto(e){ if(/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.tagName)) return true;
     for(const n of e.childNodes) if(n.nodeType===3&&n.textContent.trim()) return true; return false; }
@@ -92,15 +127,20 @@
   function passar(raiz){
     if(!escuro()||!raiz) return;
     BGS=new WeakMap();
-    if(raiz.nodeType===1) try{ conferir(raiz); }catch(e){}
+    /* pais antes dos filhos (ordem do documento): quando a letra de um filho é
+       conferida, o fundo do pai já foi escurecido */
+    if(raiz.nodeType===1) try{ conferirFundo(raiz); conferir(raiz); }catch(e){}
     const l=raiz.querySelectorAll?raiz.querySelectorAll("*"):[];
     let i=0;
     (function lote(){
       const t0=performance.now();
-      for(;i<l.length;i++){ try{ conferir(l[i]); }catch(e){} if((i&63)===0&&performance.now()-t0>40){ i++; setTimeout(lote,16); return; } }
+      for(;i<l.length;i++){ try{ conferirFundo(l[i]); conferir(l[i]); }catch(e){} if((i&63)===0&&performance.now()-t0>40){ i++; setTimeout(lote,16); return; } }
     })();
   }
-  function desfazer(){ document.querySelectorAll("[data-te-cor]").forEach(e=>{ const o=e.getAttribute("data-te-cor"); if(o) e.style.color=o; else e.style.removeProperty("color"); e.removeAttribute("data-te-cor"); }); }
+  function desfazer(){
+    document.querySelectorAll("[data-te-cor]").forEach(e=>{ const o=e.getAttribute("data-te-cor"); if(o) e.style.color=o; else e.style.removeProperty("color"); e.removeAttribute("data-te-cor"); });
+    document.querySelectorAll("[data-te-bg]").forEach(e=>{ const o=e.getAttribute("data-te-bg"); if(o) e.style.backgroundColor=o; else e.style.removeProperty("background-color"); e.removeAttribute("data-te-bg"); });
+  }
 
   /* ---------- 3) só no que mudou ---------- */
   let fila=new Set(), tm=null, tudo=false;

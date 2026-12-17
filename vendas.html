@@ -167,6 +167,9 @@ thead th .ord-seta{margin-left:5px;font-size:8px;opacity:.9;vertical-align:middl
 thead th .ord-seta.off{opacity:.35}
 tbody td{padding:7px 11px;border-top:1px solid var(--border2);border-right:1px solid var(--border2);white-space:nowrap;color:var(--text);max-width:280px;overflow:hidden;text-overflow:ellipsis}
 tbody td.stick{position:sticky;left:0;background:var(--sup);font-weight:700;z-index:1;border-right:2px solid var(--border)}
+/* 17/12/26 (pedido do Felipe): ENDEREÇO longo QUEBRA A LINHA em vez de ser cortado com "…" */
+tbody td.stick{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;width:240px;min-width:170px;line-height:1.3}
+@media (max-width:600px){ tbody td.stick{width:150px;min-width:120px} }
 tbody tr:nth-child(even) td{background:var(--bg2)} tbody tr:nth-child(even) td.stick{background:#eef5f7}
 tbody tr:hover td{background:#e9f6ef} tbody tr:hover td.stick{background:#dff2e6}
 tr.vendida td.stick{color:var(--verde-esc)}
@@ -1127,9 +1130,20 @@ html[data-tema="escuro"]{
   --text:#e7eff5;--text3:#9db4c4;--text4:#7794a6;--branco:#15222c;--orange:#d9843c;
   --sup:#15222c;--sup2:#1a2934;--sombra:rgba(0,0,0,.6);
 }
+/* 17/12/26 — o painel Casas Vendidas (#st-vendidas) redefine as cores do tema
+   CLARO nele mesmo (--branco:#fff, --bg…), e isso vencia as do escuro acima:
+   filtros (Ano, Cidade, Setor) e cards de indicadores ficavam brancos. Aqui o
+   painel recebe as mesmas cores escuras. Só cor: nenhuma medida muda. */
+html[data-tema="escuro"] #st-vendidas{
+  --azul:#2f6e93;--azul-esc:#122430;--teal:#79c8bf;--verde:#2f9e63;--verde-btn:#3cbf5d;
+  --bg:#0e1920;--bg2:#15222c;--bg3:#1a2c38;--border:#2d4757;--border2:#243a4a;
+  --text:#e7eff5;--text3:#9db4c4;--text4:#7794a6;--branco:#15222c;
+}
 html[data-tema="escuro"] body{background:var(--bg)}
 /* zebra e realce de linha da planilha */
-html[data-tema="escuro"] table tbody tr:nth-child(even) td{background:#121e27}
+/* 17/12/26: a listra das linhas pares não cobre mais a cor da SITUAÇÃO (sit1/2/3) — no escuro essas linhas
+   perdiam a cor; agora mantêm o tom (escurecido pelo tema-escuro.js), igual às linhas ímpares */
+html[data-tema="escuro"] table tbody tr:nth-child(even):not(.sit1):not(.sit2):not(.sit3) td{background:#121e27}
 html[data-tema="escuro"] tbody tr:hover td{background:#1b2f3c}
 html[data-tema="escuro"] td.edt:hover{background:#1c3d2c !important}
 html[data-tema="escuro"] thead th{background:var(--azul-esc);color:var(--teal)}
@@ -1515,7 +1529,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 
   <div class="toast" id="toast"></div>
 
-<script src="app.js?v=54"></script>
+<script src="app.js?v=55"></script>
 <script src="atv-contadores.js?v=1"></script>
 <script src="venda/painel-casa.js?v=14"></script>
 <script src="venda/FluxoLivre.js?v=32"></script><!-- 29/10: Alterar fluxo -->

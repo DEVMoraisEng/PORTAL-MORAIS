@@ -3,6 +3,10 @@
 <head>
 <script src="redirecionar-novo.js" async></script>
 <meta charset="UTF-8">
+<!-- 17/12/26: aplica o tema salvo (morais_tema) ao abrir — esta tela tinha o modo escuro, mas abria sempre clara -->
+<script>(function(){try{var t=localStorage.getItem("morais_tema");
+  if(t!=="claro"&&t!=="escuro") t="claro";
+  document.documentElement.dataset.tema=t;}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Simulações · Reserva do Ipês — Morais</title>
 <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
@@ -855,7 +859,7 @@ html[data-tema="escuro"] .sim-tot td{background:var(--azul-esc)}
     </div>
   </div>
 
-<script src="app.js?v=54"></script>
+<script src="app.js?v=55"></script>
 <script src="venda/FluxoLivre.js?v=32" defer></script><!-- 29/10: Alterar fluxo -->
 <script src="venda/fluxo-personalizado.js?v=2" defer></script><!-- 14/11: fluxo personalizado sem proposta (só no portal) -->
 <script src="venda-dossie.js?v=118" defer></script><!-- 28/10: termo de reserva pela proposta (VendaBlocos.montarPreReserva) -->
