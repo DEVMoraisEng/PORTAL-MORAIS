@@ -528,7 +528,7 @@ main.wrap{padding-bottom:90px}
 <script src="rf-rotas.js?v=11"></script>
 <script src="conteudo-atv.js?v=4"></script>
 <script src="alertas-docs.js?v=1"></script>
-<script src="editor-blocos.js?v=15"></script>
+<script src="editor-blocos.js?v=16"></script>
 <script src="atv-alertas.js?v=9"></script>
 <script>
 /*POLL-INI*/
@@ -1992,8 +1992,12 @@ carregar(false).then(()=>{ const h=location.hash.slice(1); if(h.indexOf("outra="
    confirmados saem assim mesmo, num pedido pequeno que o navegador termina
    mesmo depois de a página fechar (keepalive). O servidor não duplica (opId). */
 window.addEventListener("pagehide",()=>{
-  const s0=sessao(); if(!s0||!s0.token||typeof API_ESCRITA==="undefined") return;
-  const manda=corpo=>{ try{ fetch(API_ESCRITA,{method:"POST",keepalive:true,headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({token:s0.token},corpo))}); }catch(e){} };
+  const s0=sessao(); if(!s0||!s0.token) return;
+  /* 17/12 (v609): vai ao programa novo pelo mandarAoFechar (editor-blocos.js v16); Apps Script só de reserva */
+  const manda=corpo=>{ const c=Object.assign({},corpo), a=c.action; delete c.action;
+    if(typeof mandarAoFechar==="function") return mandarAoFechar(a,c,s0.token);
+    if(typeof API_ESCRITA==="undefined") return;
+    try{ fetch(API_ESCRITA,{method:"POST",keepalive:true,headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({token:s0.token},corpo))}); }catch(e){} };
   Object.values(_PEND).forEach(m=>{ if(m._ok||m._falhou) return; if(m.nArq&&!m.prontos) return;
     manda({action:"atvComentarioNovo",pageId:m.atv,texto:m.texto,anexosProntos:m.prontos||[],opId:m.opId,retomada:true}); });
   const ed=editPend(); Object.keys(ed).forEach(k=>{ const p=ed[k]; if(p.ok) return; manda({action:"atvUpdate",pageId:p.id,campo:p.campo,valor:p.valor}); });

@@ -70,6 +70,25 @@
  *  - Subpáginas e links para páginas abrem aqui mesmo, com "← Voltar"
  *    (é assim que a aba Arquivos organiza os documentos).
  * ------------------------------------------------------------------------ */
+/* v16 (17/12/26): o que fica pendente quando a página FECHA (comentário, alteração, anexo) ia sempre ao
+ * Apps Script. Agora, no endereço novo e com a ação ligada, vai ao programa novo (POST /api/acao/<ação>,
+ * keepalive); o Apps Script só fica de reserva (endereço antigo ou chave desligada). Usado também pela
+ * atividades.html. O servidor não duplica: comentário e anexo levam opId; alteração repete o mesmo valor. */
+window._ligadasJa = window._ligadasJa || null;
+try{ if(typeof acoesLigadas==="function") acoesLigadas().then(l=>{ window._ligadasJa=l||[]; }).catch(()=>{}); }catch(e){}
+window.mandarAoFechar = function(acao, corpo, token){
+  const novo = typeof HOST_PROGRAMA_NOVO!=="undefined" && location.hostname===HOST_PROGRAMA_NOVO &&
+               typeof ACOES_PROGRAMA_NOVO!=="undefined" && ACOES_PROGRAMA_NOVO.has(acao);
+  if(novo && Array.isArray(window._ligadasJa) && window._ligadasJa.indexOf(acao)>=0){
+    try{ fetch("/api/acao/"+encodeURIComponent(acao),{ method:"POST", keepalive:true, credentials:"same-origin",
+      headers:{ "Content-Type":"application/json", "X-Sessao":token }, body:JSON.stringify(corpo) }); }catch(e){}
+    return;
+  }
+  if(typeof API_ESCRITA==="undefined" || !API_ESCRITA) return;
+  if(typeof _temIdProvisorio==="function" && _temIdProvisorio(corpo)) return;   // o Apps Script não conhece id provisório
+  try{ fetch(API_ESCRITA,{ method:"POST", keepalive:true, headers:{ "Content-Type":"text/plain;charset=utf-8" },
+    body:JSON.stringify(Object.assign({ action:acao, token:token }, corpo)) }); }catch(e){}
+};
 (function(){
   /* v11: o link assinado (token=JWT) já venceu ou vence em "folga" ms? */
   function urlAssinadaVencida(u, folga){
@@ -799,11 +818,11 @@
     setTimeout(()=>Object.keys(ENVIANDO).forEach(pg=>ENVIANDO[pg].forEach(t=>enviarAnexo(pg,t))),1500);
   })();
   /* página fechando: o que já subiu para o Supabase é finalizado assim mesmo */
+  /* 17/12 (v16): ao fechar, vai ao programa novo (como o resto da tela); o Apps Script só fica de reserva */
   window.addEventListener("pagehide",()=>{
-    const s0=typeof sessao==="function"&&sessao(); if(!s0||!s0.token||typeof API_ESCRITA==="undefined"||!API_ESCRITA) return;
+    const s0=typeof sessao==="function"&&sessao(); if(!s0||!s0.token) return;
     Object.keys(ENVIANDO).forEach(pg=>ENVIANDO[pg].forEach(t=>{ if(!t.prontos) return;
-      try{ fetch(API_ESCRITA,{method:"POST",keepalive:true,headers:{"Content-Type":"text/plain;charset=utf-8"},
-        body:JSON.stringify({action:"blocoAnexarDoSupa",token:s0.token,pageId:pg,arquivos:t.prontos,opId:t.opId})}); }catch(err){} }));
+      mandarAoFechar("blocoAnexarDoSupa",{pageId:pg,arquivos:t.prontos,opId:t.opId},s0.token); }));
   });
   /* ao vivo: outra pessoa mexeu nesta página → relê (se eu não estiver digitando nela) */
   window.addEventListener("portal-ao-vivo",ev=>{
