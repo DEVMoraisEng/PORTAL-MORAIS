@@ -328,7 +328,7 @@
         (p && p.situacao === "FINALIZADO" && !p.contratoEm && !p.assinadoEm ? '<button type="button" class="es-bt claro" data-ac="devolver">Devolver ao Gestor de Vendas</button>' : "") +
         '<button type="button" class="es-bt az" data-ac="casa">' + (e.etapa === "contrato" && !gestor ? "Conferir e gerar o contrato" : "Abrir a casa") + "</button>",
       acoes: { form: function () { abrirFormulario(pageId); }, casa: function () { VOLTA = null; fechar(); abrirObra(pageId); if (e.etapa === "contrato" && !gestor) setTimeout(function () { pnTrocarAba("contrato"); }, 50); },
-        devolver: function () { pedirMotivo(pageId, "Devolver ao Gestor de Vendas", "O formulário reabre, o link do corretor volta a valer e as 24 horas para finalizar recomeçam.", "devolver", "Devolver"); } } });
+        devolver: function () { pedirMotivo(pageId, "Devolver ao Gestor de Vendas", "Escreva o que está errado. O Gestor de Vendas recebe este texto no WhatsApp e o corretor lê no link dele. O formulário reabre e as 24 horas recomeçam.", "devolver", "Devolver"); } } });
     if (!p) return;
     var r = await pedir("ver", { pageId: pageId }), alvo = document.getElementById("es-cart-docs");
     if (!alvo || !corpo.isConnected || !r || !r.ok) return;
