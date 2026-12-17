@@ -56,6 +56,11 @@
  *  o apagar e o próximo item (Enter) esperam o id verdadeiro; a linha nova já
  *  abre pronta para digitar e a troca do id não apaga o que está sendo
  *  escrito. Se der erro ao salvar, clicar no trecho e sair tenta de novo.
+ * v14 (17/12/26): TABELA COM LINHAS NOVAS. Antes só dava para escrever nas
+ *  linhas que já existiam (criadas no Notion). Agora "+ Linha" embaixo de cada
+ *  tabela cria uma linha vazia no fim e 🗑 (à direita da linha) apaga a linha;
+ *  o cabeçalho não tem 🗑. Servidor: blocoNovo {paiId: tabela, tipo:"table_row",
+ *  celulas:[...]} e blocoExcluir (o mesmo dos outros itens).
  * v2 (25/09 tarde):
  *  - Abre NA HORA com a última cópia guardada no navegador e atualiza por trás.
  *  - Aceita os dados já prontos (opts.dados — a aba Atividades traz tudo numa
@@ -147,6 +152,13 @@
   .eb-tab tr.cab td{background:var(--bg3);font-weight:700}
   .eb-tab td div{outline:none;padding:6px 8px;min-height:30px;white-space:pre-wrap}
   .eb-tab td div:focus{background:var(--sup);box-shadow:inset 0 0 0 2px rgba(42,157,92,.35)}
+  .eb-tab td.eb-tx{min-width:0;width:34px;border:0;background:transparent!important;vertical-align:middle;padding:0 0 0 2px}
+  .eb-xl{display:block;visibility:hidden;border:0;background:transparent;cursor:pointer;color:var(--text4);font-size:13px;width:32px;height:30px;border-radius:6px;padding:0}
+  .eb-tab tr:hover .eb-xl,.eb-xl:focus{visibility:visible}.eb-xl:hover{background:#fde8e6;color:var(--verm)}
+  .eb-nl{display:inline-flex;align-items:center;margin-top:6px;border:1.5px dashed var(--border);background:transparent;color:var(--text3);border-radius:8px;padding:5px 12px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+  .eb-nl:hover{border-color:var(--verde);color:var(--verde-esc)}
+  @media (hover:none){ .eb-xl{visibility:visible;width:44px;height:44px} .eb-tab td.eb-tx{width:46px} .eb-nl{min-height:44px} }
+  html[data-tema="escuro"] .eb-xl:hover{background:rgba(229,62,62,.18)}
   .eb-add{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
   .eb-add button{border:1.5px dashed var(--border);background:transparent;color:var(--text3);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
   .eb-add button:hover,.eb-anx:hover{border-color:var(--verde);color:var(--verde-esc)}
@@ -271,9 +283,13 @@
         <div class="eb-t" contenteditable="true" spellcheck="true" data-t="${b.id}" data-tipo="${t}" data-ph="${e(ROT[t]||"Texto")}…">${e(b.texto)}</div>${x}</div>${filhos}`;
     }
     if(t==="table"){
-      const rows=(b.linhas||[]).map((r,i)=>`<tr class="${b.cabecalho&&i===0?"cab":""}" data-row="${r.id}">${r.cel.map((c,j)=>
-        `<td><div contenteditable="true" data-cel="${r.id}" data-j="${j}">${e(c)}</div></td>`).join("")}</tr>`).join("");
-      return `<div class="eb-b" data-id="${b.id}"><div class="eb-tab"><table>${rows}</table></div></div>`;
+      /* v14 (17/12): 🗑 por linha (menos o cabeçalho) e "+ Linha" embaixo da tabela */
+      const rows=(b.linhas||[]).map((r,i)=>{ const cab=b.cabecalho&&i===0;
+        return `<tr class="${cab?"cab":""}" data-row="${r.id}">${r.cel.map((c,j)=>
+        `<td><div contenteditable="true" data-cel="${r.id}" data-j="${j}">${e(c)}</div></td>`).join("")}<td class="eb-tx">${cab?"":
+        `<button type="button" class="eb-xl" data-xl="${r.id}" data-tab="${b.id}" title="Apagar esta linha">🗑</button>`}</td></tr>`; }).join("");
+      return `<div class="eb-b eb-bt" data-id="${b.id}"><div class="eb-tab"><table>${rows}</table>
+        <button type="button" class="eb-nl" data-nl="${b.id}" title="Criar uma linha no fim da tabela">+ Linha</button></div></div>`;
     }
     if(t==="image") return `<div class="eb-b" data-id="${b.id}">${b.url?`<a href="${e(b.url)}" target="_blank" rel="noopener" draggable="false"><img class="eb-img" src="${e(b.url)}" alt="${e(b.nome)}" loading="lazy" draggable="false" onerror="EditorBlocos.imgFalhou(this)"></a>`:`<span class="eb-ro">imagem</span>`}${x}</div>`;
     if(b.url) return `<div class="eb-b" data-id="${b.id}"><a href="${e(b.url)}" target="_blank" rel="noopener" draggable="false">📎 ${e(b.nome||b.url)}</a>${x}</div>`;
@@ -302,7 +318,7 @@
     const el=st.el;
     ligarNav(st);
     el.querySelectorAll("[data-pg]").forEach(a=>a.addEventListener("click",ev=>{ ev.preventDefault(); navegar(st,a.getAttribute("data-pg"),a.getAttribute("data-pgt")); }));
-    if(st.ro){ el.querySelectorAll("[contenteditable]").forEach(x=>x.removeAttribute("contenteditable")); el.querySelectorAll("input[type=checkbox]").forEach(x=>x.disabled=true); el.querySelectorAll(".eb-x,.eb-arr,.eb-mv").forEach(x=>x.remove()); return; }
+    if(st.ro){ el.querySelectorAll("[contenteditable]").forEach(x=>x.removeAttribute("contenteditable")); el.querySelectorAll("input[type=checkbox]").forEach(x=>x.disabled=true); el.querySelectorAll(".eb-x,.eb-arr,.eb-mv,.eb-xl,.eb-nl,.eb-tx").forEach(x=>x.remove()); return; }
     el.querySelectorAll("[data-t]").forEach(t=>{
       t._orig=t.innerText;
       t.addEventListener("blur",()=>salvarTexto(st,t));
@@ -322,6 +338,54 @@
     const fa=el.querySelector("[data-anx]"); if(fa) fa.addEventListener("change",()=>anexar(st,fa));
     el.querySelectorAll("[data-cel]").forEach(c=>{ c._orig=c.innerText; c.addEventListener("blur",()=>salvarLinha(st,c));
       c.addEventListener("keydown",ev=>{ if(ev.key==="Enter"&&!ev.shiftKey){ ev.preventDefault(); c.blur(); } }); });
+    el.querySelectorAll("[data-nl]").forEach(b=>b.addEventListener("click",()=>novaLinha(st,b.getAttribute("data-nl"))));
+    el.querySelectorAll("[data-xl]").forEach(b=>b.addEventListener("click",()=>apagarLinha(st,b.getAttribute("data-tab"),b.getAttribute("data-xl"))));
+  }
+  /* ---------- LINHAS DA TABELA (v14, 17/12) ----------
+   * "+ Linha" cria uma linha vazia no fim da tabela (mesmo número de colunas)
+   * e já deixa a primeira célula pronta para escrever; 🗑 apaga a linha.
+   * Igual aos outros itens: a linha aparece na hora com id provisório e o que
+   * for escrito nela espera o id verdadeiro para gravar.
+   * Servidor: blocoNovo com paiId = id da tabela, tipo "table_row" e celulas. */
+  function novaLinha(st,tabId){
+    const tb=acha(st.blocos,tabId); if(!tb) return;
+    const ncol=tb.largura||((tb.linhas||[])[0]||{cel:[""]}).cel.length||1;
+    const tid="tmp"+Date.now()+Math.random().toString(36).slice(2,6);
+    const row={id:tid,cel:Array(ncol).fill("")};
+    (tb.linhas=tb.linhas||[]).push(row); pintar(st);
+    const n=st.el.querySelector(`[data-cel="${tid}"][data-j="0"]`); if(n) n.focus();
+    let terminou; CRIANDO[tid]=new Promise(ok=>terminou=ok);
+    (async()=>{
+      let r;
+      try{
+        const tabReal=await idReal(tb.id);
+        r=tabReal?await pedir({action:"blocoNovo",pageId:st.pageId,paiId:tabReal,tipo:"table_row",celulas:row.cel.slice()})
+                 :{ok:false,erro:"a tabela ainda não está no Notion"};
+      }catch(err){ r={ok:false,erro:String((err&&err.message)||err)}; }
+      const i=tb.linhas.indexOf(row);
+      if(!r||!r.ok||!r.ids||!r.ids[0]){
+        terminou(null); delete CRIANDO[tid];
+        const digitado=[...st.el.querySelectorAll(`[data-cel="${tid}"]`)].map(x=>x.innerText.trim()).filter(Boolean).join(" | ");
+        if(i>=0){ tb.linhas.splice(i,1); pintar(st); }
+        aviso("Não criou a linha: "+((r&&r.erro)||"erro")+(digitado?" (o texto era: "+digitado+")":""));
+        return;
+      }
+      row.id=r.ids[0]; terminou(row.id); delete CRIANDO[tid];
+      if(i<0) return;                                    // apagada na tela: apagarLinha() exclui no Notion
+      trocarIdNaTela(st,tid,row.id);
+      guardar(st.pageId,{blocos:st.blocos});
+    })();
+  }
+  async function apagarLinha(st,tabId,rowId){
+    const tb=acha(st.blocos,tabId); if(!tb||!tb.linhas) return;
+    const i=tb.linhas.findIndex(x=>x.id===rowId); if(i<0) return;
+    const row=tb.linhas[i];
+    if(row.cel.some(c=>String(c||"").trim())&&!confirm("Apagar esta linha da tabela?")) return;
+    tb.linhas.splice(i,1); pintar(st);
+    const real=await idReal(rowId); if(!real) return;
+    const r=await pedir({action:"blocoExcluir",blockId:real,pageId:st.pageId});
+    if(!r||!r.ok){ tb.linhas.splice(i,0,row); pintar(st); aviso("Não apagou a linha: "+((r&&r.erro)||"erro")); }
+    else guardar(st.pageId,{blocos:st.blocos});
   }
   /* v13 (26/10): ITEM RECÉM-CRIADO ("tmp…")
    * A linha nova aparece na hora, mas o Notion demora alguns segundos para
@@ -335,10 +399,10 @@
     if(!ehProvisorio(id)) return id;
     return CRIANDO[id]?await CRIANDO[id]:null;
   }
-  function temProvisorio(bs){ return (bs||[]).some(b=>ehProvisorio(b.id)||temProvisorio(b.filhos)); }
+  function temProvisorio(bs){ return (bs||[]).some(b=>ehProvisorio(b.id)||temProvisorio(b.filhos)||(b.linhas||[]).some(r=>ehProvisorio(r.id))); }
   /* troca o id provisório pelo do Notion na tela, sem repintar (não atrapalha quem está digitando) */
   function trocarIdNaTela(st,velho,novoId){
-    ["data-id","data-t","data-chk","data-x","data-ed","data-up","data-dn"].forEach(a=>
+    ["data-id","data-t","data-chk","data-x","data-ed","data-up","data-dn","data-row","data-cel","data-xl","data-tab","data-nl"].forEach(a=>
       st.el.querySelectorAll(`[${a}="${velho}"]`).forEach(n=>n.setAttribute(a,novoId)));
   }
   function noDaTela(st,attr,id,reserva){ return st.el.querySelector(`[${attr}="${id}"]`)||reserva; }
@@ -361,13 +425,23 @@
   }
   async function salvarLinha(st,c){
     if(c.innerText===c._orig) return;
-    c._orig=c.innerText;
-    const rid=c.getAttribute("data-cel");
-    const cels=[...st.el.querySelectorAll(`[data-cel="${rid}"]`)].sort((a,b)=>a.getAttribute("data-j")-b.getAttribute("data-j")).map(x=>x.innerText.replace(/\n$/,""));
+    c._orig=c.innerText; c.classList.remove("eb-erro");
+    const rid0=c.getAttribute("data-cel");
     c.classList.add("eb-salvando");
-    const r=await pedir({action:"blocoUpdate",blockId:rid,pageId:st.pageId,celulas:cels});
-    c.classList.remove("eb-salvando");
-    if(!r||!r.ok){ c.classList.add("eb-erro"); aviso("Não salvou a linha da tabela: "+((r&&r.erro)||"erro")); }
+    /* v14: linha recém-criada espera o id do Notion; as células são lidas
+       DEPOIS (o que foi escrito nas outras células nesse meio tempo vai junto) */
+    const rid=await idReal(rid0);
+    let r;
+    if(!rid) r={ok:false,erro:"a linha não foi criada no Notion"};
+    else {
+      const cels=[...st.el.querySelectorAll(`[data-cel="${rid}"]`)].sort((a,b)=>a.getAttribute("data-j")-b.getAttribute("data-j")).map(x=>x.innerText.replace(/\n$/,""));
+      (function(bs){ for(const b of bs||[]){ const row=(b.linhas||[]).find(x=>x.id===rid); if(row){ row.cel=cels.slice(); return; } } })(st.blocos);
+      r=await pedir({action:"blocoUpdate",blockId:rid,pageId:st.pageId,celulas:cels});
+    }
+    const n=noDaTela(st,"data-cel",rid||rid0,c);
+    n.classList.remove("eb-salvando"); c.classList.remove("eb-salvando");
+    if(!r||!r.ok){ n.classList.add("eb-erro"); n._orig=null; aviso("Não salvou a linha da tabela: "+((r&&r.erro)||"erro")); }
+    else guardar(st.pageId,{blocos:st.blocos});
   }
   async function marcar(st,c){
     let id=c.getAttribute("data-chk"); const b=acha(st.blocos,id), feito=c.checked;
