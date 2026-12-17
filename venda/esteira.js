@@ -110,7 +110,7 @@
     if (!e || !e.ok) return;
     if (e.cancelado) delete MAPA[semT(pageId)];
     else MAPA[semT(pageId)] = { pageId: pageId, situacao: e.situacao, venceEm: e.venceEm, atrasado: e.atrasado, iniciadoEm: e.iniciadoEm, finalizadoEm: e.finalizadoEm,
-      faltas: e.situacao === "ABERTO" ? e.faltas : [], devolvido: e.devolvidoMotivo, contratoEm: e.contratoEm, assinadoEm: e.assinadoEm };
+      faltas: e.situacao === "ABERTO" ? e.faltas : [], devolvido: e.devolvidoMotivo, devolvidoPor: e.devolvidoPor, devolvidoEm: e.devolvidoEm, contratoEm: e.contratoEm, assinadoEm: e.assinadoEm };
     repintar(false);
   }
 
@@ -185,6 +185,8 @@
     if (VOLTA && VOLTA.isConnected) VOLTA.focus(); VOLTA = null; if (f) f();
   }
   var quando = function (iso) { return iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""; };
+  // 17/12 (dono): "deixa escrito quem devolveu"
+  function quemDevolveu(x) { return "Devolvida" + (x.devolvidoPor ? " por " + x.devolvidoPor : "") + (x.devolvidoEm ? ", " + quando(x.devolvidoEm).replace(",", "") : ""); }
   function textoPrazo(p) {
     if (!p || p.situacao !== "ABERTO") return "";
     var h = Math.round((Date.parse(p.venceEm) - Date.now()) / 36e5), a = Math.abs(h);
@@ -209,7 +211,7 @@
     if (!JAN || !corpo.isConnected) return;
     if (!e || !e.ok) { corpo.innerHTML = '<div class="es-bloco">' + esc(F.erroTxt(e && e.erro)) + "</div>"; return; }
     var aberto = e.situacao === "ABERTO";
-    corpo.innerHTML = (e.devolvidoMotivo ? '<div class="es-obs" style="margin:0"><b>A Secretaria de Vendas devolveu:</b> ' + esc(e.devolvidoMotivo) + "</div>" : "") +
+    corpo.innerHTML = (e.devolvidoMotivo ? '<div class="es-obs" style="margin:0"><b>' + esc(quemDevolveu(e)) + ':</b> ' + esc(e.devolvidoMotivo) + "</div>" : "") +
       (aberto ? '<section class="es-bloco es-casa"><div><h3>Casa da venda</h3><p>' + esc(nome) + '</p></div><button type="button" class="es-bt claro" data-ac="trocar">Trocar a casa</button></section>' +
         '<section class="es-bloco"><h3>Link do corretor</h3><p class="es-sub">Copie e mande ao corretor. Ele só vê a parte dele e não precisa de login.</p><div class="es-link"><input id="es-link-i" readonly aria-label="Link do corretor" value="Gerando…"><button type="button" class="es-bt" data-ac="copiar">Copiar link</button><button type="button" class="es-bt claro" data-ac="novo">Link novo</button></div></section>' : "") + '<div id="es-form"></div>';
     var sub = document.querySelector("#es-ov .cab .s"), pe = document.querySelector("#es-ov .pe");
@@ -343,7 +345,7 @@
           var t = textoPrazo(k.p), na = k.na, devolvida = k.p && k.p.devolvido && k.p.situacao === "ABERTO";
           var data = function (rot, dia, tempo, cor) { return '<span class="dt"><small>' + rot + "</small><span>" + esc(dia) + "</span>" + (tempo ? '<b class="' + cor + '">' + esc(tempo) + "</b>" : "") + "</span>"; };
           return '<button type="button" class="es-cart' + (k.atrasado ? " atr" : "") + '" data-id="' + esc(k.id) + '"><span class="cs"><span class="e">' + esc(k.end) + "</span>" + (k.casa ? '<span class="c">Casa ' + esc(k.casa) + "</span>" : "") + '</span><span class="ft"><small>' + (k.pend.length ? "Falta" : "Nesta etapa") + (devolvida ? '<span class="es-tag am">Devolvida</span>' : "") + "</small><span>" +
-            (k.pend.length ? esc(k.pend[0]) : "Nada pendente") + "</span>" + (k.pend.length > 1 ? "<em>mais " + (k.pend.length - 1) + (k.pend.length > 2 ? " pendências" : " pendência") + "</em>" : "") + '</span><span class="ds">' +
+            (k.pend.length ? esc(k.pend[0]) : "Nada pendente") + "</span>" + (k.pend.length > 1 ? "<em>mais " + (k.pend.length - 1) + (k.pend.length > 2 ? " pendências" : " pendência") + "</em>" : "") + (devolvida ? "<em>" + esc(quemDevolveu(k.p)) + "</em>" : "") + '</span><span class="ds">' +
             data("Entrou na etapa", na.data.replace(/^em /, "").replace(/ \(aprox\.\)$/, " aprox."), na.tempo.replace("há menos", "menos").replace("há mais", "mais"), "") +
             (t ? data("Prazo", quando(k.p.venceEm).replace(",", ""), t.replace(" para finalizar", ""), k.atrasado ? "atr" : "am")
               : k.dv ? data("Vendida em", k.dv, k.dias === 0 ? "hoje" : "há " + k.dias + (k.dias === 1 ? " dia" : " dias"), k.sit === "sit3" || k.sit === "sit2" ? "atr" : k.sit === "sit1" ? "am" : "") : "") + "</span></button>"; }).join("") : '<div class="es-vazio">Nenhuma casa nesta etapa</div>') + "</div></section>";
@@ -363,6 +365,7 @@
     var gestor = SETOR_ATUAL === "Gestor de Vendas";
     var corpo = janela({ titulo: nomeCasa(rec), sub: i >= 0 ? "Etapa " + (i + 1) + " de " + ETAPAS.length + ": " + ETAPAS[i][1] : "Venda",
       corpo: (atraso ? '<div class="es-obs" style="margin:0"><b>Em atraso:</b> ' + esc(atraso) + "</div>" : "") +
+        (p && p.devolvido && p.situacao === "ABERTO" ? '<div class="es-obs" style="margin:0"><b>' + esc(quemDevolveu(p)) + ":</b> " + esc(p.devolvido) + "</div>" : "") +
         '<section class="es-bloco es-falta' + (e.pendencias.length ? "" : " pronto") + '"><h3>' + (e.pendencias.length ? "O que falta nesta etapa" : "Nada pendente nesta etapa") + "</h3>" + (i >= 0 ? "Responsável: " + esc(ETAPAS[i][2]) + (textoPrazo(p) ? ". " + esc(textoPrazo(p)) : "") + "." : "") + (na ? "<br>Entrou " + esc(na.data) + (na.tempo ? ", <b>" + esc(na.tempo) + "</b> nesta etapa" : "") + "." : "") + (e.pendencias.length ? "<ul>" + e.pendencias.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") + "</section>" +
         '<div id="es-cart-docs"></div>' + (linhas.length ? '<section class="es-bloco"><h3>Dados da venda</h3><div class="es-dados" style="margin-top:10px">' + linhas.map(function (x) { return "<div><small>" + esc(x[0]) + "</small><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div></section>" : "") +
         '<section class="es-bloco"><h3>Esteira</h3><div class="es-passos" style="margin-top:8px">' + ETAPAS.map(function (x, n) { return '<div class="' + (n < i ? "ok" : n === i ? "agora" : "dep") + '"><span>' + (n < i ? "✓" : n === i ? "➜" : "○") + "</span><span>" + esc(x[1]) + (n === i && na ? "<small>entrou " + esc(na.data) + (na.tempo ? ", " + esc(na.tempo) : "") + "</small>" : n < i && passou(pas, x[0], Date.now()) ? "<small>" + esc(passou(pas, x[0], Date.now())) + "</small>" : "") + "</span></div>"; }).join("") + "</div></section>",
