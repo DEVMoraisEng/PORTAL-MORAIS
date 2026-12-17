@@ -7,12 +7,13 @@
 .es-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px;min-width:0}
 .es-c{display:flex;flex-direction:column;gap:5px;min-width:0}
 .es-c>label,.es-c>.es-rot{font-size:12.5px;font-weight:700;color:var(--text3)}
-.es-c input,.es-c select{width:100%;min-height:44px;font-size:16px;border:1.5px solid var(--border);border-radius:8px;padding:8px 11px;background:var(--sup);color:var(--text);font-family:inherit}
-.es-c input:focus,.es-c select:focus{outline:none;border-color:var(--verde);box-shadow:0 0 0 3px rgba(76,217,100,.2)}
-.es-c.ruim input,.es-c.ruim select{border-color:#C0392B}
+.es-c input,.es-c select,.es-c textarea{width:100%;min-height:44px;font-size:16px;border:1.5px solid var(--border);border-radius:8px;padding:8px 11px;background:var(--sup);color:var(--text);font-family:inherit}
+.es-c textarea{min-height:92px;resize:vertical;line-height:1.45}
+.es-c input:focus,.es-c select:focus,.es-c textarea:focus{outline:none;border-color:var(--verde);box-shadow:0 0 0 3px rgba(76,217,100,.2)}
+.es-c.ruim input,.es-c.ruim select,.es-c.ruim textarea{border-color:#C0392B}
 .es-c .es-erro{color:#C0392B;font-size:12.5px;font-weight:600}
 .es-c .es-erro:empty{display:none}
-.es-c.salvo input,.es-c.salvo select{border-color:var(--verde)}
+.es-c.salvo input,.es-c.salvo select,.es-c.salvo textarea{border-color:var(--verde)}
 .es-op{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
 .es-op button{min-height:44px;border:1.5px solid var(--border);border-radius:8px;background:var(--sup);color:var(--text);font:inherit;font-weight:700;font-size:14px;cursor:pointer;padding:6px 10px}
 .es-op button.on{background:var(--azul);border-color:var(--azul);color:#fff}
@@ -41,6 +42,15 @@
 .es-lendo{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--text3)}
 .es-lendo::before{content:"";width:14px;height:14px;border-radius:50%;border:2.5px solid var(--border);border-top-color:var(--verde);animation:es-gira .8s linear infinite}
 @keyframes es-gira{to{transform:rotate(360deg)}}
+
+/* trocar a casa da venda (17/12/2026) */
+.es-casa{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.es-casa>div{min-width:0;flex:1 1 170px}.es-casa h3{font-family:'Barlow Condensed',Inter,sans-serif;font-size:19px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;color:var(--azul-esc);margin:0 0 4px}.es-casa p{margin:0;font-weight:700;overflow-wrap:anywhere}
+.es-casas{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.es-casas button{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;border:1.5px solid var(--border);border-radius:8px;background:var(--sup);color:var(--text);font:inherit;font-weight:700;font-size:14px;padding:8px 12px;cursor:pointer;overflow-wrap:anywhere;min-width:0}
+.es-casas button:hover{border-color:var(--azul)}.es-casas button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.es-casas small{flex:0 0 auto;font-size:12px;font-weight:700;color:#9a5a0b}
+.es-texto{white-space:pre-line;overflow-wrap:anywhere}
 
 /* botão da planilha */
 td.es-td{white-space:nowrap}
@@ -125,7 +135,7 @@ td.es-td{white-space:nowrap}
 .es-ver iframe,.es-ver img{width:100%;border:0;border-radius:10px;background:#fff;display:block}
 .es-ver iframe{height:68vh}.es-ver img{height:auto}
 html[data-tema="escuro"] .es-obs{background:#3a2a17;border-color:#6d4a1c;color:#ffd9a8}
-html[data-tema="escuro"] .es-bloco>h3,html[data-tema="escuro"] .es-col>header .t,html[data-tema="escuro"] .es-tag,html[data-tema="escuro"] .es-bt.claro{color:var(--text)}
+html[data-tema="escuro"] .es-casa h3,html[data-tema="escuro"] .es-bloco>h3,html[data-tema="escuro"] .es-col>header .t,html[data-tema="escuro"] .es-tag,html[data-tema="escuro"] .es-bt.claro{color:var(--text)}
 html[data-tema="escuro"] .es-vendida,html[data-tema="escuro"] .es-tag.ok,html[data-tema="escuro"] .es-passos .ok{color:#8ce0a5}
 html[data-tema="escuro"] .es-c .es-erro,html[data-tema="escuro"] .es-doc .m{color:#ff9d92}
 html[data-tema="escuro"] .es-duv{background:#3a2a14;border-color:#6b4a1c;color:#f3c27c}

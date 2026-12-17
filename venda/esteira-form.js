@@ -15,6 +15,7 @@
     ["licenciamento", "Último licenciamento (ano)", "num", "2026", "v"], ["proprietario", "Nome de quem está o carro", "txt", null, "v"],
     ["valorVeiculo", "Valor do veículo (entra como sinal)", "rs", null, "v"], ["julio", "A permuta precisa do ok do Júlio", "conf", null, "v"],
     ["sinalValor", "Sinal: valor", "rs", null, "s"]];
+  var OBS = [["observacoes", "O que a Secretaria de Vendas precisa saber? (opcional)", "obs"]];   // 17/12: vai na mensagem do WhatsApp dela
   var CLIENTE = [
     ["compradores", "Possui cônjuge ou mais de um comprador?", "op", [["1", "Não, só um"], ["2", "Sim, são dois"]]],
     ["telefone", "Celular do comprador 1", "tel"], ["email", "E-mail do comprador 1", "mail"],
@@ -30,7 +31,8 @@
     QUANTIDADE_DE_ARQUIVOS: "Envie até 4 arquivos por documento.", MUITAS_LEITURAS: "Muitos envios nesta venda. Fale com o Gestor de Vendas.", LIMITE: "Muitas tentativas seguidas. Espere alguns minutos.",
     SEM_PERMISSAO: "Seu usuário não pode alterar esta venda.", SEM_PERMISSAO_TESTES: "Usuário de testes não grava.", NAO_AUTORIZADO: "Sua sessão venceu. Entre de novo no portal.",
     ARQUIVO_NAO_CHEGOU: "O arquivo não chegou inteiro. Envie de novo.", CHAVE_IA_FALTANDO: "A leitura automática está fora do ar. Avise o Gestor de Vendas.", REDE: "Sem conexão. Confira a internet e tente de novo.",
-    CASA_JA_VENDIDA: "Esta casa já tem cliente ou contrato.", CONTRATO_JA_GERADO: "O contrato já foi gerado: não dá para devolver.", CANCELAR_PELO_DISTRATO: "O contrato já foi gerado. Para desfazer, use o Distrato.",
+    CASA_JA_VENDIDA: "Esta casa já tem cliente ou contrato.", CASA_COM_PROCESSO: "Esta casa já tem um processo de venda aberto.", MESMA_CASA: "A venda já é desta casa.",
+    TROCA_PENDENTE: "A troca anterior ainda está terminando. Espere 5 minutos e tente de novo.", CONTRATO_JA_GERADO_TROCA: "O contrato já foi gerado: não dá mais para trocar a casa.", CONTRATO_JA_GERADO: "O contrato já foi gerado: não dá para devolver.", CANCELAR_PELO_DISTRATO: "O contrato já foi gerado. Para desfazer, use o Distrato.",
     MOTIVO_OBRIGATORIO: "Escreva o motivo.", SITUACAO_MUDOU: "Outra pessoa mexeu nesta venda agora. Recarregue.", FALTA_PREENCHER: "Ainda falta preencher." };
   function erroTxt(e) { return ERROS[e] || "Não deu certo agora. Tente de novo."; }
 
@@ -43,6 +45,7 @@
     if (d[2] === "op") return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><span class="es-rot" id="' + id + '">' + esc(d[1]) + '</span><div class="es-op" role="group" aria-labelledby="' + id + '">' +
       d[3].map(function (o) { return '<button type="button"' + k + ' data-v="' + esc(o[0]) + '" aria-pressed="false"' + dis + ">" + esc(o[1]) + "</button>"; }).join("") + '</div><span class="es-erro" role="alert"></span></div>';
     if (d[2] === "conf") return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><span class="es-rot" id="' + id + '">' + esc(d[1]) + '</span><div class="es-op uma" role="group" aria-labelledby="' + id + '"><button type="button"' + k + ' data-v="SIM" data-solta="1" aria-pressed="false"' + dis + '>Confirmei com o Júlio</button></div><span class="es-quem"></span><span class="es-erro" role="alert"></span></div>';
+    if (d[2] === "obs") return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><label for="' + id + '">' + esc(d[1]) + '</label><textarea id="' + id + '" rows="3" maxlength="500"' + k + dis + '></textarea><span class="es-erro" role="alert"></span></div>';
     var at = { txt: 'type="text" autocapitalize="characters"', num: 'type="text" inputmode="numeric"', rs: 'type="text" inputmode="decimal" placeholder="0,00"', data: 'type="date"', tel: 'type="tel" inputmode="tel" placeholder="(62) 90000-0000"', mail: 'type="email" inputmode="email" autocapitalize="none" placeholder="nome@gmail.com"' }[d[2]];
     return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><label for="' + id + '">' + esc(d[1]) + '</label><input id="' + id + '" ' + at + (typeof d[3] === "string" ? ' placeholder="Ex.: ' + esc(d[3]) + '"' : "") + k + ' autocomplete="off" maxlength="140"' + dis + '><span class="es-erro" role="alert"></span></div>';
   }
@@ -72,7 +75,8 @@
     raizEl.innerHTML = '<div class="es-f">' + (op.interno ? "" : '<div class="es-obs" data-dev role="status" style="margin:0" hidden></div>') + '<section class="es-bloco es-falta" aria-live="polite"></section>' +
       (op.interno ? '<section class="es-bloco"><h3>Parte do Gestor de Vendas</h3><p class="es-sub">O corretor não vê estes campos. Se tiver carro na permuta, os documentos do carro aparecem no link dele.</p>' + grade("hudson", HUDSON, fechado) + '<div class="es-obs" data-se="v"></div></section>' : "") +
       '<section class="es-bloco"><h3>Cliente</h3><p class="es-sub">Pode preencher aos poucos: tudo fica salvo.</p>' + grade("corretor", CLIENTE, fechado) + '<div class="es-docs"></div></section>' +
-      '<section class="es-bloco"><h3>Corretor</h3><p class="es-sub">Dados que vão no contrato.</p>' + grade("corretor", CORRETOR, fechado) + "</section></div>" +
+      '<section class="es-bloco"><h3>Corretor</h3><p class="es-sub">Dados que vão no contrato.</p>' + grade("corretor", CORRETOR, fechado) + "</section>" +
+      (op.interno ? '<section class="es-bloco"><h3>Observações</h3><p class="es-sub">Chegam junto com a mensagem da Secretaria de Vendas quando você finalizar. O corretor não vê.</p>' + grade("hudson", OBS, fechado) + "</section>" : "") + "</div>" +
       '<input type="file" hidden multiple accept="image/jpeg,image/png,image/webp,application/pdf">';
     var arq = raizEl.querySelector('input[type=file]'), espacoDaVez = "";
 
@@ -85,11 +89,11 @@
           var l = f.filter(function (x) { return x.quem === q; }); return l.length ? '<b class="q">' + (q === "HUDSON" ? "Gestor de Vendas" : "Corretor") + "</b><ul>" + l.map(function (x) { return li(x.texto); }).join("") + "</ul>" : ""; }).join("") : "<ul>" + f.map(li).join("") + "</ul>");
       // 17/12: a Secretaria devolveu a venda: o corretor também lê o que está errado
       var dev = raizEl.querySelector("[data-dev]"); if (dev) { dev.hidden = fechado || !e.devolvidoMotivo; dev.style.display = dev.hidden ? "none" : ""; dev.innerHTML = dev.hidden ? "" : "<b>A Secretaria de Vendas devolveu para corrigir:</b> " + esc(e.devolvidoMotivo) + "<br>Se for um dado ou documento seu, corrija aqui mesmo e avise o Gestor de Vendas."; }
-      [["hudson", HUDSON], ["corretor", CLIENTE], ["corretor", CORRETOR]].forEach(function (g) {
+      [["hudson", HUDSON], ["hudson", OBS], ["corretor", CLIENTE], ["corretor", CORRETOR]].forEach(function (g) {
         g[1].forEach(function (d) {
           var cx = raizEl.querySelector('[data-caixa="' + g[0] + "." + d[0] + '"]'); if (!cx) return;
           cx.hidden = !mostra(d[4], e); cx.style.display = cx.hidden ? "none" : "";
-          var v = (e[g[0]] || {})[d[0]], i = cx.querySelector("input");
+          var v = (e[g[0]] || {})[d[0]], i = cx.querySelector("input,textarea");
           if (i) { if (document.activeElement !== i && !cx.classList.contains("ruim")) i.value = v == null ? "" : d[2] === "rs" ? brl(v) : v; i.disabled = fechado; }
           else cx.querySelectorAll("button").forEach(function (b) { var on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.disabled = fechado; });
           var qm = cx.querySelector(".es-quem"); if (qm) { qm.textContent = v ? "Por " + (e.hudson.julioPor || "") + " em " + quando(e.hudson.julioEm) : ""; cx.querySelector("button").textContent = v ? "✓ Confirmado com o Júlio" : "Confirmei com o Júlio"; }
