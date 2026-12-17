@@ -15,6 +15,8 @@
     ["licenciamento", "Último licenciamento (ano)", "num", "2026", "v"], ["proprietario", "Nome de quem está o carro", "txt", null, "v"],
     ["valorVeiculo", "Valor do veículo (entra como sinal)", "rs", null, "v"], ["julio", "A permuta precisa do ok do Júlio", "conf", null, "v"],
     ["sinalValor", "Sinal: valor", "rs", null, "s"]];
+  // 17/12: o que o contrato precisa e mora na planilha. Já preenchido lá: só aparece. Em branco: o Gestor de Vendas informa
+  var VALORES = [["valorMao", "Valor na mão", "rs"], ["comissao", "Comissão", "rs"], ["financiamento", "Valor do financiamento", "rs"], ["banco", "Banco", "sel"], ["correspondente", "Correspondente", "sel"]];
   var OBS = [["observacoes", "O que a Secretaria de Vendas precisa saber? (opcional)", "obs"]];   // 17/12: vai na mensagem do WhatsApp dela
   var CLIENTE = [
     ["compradores", "Possui cônjuge ou mais de um comprador?", "op", [["1", "Não, só um"], ["2", "Sim, são dois"]]],
@@ -25,7 +27,7 @@
     ["tipo", "Quem está vendendo?", "op", [["IMOBILIARIA", "Imobiliária"], ["AUTONOMO", "Corretor autônomo"]]],
     ["razaoSocial", "Razão social", "txt", null, "i"], ["cnpj", "CNPJ", "num", null, "i"], ["creciJ", "CRECI/J", "txt", null, "i"],
     ["nome", "Nome do representante ou corretor", "txt"], ["cpf", "CPF do representante ou corretor", "num"],
-    ["telefoneCorretor", "Celular do corretor", "tel"], ["emailCorretor", "E-mail do corretor", "mail"], ["creciF", "CRECI/F", "txt", null, "a"]];
+    ["telefoneCorretor", "Celular do corretor", "tel"], ["emailCorretor", "E-mail do corretor", "mail"], ["creciF", "CRECI/F do corretor", "txt", null, "t"]];
   var ERROS = { PROCESSO_FINALIZADO: "Esta venda já foi finalizada. Não dá mais para alterar.", LINK_INVALIDO: "Este link não vale mais. Peça o novo ao Gestor de Vendas.",
     LEITURA_FALHOU: "Não consegui ler o arquivo agora. Tente de novo em um minuto.", TIPO_DE_ARQUIVO: "Envie foto (JPG ou PNG) ou PDF.", ARQUIVO_GRANDE: "Arquivo grande demais: até 10 MB cada.",
     QUANTIDADE_DE_ARQUIVOS: "Envie até 4 arquivos por documento.", MUITAS_LEITURAS: "Muitos envios nesta venda. Fale com o Gestor de Vendas.", LIMITE: "Muitas tentativas seguidas. Espere alguns minutos.",
@@ -38,13 +40,14 @@
 
   function mostra(q, e) {
     var h = e.hudson || {}, c = e.corretor || {}, v = e.hudson ? h.veiculo === "SIM" : e.veiculo;   // 16/12: só o Gestor de Vendas diz se tem carro
-    return !q || (q === "v" ? v : q === "s" ? !v : q === "2" ? c.compradores === "2" : q === "i" ? c.tipo === "IMOBILIARIA" : c.tipo === "AUTONOMO");
+    return !q || (q === "v" ? v : q === "s" ? !v : q === "2" ? c.compradores === "2" : q === "i" ? c.tipo === "IMOBILIARIA" : !!c.tipo);
   }
   function campo(parte, d, travado) {
     var id = "es-" + parte + "-" + d[0], dis = travado ? " disabled" : "", k = ' data-parte="' + parte + '" data-k="' + d[0] + '"';
     if (d[2] === "op") return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><span class="es-rot" id="' + id + '">' + esc(d[1]) + '</span><div class="es-op" role="group" aria-labelledby="' + id + '">' +
       d[3].map(function (o) { return '<button type="button"' + k + ' data-v="' + esc(o[0]) + '" aria-pressed="false"' + dis + ">" + esc(o[1]) + "</button>"; }).join("") + '</div><span class="es-erro" role="alert"></span></div>';
     if (d[2] === "conf") return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><span class="es-rot" id="' + id + '">' + esc(d[1]) + '</span><div class="es-op uma" role="group" aria-labelledby="' + id + '"><button type="button"' + k + ' data-v="SIM" data-solta="1" aria-pressed="false"' + dis + '>Confirmei com o Júlio</button></div><span class="es-quem"></span><span class="es-erro" role="alert"></span></div>';
+    if (d[2] === "sel") return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><label for="' + id + '">' + esc(d[1]) + '</label><select id="' + id + '"' + k + dis + '></select><span class="es-nota"></span><span class="es-erro" role="alert"></span></div>';
     if (d[2] === "obs") return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><label for="' + id + '">' + esc(d[1]) + '</label><textarea id="' + id + '" rows="3" maxlength="500"' + k + dis + '></textarea><span class="es-erro" role="alert"></span></div>';
     var at = { txt: 'type="text" autocapitalize="characters"', num: 'type="text" inputmode="numeric"', rs: 'type="text" inputmode="decimal" placeholder="0,00"', data: 'type="date"', tel: 'type="tel" inputmode="tel" placeholder="(62) 90000-0000"', mail: 'type="email" inputmode="email" autocapitalize="none" placeholder="nome@gmail.com"' }[d[2]];
     return '<div class="es-c" data-caixa="' + parte + "." + d[0] + '"><label for="' + id + '">' + esc(d[1]) + '</label><input id="' + id + '" ' + at + (typeof d[3] === "string" ? ' placeholder="Ex.: ' + esc(d[3]) + '"' : "") + k + ' autocomplete="off" maxlength="140"' + dis + '><span class="es-erro" role="alert"></span></div>';
@@ -73,7 +76,8 @@
   function montar(raizEl, op) {
     var e = op.estado, lendo = {}, aviso = {}, digitando = {}, erroDuv = {}, fechado = e.situacao !== "ABERTO";
     raizEl.innerHTML = '<div class="es-f">' + (op.interno ? "" : '<div class="es-obs" data-dev role="status" style="margin:0" hidden></div>') + '<section class="es-bloco es-falta" aria-live="polite"></section>' +
-      (op.interno ? '<section class="es-bloco"><h3>Parte do Gestor de Vendas</h3><p class="es-sub">O corretor não vê estes campos. Se tiver carro na permuta, os documentos do carro aparecem no link dele.</p>' + grade("hudson", HUDSON, fechado) + '<div class="es-obs" data-se="v"></div></section>' : "") +
+      (op.interno ? '<section class="es-bloco"><h3>Parte do Gestor de Vendas</h3><p class="es-sub">O corretor não vê estes campos. Se tiver carro na permuta, os documentos do carro aparecem no link dele.</p>' + grade("hudson", HUDSON, fechado) + '<div class="es-obs" data-se="v"></div></section>' +
+      '<section class="es-bloco"><h3>Valores e banco</h3><p class="es-sub">O contrato precisa destes dados. O que já estava na planilha aparece pronto; o que faltar, preencha aqui.</p>' + grade("hudson", VALORES, fechado) + '<div class="es-conta" data-conta role="status"></div></section>' : "") +
       '<section class="es-bloco"><h3>Cliente</h3><p class="es-sub">Pode preencher aos poucos: tudo fica salvo.</p>' + grade("corretor", CLIENTE, fechado) + '<div class="es-docs"></div></section>' +
       '<section class="es-bloco"><h3>Corretor</h3><p class="es-sub">Dados que vão no contrato.</p>' + grade("corretor", CORRETOR, fechado) + "</section>" +
       (op.interno ? '<section class="es-bloco"><h3>Observações</h3><p class="es-sub">Chegam junto com a mensagem da Secretaria de Vendas quando você finalizar. O corretor não vê.</p>' + grade("hudson", OBS, fechado) + "</section>" : "") + "</div>" +
@@ -89,16 +93,20 @@
           var l = f.filter(function (x) { return x.quem === q; }); return l.length ? '<b class="q">' + (q === "HUDSON" ? "Gestor de Vendas" : "Corretor") + "</b><ul>" + l.map(function (x) { return li(x.texto); }).join("") + "</ul>" : ""; }).join("") : "<ul>" + f.map(li).join("") + "</ul>");
       // 17/12: a Secretaria devolveu a venda: o corretor também lê o que está errado
       var dev = raizEl.querySelector("[data-dev]"); if (dev) { dev.hidden = fechado || !e.devolvidoMotivo; dev.style.display = dev.hidden ? "none" : ""; dev.innerHTML = dev.hidden ? "" : "<b>A venda voltou para corrigir:</b> " + esc(e.devolvidoMotivo) + "<br>Se for um dado ou documento seu, corrija aqui mesmo e avise o Gestor de Vendas."; }
-      [["hudson", HUDSON], ["hudson", OBS], ["corretor", CLIENTE], ["corretor", CORRETOR]].forEach(function (g) {
+      [["hudson", HUDSON], ["hudson", VALORES], ["hudson", OBS], ["corretor", CLIENTE], ["corretor", CORRETOR]].forEach(function (g) {
         g[1].forEach(function (d) {
           var cx = raizEl.querySelector('[data-caixa="' + g[0] + "." + d[0] + '"]'); if (!cx) return;
           cx.hidden = !mostra(d[4], e); cx.style.display = cx.hidden ? "none" : "";
-          var v = (e[g[0]] || {})[d[0]], i = cx.querySelector("input,textarea");
-          if (i) { if (document.activeElement !== i && !cx.classList.contains("ruim")) i.value = v == null ? "" : d[2] === "rs" ? brl(v) : v; i.disabled = fechado; }
+          var pl = g[1] === VALORES, preso = pl && ((e.planilha || {}).travados || []).indexOf(d[0]) >= 0;
+          var v = ((pl ? e.planilha : e[g[0]]) || {})[d[0]], i = cx.querySelector("input,textarea,select");
+          if (d[2] === "sel") { var ops = ((e.opcoes || {})[d[0]] || []).slice(); if (v && ops.indexOf(v) < 0) ops.unshift(v); i.innerHTML = '<option value="">Escolha…</option>' + ops.map(function (o) { return '<option value="' + esc(o) + '">' + esc(o) + "</option>"; }).join(""); }
+          if (pl) { var nt = cx.querySelector(".es-nota"); if (!nt) { nt = document.createElement("span"); nt.className = "es-nota"; i.after(nt); } nt.textContent = preso ? "Já estava na planilha" : ""; }
+          if (i) { if (document.activeElement !== i && !cx.classList.contains("ruim")) i.value = v == null ? "" : d[2] === "rs" ? brl(v) : v; i.disabled = fechado || preso; }
           else cx.querySelectorAll("button").forEach(function (b) { var on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.disabled = fechado; });
           var qm = cx.querySelector(".es-quem"); if (qm) { qm.textContent = v ? "Por " + (e.hudson.julioPor || "") + " em " + quando(e.hudson.julioEm) : ""; cx.querySelector("button").textContent = v ? "✓ Confirmado com o Júlio" : "Confirmei com o Júlio"; }
         });
       });
+      var ct = raizEl.querySelector("[data-conta]"); if (ct) { var cs = contas(); ct.innerHTML = cs.map(function (x) { return '<div class="' + (x[0] ? "ok" : "dif") + '">' + x[1] + "</div>"; }).join(""); ct.style.display = cs.length ? "" : "none"; }
       var ob = raizEl.querySelector('.es-obs[data-se="v"]'); if (ob) { ob.textContent = "O carro entra como o sinal do contrato de compra e venda: o valor dele é descontado do que falta pagar. Observação que vai no contrato: " + (e.obsVeiculo || ""); ob.style.display = mostra("v", e) ? "" : "none"; }
       var foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.duv : "";
       raizEl.querySelector(".es-docs").innerHTML = (e.docs || []).map(function (d) {
@@ -113,6 +121,21 @@
       }).join("");
       if (foco) { var fi = raizEl.querySelector('input[data-duv="' + foco + '"]'); if (fi) { fi.focus(); fi.setSelectionRange(fi.value.length, fi.value.length); } }
       if (erros) Object.keys(erros).forEach(function (p) { Object.keys(erros[p]).forEach(function (k) { marcar(p, k, erros[p][k]); }); });
+    }
+    // conferência das contas do contrato: avisa, não trava
+    function contas() {
+      var p = e.planilha || {}, h = e.hudson || {}, r = [], rs = function (n) { return "R$ " + brl(n); }, igual = function (a, b) { return Math.abs(a - b) < 0.01; };
+      var carro = h.veiculo === "SIM", sinal = Number((carro ? h.valorVeiculo : h.sinalValor) || 0), entrada = Number(p.entrada || 0);
+      if (p.valorMao && p.financiamento && sinal) {
+        var saldo = p.valorMao - sinal - entrada, ok = igual(saldo, p.financiamento);
+        r.push([ok, "Valor na mão " + rs(p.valorMao) + " − " + (carro ? "carro " : "sinal ") + rs(sinal) + (entrada ? " − entrada " + rs(entrada) : "") + " = <b>" + rs(saldo) + "</b>. " +
+          (ok ? "Bate com o financiamento." : "O financiamento informado é " + rs(p.financiamento) + ": diferença de <b>" + rs(Math.abs(saldo - p.financiamento)) + "</b>. Confira antes de finalizar.")]);
+      }
+      if (p.valorMao && p.comissao && !p.vendedorPaga) {
+        var total = p.valorMao + p.comissao, tem = p.valorContrato;
+        r.push([!tem || igual(tem, total), "Valor na mão + comissão = <b>" + rs(total) + "</b>. " + (!tem ? "É o valor do contrato." : igual(tem, total) ? "Bate com o valor do contrato." : "Na planilha, o valor do contrato é " + rs(tem) + ". Confira antes de finalizar.")]);
+      }
+      return r;
     }
     // campo que a IA leu com dúvida: mostra o que ela leu; confirma como está ou corrige ali mesmo
     function duvida(espaco, x) {

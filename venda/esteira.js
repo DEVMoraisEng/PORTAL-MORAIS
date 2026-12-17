@@ -140,6 +140,8 @@
   }
   function reservaSemPrazo(pageId, valores) { var p = procDe(pageId); return semPrazo(p && !p.assinadoEm, valores); }
   var AVISO_TRAVA = "Preenchido pelo formulário da venda";
+  // 17/12: a data da compra e venda não é do formulário: é o dia em que o contrato é gerado
+  function avisoTrava(nome) { return norm(nome) === "DATA DA VENDA" ? "Preenchida quando o contrato é gerado" : AVISO_TRAVA; }
   function clicar(pageId) {
     if (procDe(pageId)) return procDe(pageId).situacao === "ABERTO" ? abrirFormulario(pageId) : abrirCartao(pageId);
     var rec = vendaPorId(pageId), nome = nomeCasa(rec);
@@ -400,6 +402,6 @@
     sirene(); if (document.getElementById("es-kb") && document.getElementById("st-esteira").style.display !== "none") pintarKb();
   }
   async function distrato(pageId, motivo) { if (!ATIVA || !procDe(pageId)) return; var r = await pedir("distrato", { pageId: pageId, motivo: motivo, confirmado: true }); if (r && r.ok) { delete MAPA[semT(pageId)]; repintar(false); } }
-  raiz.Esteira = Object.assign(api, { ativa: function () { return ATIVA; }, carregar: carregar, botao: botao, naPlanilha: naPlanilha, travado: travado, reservaSemPrazo: reservaSemPrazo, AVISO_TRAVA: AVISO_TRAVA, clicar: clicar, sirene: sirene, kanban: kanban, distrato: distrato, abrirCartao: abrirCartao, atividades: atividades });
+  raiz.Esteira = Object.assign(api, { ativa: function () { return ATIVA; }, carregar: carregar, botao: botao, naPlanilha: naPlanilha, travado: travado, reservaSemPrazo: reservaSemPrazo, avisoTrava: avisoTrava, clicar: clicar, sirene: sirene, kanban: kanban, distrato: distrato, abrirCartao: abrirCartao, atividades: atividades });
   setInterval(function () { if (ATIVA && document.visibilityState === "visible") carregar(); }, 120000);
 })(typeof window !== "undefined" ? window : this);
