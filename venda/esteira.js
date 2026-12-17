@@ -206,6 +206,7 @@
         guardar(pageId, r); fechar(); toast("Venda finalizada ✓ A Secretaria de Vendas já pode gerar o contrato.");
       },
       trocar: async function (b) { b.disabled = true; if (form) await form.esperar(); trocarCasa(pageId); },
+      pix: async function () { if (form) await form.esperar(); pixSinal(pageId, function () { abrirFormulario(pageId); }); },
       cancelar: function () { pedirMotivo(pageId, "Cancelar a venda", "A casa volta a ficar disponível no mapa e tudo o que foi preenchido e anexado nesta venda é limpo da planilha.", "cancelar", "Cancelar a venda"); } } });
     var e = pronto || await pedir("ver", { pageId: pageId });
     if (!JAN || !corpo.isConnected) return;
@@ -213,7 +214,10 @@
     var aberto = e.situacao === "ABERTO";
     corpo.innerHTML = (e.devolvidoMotivo ? '<div class="es-obs" style="margin:0"><b>' + esc(quemDevolveu(e)) + ':</b> ' + esc(e.devolvidoMotivo) + "</div>" : "") +
       (aberto ? '<section class="es-bloco es-casa"><div><h3>Casa da venda</h3><p>' + esc(nome) + '</p></div><button type="button" class="es-bt claro" data-ac="trocar">Trocar a casa</button></section>' +
-        '<section class="es-bloco"><h3>Link do corretor</h3><p class="es-sub">Copie e mande ao corretor. Ele só vê a parte dele e não precisa de login.</p><div class="es-link"><input id="es-link-i" readonly aria-label="Link do corretor" value="Gerando…"><button type="button" class="es-bt" data-ac="copiar">Copiar link</button><button type="button" class="es-bt claro" data-ac="novo">Link novo</button></div></section>' : "") + '<div id="es-form"></div>';
+        '<section class="es-bloco"><h3>Link do corretor</h3><p class="es-sub">Copie e mande ao corretor. Ele só vê a parte dele e não precisa de login.</p><div class="es-link"><input id="es-link-i" readonly aria-label="Link do corretor" value="Gerando…"><button type="button" class="es-bt" data-ac="copiar">Copiar link</button><button type="button" class="es-bt claro" data-ac="novo">Link novo</button></div></section>' : "") +
+      // 17/12/2026 (Morais): o Pix do sinal sai daqui, do formulário da venda
+      '<section class="es-bloco es-casa"><div><h3>Pix do sinal</h3><p class="es-sub" style="font-weight:400">QR Code e copia e cola para o comprador mandar o sinal.</p></div><button type="button" class="es-bt" data-ac="pix">Gerar Pix do sinal</button></section>' +
+      '<div id="es-form"></div>';
     var sub = document.querySelector("#es-ov .cab .s"), pe = document.querySelector("#es-ov .pe");
     var rodape = function (x) {
       if (!pe.isConnected) return; sub.textContent = "Formulário da venda" + (textoPrazo(procDe(pageId)) ? " · " + textoPrazo(procDe(pageId)) : "");
@@ -456,6 +460,6 @@
     sirene(); if (document.getElementById("es-kb") && document.getElementById("st-esteira").style.display !== "none") pintarKb();
   }
   async function distrato(pageId, motivo) { if (!ATIVA || !procDe(pageId)) return; var r = await pedir("distrato", { pageId: pageId, motivo: motivo, confirmado: true }); if (r && r.ok) { delete MAPA[semT(pageId)]; repintar(false); } }
-  raiz.Esteira = Object.assign(api, { ativa: function () { return ATIVA; }, carregar: carregar, botao: botao, naPlanilha: naPlanilha, travado: travado, reservaSemPrazo: reservaSemPrazo, AVISO_TRAVA: AVISO_TRAVA, clicar: clicar, sirene: sirene, kanban: kanban, distrato: distrato, abrirCartao: abrirCartao, pixSinal: pixSinal, atividades: atividades });
+  raiz.Esteira = Object.assign(api, { ativa: function () { return ATIVA; }, carregar: carregar, botao: botao, naPlanilha: naPlanilha, travado: travado, reservaSemPrazo: reservaSemPrazo, AVISO_TRAVA: AVISO_TRAVA, clicar: clicar, sirene: sirene, kanban: kanban, distrato: distrato, abrirCartao: abrirCartao, formulario: abrirFormulario, pixSinal: pixSinal, atividades: atividades });
   setInterval(function () { if (ATIVA && document.visibilityState === "visible") carregar(); }, 120000);
 })(typeof window !== "undefined" ? window : this);
