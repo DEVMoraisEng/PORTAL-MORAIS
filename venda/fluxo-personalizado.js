@@ -34,7 +34,7 @@ var FluxoPersonalizado = (function () {
   function qtdX(q) { var m = String(q || "").match(/^(\d+)\s*X$/i); return m ? Number(m[1]) : 1; }
 
   /* cnd = {preco, aval, fin, fgts, sub, sinal (valor para o sinal; 0 = mínimo), nSinal 1..4, prazo 24|36|48,
-            assinatura 'AAAA-MM-DD', dia 1..31, primeira 'AAAA-MM' (opcional), diluir [%, %]}
+            assinatura 'AAAA-MM-DD', dia 1..31, primeira 'AAAA-MM' (opcional), diluir [%, %], fgtsNoSinal (opcional)}
      calc = a função fpcGerar do simulador (no navegador, a global)
      -> {padrao: {valor, entrega, assinatura, hoje, linhas}, g, ini, opcoes, entrada, teto} ou {erro, finMax} */
   function gerar(cnd, hoje, calc) {
@@ -89,8 +89,28 @@ var FluxoPersonalizado = (function () {
       if (k < 0 || Math.abs(dif) > 100) return { erro: "A conta do fluxo padrão não fechou (diferença de " + brl(dif / 100) + ") — confira os valores" };
       if (L[k].n > 1) L[k].u = (c(L[k].v) + dif) / 100; else L[k].v = (c(L[k].v) + dif) / 100;
     }
-    return { padrao: { valor: preco, entrega: dB2, assinatura: cnd.assinatura, hoje: hoje, linhas: L },
-             g: g, ini: ini, opcoes: ops, entrada: B0, teto: teto };
+    /* 17/12/2026 (dono): "usar FGTS como parte do sinal" — a mesma regra do Alterar fluxo da venda (FluxoLivre, fgtsNoSinal,
+       09/12): o FGTS conta no valor do sinal. O sinal total (e o mínimo) não muda; a parte paga em dinheiro baixa no valor do
+       FGTS, tirada das últimas parcelas do sinal (o ato e o 30 dias ficam, para seguir a regra do ato/30/60/90), e o que o
+       cliente deixou de pagar no sinal vai para pré-chaves, balões e pós-chaves pela régua do simulador (FluxoLivre.guiar). */
+    var abate = 0;
+    if (cnd.fgtsNoSinal && fgts > 0) {
+      var tira = Math.min(c(fgts), c(g.sinaisTotal));
+      abate = tira / 100;
+      for (j = L.length - 1; j >= 0 && tira > 0; j--) {
+        if (L[j].t !== "sinal") continue;
+        var t = Math.min(tira, c(L[j].v));
+        L[j].v = (c(L[j].v) - t) / 100; tira -= t;
+      }
+      L = L.filter(function (l) { return l.t !== "sinal" || c(l.v) > 0; });
+      L.forEach(function (l) { if (l.t === "fgts") l.x = "abate o sinal"; });
+      var gg = FL().guiar({ valor: preco, entrega: dB2, linhas: L }, [], null);
+      if (gg.erro) return { erro: "Com o FGTS no sinal, o restante não coube nas parcelas: " + gg.erro };
+      L = gg.linhas;
+    }
+    var padrao = { valor: preco, entrega: dB2, assinatura: cnd.assinatura, hoje: hoje, linhas: L };
+    if (abate) padrao.fgtsNoSinal = true;
+    return { padrao: padrao, g: g, ini: ini, opcoes: ops, entrada: B0, teto: teto, fgtsAbate: abate };
   }
   /* vencimento da última parcela da linha (coluna "Última"); "" em linha de uma parcela ou sem data */
   function ultimaData(l) {
@@ -112,7 +132,7 @@ var FluxoPersonalizado = (function () {
     function quando(l) { return l.n > 1 ? "de " + F.dataBR(l.d) + " a " + F.dataBR(ultimaData(l)) : F.dataBR(l.d); }
     function quanto(l) { return l.n > 1 ? l.n + " × " + brl(l.v) + (l.u ? " (última " + brl(l.u) + ")" : "") : brl(l.v); }
     var t = ["*Reserva do Ipês — " + rotuloUn + "*", "Valor do imóvel: " + brl(fluxo.valor)];
-    terceiros.forEach(function (l) { t.push(T[l.t].nome + ": " + brl(F.totalLinha(l))); });
+    terceiros.forEach(function (l) { t.push(T[l.t].nome + (l.x ? " (" + l.x + ")" : "") + ": " + brl(F.totalLinha(l))); });
     t.push("Entrada (direto à incorporadora): " + brl(pago), "");
     proprias.forEach(function (l) { t.push("• " + T[l.t].nome + (l.x ? " (" + l.x + ")" : "") + ": " + quanto(l) + " — " + quando(l)); });
     t.push("", "Estimativa de " + hojeBR + ". Financiamento sujeito à aprovação da CAIXA. Pré-chaves e balões pelo INCC-M; pós-chaves pelo IPCA + 1% a.m.");
@@ -132,7 +152,9 @@ var FluxoPersonalizado = (function () {
     ".fxp-mudou td{animation:fxp-pisca 1.5s ease-out}@keyframes fxp-pisca{0%{background:rgba(236,195,43,.45)}100%{background:transparent}}.fxp-erro td:first-child{box-shadow:inset 4px 0 0 var(--vermelho)}" +
     ".fxp-chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}.fxp-chip{border:1px solid var(--border);border-radius:8px;padding:6px 11px;font-size:11.5px;color:var(--text3);background:var(--sup)}.fxp-chip b{display:block;font-size:14.5px;color:inherit;font-variant-numeric:tabular-nums}" +
     ".fxp-chip.bom{border-color:#9dd3b4}.fxp-chip.ruim{border-color:#e2a493}.fxp-barra{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 8px;align-items:center}.fxp-rol{overflow-x:auto}.fxp-sub{font-weight:800;font-size:13px;margin:16px 0 6px}" +
-    ".fxp-lista{margin:4px 0 0;padding-left:18px}.fxp-folha{border:1px solid var(--border);border-radius:10px;padding:14px 16px;background:var(--sup);margin-top:8px}";
+    ".fxp-lista{margin:4px 0 0;padding-left:18px}.fxp-folha{border:1px solid var(--border);border-radius:10px;padding:14px 16px;background:var(--sup);margin-top:8px;overflow-x:auto;min-width:0}" +
+    ".fcampo label.fxp-chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;cursor:pointer;text-transform:none;letter-spacing:0;font-weight:600;color:inherit}" +
+    ".alt-grade .fcampo label.fxp-chk input{width:22px;height:22px;min-width:22px;margin:0;padding:0;flex:none}";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]; }); }
   function num(s) {
     s = String(s == null ? "" : s).replace(/[R$\s]/g, "");
@@ -168,6 +190,7 @@ var FluxoPersonalizado = (function () {
       '<div class="fcampo"><label>Valor de venda (R$)</label><input data-f="preco" inputmode="decimal"><span class="alt-aj" data-h="preco"></span></div>' +
       '<div class="fcampo"><label>Financiamento (R$)</label><input data-f="fin" inputmode="decimal"><span class="alt-aj" data-h="fin"></span></div>' +
       '<div class="fcampo"><label>FGTS (R$)</label><input data-f="fgts" inputmode="decimal" placeholder="0,00"></div>' +
+      '<div class="fcampo"><label>FGTS no sinal</label><label class="fxp-chk"><input type="checkbox" data-f="fgtsSinal"> Usar FGTS para abater o sinal</label></div>' +
       '<div class="fcampo"><label>Subsídio (R$)</label><input data-f="sub" inputmode="decimal" placeholder="0,00"></div>' +
       '<div class="fcampo"><label>Valor para o sinal (R$)</label><input data-f="sinal" inputmode="decimal" placeholder="mínimo"><span class="alt-aj" data-h="sinal"></span></div>' +
       '<div class="fcampo"><label>Sinal em</label><select data-f="ns"><option value="1">1x — à vista, no ato</option><option value="2">2x — ato + 30 dias</option><option value="3">3x — ato + 30/60 dias</option><option value="4" selected>4x — ato + 30/60/90 dias</option></select></div>' +
@@ -204,7 +227,8 @@ var FluxoPersonalizado = (function () {
     function condicoes() {
       return { preco: num(f("preco").value), aval: sel ? Number(sel.avaliacao) || 0 : 0, fin: num(f("fin").value), fgts: num(f("fgts").value), sub: num(f("sub").value),
                sinal: num(f("sinal").value), nSinal: Number(f("ns").value), prazo: Number(f("prazo").value), assinatura: f("ass").value,
-               dia: Number(f("dia").value), primeira: f("pri").value, diluir: [Number(f("d1").value), Number(f("d2").value)] };
+               dia: Number(f("dia").value), primeira: f("pri").value, diluir: [Number(f("d1").value), Number(f("d2").value)],
+               fgtsNoSinal: f("fgtsSinal").checked };
     }
     function escolher(n, mantem) {
       var u = UN.filter(function (x) { return String(x.unidade) === String(n); })[0];
@@ -230,10 +254,13 @@ var FluxoPersonalizado = (function () {
       }
       var g = res.g;
       z("msgCond").innerHTML = "";
-      $('[data-h="sinal"]').textContent = "mínimo desta casa: " + brl(g.sinalMinimo) +
+      if (cnd.fgtsNoSinal && !(cnd.fgts > 0)) z("msgCond").innerHTML = aviso("ok", "Usar FGTS para abater o sinal: preencha o valor do FGTS.");
+      $('[data-h="sinal"]').textContent = "mínimo desta casa: " + brl(g.sinalMinimo) + (res.fgtsAbate ? " (o FGTS conta)" : "") +
         (cnd.sinal && cnd.sinal < g.sinalMinimo ? " — abaixo do mínimo, vale o mínimo" : (cnd.sinal > res.entrada ? " — acima da entrada, vale a entrada" : ""));
-      z("chips").innerHTML = '<div class="fxp-chip">Entrada do cliente<b>' + brl(res.entrada) + '</b></div><div class="fxp-chip">Sinal<b>' + brl(g.sinaisTotal) +
-        '</b></div><div class="fxp-chip">Restante da entrada<b>' + brl(res.entrada - g.sinaisTotal) + '</b></div><div class="fxp-chip">Financiamento<b>' + brl(cnd.fin) + "</b></div>" +
+      var ab = res.fgtsAbate || 0;
+      z("chips").innerHTML = '<div class="fxp-chip">Entrada do cliente<b>' + brl(res.entrada) + '</b></div><div class="fxp-chip">Sinal' + (ab ? " (com FGTS)" : "") + "<b>" + brl(g.sinaisTotal) +
+        "</b></div>" + (ab ? '<div class="fxp-chip">Sinal em dinheiro<b>' + brl(g.sinaisTotal - ab) + "</b></div>" : "") +
+        '<div class="fxp-chip">Restante da entrada<b>' + brl(res.entrada - g.sinaisTotal + ab) + '</b></div><div class="fxp-chip">Financiamento<b>' + brl(cnd.fin) + "</b></div>" +
         (cnd.fgts + cnd.sub > 0 ? '<div class="fxp-chip">FGTS + subsídio<b>' + brl(cnd.fgts + cnd.sub) + "</b></div>" : "");
       fluxo = JSON.parse(JSON.stringify(res.padrao)); travas = travasIniciais(fluxo.linhas); editado = false; mudou = []; msgGuia = "";
       z("editor").style.display = ""; desenhar();
@@ -245,7 +272,7 @@ var FluxoPersonalizado = (function () {
         if (mudou.indexOf(k) >= 0) cls.push("fxp-mudou");
         if (v.porLinha[k]) cls.push("fxp-erro");
         if (tp.fixo) {
-          tb.push('<tr class="fxp-fixo"><td></td><td>' + esc(tp.nome) + '</td><td class="fxp-n">' + din(l.v) + '</td><td></td><td colspan="2" class="fxp-min">não é pago à incorporadora — muda nas condições</td><td class="fxp-n">' + brl(tot) + "</td><td></td><td></td></tr>");
+          tb.push('<tr class="fxp-fixo"><td></td><td>' + esc(tp.nome) + '</td><td class="fxp-n">' + din(l.v) + '</td><td></td><td colspan="2" class="fxp-min">' + (l.t === "fgts" && fluxo.fgtsNoSinal ? "abate o sinal" : "não é pago à incorporadora") + ' — muda nas condições</td><td class="fxp-n">' + brl(tot) + "</td><td></td><td></td></tr>");
           return;
         }
         var guiavel = l.t === "pre" || l.t === "balao" || l.t === "pos", ult = ultimaData(l);
@@ -280,7 +307,7 @@ var FluxoPersonalizado = (function () {
     function folhaHtml() {
       var T = F.TIPOS, r = resumo(fluxo, rotuloUn(), F.dataBR(hojeIso())), h = "";
       h += '<div class="fxp-sub" style="margin-top:0">Como se chega ao valor</div><table class="fxp-tab"><tbody><tr><td>Valor do imóvel</td><td class="fxp-n"><b>' + brl(fluxo.valor) + "</b></td></tr>";
-      r.terceiros.forEach(function (l) { h += "<tr><td>" + esc(T[l.t].nome) + (l.t === "fin" ? " (CAIXA)" : "") + '</td><td class="fxp-n">− ' + brl(F.totalLinha(l)) + "</td></tr>"; });
+      r.terceiros.forEach(function (l) { h += "<tr><td>" + esc(T[l.t].nome) + (l.t === "fin" ? " (CAIXA)" : "") + (l.x ? " — " + esc(l.x) : "") + '</td><td class="fxp-n">− ' + brl(F.totalLinha(l)) + "</td></tr>"; });
       h += '<tr><td><b>Pago direto à incorporadora (entrada)</b></td><td class="fxp-n"><b>' + brl(r.pago) + "</b></td></tr></tbody></table>";
       h += '<div class="fxp-sub">Fluxo da entrada</div><table class="fxp-tab"><thead><tr><th>Etapa</th><th>Parcelas</th><th>Vencimento</th><th>Reajuste</th><th style="text-align:right">Total</th></tr></thead><tbody>';
       r.proprias.forEach(function (l) {
@@ -405,6 +432,7 @@ var FluxoPersonalizado = (function () {
       if (ini0.fin) f("fin").value = din(ini0.fin);
       if (ini0.fgts) f("fgts").value = din(ini0.fgts);
       if (ini0.sub) f("sub").value = din(ini0.sub);
+      if (ini0.fgtsNoSinal) f("fgtsSinal").checked = true;
       if (ini0.sinal) f("sinal").value = din(ini0.sinal);
       escolher(ini0.unidade, !!ini0.fin);
     }

@@ -105,3 +105,26 @@ test("texto para o cliente: só unidade, valores e datas — nenhum campo de pes
   assert.match(t, /Financiamento: R\$ 244\.800,00/);
   assert.doesNotMatch(t, /CPF|cliente:|nome/i);
 });
+
+/* 17/12/2026 (dono): "coloca a opção de usar fgts como parte do sinal" — mesma regra do Alterar fluxo (fgtsNoSinal) */
+test("FGTS no sinal: o sinal em dinheiro baixa no valor do FGTS (das últimas parcelas) e o restante vai para as parcelas", () => {
+  const sem = gerar({ fin: 244800, fgts: 7000 });
+  const com = gerar({ fin: 244800, fgts: 7000, fgtsNoSinal: true });
+  assert.equal(com.erro, undefined);
+  assert.equal(com.fgtsAbate, 7000);
+  assert.equal(com.entrada, sem.entrada);
+  const sinais = (r) => r.padrao.linhas.filter((l) => l.t === "sinal").map((l) => [l.v, l.d]);
+  const ss = sinais(sem), sc = sinais(com);
+  const tot = (xs) => Math.round(xs.reduce((s, x) => s + x[0] * 100, 0)) / 100;
+  assert.equal(Math.round((tot(ss) - tot(sc)) * 100) / 100, 7000);
+  assert.deepEqual(sc[0], ss[0]);          // o ato fica
+  assert.equal(com.padrao.fgtsNoSinal, true);
+  assert.equal(com.padrao.linhas.find((l) => l.t === "fgts").x, "abate o sinal");
+  const v = F.validar(com.padrao, com.padrao);
+  assert.deepEqual(v.erros, []);
+  assert.equal(v.diferenca, 0);
+  // sem a marca no validar, o sinal em dinheiro fica abaixo do mínimo (a regra de 09/12 é que libera)
+  assert.equal(F.validar({ ...com.padrao, fgtsNoSinal: false }, { ...com.padrao, fgtsNoSinal: false }).ok, false);
+  // sem FGTS, a marca não muda nada
+  assert.deepEqual(gerar({ fgtsNoSinal: true }).padrao.linhas, gerar().padrao.linhas);
+});
