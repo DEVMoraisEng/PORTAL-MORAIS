@@ -381,11 +381,15 @@
     var r = await chamar({ action: "pixSinalPrevia", pageId: pageId });
     if (!document.body.contains(corpo)) return;
     if (!r || !r.ok) { corpo.innerHTML = '<div class="es-obs" style="margin:0">Não consegui ler a venda agora (' + esc((r && r.erro) || "REDE") + ").</div>"; return; }
-    var dados = [["Comprador", r.comprador], ["Casa", r.casa], ["Obra", r.obra], ["Recebe", r.conta ? r.conta.nome + (r.conta.banco ? " (" + r.conta.banco + ")" : "") : ""]].filter(function (x) { return x[1]; });
+    // 17/12 (Morais): confere a chave, o banco e a conta antes de gerar
+    var ct = r.conta || {}, onde = ct.origem === "contrato" ? "Último contrato assinado do vendedor" + (ct.data ? " (" + new Date(ct.data).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) + ")" : "") : ct.origem === "obra" ? "Conta da obra (Contas bancárias)" : "";
+    var dados = [["Comprador", r.comprador], ["Casa", r.casa], ["Obra", r.obra], ["Recebe", ct.nome], ["Banco", ct.banco],
+      ["Agência e conta", [ct.agencia ? "Ag. " + ct.agencia : "", ct.operacao ? "Op. " + ct.operacao : "", ct.numero ? "Conta " + ct.numero : ""].filter(Boolean).join(" · ")],
+      ["Chave Pix", ct.chave ? ct.chave + (ct.tipoChave ? " (" + ({ cpf: "CPF", cnpj: "CNPJ", email: "e-mail", telefone: "telefone", aleatoria: "aleatória" }[ct.tipoChave] || ct.tipoChave) + ")" : "") : ""], ["Veio de", onde]].filter(function (x) { return x[1]; });
     corpo.innerHTML = (r.falta.length ? '<section class="es-bloco es-falta"><h3>Falta para gerar o Pix</h3><ul>' + r.falta.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></section>" : "") +
       '<section class="es-bloco"><h3>Dados do Pix</h3><div class="es-dados" style="margin-top:10px">' + dados.map(function (x) { return "<div><small>" + esc(x[0]) + "</small><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div>" +
       '<label class="es-pix-v"><small>Valor do sinal (R$)</small><input id="es-pix-valor" inputmode="decimal" value="' + esc(r.valor ? F.brl(r.valor) : "") + '" placeholder="0,00"></label>' +
-      '<p class="es-sub">O comprador vê a mensagem com a casa e o nome dele na hora de pagar. Alguns bancos não mostram essa mensagem no extrato.</p></section>' +
+      '<p class="es-sub">Confira a chave e a conta acima antes de gerar. O comprador vê a mensagem com a casa e o nome dele na hora de pagar. Alguns bancos não mostram essa mensagem no extrato.</p></section>' +
       '<div id="es-pix-qr"></div>' +
       (r.gerados.length ? '<section class="es-bloco"><h3>Pix já gerados</h3><div class="es-dados" style="margin-top:10px">' + r.gerados.map(function (g) { return "<div><small>" + esc(quando(g.criado_em)) + " por " + esc(g.criado_por) + "</small><span>R$ " + esc(F.brl(g.valor)) + "</span></div>"; }).join("") + "</div></section>" : "");
     var pe = corpo.parentNode.querySelector(".pe");
