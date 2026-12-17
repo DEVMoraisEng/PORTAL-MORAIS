@@ -1529,7 +1529,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 
   <div class="toast" id="toast"></div>
 
-<script src="app.js?v=55"></script>
+<script src="app.js?v=56"></script>
 <script src="atv-contadores.js?v=1"></script>
 <script src="venda/painel-casa.js?v=14"></script>
 <script src="venda/FluxoLivre.js?v=32"></script><!-- 29/10: Alterar fluxo -->
@@ -5111,11 +5111,13 @@ function inputControl(c,valor,pageId){
   if(c.tipo==="select"||c.tipo==="status"){
     if(ehSimNao(c.opcoes)) return toggleSimNao(c,valor,pageId);
     // campos de cadastro (corretor, imobiliária...) ganham "+ Novo…" no fim
+    const cad = c.tipo==="select" ? selectDoCadastro(c,valor,pageId) : null;
+    if(cad) return cad;
     const criavel = c.tipo==="select" && podeCriarOpcao(c.nome);
     const onSel = criavel
       ? `onchange='aoTrocarSelect(${jsArg(pageId)},${jsArg(c.nome)},${jsArg(c.tipo)},this)'`
       : on;
-    return `<select ${onSel} data-anterior="${esc(valor||"")}"><option value=""></option>${(c.opcoes||[]).map(o=>`<option${o===valor?" selected":""}>${esc(o)}</option>`).join("")}`+
+    return `<select ${onSel} data-anterior="${esc(valor||"")}"${campoCadastro(c.nome)?" data-cad-pendente":""}><option value=""></option>${(c.opcoes||[]).map(o=>`<option${o===valor?" selected":""}>${esc(o)}</option>`).join("")}`+
       (criavel?`<option value="__novo__">+ Novo…</option>`:``)+`</select>`;
   }
   if(c.tipo==="multi_select"){ const arr=Array.isArray(valor)?valor:[];
@@ -5186,8 +5188,64 @@ function podeCriarOpcao(nome){
   const n=normNome(nome);
   return CAMPOS_OPCAO_LIVRE.some(c=>normNome(c)===n);
 }
+/* CORRETOR e IMOBILIÁRIA da venda saem do cadastro CORRETORES – CONTRATO (17/12, pedido do Morais: uma base só,
+   sem lista solta duplicando). Cada opção grava na venda o nome que o contrato e a comissão acham de volta na
+   mesma linha (a imobiliária pelo 1º apelido). "+ Novo…" cria a linha no cadastro (corretorNovo), não uma opção
+   solta. Sem a lista (programa antigo, ação desligada, erro) fica o select de antes. */
+const CAMPOS_CADASTRO={CORRETOR:"corretores","IMOBILIÁRIA":"imobiliarias"};
+let CAD_CORRETORES=null, _cadCorretoresPromise=null;
+function campoCadastro(nome){
+  const n=normNome(nome);
+  return Object.keys(CAMPOS_CADASTRO).find(k=>normNome(k)===n)||null;
+}
+function garantirCadastroCorretores(){
+  if(_cadCorretoresPromise) return _cadCorretoresPromise;
+  _cadCorretoresPromise=ler({action:"corretoresLista"},"corretoresLista").then(r=>{
+    if(!r||!r.ok||!Array.isArray(r.corretores)) return;
+    CAD_CORRETORES=r;
+    if(!document.querySelector("select[data-cad-pendente]")) return;
+    if(OBRA_ABERTA) abrirObra(OBRA_ABERTA);
+    else if(typeof renderAlertas==="function" && SETOR_ATUAL){ try{ renderAlertas(); }catch(e){} }
+  }).catch(()=>{});
+  return _cadCorretoresPromise;
+}
+function selectDoCadastro(c,valor,pageId){
+  const campo=campoCadastro(c.nome);
+  if(!campo) return null;
+  if(!CAD_CORRETORES){ garantirCadastroCorretores(); return null; }
+  const lista=(CAD_CORRETORES[CAMPOS_CADASTRO[campo]]||[]).filter(x=>x.valor);
+  const atual=String(valor||"");
+  const temAtual=!atual || lista.some(x=>x.valor===atual) || (campo==="IMOBILIÁRIA" && normNome(atual)==="MERCADO");
+  const rotulo=x=>normNome(x.valor)===normNome(x.nome)?x.nome:x.nome+" ("+x.valor+")";
+  const opts=lista.map(x=>`<option value="${esc(x.valor)}"${x.valor===atual?" selected":""}>${esc(rotulo(x))}</option>`).join("");
+  return `<select onchange='aoTrocarSelect(${jsArg(pageId)},${jsArg(c.nome)},${jsArg(c.tipo)},this)' data-anterior="${esc(atual)}" data-cadastro="${esc(campo)}">`+
+    `<option value=""></option>`+
+    (campo==="IMOBILIÁRIA"?`<option value="MERCADO"${normNome(atual)==="MERCADO"?" selected":""}>MERCADO (sem imobiliária)</option>`:``)+
+    opts+
+    (temAtual?``:`<option value="${esc(atual)}" selected>${esc(atual)} — fora do cadastro</option>`)+
+    `<option value="__novo__">+ Novo no cadastro…</option></select>`;
+}
+async function novoNoCadastro(pageId,prop,tipo,el){
+  const campo=el.dataset.cadastro, anterior=el.dataset.anterior||"";
+  const oQue=campo==="IMOBILIÁRIA"?"imobiliária":"corretor";
+  const nome=(window.prompt("Nome do "+(campo==="IMOBILIÁRIA"?"a ":"")+oQue+" novo (como vai no cadastro dos corretores):")||"").trim();
+  if(!nome){ el.value=anterior; return; }
+  if(nome.indexOf(",")>=0){ toast("Nome não pode ter vírgula."); el.value=anterior; return; }
+  el.disabled=true;
+  const r=await chamar({action:"corretorNovo", tipo:campo==="IMOBILIÁRIA"?"IMOBILIÁRIA":"CORRETOR", nome:nome});
+  el.disabled=false;
+  if(!r||!r.ok){ toast("Não criou: "+(r&&r.erro==="NOME_JA_EXISTE"?"esse nome já está no cadastro (escolha na lista)":erroTexto((r&&r.erro)||"REDE"))); el.value=anterior; return; }
+  const k=CAMPOS_CADASTRO[campo];
+  if(CAD_CORRETORES && !CAD_CORRETORES[k].some(x=>x.valor===r.valor)) CAD_CORRETORES[k].push({id:r.id||"",nome:nome.toUpperCase(),valor:r.valor});
+  const o=document.createElement("option"); o.value=r.valor; o.text=r.valor;
+  if(![...el.options].some(x=>x.value===r.valor)) el.insertBefore(o,[...el.options].find(x=>x.value==="__novo__"));
+  el.value=r.valor; el.dataset.anterior=r.valor;
+  toast(r.criada?"Criado no cadastro dos corretores ✓":"Já estava no cadastro — selecionado.");
+  editar(pageId,prop,tipo,r.valor,el);
+}
 async function aoTrocarSelect(pageId,prop,tipo,el){
   if(el.value!=="__novo__"){ el.dataset.anterior=el.value; editar(pageId,prop,tipo,el.value,el); return; }
+  if(el.dataset.cadastro) return novoNoCadastro(pageId,prop,tipo,el);
   const anterior=el.dataset.anterior||"";
   const nome=(window.prompt("Novo "+prop.trim().toLowerCase()+":")||"").trim();
   if(!nome){ el.value=anterior; return; }
