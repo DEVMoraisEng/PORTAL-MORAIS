@@ -79,8 +79,8 @@
     function pintar(erros) {
       fechado = e.situacao !== "ABERTO";
       var f = e.faltas || [], fl = raizEl.querySelector(".es-falta"), li = function (x) { return "<li>" + esc(x) + "</li>"; };
-      fl.classList.toggle("pronto", !f.length);
-      fl.innerHTML = fechado ? "<h3>Formulário finalizado</h3>" : !f.length ? "<h3>Tudo certo</h3>" + (op.interno ? "Confira os documentos e clique em Finalizar." : e.devolvidoMotivo ? "Todos os itens estão preenchidos. Confira o que foi pedido acima." : "Recebemos tudo. O Gestor de Vendas vai conferir e finalizar.")
+      var dvl = !op.interno && !fechado && !!e.devolvidoMotivo; fl.classList.toggle("pronto", !f.length && !dvl);
+      fl.innerHTML = fechado ? "<h3>Formulário finalizado</h3>" : !f.length ? (dvl ? "<h3>Corrija o que foi pedido</h3>" : "<h3>Tudo certo</h3>") + (op.interno ? "Confira os documentos e clique em Finalizar." : dvl ? "Nenhum item está faltando. Troque ou corrija só o que a Secretaria de Vendas apontou." : "Recebemos tudo. O Gestor de Vendas vai conferir e finalizar.")
         : "<h3>" + (f.length === 1 ? "Falta 1 item" : "Faltam " + f.length + " itens") + "</h3>" + (op.interno ? ["HUDSON", "CORRETOR"].map(function (q) {
           var l = f.filter(function (x) { return x.quem === q; }); return l.length ? '<b class="q">' + (q === "HUDSON" ? "Gestor de Vendas" : "Corretor") + "</b><ul>" + l.map(function (x) { return li(x.texto); }).join("") + "</ul>" : ""; }).join("") : "<ul>" + f.map(li).join("") + "</ul>");
       // 17/12: a Secretaria devolveu a venda: o corretor também lê o que está errado
