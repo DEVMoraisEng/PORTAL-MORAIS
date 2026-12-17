@@ -1541,6 +1541,9 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 <script src="venda/esteira-form.js?v=9"></script><script src="venda/esteira.js?v=9"></script><script src="venda/esteira-alerta.js?v=1" defer></script><!-- 15/12: esteira da venda (botão CASA VENDIDA, formulário, sirene e kanban) -->
 <script src="venda/reserva-prazo-ui.js?v=1"></script><!-- 12/11: faixa "a reserva cai amanhã" -->
 <script>
+/* 17/12/26 (v610): as atividades de Vendas saem do programa novo (PORTAL-API 0185, ação "atividades");
+   a chave no banco decide (antigo / teste / novo) — desligada, segue pelo Apps Script como antes. */
+try{ if(typeof ACOES_PROGRAMA_NOVO!=="undefined") ACOES_PROGRAMA_NOVO.add("atividades"); }catch(e){}
 /* claro/escuro — a escolha vale só para quem clicou, no navegador dele.
    Mesma chave (morais_tema) das outras páginas do portal. */
 const TEMA_KEY="morais_tema";

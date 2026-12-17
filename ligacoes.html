@@ -2147,6 +2147,20 @@ function pintarTudo(r){
    Se a chamada falhar, não faz mal: fica o arquivo publicado mais as edições
    locais, exatamente como antes. */
 let _aoVivoEm = 0;
+/* 17/12/26 (v610): no endereço novo, com a tela lendo do banco, o "ao vivo" relê o banco (/api/base/ligacoes, o mesmo
+   conversor do dist/) em vez de pedir ao Apps Script. O banco é a base de verdade: o que o portal grava entra nele na
+   hora. Banco desligado para esta tela, fora do ar ou formato estranho: Apps Script, como antes. */
+async function ligacoesAoVivo(){
+  try {
+    if (typeof lerDoBanco === "function" && typeof HOST_NOVO_PORTAL !== "undefined" && location.hostname === HOST_NOVO_PORTAL){
+      const lidoEm = new Date().toISOString();
+      const j = await lerDoBanco("ligacoes.json");
+      if (j && Array.isArray(j.ligacoes))
+        return { ok: true, lidoEm, ligacoes: j.ligacoes.filter(l => l && l.id).map(l => ({ id: l.id, valores: l.v || {} })) };
+    }
+  } catch (e) { /* segue pelo Apps Script */ }
+  return chamar({ action: "ligacoes" });
+}
 async function atualizarAoVivo(forcar){
   if (!navigator.onLine) return;
   // no máximo uma leitura por minuto: o Apps Script atende poucas execuções
@@ -2154,7 +2168,7 @@ async function atualizarAoVivo(forcar){
   if (!forcar && Date.now() - _aoVivoEm < 60000) return;
   _aoVivoEm = Date.now();
   try {
-    const r = await chamar({ action: "ligacoes" });
+    const r = await ligacoesAoVivo();
     if (!r || !r.ok || !Array.isArray(r.ligacoes)) return;
 
     const porId = {};
@@ -5574,9 +5588,20 @@ async function verSensiveis(){
   if (!LINHA_ABERTA) return;
   const box = document.getElementById("pn-sens");
   box.innerHTML = '<span class="load"></span> buscando…';
-  const r = await ler({action:"ligacao", pageId: LINHA_ABERTA.id});
-  if (!r || !r.ok){ box.textContent = "não consegui buscar: " + erroTexto(r && r.erro); return; }
-  const v = r.valores || {};
+  /* 17/12/26 (v610): no endereço novo, os dados protegidos vêm do ligSensiveis (banco, com login conferido),
+     o mesmo da aba Casas vendidas; o Apps Script (ligacao) só fica de reserva. */
+  let v = null;
+  try {
+    if (typeof acaoNoProgramaNovo === "function" && await acaoNoProgramaNovo("ligSensiveis")){
+      await carregarSensiveis("ligacoes");
+      if (SENS_LIG) v = SENS_LIG[LINHA_ABERTA.id] || {};
+    }
+  } catch (e) { v = null; }
+  if (!v){
+    const r = await ler({action:"ligacao", pageId: LINHA_ABERTA.id});
+    if (!r || !r.ok){ box.textContent = "não consegui buscar: " + erroTexto(r && r.erro); return; }
+    v = r.valores || {};
+  }
   const linhas = Object.keys(LINHA_ABERTA.sens||{})
     .filter(k => LINHA_ABERTA.sens[k])
     .map(k => `<div><b>${esc(k)}:</b> ${esc(txt(v[k]) || "—")}</div>`);
