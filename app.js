@@ -1283,7 +1283,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "blocos","blocoUpdate","blocoNovo","blocoExcluir","blocoMover",                 // conteúdo das atividades (0025)
   "blocoAnexar","blocoAnexarUrl","blocoAnexarDoSupa",
   "atvAlertas",                                                                   // o sino de toda tela (0025)
-  "atvMural","atvMuralCheck",                                                     // MURAL do painel (0025)
+  "atvMural","atvMuralCheck","atvMuralVisivel",                                   // MURAL do painel (0025); quem vê (0222, 18/12)
   "ckLista","ckCriar","ckMarcar","ckExcluir",                                     // checklists (0025)
   "atvModelos","atvModeloUpdate","atvModeloExcluir","atvModeloCriar",             // checklists prontos (0025)
   "aniversariantes",                                                               // aniversários do LOGINS (0025)
