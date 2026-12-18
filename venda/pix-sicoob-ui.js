@@ -55,6 +55,7 @@
     c = caixa(pid); if (!c) return;
     if (!r || !r.ok || !r.configurado || !r.reservada) { c.hidden = true; c.innerHTML = ""; return; }
     var st = estado[pid] || (estado[pid] = {});
+    st.info = { unidade: r.unidade || "", comprador: r.comprador || "", conta: r.conta || "" };
     var lista = r.cobrancas || [];
     c.hidden = false;
     c.innerHTML = "<h4>Pix pelo Sicoob" + (r.ambiente === "sandbox" ? " (TESTE — sandbox)" : "") + "</h4>" +
@@ -84,13 +85,14 @@
   async function clique(pid, ev, lista) {
     var st = estado[pid] || (estado[pid] = {}), b;
     if ((b = ev.target.closest("[data-pxd]"))) { st.tipo = st.tipo === b.dataset.pxd ? "" : b.dataset.pxd; st.gerado = null; carregar(pid); return; }
-    if ((b = ev.target.closest("[data-pxd-ver]"))) { var x = lista.filter(function (y) { return y.txid === b.dataset.pxdVer; })[0]; if (x) { st.gerado = { valor: x.valor, tipo: x.tipo, copiaCola: x.copia_cola, txid: x.txid }; mostrarQr(pid, st.gerado); } return; }
+    if ((b = ev.target.closest("[data-pxd-ver]"))) { var x = lista.filter(function (y) { return y.txid === b.dataset.pxdVer; })[0]; if (x) { st.gerado = { valor: x.valor, tipo: x.tipo, copiaCola: x.copia_cola, txid: x.txid, expiraEm: x.expira_em }; mostrarQr(pid, st.gerado); } return; }
     if ((b = ev.target.closest("[data-pxd-copiar]"))) {
       var i = document.getElementById("pxd-cc"); if (!i) return;
       try { await navigator.clipboard.writeText(i.value); b.textContent = "Copiado ✓"; } catch (x) { i.select(); document.execCommand("copy"); b.textContent = "Copiado ✓"; }
       setTimeout(function () { b.textContent = "Copiar código"; }, 2000); return;
     }
     var av = document.getElementById("pxd-aviso");
+    if ((b = ev.target.closest("[data-pxd-zap]"))) { if (st.gerado) await compartilhar(pid, st.gerado, av); return; }
     if ((b = ev.target.closest("[data-pxd-conf]"))) {
       b.disabled = true; b.textContent = "Conferindo…";
       var rc = await chamar({ action: "pixDinConferir", txid: b.dataset.pxdConf }, 30000).catch(function () { return null; });
@@ -106,7 +108,7 @@
       var r = await chamar({ action: "pixDinGerar", pageId: pid, tipo: st.tipo, valor: v, expiraHoras: h }, 45000).catch(function () { return null; });
       b.disabled = false; b.textContent = "Gerar QR Code";
       if (!r || !r.ok) { av.className = "sim-aviso err"; av.textContent = "Não gerou: " + erroTxt(r); return; }
-      st.gerado = r; st.valor = ""; st.tipo = "";
+      st.gerado = r; if (r.expiraSeg) r.expiraEm = new Date(Date.now() + r.expiraSeg * 1000).toISOString(); st.valor = ""; st.tipo = "";
       await carregar(pid);
     }
   }
@@ -115,9 +117,80 @@
     var alvo = document.getElementById("pxd-qr"); if (!alvo || !caixa(pid)) return;
     alvo.innerHTML = '<div class="pxd-qr"><div class="img">' + qr(g.copiaCola) + '</div><div class="cc"><b>' + (g.tipo === "SINAL" ? "Sinal" : "Reserva") + " · R$ " + e(brl(g.valor)) + "</b>" +
       '<input id="pxd-cc" readonly aria-label="Pix copia e cola" value="' + e(g.copiaCola) + '">' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="bt az" data-pxd-copiar="1">Copiar código</button></div>' +
-      '<small style="color:var(--text3)">Mande o QR (print) ou o código ao cliente. Ele paga em qualquer banco.</small></div></div>';
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="bt az" data-pxd-copiar="1">Copiar código</button>' +
+      '<button type="button" class="bt" data-pxd-zap="1" style="background:#25D366;color:#fff">Enviar pelo WhatsApp</button></div>' +
+      (g.txid ? '<small style="color:var(--text3);word-break:break-all">Identificador no extrato: ' + e(g.txid) + "</small>" : "") +
+      '<small style="color:var(--text3)">"Enviar pelo WhatsApp" manda a imagem do QR Code e o código copia e cola. O cliente paga em qualquer banco.</small></div></div>';
   }
 
-  raiz.PixSicoobUI = { botoesProposta: botoesProposta, recarregar: carregar, _t: { moeda: moeda, aberta: aberta } };
+  // ---------------------------------------------------------------- WhatsApp: imagem do QR + copia e cola
+  function rotulo(g, info) { return (g.tipo === "SINAL" ? "Sinal" : "Reserva") + (info && info.unidade ? " da unidade " + info.unidade : ""); }
+  function pngDoQr(txt, linha1, linha2) {
+    return new Promise(function (ok) {
+      var q = qrcode(0, "M"); q.addData(txt); q.make();
+      var n = q.getModuleCount(), cel = 8, mg = 4 * cel, lado = n * cel + 2 * mg, alto = lado + 78;
+      var cv = document.createElement("canvas"); cv.width = lado; cv.height = alto;
+      var c = cv.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, lado, alto); c.fillStyle = "#000";
+      for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (q.isDark(r, k)) c.fillRect(mg + k * cel, mg + r * cel, cel, cel);
+      c.textAlign = "center"; c.fillStyle = "#1B3A4B";
+      c.font = "bold 22px Arial, sans-serif"; c.fillText(linha1, lado / 2, lado + 14, lado - 20);
+      c.font = "17px Arial, sans-serif"; c.fillText(linha2, lado / 2, lado + 44, lado - 20);
+      cv.toBlob(function (b) { ok(b); }, "image/png");
+    });
+  }
+  async function compartilhar(pid, g, av) {
+    var info = (estado[pid] || {}).info || {};
+    var rot = rotulo(g, info), venc = g.expiraEm ? "Vale até " + quando(g.expiraEm) : "";
+    var texto = "Pix para " + rot + (info.comprador ? " – " + info.comprador : "") + "\nValor: R$ " + brl(g.valor) + (venc ? "\n" + venc : "") +
+      "\n\nPague pelo QR Code da imagem ou copie o código abaixo (Pix copia e cola):\n\n" + g.copiaCola;
+    var blob = await pngDoQr(g.copiaCola, rot + " · R$ " + brl(g.valor), venc || "Pix pelo Sicoob");
+    var arq = null; try { arq = new File([blob], "pix-" + (g.tipo === "SINAL" ? "sinal" : "reserva") + (info.unidade ? "-un" + String(info.unidade).replace(/\W/g, "") : "") + ".png", { type: "image/png" }); } catch (x) { arq = null; }
+    // celular: a folha de compartilhar do aparelho (escolhe o WhatsApp e a conversa), com a imagem e o texto
+    if (arq && navigator.canShare && navigator.canShare({ files: [arq] })) {
+      try { await navigator.share({ files: [arq], text: texto }); return; } catch (x) { if (x && x.name === "AbortError") return; }
+    }
+    // computador: copia a imagem, baixa o arquivo e abre o WhatsApp com o texto e o código; a imagem é colada (Ctrl+V) na conversa
+    var copiou = false;
+    try { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); copiou = true; } catch (x) { copiou = false; }
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = arq ? arq.name : "pix.png"; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank", "noopener");
+    if (av) { av.className = "sim-aviso ok"; av.textContent = "Abri o WhatsApp com o texto e o código. A imagem do QR foi baixada" + (copiou ? " e copiada: na conversa, aperte Ctrl+V para colar." : ": anexe na conversa."); }
+  }
+
+  // ---------------------------------------------------------------- pergunta depois do Reservar
+  // simulacoes.html chama depois da pergunta do termo: "Gerar o Pix agora?" -> Reserva / Sinal / Agora não.
+  async function perguntar(pid) {
+    var r = null;
+    for (var i = 0; i < 2; i++) {
+      try { r = await chamar({ action: "pixDinLista", pageId: pid }, 20000); } catch (x) { r = null; }
+      if (r && r.ok && r.configurado && r.reservada) break;
+      await new Promise(function (ok) { setTimeout(ok, 3000); });
+    }
+    if (!r || !r.ok || !r.configurado || !r.reservada) return false;
+    var tipo = await new Promise(function (ok) {
+      var f = document.createElement("div"); f.className = "sn-fundo";
+      f.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9500;display:flex;align-items:center;justify-content:center;padding:16px";
+      var bt = "min-width:96px;min-height:44px;padding:9px 16px;border-radius:8px;border:1px solid var(--borda,#c9d3da);background:var(--card,#fff);color:var(--text,#1f2328);font:inherit;font-weight:600;cursor:pointer";
+      var vd = bt + ";background:#00A091;color:#fff;border-color:#00A091";
+      f.innerHTML = '<div role="dialog" aria-modal="true" style="background:var(--card,#fff);color:var(--text,#1f2328);border-radius:12px;max-width:440px;width:100%;padding:20px 22px;box-shadow:0 10px 30px rgba(0,0,0,.25)">' +
+        '<div style="font-size:15px;font-weight:700;margin-bottom:6px">Gerar o Pix agora?</div>' +
+        '<div style="font-size:13px;color:var(--text3);margin-bottom:16px">QR Code do Sicoob com o valor que você digitar. Dá para mandar pelo WhatsApp, e o portal mostra "Recebido" sozinho quando o cliente pagar.</div>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end"><button type="button" data-t="RESERVA" style="' + vd + '">Pix da Reserva</button>' +
+        '<button type="button" data-t="SINAL" style="' + vd + '">Pix do Sinal</button><button type="button" data-t="" style="' + bt + '">Agora não</button></div></div>';
+      var fim = function (v) { document.removeEventListener("keydown", tecla); f.remove(); ok(v); };
+      var tecla = function (ev) { if (ev.key === "Escape") fim(""); };
+      f.addEventListener("click", function (ev) { var b = ev.target.closest("button[data-t]"); if (b) fim(b.dataset.t); else if (ev.target === f) fim(""); });
+      document.addEventListener("keydown", tecla);
+      document.body.appendChild(f);
+    });
+    if (!tipo) return false;
+    var st = estado[pid] || (estado[pid] = {}); st.tipo = tipo; st.gerado = null;
+    await carregar(pid);
+    var c = caixa(pid); if (c) c.scrollIntoView({ behavior: "smooth", block: "center" });
+    var v = document.getElementById("pxd-valor"); if (v) setTimeout(function () { v.focus(); }, 350);
+    return true;
+  }
+
+  raiz.PixSicoobUI = { botoesProposta: botoesProposta, recarregar: carregar, perguntar: perguntar, _t: { moeda: moeda, aberta: aberta } };
 })(typeof window !== "undefined" ? window : globalThis);
