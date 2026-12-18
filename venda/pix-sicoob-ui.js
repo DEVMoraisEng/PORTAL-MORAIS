@@ -60,13 +60,17 @@
     if (r && r.ok) { st.lista = r.cobrancas || []; if (typeof raiz.__pxdAoCarregar === "function") try { raiz.__pxdAoCarregar(pid, st.lista); } catch (x) {} }
     if (!podeGerar && !(st.sempre && r && r.ok && (r.cobrancas || []).length)) { c.hidden = true; c.innerHTML = ""; return; }
     st.info = { unidade: r.unidade || "", comprador: r.comprador || "", conta: r.conta || "" };
+    // ambiente de teste (simulacoes.html?teste=1, venda/ambiente-teste.js): Pix simulado por padrão; real só de R$ 1 a R$ 10
+    st.teste = !!r.teste; st.contaReal = !!r.contaReal; st.tetoReal = Number(r.tetoReal) || 10;
     var lista = r.cobrancas || [];
     c.hidden = false;
-    c.innerHTML = "<h4>Pix pelo Sicoob" + (r.ambiente === "sandbox" ? " (TESTE — sandbox)" : "") + "</h4>" +
+    c.innerHTML = "<h4>Pix pelo Sicoob" + (r.teste ? " — AMBIENTE DE TESTE" : r.ambiente === "sandbox" ? " (TESTE — sandbox)" : "") + "</h4>" +
       (podeGerar ? '<div class="pxd-bts"><button type="button" class="bt' + (st.tipo === "RESERVA" ? " on" : "") + '" data-pxd="RESERVA">Gerar Pix para Reserva</button>' +
       '<button type="button" class="bt' + (st.tipo === "SINAL" ? " on" : "") + '" data-pxd="SINAL">Gerar Pix para Sinal</button></div>' : "") +
       (st.tipo && podeGerar ? '<div class="pxd-form"><label>Valor ' + (st.tipo === "SINAL" ? "do sinal" : "da reserva") + ' (R$)<input id="pxd-valor" inputmode="decimal" placeholder="0,00" value="' + e(st.valor || "") + '"></label>' +
         '<label>Vale por<select id="pxd-prazo">' + opcoesValidade(r.validadeH || 24) + '</select></label>' +
+        (r.teste ? '<label>Pix<select id="pxd-modo"><option value="sim">Simulado (sem banco)</option><option value="real"' + (r.contaReal ? "" : " disabled") +
+          '>Real, de R$ 1 a R$ ' + e(st.tetoReal) + (r.contaReal ? "" : " (conta não cadastrada)") + "</option></select></label>" : "") +
         '<button type="button" class="bt az" data-pxd-gerar="1">Gerar QR Code</button></div>' : "") +
       '<div id="pxd-aviso" class="sim-aviso" style="margin-top:8px"></div>' +
       '<div id="pxd-qr"></div>' +
@@ -75,7 +79,9 @@
           (x.status === "CONCLUIDA" && x.pago_em ? " · pago " + e(quando(x.pago_em)) + (x.pagador_nome ? " por " + e(x.pagador_nome) : "") : "") +
           '<br><small style="word-break:break-all">Identificador no extrato: ' + e(x.txid) + "</small></small></div>" +
           '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' + situacao(x) +
-          (aberta(x) ? '<button type="button" class="bt ghost" data-pxd-ver="' + e(x.txid) + '">Ver QR</button><button type="button" class="bt ghost" data-pxd-conf="' + e(x.txid) + '">Conferir agora</button>' : "") + "</div></div>";
+          (aberta(x) ? '<button type="button" class="bt ghost" data-pxd-ver="' + e(x.txid) + '">Ver QR</button>' + (x.ambiente === "sandbox"
+            ? '<button type="button" class="bt ghost" data-pxd-simpag="' + e(x.txid) + '">Simular pagamento</button>'
+            : '<button type="button" class="bt ghost" data-pxd-conf="' + e(x.txid) + '">Conferir agora</button>') : "") + "</div></div>";
       }).join("") + "</div>" : "") +
       '<div class="pxd-nota">O QR é do Sicoob, com o valor e a unidade. O comprovante e o extrato do Sicoob mostram o "Identificador" (empreendimento, Reserva/Sinal, unidade e comprador), que é o mesmo daqui. Quando o cliente paga, aparece "Recebido" aqui sozinho (em segundos pelo aviso do banco, ou em até 5 min pela conferência do servidor).</div>';
     var prazo = document.getElementById("pxd-prazo"); if (prazo && st.prazo) prazo.value = st.prazo;
@@ -97,6 +103,13 @@
     }
     var av = document.getElementById("pxd-aviso");
     if ((b = ev.target.closest("[data-pxd-zap]"))) { if (st.gerado) await compartilhar(pid, st.gerado, av); return; }
+    if ((b = ev.target.closest("[data-pxd-simpag]"))) {
+      if (!confirm("Simular que o cliente pagou este Pix? (ambiente de teste: nenhum dinheiro se move)")) return;
+      b.disabled = true; b.textContent = "Simulando…";
+      var rs = await chamar({ action: "ambTestePixSimular", txid: b.dataset.pxdSimpag }, 30000).catch(function () { return null; });
+      if (av) { av.className = "sim-aviso " + (rs && rs.ok ? "ok" : "err"); av.textContent = rs && rs.ok ? "✓ Pagamento simulado: o Pix aparece como Recebido." : "Não simulou: " + erroTxt(rs); }
+      carregar(pid); return;
+    }
     if ((b = ev.target.closest("[data-pxd-conf]"))) {
       b.disabled = true; b.textContent = "Conferindo…";
       var rc = await chamar({ action: "pixDinConferir", txid: b.dataset.pxdConf }, 30000).catch(function () { return null; });
@@ -107,9 +120,11 @@
       var v = moeda((document.getElementById("pxd-valor") || {}).value), h = Number((document.getElementById("pxd-prazo") || {}).value) || 24;
       st.valor = (document.getElementById("pxd-valor") || {}).value; st.prazo = String(h);
       if (!(v >= 1)) { av.className = "sim-aviso err"; av.textContent = "Digite o valor (ex.: 5.000,00)."; return; }
-      if (!confirm("Gerar Pix de R$ " + brl(v) + " para " + (st.tipo === "SINAL" ? "o SINAL" : "a RESERVA") + "?")) return;
-      b.disabled = true; b.textContent = "Gerando…"; av.className = "sim-aviso ok"; av.textContent = "Criando a cobrança no Sicoob…";
-      var r = await chamar({ action: "pixDinGerar", pageId: pid, tipo: st.tipo, valor: v, expiraHoras: h }, 45000).catch(function () { return null; });
+      var simulado = st.teste && ((document.getElementById("pxd-modo") || {}).value || "sim") === "sim";
+      if (st.teste && !simulado && v > st.tetoReal) { av.className = "sim-aviso err"; av.textContent = "No teste, o Pix real vai até R$ " + brl(st.tetoReal) + ". Para valores maiores, use o simulado."; return; }
+      if (!confirm((simulado ? "Gerar Pix SIMULADO" : st.teste ? "Gerar Pix REAL de teste" : "Gerar Pix") + " de R$ " + brl(v) + " para " + (st.tipo === "SINAL" ? "o SINAL" : "a RESERVA") + "?")) return;
+      b.disabled = true; b.textContent = "Gerando…"; av.className = "sim-aviso ok"; av.textContent = simulado ? "Criando o Pix simulado…" : "Criando a cobrança no Sicoob…";
+      var r = await chamar({ action: simulado ? "ambTestePixFicticio" : "pixDinGerar", pageId: pid, tipo: st.tipo, valor: v, expiraHoras: h }, 45000).catch(function () { return null; });
       b.disabled = false; b.textContent = "Gerar QR Code";
       if (!r || !r.ok) { av.className = "sim-aviso err"; av.textContent = "Não gerou: " + erroTxt(r); return; }
       st.gerado = r; if (r.expiraSeg) r.expiraEm = new Date(Date.now() + r.expiraSeg * 1000).toISOString(); st.valor = ""; st.tipo = "";
@@ -124,6 +139,7 @@
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="bt az" data-pxd-copiar="1">Copiar código</button>' +
       '<button type="button" class="bt" data-pxd-zap="1" style="background:#25D366;color:#fff">Enviar pelo WhatsApp</button></div>' +
       (g.txid ? '<small style="color:var(--text3);word-break:break-all">Identificador no extrato: ' + e(g.txid) + "</small>" : "") +
+      (/^PIX SIMULADO/.test(String(g.copiaCola || "")) ? '<small style="color:#B85B0E;font-weight:700">Pix simulado: este código não é pago em banco nenhum. Use "Simular pagamento" na lista.</small>' : "") +
       '<small style="color:var(--text3)">"Enviar pelo WhatsApp" manda a imagem do QR Code e o código copia e cola. O cliente paga em qualquer banco.</small></div></div>';
   }
 
