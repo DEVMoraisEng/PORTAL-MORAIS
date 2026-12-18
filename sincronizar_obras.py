@@ -418,11 +418,16 @@ def formatar_doc(d):
 
 
 def cpf_do_mc(obras, esq_obra):
-    """Obra com Proprietário e CPF/CNPJ vazio -> o documento do MC. Devolve quantas obras preencheu (e o cadastro junto)."""
+    """Obra com Proprietário e CPF/CNPJ vazio -> o documento do MC.
+    Na obra o CPF/CNPJ é FÓRMULA (vem do PROPRIETÁRIO (CADASTRO)): o que se grava é o CPF/CNPJ do cadastro do
+    proprietário (ligado pela relação; sem relação, pelo nome), só quando está vazio. Se um dia a coluna da obra
+    virar select/texto, grava nela também. Devolve quantas obras ficaram com o documento."""
     col_cpf, col_prop = achar(esq_obra, ["CPF/CNPJ"]), achar(esq_obra, ["Proprietário", "PROPRIETÁRIO"])
-    if not col_cpf or not col_prop or esq_obra[col_cpf].get("type") not in ("select", "rich_text"):
+    col_rel = achar(esq_obra, ["PROPRIETÁRIO (CADASTRO)", "PROPRIETARIO (CADASTRO)"])
+    if not col_cpf or not col_prop:
         print("CPF pelo MC: obra sem as colunas CPF/CNPJ e Proprietário — pulei", flush=True)
         return 0
+    tipo_obra = esq_obra[col_cpf].get("type")
     faltam = [(oid, pg) for oid, pg in obras.items() if not pg.get("archived")
               and bruto((pg.get("properties") or {}).get(col_prop)) and vazio(bruto((pg.get("properties") or {}).get(col_cpf)))]
     if not faltam:
@@ -430,11 +435,45 @@ def cpf_do_mc(obras, esq_obra):
         return 0
     try:
         mc = docs_do_mc(ler_banco(ID_MC_OBRAS, "MC - OBRAS ATIVAS"))
+        cad = ler_banco(ID_CADASTRO, "CADASTRO")
     except (Exception, SystemExit) as e:
-        print(f"CPF pelo MC: não li a cópia do MC ({str(e)[:120]}) — pulei", flush=True)
+        print(f"CPF pelo MC: não li a cópia do MC/cadastro ({str(e)[:120]}) — pulei", flush=True)
         return 0
-    feitos, cad_feitos, sem = 0, 0, 0
-    cad = None
+    cad_id = {c["id"].replace("-", ""): c for c in cad}
+
+    def nome_cad(c):
+        cp = c.get("properties") or {}
+        k = next((k for k, v in cp.items() if v.get("type") == "title"), None)
+        return N(bruto(cp.get(k))) if k else ""
+
+    gravados = set()
+
+    def gravar_cad(c, doc):
+        """CPF/CNPJ do cadastro só se vazio. True = ficou com o documento."""
+        cp = c.get("properties") or {}
+        k = achar(cp, ["CPF/CNPJ"])
+        if not k:
+            return False
+        atual = bruto(cp.get(k))
+        if not vazio(atual):
+            return so_digitos(atual) == so_digitos(doc)
+        if c["id"] in gravados:
+            return True
+        t = cp[k].get("type")
+        if t not in ("rich_text", "select"):
+            return False
+        valor = {"rich_text": [{"text": {"content": doc}}]} if t == "rich_text" else {"select": {"name": doc.replace(",", " ")}}
+        if APLICAR:
+            try:
+                api("PATCH", f"/pages/{c['id']}", {"properties": {k: valor}})
+            except (Exception, SystemExit) as e:
+                print(f"  ! não gravou o CPF/CNPJ de um cadastro: {str(e)[:120]}", flush=True)
+                return False
+        cp[k] = {"type": "rich_text", "rich_text": [{"plain_text": doc}]} if t == "rich_text" else {"type": "select", "select": {"name": doc}}
+        gravados.add(c["id"])
+        return True
+
+    feitos, sem = 0, 0
     for oid, pg in faltam:
         pr = pg.get("properties") or {}
         nome = bruto(pr.get(col_prop))
@@ -442,39 +481,27 @@ def cpf_do_mc(obras, esq_obra):
         if not doc:
             sem += 1
             continue
-        tipo = esq_obra[col_cpf]["type"]
-        valor = {"select": {"name": doc.replace(",", " ")}} if tipo == "select" else {"rich_text": [{"text": {"content": doc}}]}
-        print(f"  CPF/CNPJ pelo MC: {titulo(pr)} (documento preenchido)", flush=True)
-        if APLICAR:
-            try:
-                api("PATCH", f"/pages/{pg['id']}", {"properties": {col_cpf: valor}})
-            except (Exception, SystemExit) as e:
-                print(f"  ! não gravou o CPF/CNPJ de {titulo(pr)}: {str(e)[:120]}", flush=True)
-                continue
-        pr[col_cpf] = {"type": tipo, **valor}           # a mesma rodada já leva para DOCUMENTOS
-        feitos += 1
-        # o cadastro do proprietário (mesmo nome) também, se estiver vazio
-        if cad is None:
-            try:
-                cad = ler_banco(ID_CADASTRO, "CADASTRO")
-            except (Exception, SystemExit):
-                cad = []
-        for c in cad:
-            cp = c.get("properties") or {}
-            k_nome = next((k for k, v in cp.items() if v.get("type") == "title"), None)
-            k_doc = achar(cp, ["CPF/CNPJ"])
-            if not k_nome or not k_doc or N(bruto(cp.get(k_nome))) != N(nome) or not vazio(bruto(cp.get(k_doc))):
-                continue
-            if cp[k_doc].get("type") != "rich_text":
-                continue
+        rel = [x.get("id", "").replace("-", "") for x in ((pr.get(col_rel) or {}).get("relation") or [])] if col_rel else []
+        alvos = [cad_id[r] for r in rel if r in cad_id] or [c for c in cad if nome_cad(c) == N(nome)]
+        ok = any([gravar_cad(c, doc) for c in alvos])
+        if tipo_obra in ("select", "rich_text"):
+            valor = {"select": {"name": doc.replace(",", " ")}} if tipo_obra == "select" else {"rich_text": [{"text": {"content": doc}}]}
             if APLICAR:
                 try:
-                    api("PATCH", f"/pages/{c['id']}", {"properties": {k_doc: {"rich_text": [{"text": {"content": doc}}]}}})
-                except (Exception, SystemExit):
-                    continue
-            cp[k_doc] = {"type": "rich_text", "rich_text": [{"plain_text": doc}]}
-            cad_feitos += 1
-    print(f"CPF pelo MC: {feitos} obra(s) e {cad_feitos} cadastro(s) {'preenchidos' if APLICAR else 'seriam preenchidos'}; "
+                    api("PATCH", f"/pages/{pg['id']}", {"properties": {col_cpf: valor}})
+                    ok = True
+                except (Exception, SystemExit) as e:
+                    print(f"  ! não gravou o CPF/CNPJ de {titulo(pr)}: {str(e)[:120]}", flush=True)
+            else:
+                ok = True
+        if not ok:
+            print(f"  CPF/CNPJ pelo MC: {titulo(pr)} — sem cadastro do proprietário para gravar", flush=True)
+            continue
+        print(f"  CPF/CNPJ pelo MC: {titulo(pr)} (documento preenchido)", flush=True)
+        # a mesma rodada já leva para DOCUMENTOS (a fórmula da obra só recalcula no Notion)
+        pr[col_cpf] = {"type": "formula", "formula": {"type": "string", "string": doc}}
+        feitos += 1
+    print(f"CPF pelo MC: {feitos} obra(s) e {len(gravados)} cadastro(s) {'preenchidos' if APLICAR else 'seriam preenchidos'}; "
           f"{sem} sem documento único no MC", flush=True)
     return feitos
 
