@@ -1250,17 +1250,26 @@ const HOST_PROGRAMA_NOVO = "portal.moraisengenhariaeconstrucao.com";
    repassa o arquivo inteiro (GET /api/3d/arquivo, PORTAL-API 0088, chave modelo3dArquivo). Devolve a resposta (ok) ou
    null = "vá pelos pedaços do Apps Script (modelo3dParte) como sempre" (endereço antigo, chave desligada, erro). */
 async function baixar3dNovo(obraId, nome){
+  /* 18/12: semAntigo = o programa novo respondeu (chave ligada) e não entregou; aí o Apps Script (modelo3dParte) não
+     acharia outra coisa e a tela mostra o erro em vez de cair nele. Só a chave desligada (usarAntigo) volta ao antigo. */
+  baixar3dNovo.semAntigo = false; baixar3dNovo.erro = "";
   if(location.hostname !== HOST_PROGRAMA_NOVO) return null;
   const s = sessao(); if(!s || !s.token) return null;
   try{
     const r = await fetch("/api/3d/arquivo?obra=" + encodeURIComponent(String(obraId || "").replace(/-/g, "")) + "&nome=" + encodeURIComponent(nome),
       { headers: { "X-Sessao": s.token }, credentials: "same-origin", redirect: "manual", cache: "no-store" });
-    return (r.ok && r.type !== "opaqueredirect") ? r : null;
+    if(r.ok && r.type !== "opaqueredirect") return r;
+    if(r.type !== "opaqueredirect" && r.status !== 401){
+      let j = null; try{ j = await r.json(); }catch(e){ j = null; }
+      if(!(j && j.usarAntigo)){ baixar3dNovo.semAntigo = true; baixar3dNovo.erro = (j && j.erro) || ("HTTP " + r.status); }
+    }
+    return null;
   }catch(e){ return null; }
 }
 /* 11/12/26: só as ações PORTADAS podem ir ao programa novo (o banco liga/desliga; esta lista só diz quais existem lá).
    Não usar ehAcaoDeEscrita: o obraEndValidar sai pela implantação de LEITURA (MapaObras) e ficaria sempre no antigo. */
 const ACOES_PROGRAMA_NOVO = new Set([
+  "me","renovarSessao",                                                           // 18/12: sessão sem o Apps Script (PORTAL-API 0215)
   "ligBaixa","ligExcluir","ligUpdate",                                            // Ligações
   "docUpdate","docExcluir",                                                       // Documentos
   "posObraAtvUpdate","posObraRetornoExcluir","posObraAtvExcluir","posObraUpdate", // Pós-obra
@@ -1476,7 +1485,7 @@ async function _chamarDireto(payload, timeoutMs){
   const repetivel=!/(Novo|Nova|Criar|criar|Email|Enviar|Acao|Ligacoes|Link|Pdf|Distrato|distrato|Refazer|Setup|aixa|pload|Anexar|xcluir|Liberar)/.test(acao);
   try{
     const nova=await _acaoNoProgramaNovo(acao, payload, ctrl.signal);
-    if(nova) return nova;
+    if(nova){ if(nova.tokenNovo) atualizarToken(nova.tokenNovo); return nova; }   /* 18/12: renovarSessao pelo programa novo */
     if(_temIdProvisorio(payload)) return { ok:false, erro:"PAGINA_AINDA_NAO_COPIADA" };
     for(let tent=0;;tent++){
       const r=await fetch(urlDe(acao),{ method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body:JSON.stringify(payload), signal:ctrl.signal });
@@ -1752,6 +1761,26 @@ function confirmarSessao(action){
   _confSessao = (async ()=>{
     const s = sessao();
     if(!s || !s.token || sessaoVencida(s)) return false;
+    /* 18/12: no endereço novo, com a chave "me" ligada, a conferência é no programa novo (o Apps Script fica de reserva) */
+    if(location.hostname === HOST_PROGRAMA_NOVO){
+      let ligada = false;
+      try{ ligada = (await acoesLigadas()).indexOf("me") >= 0; }catch(e){ ligada = false; }
+      if(ligada){
+        let rec = 0, antigo = false;
+        for(let t=0; t<3 && !antigo; t++){
+          if(t) await new Promise(ok=>setTimeout(ok, 2500*t));
+          try{
+            const r = await fetch("/api/acao/me", { method:"POST", headers:{ "Content-Type":"application/json", "X-Sessao":(sessao()||s).token }, body:"{}" });
+            const o = JSON.parse(await r.text());
+            if(o && o.ok) return true;
+            if(r.status === 401 && o && (o.erro === "NAO_AUTORIZADO" || o.erro === "ACESSO_CORTADO")){ if(++rec >= 2) return false; }
+            else if(o && o.usarAntigo) antigo = true;
+            else rec = 0;
+          }catch(e){ /* rede: não conta como recusa */ }
+        }
+        if(!antigo) return true;                         // na dúvida, não desloga (como abaixo)
+      }
+    }
     let recusas = 0;
     for(let t=0; t<3; t++){
       if(t) await new Promise(ok=>setTimeout(ok, 2500*t));

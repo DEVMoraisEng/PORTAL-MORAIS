@@ -395,7 +395,7 @@ body.drone #drone-pad{display:grid}
   if(a&&q.get("de")==="mapa"){var v=q.get("volta")||"",m=v.match(/^([A-Za-z0-9_-]+\.html)(#.*)?$/);
     a.href="../OBRAS-GERAL/"+(m?m[1]+(m[2]?"#"+encodeURIComponent(m[2].slice(1)):""):"");a.textContent="← Mapa";a.title="Voltar para o mapa de obras";}})();
 </script>
-<script src="app.js?v=56"></script>
+<script src="app.js?v=57"></script>
 <script>
 /* ===== PONTE COM O PORTAL (22/10/26) =====================================
  * visualizador-3d.html?obra=<id da obra no Notion>
@@ -434,6 +434,7 @@ async function baixarModelo3d(obraId, a, prog) {
     }
   } catch (e) { /* bloqueado pelo navegador: vai pelo programa novo e, se não der, pelo Apps Script */ }
   const nv = await baixar3dNovo(obraId, a.nome);   /* 15/12: o Worker repassa o arquivo inteiro (PORTAL-API 0088) */
+  if (!nv && baixar3dNovo.semAntigo) throw new Error("Não consegui baixar " + a.nome + ": " + erroTexto(baixar3dNovo.erro));   /* 18/12: sem o Apps Script */
   if (nv) {
     try {
       const total = Number(nv.headers.get("content-length")) || 0;
@@ -716,7 +717,7 @@ window.REUNIAO_CFG = (function () {
   };
 })();
 </script>
-<script src="js/obra-orcamento.js?v=34"></script>
+<script src="js/obra-orcamento.js?v=35"></script>
 <script src="js/visualizador-3d.js?v=17"></script>
 <script>
 /* ===== 3D QUE "ESTRAGA" SOZINHO (26/11/26, dono) ==========================
