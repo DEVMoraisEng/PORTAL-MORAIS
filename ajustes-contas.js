@@ -17,6 +17,10 @@ const ERROS = {
   CERTIFICADO_INVALIDO:"Esse arquivo não parece um certificado .pfx.", CERTIFICADO_OU_SENHA:"O certificado não abriu: confira o arquivo e a senha.",
   SEM_CHAVE_CIFRA:"A reserva na AWS ainda não tem a chave que protege os certificados (PIX_CERT_CHAVE).",
   MOTOR_AWS_INDISPONIVEL:"A reserva na AWS não respondeu. Tente de novo em instantes.", SO_NA_AWS:"O teste só roda na reserva na AWS.",
+  SENHA_ERRADA:"A senha não abre este certificado. Confira a senha do .pfx (maiúsculas e minúsculas contam).",
+  CERT_INVALIDO:"Este arquivo não abriu como certificado A1 (.pfx). Exporte o certificado de novo, com a chave privada.",
+  CERT_RECUSADO:"O certificado abriu, mas o Sicoob recusou na conexão. Confira, no portal de desenvolvedores do Sicoob, se este mesmo certificado foi enviado no aplicativo deste client_id.",
+  TOKEN:"O Sicoob recusou o client_id. Confira o client_id e se o aplicativo tem a API Pix liberada.",
   SEM_CONEXAO:"Sem conexão com o Sicoob.", SICOOB_RECUSOU:"O Sicoob recusou", CONTA_NAO_ACHADA:"Conta não encontrada."
 };
 let F = null, ST = { contas:[], emps:[], todas:false, busca:"" };
@@ -25,6 +29,8 @@ const e = s => (typeof esc === "function" ? esc(String(s == null ? "" : s)) : St
 const sem = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const nomeDe = c => c.obra_opcao || c.titular_nome || "(sem nome)";
 const msgDe = r => (ERROS[r && r.erro] || ("Não deu certo (" + ((r && r.erro) || "erro") + ")")) + (r && r.mensagem ? ": " + r.mensagem : "") + (r && r.status ? " [" + r.status + "]" : "");
+// "SENHA_ERRADA · mac verify failure" (como o servidor grava o último teste) -> frase da tela + o detalhe técnico
+const msgGravada = t => { const p = String(t || "falhou").split(" · "); return ERROS[p[0]] ? ERROS[p[0]] + (p.length > 1 ? " (" + p.slice(1).join(" · ") + ")" : "") : String(t || "falhou"); };
 const acao = (nome, corpo) => F.api("/api/acao/" + nome, Object.assign({ action:nome }, corpo || {}));
 
 function selo(c){
@@ -88,7 +94,7 @@ function abrir(c){
       </div>
       ${s.tem_certificado ? `<p class="dica">Certificado já guardado${s.por ? " por <b>" + e(s.por) + "</b>" : ""}${s.em ? " em " + e(F.quando(s.em)) : ""}. Anexe outro só para trocar (ex.: quando vencer).</p>` : ""}
       <div class="f">Empreendimentos que recebem Pix por esta conta<div class="acessos" style="margin-top:4px">${ST.emps.map(x => `<label class="ac${emps.includes(x.id) ? " on" : ""}"><input type="checkbox" value="${e(x.id)}"${emps.includes(x.id) ? " checked" : ""}> ${e(x.nome)}</label>`).join("") || '<span class="resumo">Nenhum empreendimento.</span>'}</div></div>
-      <div id="sTeste">${s.testado_em ? `<div class="aviso ${s.teste_ok ? "" : "erro"}" style="${s.teste_ok ? "background:var(--ok-bg);color:var(--ok)" : ""}">Último teste ${e(F.quando(s.testado_em))}: ${e(s.teste_ok ? "conexão e aviso de pagamento ok" : (s.teste_msg || "falhou"))}</div>` : ""}</div>
+      <div id="sTeste">${s.testado_em ? `<div class="aviso ${s.teste_ok ? "" : "erro"}" style="${s.teste_ok ? "background:var(--ok-bg);color:var(--ok)" : ""}">Último teste ${e(F.quando(s.testado_em))}: ${e(s.teste_ok ? "conexão e aviso de pagamento ok" : msgGravada(s.teste_msg))}</div>` : ""}</div>
     </div>
     <div class="rod">${s.tem_certificado ? '<button type="button" class="btn" id="sTestar">Testar de novo</button>' : ""}<button type="button" class="btn" id="cancelar">Cancelar</button><button type="button" class="btn pri" id="salvar">Salvar e testar</button></div>
   </div>`;
