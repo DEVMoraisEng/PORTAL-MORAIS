@@ -1541,6 +1541,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 <script src="venda/atualizar-venda.js?v=1"></script><!-- 07/11: Atualizar venda pela proposta -->
 <script src="venda/qrcode.js?v=1"></script><script src="venda/esteira-form.js?v=11"></script><script src="venda/esteira.js?v=16"></script><script src="venda/esteira-alerta.js?v=1" defer></script><!-- 15/12: esteira da venda (botão CASA VENDIDA, formulário, sirene e kanban) -->
 <script src="venda/reserva-prazo-ui.js?v=1"></script><!-- 12/11: faixa "a reserva cai amanhã" -->
+<script src="venda/pix-sicoob-ui.js?v=4" defer></script><!-- 18/12: Pix do Sicoob da proposta no cartão da venda do condomínio -->
 <script>
 /* 17/12/26 (v610): as atividades de Vendas saem do programa novo (PORTAL-API 0185, ação "atividades");
    a chave no banco decide (antigo / teste / novo) — desligada, segue pelo Apps Script como antes. */
@@ -2674,6 +2675,7 @@ function condAbrir(id){
     '<div class="cd-kpis" id="cd-kpis">'+condKpisHtml(l,fx)+'</div>'+
     (g("PENDÊNCIAS")&&g("PENDÊNCIAS")!=="nenhuma"?'<div class="cd-falta" style="margin-top:8px"><b>Pendências do cadastro:</b> '+esc(g("PENDÊNCIAS"))+'</div>':'')+
     condLinkVendaHtml(l)+
+    condPixHtml(l)+
     condAtualizarVendaHtml(l)+
     condDistratoHtml(l)+
     '</div>'+
@@ -2723,14 +2725,30 @@ const CD_SINAL_LIDO={};   /* pageId → {pago, total, lidoEm} | {sem:"motivo"} *
 function cdDataBR(v){ const m=String(v||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m?m[3]+"/"+m[2]+"/"+m[1]:""; }
 function cdKpi(rot,b,sp,id){ return '<div class="cd-kpi"'+(id?' id="'+id+'"':'')+'><small>'+rot+'</small><b>'+b+'</b>'+(sp?'<span>'+sp+'</span>':'')+'</div>'; }
 function condSinalTotal(l){ return ["VALOR SINAL ATO","VALOR SINAL 30 DIAS","VALOR SINAL 60 DIAS","VALOR SINAL 90 DIAS"].reduce((a,n)=>a+(Number(cdVal(l,n))||0),0); }
+/* 18/12/2026 (Morais) — Pix do Sicoob da proposta também no cartão da venda: lista com Ver QR, situação, Conferir e
+   WhatsApp, e gerar enquanto a proposta está reservada (venda/pix-sicoob-ui.js, o mesmo bloco de Simulações). */
+function condPidPix(l){ return String(cdVal(l,"ID PROPOSTA")||"").replace(/-/g,"").toLowerCase(); }
+function condPixHtml(l){
+  const pid=condPidPix(l);
+  if(!window.PixSicoobUI || !/^[0-9a-f]{32}$/.test(pid)) return "";
+  return PixSicoobUI.botoesProposta({id:pid},{sempre:true});
+}
+window.__pxdAoCarregar=function(pid){
+  const l=COND&&COND.linhas.find(x=>x.id===COND_ABERTA); if(!l||condPidPix(l)!==pid) return;
+  const el=document.getElementById("cd-kpi-sinal"); if(el) el.outerHTML=condSinalHtml(l);
+};
+function condSinalPix(l){
+  const r=window.PixSicoobUI&&PixSicoobUI.recebido&&PixSicoobUI.recebido(condPidPix(l),"SINAL");
+  return r?' · Pix recebido '+esc(cdBRL(r.valor))+(r.em?' em '+esc(PixSicoobUI.quando(r.em)):''):'';
+}
 function condSinalHtml(l){
   const tot=condSinalTotal(l), lido=CD_SINAL_LIDO[l.id];
   if(lido&&lido.total!=null){
     const t=lido.total||tot;
     const det=lido.pago>=t&&t>0?'sinal quitado':(lido.abertas?lido.abertas+' em aberto'+(lido.atrasadas?' · '+lido.atrasadas+' atrasada(s)':''):'');
-    return cdKpi("Sinal pago",esc(cdBRL(lido.pago)),(t?'de '+esc(cdBRL(t)):'')+(t&&det?' · ':'')+det,"cd-kpi-sinal");
+    return cdKpi("Sinal pago",esc(cdBRL(lido.pago)),(t?'de '+esc(cdBRL(t)):'')+(t&&det?' · ':'')+det+condSinalPix(l),"cd-kpi-sinal");
   }
-  return cdKpi("Sinal",esc(tot?cdBRL(tot):"—"),lido&&lido.sem?esc(lido.sem):(tot?'conferindo o que já foi pago…':''),"cd-kpi-sinal");
+  return cdKpi("Sinal",esc(tot?cdBRL(tot):"—"),(lido&&lido.sem?esc(lido.sem):(tot?'conferindo o que já foi pago…':''))+condSinalPix(l),"cd-kpi-sinal");
 }
 async function condSinalLer(id){
   const vb=window.VendaBlocos; if(!vb||!vb.financeiro||CD_SINAL_LIDO[id]) return;
