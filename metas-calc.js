@@ -1,4 +1,4 @@
-/* metas-calc.js · PORTAL-MORAIS — 11/12/2026 (etapa 1 de Metas e Projetos Anuais)
+/* metas-calc.js · PORTAL-MORAIS — 11/12/2026 (etapa 1) · 18/12/2026 (etapa 2: projetos)
  * ---------------------------------------------------------------------------
  * As CONTAS do Book de Metas, iguais às fórmulas do Excel da consultoria
  * (abas PLANEJAMENTO, RESULTADOS, BOOK DE METAS e VISÃO GERAL), e a LEITURA do
@@ -213,5 +213,164 @@
     return { ok: true, erros, avisos, dados: { configuracoes, areas, responsaveis, metas, plano, real } };
   }
 
-  G.MetasCalc = { MESES, acumular, atingimento, pesosDe, resumoMeta, resumoPessoa, statusPlanejamento, statusLancamento, fmt, pct, lerBook };
+  /* ======================= PROJETOS (etapa 2, 18/12/26) =======================
+   * Contas do Cronograma do "Gerenciador de Projetos" (04-regras-de-calculo.md):
+   * término plano = início + duração; peso = duração / soma das durações;
+   * evolução = % × peso. Datas sempre "AAAA-MM-DD" (texto compara certo). */
+  function somaDias(ymd, dias) {
+    if (!ymd || num(dias) === null) return null;
+    const d = new Date(ymd + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + Math.round(dias));
+    return d.toISOString().slice(0, 10);
+  }
+  function fimDoMes(ano, mes) { return new Date(Date.UTC(ano, mes, 0)).toISOString().slice(0, 10); }
+  const pctDe = a => { const p = num(a.pct === null || a.pct === undefined ? null : Number(a.pct)); return p === null ? 0 : p; };
+  const durDe = a => { const d = num(a.duracao === null || a.duracao === undefined ? null : Number(a.duracao)); return d === null ? 0 : Math.max(0, d); };
+
+  /* Status do Cronograma (coluna W), com "a iniciar" e "sem data" para a tela. */
+  function statusAtividade(a, hoje) {
+    const p = pctDe(a);
+    if (p >= 1 && a.real_fim) return "CONCLUIDA";
+    if (!a.plano_fim) return "SEM_DATA";
+    if (a.plano_fim < hoje) return p > 0 ? "ATRASADA_ANDAMENTO" : "ATRASADA";
+    if (p > 0) return "ANDAMENTO";
+    return a.plano_inicio && a.plano_inicio <= hoje ? "DEVIA_TER_INICIADO" : "A_INICIAR";
+  }
+  const ehAtrasada = s => s === "ATRASADA" || s === "ATRASADA_ANDAMENTO";
+
+  /* Evolução ponderada pela duração; sem duração nenhuma, média simples. */
+  function evolucao(ativs) {
+    const sd = ativs.reduce((s, a) => s + durDe(a), 0);
+    if (!ativs.length) return null;
+    if (sd === 0) return ativs.reduce((s, a) => s + pctDe(a), 0) / ativs.length;
+    return ativs.reduce((s, a) => s + pctDe(a) * durDe(a), 0) / sd;
+  }
+  /* "Meta" da curva do Acompanhamento: peso do que já devia ter terminado até a data. */
+  function previsto(ativs, ate) {
+    const sd = ativs.reduce((s, a) => s + durDe(a), 0);
+    if (!ativs.length) return null;
+    const dev = ativs.filter(a => a.plano_fim && a.plano_fim <= ate);
+    if (sd === 0) return dev.length / ativs.length;
+    return dev.reduce((s, a) => s + durDe(a), 0) / sd;
+  }
+  function resumoProjeto(ativs, hoje) {
+    const st = ativs.map(a => statusAtividade(a, hoje));
+    const datas = k => ativs.map(a => a[k]).filter(Boolean).sort();
+    const ini = datas("plano_inicio"), fim = datas("plano_fim");
+    const entregas = [];
+    ativs.forEach((a, i) => {
+      const nome = a.entrega || "(sem entrega)";
+      let e = entregas.find(x => x.nome === nome);
+      if (!e) { e = { nome, ativs: [], resp: [] }; entregas.push(e); }
+      e.ativs.push(a);
+      if (a.resp_texto && e.resp.indexOf(a.resp_texto) < 0) e.resp.push(a.resp_texto);
+      e.atrasadas = (e.atrasadas || 0) + (ehAtrasada(st[i]) ? 1 : 0);
+    });
+    entregas.forEach(e => {
+      const d = k => e.ativs.map(a => a[k]).filter(Boolean).sort();
+      e.inicio = d("plano_inicio")[0] || null; const f = d("plano_fim"); e.fim = f[f.length - 1] || null;
+      e.evolucao = evolucao(e.ativs); e.concluida = e.ativs.every(a => statusAtividade(a, hoje) === "CONCLUIDA");
+    });
+    return {
+      total: ativs.length, evolucao: evolucao(ativs), previsto: previsto(ativs, hoje),
+      concluidas: st.filter(s => s === "CONCLUIDA").length, atrasadas: st.filter(ehAtrasada).length,
+      andamento: st.filter(s => s === "ANDAMENTO").length,
+      inicio: ini[0] || null, fim: fim[fim.length - 1] || null, entregas
+    };
+  }
+
+  /* Meta ligada a projeto (critério do Book): "entregas previstas até o mês,
+   * concluídas e validadas no prazo / entregas previstas até o mês".
+   *  - prevista até o mês = término plano até o fim do mês (no mês corrente, até hoje);
+   *  - no prazo = 100% com término real até o término plano (data reprogramada
+   *    e aprovada já é o novo plano);
+   *  - mês sem nada previsto não lança; mês que ainda não começou não tem realizado;
+   *  - a meta do mês é a META ANUAL (100%) nos meses que têm algo previsto.
+   * Decidido em 18/12/26: atividade que termina depois do ano conta só quando
+   * estiver prevista até o mês analisado. */
+  function serieMetaProjeto(meta, ativs, ano, hoje) {
+    const alvo = num(meta.meta_anual === null || meta.meta_anual === undefined ? null : Number(meta.meta_anual));
+    const plano = Array(12).fill(null), real = Array(12).fill(null), det = [];
+    for (let m = 1; m <= 12; m++) {
+      const fim = fimDoMes(ano, m), inicio = ano + "-" + String(m).padStart(2, "0") + "-01";
+      const corte = fim < hoje ? fim : hoje;
+      const noMes = ativs.filter(a => a.plano_fim && a.plano_fim <= fim);
+      if (noMes.length) plano[m - 1] = alvo === null ? 1 : alvo;
+      if (inicio > hoje) { det.push({ mes: m, previstas: noMes.length, noPrazo: null }); continue; }
+      const prev = ativs.filter(a => a.plano_fim && a.plano_fim <= corte);
+      const ok = prev.filter(a => pctDe(a) >= 1 && a.real_fim && a.real_fim <= a.plano_fim).length;
+      if (prev.length) real[m - 1] = ok / prev.length;
+      det.push({ mes: m, previstas: prev.length, noPrazo: ok });
+    }
+    return { plano, real, det };
+  }
+
+  /* ===== LEITURA DO PROJETO (.xlsm "Gerenciador de Projetos") =====
+   * Aba "Informações do Projeto" (textos) e "Cronograma" (linha 8 = cabeçalho;
+   * K entrega, L atividade, M responsável, N início plano, P duração, R início
+   * real, T término real, V %). Não usa a aba Utilitários (tabela dinâmica que
+   * fica desatualizada — ver 09-melhorias-etapa2.md). */
+  function lerProjeto(wb, ano, nomeArquivo) {
+    const avisos = [], erros = [];
+    const aba = nome => {
+      const k = Object.keys(wb.Sheets).find(s => s.normalize("NFC").toUpperCase().trim() === nome);
+      return k ? wb.Sheets[k] : null;
+    };
+    const I = aba("INFORMAÇÕES DO PROJETO"), C = aba("CRONOGRAMA");
+    if (!I) erros.push("Falta a aba Informações do Projeto — este arquivo não parece um Gerenciador de Projetos.");
+    if (!C) erros.push("Falta a aba Cronograma.");
+    if (aba("CADASTRO DE METAS")) erros.push("Este arquivo é um Book de Metas, não um projeto. Use o botão do Book.");
+    if (erros.length) return { ok: false, erros, avisos };
+    const cel = (ws, ref) => { const c = ws && ws[ref]; if (!c) return null; return c.v === undefined ? null : c.v; };
+    const txt = v => v === null || v === undefined ? null : (String(v).trim() || null);
+    const ymd = v => {
+      if (v instanceof Date && !isNaN(v)) return v.getFullYear() + "-" + String(v.getMonth() + 1).padStart(2, "0") + "-" + String(v.getDate()).padStart(2, "0");
+      if (typeof v === "number" && v > 20000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 86400000)); return d.toISOString().slice(0, 10); }
+      return null;
+    };
+    const nome = txt(cel(I, "B17"));
+    const cod = ((nome || "").match(/\bP\d{2}\b/) || (nomeArquivo || "").match(/\bP\d{2}\b/) || [])[0] || null;
+    if (!cod) erros.push("Não achei o código do projeto (P01…P11) no NOME DO PROJETO (B17) nem no nome do arquivo.");
+    const info = {
+      codigo: cod, nome, objetivo: txt(cel(I, "B5")), gerente: txt(cel(I, "B8")), missao: txt(cel(I, "B11")), visao: txt(cel(I, "B14")),
+      situacao_atual: txt(cel(I, "B20")), situacao_desejada: txt(cel(I, "B23"))
+    };
+    const atividades = [];
+    let foraDasContas = [];
+    for (let r = 9; r <= 3000; r++) {
+      const atividade = txt(cel(C, "L" + r));
+      if (!atividade || /^ATIVIDADE$/i.test(atividade)) continue;
+      const pctV = num(cel(C, "V" + r));
+      atividades.push({
+        id: r, entrega: txt(cel(C, "K" + r)), atividade, resp_texto: txt(cel(C, "M" + r)),
+        plano_inicio: ymd(cel(C, "N" + r)), duracao: num(cel(C, "P" + r)),
+        real_inicio: ymd(cel(C, "R" + r)), real_fim: ymd(cel(C, "T" + r)), pct: pctV === null ? null : Math.max(0, Math.min(1, pctV))
+      });
+      if (r < 11) foraDasContas.push(r);
+    }
+    if (!atividades.length) erros.push("O Cronograma não tem nenhuma atividade (coluna L a partir da linha 9).");
+    if (erros.length) return { ok: false, erros, avisos };
+    atividades.forEach(a => { a.plano_fim = somaDias(a.plano_inicio, a.duracao); });
+
+    if (foraDasContas.length) avisos.push("Linha " + foraDasContas.join(", ") + " do Cronograma fica FORA das contas do Excel (as fórmulas começam na linha 11). No portal ela conta normalmente.");
+    if (!info.gerente) avisos.push("RESPONSÁVEL PELO PROJETO (Informações do Projeto) está vazio.");
+    const semData = atividades.filter(a => !a.plano_inicio || a.duracao === null);
+    if (semData.length) avisos.push(semData.length + " atividade(s) sem início ou duração planejados: ficam fora do calendário e das metas até alguém preencher.");
+    const semResp = atividades.filter(a => !a.resp_texto);
+    if (semResp.length) avisos.push(semResp.length + " atividade(s) sem RESPONSÁVEL.");
+    const semEntrega = atividades.filter(a => !a.entrega);
+    if (semEntrega.length) avisos.push(semEntrega.length + " atividade(s) sem ENTREGA.");
+    if (ano) {
+      const depois = atividades.filter(a => a.plano_fim && a.plano_fim > ano + "-12-31");
+      if (depois.length) avisos.push(depois.length + " atividade(s) terminam depois de 31/12/" + ano + " (a mais distante em " + depois.map(a => a.plano_fim).sort().pop().split("-").reverse().join("/") + "). Na meta do ano elas só contam no mês em que estiverem previstas.");
+    }
+    const pctSemData = atividades.filter(a => (a.pct || 0) > 0 && !a.real_inicio);
+    if (pctSemData.length) avisos.push(pctSemData.length + " atividade(s) com % preenchido e sem INÍCIO REAL.");
+    const fimSemPct = atividades.filter(a => a.real_fim && (a.pct || 0) < 1);
+    if (fimSemPct.length) avisos.push(fimSemPct.length + " atividade(s) com TÉRMINO REAL mas sem 100%.");
+    const nomes = [...new Set(atividades.map(a => a.resp_texto).filter(Boolean))];
+    return { ok: true, erros, avisos, dados: Object.assign(info, { atividades }), nomes };
+  }
+
+  G.MetasCalc = { MESES, acumular, atingimento, pesosDe, resumoMeta, resumoPessoa, statusPlanejamento, statusLancamento, fmt, pct, lerBook,
+                  somaDias, fimDoMes, statusAtividade, ehAtrasada, evolucao, previsto, resumoProjeto, serieMetaProjeto, lerProjeto };
 })(typeof window !== "undefined" ? window : globalThis);
