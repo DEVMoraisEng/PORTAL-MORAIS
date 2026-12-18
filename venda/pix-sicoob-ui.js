@@ -1,0 +1,119 @@
+/* Pix DINÂMICO do Sicoob na proposta do condomínio (pedido do Morais, 18/12/2026; PORTAL-API 0210, src/pix_sicoob.js).
+   Na Decisão da proposta RESERVADA: "Gerar Pix para Reserva" / "Gerar Pix para Sinal" com o valor digitado. O servidor cria a
+   cobrança no Sicoob e devolve o copia e cola; aqui só desenha o QR (venda/qrcode.js) e a lista das cobranças, que mostra
+   "Recebido" quando o Sicoob confirma (webhook ou relógio do servidor). Enquanto há cobrança aberta e a janela está aberta,
+   relê a lista do banco a cada 15 s (não vai ao Sicoob).
+   Sem o Sicoob configurado no servidor, a lista volta configurado:false e nada aparece. */
+(function (raiz) {
+  "use strict";
+  var ESTILO = ".pxd{margin-top:14px;border:1.5px solid var(--border);border-radius:10px;padding:12px 14px;background:var(--bg2);min-width:0}" +
+    ".pxd h4{margin:0 0 8px;font-size:13px;color:var(--azul-esc)}html[data-tema=escuro] .pxd h4{color:var(--teal)}" +
+    ".pxd-bts{display:flex;gap:9px;flex-wrap:wrap}.pxd-bts .bt{background:#00A091;color:#fff}.pxd-bts .bt.on{outline:3px solid var(--azul);outline-offset:2px}" +
+    ".pxd-form{display:flex;gap:9px;flex-wrap:wrap;align-items:flex-end;margin-top:10px}.pxd-form label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.4px}" +
+    ".pxd-form input,.pxd-form select{font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--sup);color:var(--text);width:150px;max-width:100%}" +
+    ".pxd-qr{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;margin-top:12px}.pxd-qr .img{width:200px;max-width:100%;background:#fff;border-radius:8px;padding:4px}.pxd-qr .img svg{width:100%;height:auto;display:block}" +
+    ".pxd-qr .cc{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:8px}.pxd-qr .cc input{font:inherit;font-size:12px;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--sup);color:var(--text);width:100%;min-width:0}" +
+    ".pxd-lista{margin-top:12px;display:flex;flex-direction:column;gap:6px}.pxd-it{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;border-top:1px solid var(--border);padding-top:6px;font-size:13px}" +
+    ".pxd-it small{color:var(--text3);font-size:12px}.pxd-st{font-size:11px;font-weight:800;border-radius:20px;padding:3px 9px;white-space:nowrap}" +
+    ".pxd-st.ok{background:#D5F5E3;color:#1E8449}.pxd-st.ab{background:#FEF5E7;color:#B7791F}.pxd-st.fim{background:var(--bg3);color:var(--text3)}" +
+    ".pxd-it .bt{font-size:12px;padding:6px 10px}.pxd-nota{font-size:12px;color:var(--text3);margin-top:8px}" +
+    "@media (max-width:600px){.pxd .bt{min-height:44px}.pxd-form input,.pxd-form select{font-size:16px;min-height:44px;width:100%}.pxd-form label{flex:1 1 100%}.pxd-qr .img{width:220px;margin:0 auto}}";
+  var estado = {};   // por proposta: {tipo, gerado, timer}
+  function estilo() { if (document.getElementById("pxd-css")) return; var s = document.createElement("style"); s.id = "pxd-css"; s.textContent = ESTILO; document.head.appendChild(s); }
+  function e(s) { return typeof esc === "function" ? esc(String(s == null ? "" : s)) : String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
+  function brl(v) { return Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function moeda(s) { s = String(s || "").replace(/[^\d,.-]/g, ""); if (s.indexOf(",") >= 0) s = s.replace(/\./g, "").replace(",", "."); var n = Number(s); return isFinite(n) ? Math.round(n * 100) / 100 : NaN; }
+  function quando(x) { return x ? new Date(x).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""; }
+  function qr(txt) { if (typeof qrcode !== "function") return ""; var q = qrcode(0, "M"); q.addData(txt); q.make(); return q.createSvgTag({ cellSize: 6, margin: 3, scalable: true }); }
+  var ERROS = { SICOOB_DESLIGADO: "o Pix do Sicoob ainda não está ligado no portal", NAO_RESERVADA: "reserve a proposta antes de gerar o Pix",
+    VALOR_INVALIDO: "digite um valor entre R$ 1,00 e R$ 5.000.000,00", MODO_TESTE: "o perfil TESTES não gera Pix", PROPOSTA_FORA_DO_BANCO: "esta proposta não está no banco da reserva",
+    SEM_PERMISSAO: "sem permissão", REDE: "sem conexão" };
+  function erroTxt(r) { return (r && (r.mensagem || ERROS[r.erro] || r.erro)) || ERROS.REDE; }
+  function situacao(c) {
+    if (c.status === "CONCLUIDA") return '<span class="pxd-st ok">✓ Recebido' + (c.pago_valor ? " R$ " + e(brl(c.pago_valor)) : "") + "</span>";
+    if (c.status !== "ATIVA") return '<span class="pxd-st fim">Cancelada</span>';
+    if (c.expira_em && new Date(c.expira_em).getTime() < Date.now()) return '<span class="pxd-st fim">Venceu</span>';
+    return '<span class="pxd-st ab">Aguardando pagamento</span>';
+  }
+  function aberta(c) { return c.status === "ATIVA" && !(c.expira_em && new Date(c.expira_em).getTime() < Date.now()); }
+
+  function botoesProposta(p) {
+    if (!p || !p.id) return "";
+    setTimeout(function () { carregar(p.id); }, 0);
+    return '<div class="pxd" id="prop-pixdin" data-pid="' + e(p.id) + '" hidden></div>';
+  }
+  function caixa(pid) { var c = document.getElementById("prop-pixdin"); return c && c.dataset.pid === pid ? c : null; }
+
+  async function carregar(pid) {
+    var c = caixa(pid); if (!c) return;
+    estilo();
+    var r = null;
+    try { r = await chamar({ action: "pixDinLista", pageId: pid }, 20000); } catch (x) { r = null; }
+    c = caixa(pid); if (!c) return;
+    if (!r || !r.ok || !r.configurado || !r.reservada) { c.hidden = true; c.innerHTML = ""; return; }
+    var st = estado[pid] || (estado[pid] = {});
+    var lista = r.cobrancas || [];
+    c.hidden = false;
+    c.innerHTML = "<h4>Pix pelo Sicoob" + (r.ambiente === "sandbox" ? " (TESTE — sandbox)" : "") + "</h4>" +
+      '<div class="pxd-bts"><button type="button" class="bt' + (st.tipo === "RESERVA" ? " on" : "") + '" data-pxd="RESERVA">Gerar Pix para Reserva</button>' +
+      '<button type="button" class="bt' + (st.tipo === "SINAL" ? " on" : "") + '" data-pxd="SINAL">Gerar Pix para Sinal</button></div>' +
+      (st.tipo ? '<div class="pxd-form"><label>Valor ' + (st.tipo === "SINAL" ? "do sinal" : "da reserva") + ' (R$)<input id="pxd-valor" inputmode="decimal" placeholder="0,00" value="' + e(st.valor || "") + '"></label>' +
+        '<label>Vale por<select id="pxd-prazo"><option value="24">24 horas</option><option value="1">1 hora</option><option value="72">3 dias</option><option value="120">5 dias</option></select></label>' +
+        '<button type="button" class="bt az" data-pxd-gerar="1">Gerar QR Code</button></div>' : "") +
+      '<div id="pxd-aviso" class="sim-aviso" style="margin-top:8px"></div>' +
+      '<div id="pxd-qr"></div>' +
+      (lista.length ? '<div class="pxd-lista">' + lista.map(function (x) {
+        return '<div class="pxd-it"><div><b>' + (x.tipo === "SINAL" ? "Sinal" : "Reserva") + " · R$ " + e(brl(x.valor)) + "</b><br><small>gerado " + e(quando(x.criado_em)) + " por " + e(x.criado_por) +
+          (x.status === "CONCLUIDA" && x.pago_em ? " · pago " + e(quando(x.pago_em)) + (x.pagador_nome ? " por " + e(x.pagador_nome) : "") : "") + "</small></div>" +
+          '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' + situacao(x) +
+          (aberta(x) ? '<button type="button" class="bt ghost" data-pxd-ver="' + e(x.txid) + '">Ver QR</button><button type="button" class="bt ghost" data-pxd-conf="' + e(x.txid) + '">Conferir agora</button>' : "") + "</div></div>";
+      }).join("") + "</div>" : "") +
+      '<div class="pxd-nota">O QR é do Sicoob, com o valor e a unidade. Quando o cliente paga, aparece "Recebido" aqui sozinho (em segundos pelo aviso do banco, ou em até 5 min pela conferência do servidor).</div>';
+    var prazo = document.getElementById("pxd-prazo"); if (prazo && st.prazo) prazo.value = st.prazo;
+    c.onclick = function (ev) { clique(pid, ev, lista); };
+    if (st.gerado) mostrarQr(pid, st.gerado);
+    // relê enquanto houver cobrança aberta e a janela estiver aberta
+    clearTimeout(st.timer);
+    if (lista.some(aberta)) st.timer = setTimeout(function () { if (caixa(pid)) carregar(pid); }, 15000);
+  }
+
+  async function clique(pid, ev, lista) {
+    var st = estado[pid] || (estado[pid] = {}), b;
+    if ((b = ev.target.closest("[data-pxd]"))) { st.tipo = st.tipo === b.dataset.pxd ? "" : b.dataset.pxd; st.gerado = null; carregar(pid); return; }
+    if ((b = ev.target.closest("[data-pxd-ver]"))) { var x = lista.filter(function (y) { return y.txid === b.dataset.pxdVer; })[0]; if (x) { st.gerado = { valor: x.valor, tipo: x.tipo, copiaCola: x.copia_cola, txid: x.txid }; mostrarQr(pid, st.gerado); } return; }
+    if ((b = ev.target.closest("[data-pxd-copiar]"))) {
+      var i = document.getElementById("pxd-cc"); if (!i) return;
+      try { await navigator.clipboard.writeText(i.value); b.textContent = "Copiado ✓"; } catch (x) { i.select(); document.execCommand("copy"); b.textContent = "Copiado ✓"; }
+      setTimeout(function () { b.textContent = "Copiar código"; }, 2000); return;
+    }
+    var av = document.getElementById("pxd-aviso");
+    if ((b = ev.target.closest("[data-pxd-conf]"))) {
+      b.disabled = true; b.textContent = "Conferindo…";
+      var rc = await chamar({ action: "pixDinConferir", txid: b.dataset.pxdConf }, 30000).catch(function () { return null; });
+      if (av) { av.className = "sim-aviso " + (rc && rc.ok ? "ok" : "err"); av.textContent = rc && rc.ok ? (rc.status === "CONCLUIDA" ? "✓ Pix recebido." : "Ainda não foi pago.") : "Não conferiu: " + erroTxt(rc); }
+      carregar(pid); return;
+    }
+    if ((b = ev.target.closest("[data-pxd-gerar]"))) {
+      var v = moeda((document.getElementById("pxd-valor") || {}).value), h = Number((document.getElementById("pxd-prazo") || {}).value) || 24;
+      st.valor = (document.getElementById("pxd-valor") || {}).value; st.prazo = String(h);
+      if (!(v >= 1)) { av.className = "sim-aviso err"; av.textContent = "Digite o valor (ex.: 5.000,00)."; return; }
+      if (!confirm("Gerar Pix de R$ " + brl(v) + " para " + (st.tipo === "SINAL" ? "o SINAL" : "a RESERVA") + "?")) return;
+      b.disabled = true; b.textContent = "Gerando…"; av.className = "sim-aviso ok"; av.textContent = "Criando a cobrança no Sicoob…";
+      var r = await chamar({ action: "pixDinGerar", pageId: pid, tipo: st.tipo, valor: v, expiraHoras: h }, 45000).catch(function () { return null; });
+      b.disabled = false; b.textContent = "Gerar QR Code";
+      if (!r || !r.ok) { av.className = "sim-aviso err"; av.textContent = "Não gerou: " + erroTxt(r); return; }
+      st.gerado = r; st.valor = ""; st.tipo = "";
+      await carregar(pid);
+    }
+  }
+
+  function mostrarQr(pid, g) {
+    var alvo = document.getElementById("pxd-qr"); if (!alvo || !caixa(pid)) return;
+    alvo.innerHTML = '<div class="pxd-qr"><div class="img">' + qr(g.copiaCola) + '</div><div class="cc"><b>' + (g.tipo === "SINAL" ? "Sinal" : "Reserva") + " · R$ " + e(brl(g.valor)) + "</b>" +
+      '<input id="pxd-cc" readonly aria-label="Pix copia e cola" value="' + e(g.copiaCola) + '">' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="bt az" data-pxd-copiar="1">Copiar código</button></div>' +
+      '<small style="color:var(--text3)">Mande o QR (print) ou o código ao cliente. Ele paga em qualquer banco.</small></div></div>';
+  }
+
+  raiz.PixSicoobUI = { botoesProposta: botoesProposta, recarregar: carregar, _t: { moeda: moeda, aberta: aberta } };
+})(typeof window !== "undefined" ? window : globalThis);

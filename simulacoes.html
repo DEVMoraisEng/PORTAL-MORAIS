@@ -865,7 +865,7 @@ html[data-tema="escuro"] .sim-tot td{background:var(--azul-esc)}
 <script src="venda-dossie.js?v=118" defer></script><!-- 28/10: termo de reserva pela proposta (VendaBlocos.montarPreReserva) -->
 <script src="venda/contrato-vendida.js?v=4" defer></script>
 <script src="venda/atualizar-venda.js?v=1"></script><!-- 07/11: Atualizar venda pela proposta -->
-<script src="venda/reserva-prazo-ui.js?v=1"></script><!-- 12/11: Adiar / Reabrir reserva e faixa "cai amanhã" -->
+<script src="venda/reserva-prazo-ui.js?v=1"></script><script src="venda/qrcode.js?v=1" defer></script><script src="venda/pix-sicoob-ui.js?v=1" defer></script><!-- 18/12: Pix dinâmico do Sicoob na proposta --><!-- 12/11: Adiar / Reabrir reserva e faixa "cai amanhã" -->
 <script src="venda/vgv-condominio.js?v=1"></script><!-- 03/11: VGV da Análise de vendas (período, tipo, rua) --><!-- 31/10: contrato enviado → proposta e unidade VENDIDA -->
 <script>
 /*POLL-INI*/
@@ -4293,6 +4293,7 @@ function propVer(id){
       ${PROP_NORM(p.status)==='RESERVADA'?`<div style="margin-top:8px"><button class="bt" style="background:#7B4FA0;color:#fff" onclick="propPreReservaDaUnidade('${p.id}')">Termo de reserva</button></div>`:""}
       ${PROP_NORM(p.status)==='RESERVADA'&&window.AtualizarVendaUI?AtualizarVendaUI.botaoHtml(p.id,'prop','bt'):""}<!-- 07/11: Atualizar venda pela proposta (venda/atualizar-venda.js) -->
       ${window.ReservaPrazoUI?ReservaPrazoUI.botoesProposta(p):""}<!-- 12/11: Adiar reserva / Reabrir reserva que caiu (venda/reserva-prazo-ui.js) -->
+      ${window.PixSicoobUI?PixSicoobUI.botoesProposta(p):""}<!-- 18/12: Gerar Pix para Reserva / Sinal pelo Sicoob, só com a proposta reservada (venda/pix-sicoob-ui.js) -->
       <div id="prop-detAviso" class="sim-aviso" style="margin-top:8px"></div>
       <!-- 02/10 (item 10) -->
       <div style="margin-top:10px"><button class="bt" style="background:#B7791F;color:#fff" onclick="propAlerta('${p.id}')">📣 Enviar alerta de pendências ao corretor</button>
@@ -5400,6 +5401,7 @@ async function propStatus(id, status){
     propMarcarAtual(status);
     propSincronizarTudo();
     if(status==="RESERVADA") propOferecerTermo(id, r);
+    if(status==="RESERVADA" && window.PixSicoobUI) PixSicoobUI.recarregar(id);   /* 18/12: aparece o Pix do Sicoob */
   }else{
     av.className="sim-aviso err";
     av.innerHTML=(r&&r.erro==="MODO_TESTE") ? "Perfil TESTES não grava." : propErro(r&&r.erro);
