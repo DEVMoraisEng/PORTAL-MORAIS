@@ -11,8 +11,11 @@
 // assinado da venda; a HyperFlow lê o texto do aviso (uma vez). A chave vendaEsteira do banco decide.
 // /api/publico/clicksign/webhook (15/12/2026): aviso da Clicksign quando alguém assina; o portal-api confere o HMAC
 // (segredo do webhook) e relê a situação na própria Clicksign.
+// /api/publico/mapa-vendas (18/12/2026, PORTAL-API 0226): o mapa de vendas das casas de rua lido do banco, com o prazo
+// da reserva de Ajustes › Comercial. A chave mapaVendasBanco do banco decide; em 'antigo' o portal-api responde 404 e o
+// mapa continua no dist/mapa_vendas.json.
 const PREFIXOS_API = ["/api/publico/reserva/", "/api/servico/reserva/", "/api/publico/agenda/", "/api/publico/clicksign/",
-  "/api/publico/venda/"];
+  "/api/publico/venda/", "/api/publico/mapa-vendas"];
 
 export default {
   async fetch(req, env) {
