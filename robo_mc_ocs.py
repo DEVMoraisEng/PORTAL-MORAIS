@@ -7,7 +7,7 @@ Pedido do dono (16/11/2026, documento "automação 1"): o pagamento de algumas O
 confirma, no Mapa de Obras, que a entrega/serviço foi finalizado. Cada OC nova destes fornecedores vira um alerta
 OBRA · FORNECEDOR · Nº OC · DATA DA OC · ENGENHEIRO · SERVIÇO FINALIZADO? (SIM/NÃO). Com o SIM o robô faz, no MC:
 
-  ROBÔ 1 — conferência da ENTREGA (Rocha Mármores e Granitos, VIDRO ALVES)        ação "APROVAR"
+  ROBÔ 1 — conferência da ENTREGA (Rocha Mármores e Granitos, VIDRO ALVES, Segurar Monitoramento 24h)  ação "APROVAR"
       (16/11, dono) OC aprovada no MC e SEM lançamento volta para "Aguardando aprovação" e vira alerta;
       na OC: Aprovação  "Em aberto / aguardando aprovação"  →  "Aprovado"
              e depois Status da Compra  →  "Aguardando".
@@ -90,7 +90,9 @@ REVER_DIAS = {"sem_lanc": 7, "sem2": 30, "varios": 30}                # "paga" n
 #: item cujo nome COMEÇA com uma destas palavras (19/11, dono: "tem que começar com as palavras chave"; sem acento,
 #: maiúsculas) → categoria mostrada no mapa.
 SOL_PALAVRAS = (("BANCADA", "Bancada"), ("JANELA", "Janela"), ("RUFO", "Calhas e rufos"), ("CALHA", "Calhas e rufos"),
-                ("PORTAO", "Portão"))
+                ("PORTAO", "Portão"),
+                # 18/12 (dono): Segurar Monitoramento 24h — palavras-chave concertina e cerca elétrica
+                ("CONCERTINA", "Concertina / cerca elétrica"), ("CERCA ELETRICA", "Concertina / cerca elétrica"))
 SOL_MESES = int(os.environ.get("OCS_SOL_MESES") or 6)          # solicitações criadas nos últimos N meses
 TABELA_SOL = "oc_solicitacao"                                   # supabase/oc_solicitacao.sql (o dono roda uma vez)
 #: 19/11 (dono, 2ª conversa): solicitação sem OC fica "Em aprovação" ou "A atender" — só ENQUANTO estiver num desses
@@ -118,6 +120,8 @@ HOST_COMPRAS = "z8brf7qvn1.execute-api.us-east-1.amazonaws.com"      # GraphQL d
 FORNECEDORES = {
     "ROCHA MARMORES E GRANITOS": "APROVAR",
     "VIDRO ALVES": "APROVAR",
+    # 18/12 (dono): Segurar Monitoramento 24h (concertina / cerca elétrica) — mesmo processo da Rocha e da VIDRO ALVES
+    "SEGURAR MONITORAMENTO": "APROVAR",
     "SERRALHERIA DO FABIO": "PARCELA",
     # 19/11 (dono): Ideia Calhas e Rufos (CNPJ 36.135.809/0001-78) — mesma lógica da 2ª parcela da Serralheria.
     # No MC pode vir pelo nome fantasia ou pela razão social (IDEIAS E SOLUCOES COMERCIO E SERVICOS EM CALHA…)
@@ -920,7 +924,8 @@ def solicitacao_aberta(sol: dict) -> bool:
 
 
 def categoria_do_item(nome) -> str | None:
-    """Categoria do item se o NOME COMEÇA com a palavra-chave (BANCADA…, JANELA…, RUFO…/CALHA…, PORTAO…)."""
+    """Categoria do item se o NOME COMEÇA com a palavra-chave (BANCADA…, JANELA…, RUFO…/CALHA…, PORTAO…, CONCERTINA…,
+    CERCA ELETRICA…)."""
     n = N(nome).lstrip(" -.*0123456789")
     for chave, rot in SOL_PALAVRAS:
         if n.startswith(chave):

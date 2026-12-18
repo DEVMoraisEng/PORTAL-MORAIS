@@ -12,6 +12,9 @@ def test_fornecedores_da_lista_e_acao():
     assert ro.acao_do_fornecedor("Rocha Mármores e Granitos") == ("ROCHA MARMORES E GRANITOS", "APROVAR")
     assert ro.acao_do_fornecedor("ROCHA MARMORES E GRANITOS LTDA") == ("ROCHA MARMORES E GRANITOS", "APROVAR")
     assert ro.acao_do_fornecedor("VIDRO ALVES") == ("VIDRO ALVES", "APROVAR")
+    # 18/12 (dono): Segurar Monitoramento 24h = mesmo processo da Rocha / VIDRO ALVES
+    assert ro.acao_do_fornecedor("Segurar Monitoramento 24h") == ("SEGURAR MONITORAMENTO", "APROVAR")
+    assert ro.acao_do_fornecedor("SEGURAR MONITORAMENTO 24H LTDA") == ("SEGURAR MONITORAMENTO", "APROVAR")
     assert ro.acao_do_fornecedor("Serralheria do Fábio") == ("SERRALHERIA DO FABIO", "PARCELA")
     assert ro.acao_do_fornecedor("Casa do Construtor") is None
     assert ro.acao_do_fornecedor("") is None
@@ -295,6 +298,9 @@ def test_categoria_pelas_palavras_do_dono():
     assert ro.categoria_do_item("RUFO GALVANIZADO") == "Calhas e rufos"
     assert ro.categoria_do_item("Calha moldada") == "Calhas e rufos"
     assert ro.categoria_do_item("Portão basculante") == "Portão"
+    assert ro.categoria_do_item("Concertina dupla 30 cm") == "Concertina / cerca elétrica"
+    assert ro.categoria_do_item("CERCA ELÉTRICA 6 fios") == "Concertina / cerca elétrica"
+    assert ro.categoria_do_item("Instalação de cerca elétrica") is None
     assert ro.categoria_do_item("Cimento CP II") is None
     # 19/11 (dono): tem que COMEÇAR com a palavra-chave
     assert ro.categoria_do_item("Pingadeira para janela") is None
