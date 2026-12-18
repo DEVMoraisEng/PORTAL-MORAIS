@@ -226,6 +226,8 @@ tbody tr:hover td{background:#e9f6ef;cursor:pointer} tbody tr:hover td.stick{bac
 .nf-arq button{border:0;background:transparent;color:var(--text3);font-size:18px;line-height:1;min-width:32px;min-height:32px;cursor:pointer}
 .nf .ck-resp{align-items:flex-start;min-height:44px}
 html[data-tema="escuro"] .nf-card{background:rgba(255,255,255,.03)}
+html[data-tema="escuro"] .nf-card h4{color:#dbe7f3}
+html[data-tema="escuro"] .nf-card h4 .opc{color:#a9b8c8;border-color:rgba(255,255,255,.18)}
 .macoes{display:flex;justify-content:flex-end;gap:8px;padding:14px 22px;border-top:1px solid var(--border2);background:var(--bg2)}
 .merro{color:var(--verm);font-size:12.5px;min-height:18px;padding:0 22px}
 /* ===== 23/09/26 — busca nos selects, comentários, investidores ===== */
@@ -1258,15 +1260,16 @@ function pintarCampos(a){
   </div>`;
 }
 /* 18/12: no MURAL, quem vê o aviso (vazio = todos). Lido ao abrir; muda na hora e grava por trás. */
-const MURAL_VER={};
+const MURAL_VER={}, MURAL_RESP="responsaveis";
 function muralVerCampo(a,ed){
   const v=MURAL_VER[a.id];
   if(v===undefined){ lerMuralVer(a.id); return `<div class="full"><label>Quem vê no mural</label><div class="ro"><span class="load"></span></div></div>`; }
-  const nome=id=>((D.pessoas.find(p=>p.id===id)||{}).nome)||"(pessoa)";
+  const nome=id=>id===MURAL_RESP?"👷 Os responsáveis":(((D.pessoas.find(p=>p.id===id)||{}).nome)||"(pessoa)");
   const livres=D.pessoas.filter(p=>v.indexOf(p.id)<0);
+  const temResp=v.indexOf(MURAL_RESP)>=0;
   return `<div class="full"><label>Quem vê no mural</label><div class="pess">${v.length?v.map(id=>`<span class="pchip">${esc(nome(id))}${ed?`<button title="Tirar" onclick="mudarMuralVer('${a.id}','${id}',false)">×</button>`:""}</span>`).join(""):`<span class="pchip">👥 Todos</span>`}
-    ${ed?`<select onchange="mudarMuralVer('${a.id}',this.value,true);this.value=''" style="max-width:240px"><option value="">${v.length?"+ mais alguém…":"Só algumas pessoas…"}</option>${livres.map(p=>`<option value="${p.id}">${esc(p.nome)}</option>`).join("")}</select>`:""}</div>
-    <div class="ajuda">${v.length?"Só estas pessoas, quem criou e ADM veem o aviso. Tire todas para voltar a ser de todos.":"Todo mundo que entra no portal vê o aviso."}</div></div>`;
+    ${ed?`<select onchange="mudarMuralVer('${a.id}',this.value,true);this.value=''" style="max-width:240px"><option value="">${v.length?"+ mais alguém…":"Só algumas pessoas…"}</option>${temResp?"":`<option value="${MURAL_RESP}">👷 Os responsáveis da atividade</option>`}${livres.map(p=>`<option value="${p.id}">${esc(p.nome)}</option>`).join("")}</select>`:""}</div>
+    <div class="ajuda">${v.length?(temResp?"Os responsáveis (de agora, mesmo que mudem)":"Só estas pessoas")+(v.length>1&&temResp?", as outras marcadas":"")+", quem criou e ADM veem o aviso. Tire todas para voltar a ser de todos.":"Todo mundo que entra no portal vê o aviso."}</div></div>`;
 }
 async function lerMuralVer(id){
   MURAL_VER[id]=MURAL_VER[id]||null;
@@ -1694,8 +1697,10 @@ function novaAtividade(paraMim){
       <section class="nf-card nf-mural" id="n-mural" hidden><h4><b>📌</b>Quem vê no mural</h4>
         <div class="nf-radios">
           <label><input type="radio" name="n-ver" value="todos" checked> Todos</label>
+          <label><input type="radio" name="n-ver" value="resp"> Só os responsáveis</label>
           <label><input type="radio" name="n-ver" value="alguns"> Só algumas pessoas</label>
         </div>
+        <p class="ajuda" id="n-ver-resp" hidden>Só quem estiver em <b>Quem faz</b> vê o aviso (e você, que cria). Se mudar os responsáveis depois, o mural acompanha.</p>
         <div id="n-ver-box" hidden>${verHtml([])}
           <p class="ajuda">Você (quem cria) sempre vê. Os outros só veem se estiverem marcados.</p></div></section>
       <section class="nf-card"><h4><b>4</b>Descrição e checklist <span class="opc">opcional</span></h4>
@@ -1725,11 +1730,14 @@ function ligarMuralForm(){
   if(!tipo||!card) return;
   const ver=()=>{ card.hidden=N(tipo.value)!=="MURAL"; };
   tipo.addEventListener("change",ver); ver();
-  card.querySelectorAll('input[name="n-ver"]').forEach(r=>r.addEventListener("change",()=>{ box.hidden=!card.querySelector('input[name="n-ver"][value="alguns"]').checked; }));
+  const resp=document.getElementById("n-ver-resp");
+  card.querySelectorAll('input[name="n-ver"]').forEach(r=>r.addEventListener("change",()=>{ const v=(card.querySelector('input[name="n-ver"]:checked')||{}).value; box.hidden=v!=="alguns"; resp.hidden=v!=="resp"; }));
 }
 function lerVerMural(){
   const card=document.getElementById("n-mural");
-  if(!card||card.hidden||!card.querySelector('input[name="n-ver"][value="alguns"]').checked) return null;
+  const v=card&&!card.hidden&&(card.querySelector('input[name="n-ver"]:checked')||{}).value;
+  if(v==="resp") return [MURAL_RESP];
+  if(v!=="alguns") return null;
   return [...document.querySelectorAll(".n-ver:checked")].map(x=>x.value);
 }
 /* 29/09 — CHECKLIST COM OS RESPONSÁVEIS
