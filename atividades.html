@@ -203,6 +203,29 @@ tbody tr:hover td{background:#e9f6ef;cursor:pointer} tbody tr:hover td.stick{bac
 .chk input{width:18px;height:18px;accent-color:var(--verde)}
 .mf-cont-tit{font-family:'Barlow Condensed';font-weight:800;font-size:13px;letter-spacing:.6px;text-transform:uppercase;color:var(--text3);border-bottom:2px solid var(--verde);padding-bottom:4px;margin:18px 0 8px}
 .mf-cont{max-height:none}
+/* 18/12: Nova atividade em cartões */
+.nf{display:flex;flex-direction:column;gap:12px}
+.nf-card{border:1.5px solid var(--border);border-radius:12px;padding:14px 16px;background:var(--bg2);min-width:0}
+.nf-card h4{display:flex;align-items:center;gap:9px;margin:0 0 10px;font-family:'Barlow Condensed';font-weight:800;font-size:15px;letter-spacing:.4px;text-transform:uppercase;color:var(--azul-esc)}
+.nf-card h4 b{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:50%;background:var(--verde);color:#fff;font-size:13px}
+.nf-card h4 i{color:var(--verm);font-style:normal}
+.nf-card h4 .opc,.campo label .opc{font-family:Inter,sans-serif;font-size:10.5px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--text3);border:1px solid var(--border);border-radius:20px;padding:1px 8px}
+.nf-dica{margin:-4px 0 8px}
+.nf-mural{border-color:var(--verde)}
+.nf-radios{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.nf-radios label{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1.5px solid var(--border);border-radius:10px;font-size:13.5px;font-weight:700;cursor:pointer;background:var(--sup)}
+.nf-radios input{width:18px;height:18px;accent-color:var(--verde);margin:0}
+.nf-anexo{margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.nf-anexo .ajuda{margin:0}
+.nf-anexo-bt{display:inline-flex!important;align-items:center;min-height:40px;cursor:pointer}
+.nf-arqs{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px}
+.nf-arqs:empty{display:none}
+.nf-arq{display:inline-flex;align-items:center;gap:6px;max-width:100%;border:1px solid var(--border);border-radius:8px;padding:3px 4px 3px 6px;background:var(--sup);font-size:12px;min-width:0}
+.nf-arq img{width:30px;height:30px;object-fit:cover;border-radius:5px;flex:none}
+.nf-arq span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.nf-arq button{border:0;background:transparent;color:var(--text3);font-size:18px;line-height:1;min-width:32px;min-height:32px;cursor:pointer}
+.nf .ck-resp{align-items:flex-start;min-height:44px}
+html[data-tema="escuro"] .nf-card{background:rgba(255,255,255,.03)}
 .macoes{display:flex;justify-content:flex-end;gap:8px;padding:14px 22px;border-top:1px solid var(--border2);background:var(--bg2)}
 .merro{color:var(--verm);font-size:12.5px;min-height:18px;padding:0 22px}
 /* ===== 23/09/26 — busca nos selects, comentários, investidores ===== */
@@ -272,6 +295,12 @@ html[data-tema="escuro"] .atv.atr .nm{color:#f3a29a}
   .tabs-outer{justify-content:flex-start}
   .painel,.painel.p2{width:100vw}
   .fgrid{grid-template-columns:1fr}
+  .nf-card{padding:12px}
+  .pessoa-lista label{min-height:44px}
+  .nf-anexo-bt,.macoes .bt{min-height:44px}
+  textarea.campo-grande{font-size:16px}
+  #mf input:not([type=checkbox]):not([type=radio]):not([type=file]),#mf select,#mf textarea{font-size:16px;min-height:44px}
+  #mf .pfechar,#mf .cp-add button,#mf .ck-x,#mf .nf-arq button{min-height:44px;min-width:44px}
   .busca{min-width:0;width:100%}
   .ph .end{font-size:20px}
   .pl,.resumo,.cont{padding-left:12px;padding-right:12px}
@@ -528,7 +557,7 @@ main.wrap{padding-bottom:90px}
 <script src="rf-rotas.js?v=11"></script>
 <script src="conteudo-atv.js?v=4"></script>
 <script src="alertas-docs.js?v=1"></script>
-<script src="editor-blocos.js?v=16"></script>
+<script src="editor-blocos.js?v=17"></script>
 <script src="atv-alertas.js?v=9"></script>
 <script>
 /*POLL-INI*/
@@ -1223,9 +1252,35 @@ function pintarCampos(a){
     <div class="full"><label>Responsáveis</label><div class="pess">${(a.resp||[]).map(u=>`<span class="pchip">${esc(u.nome)}${ed?`<button title="Tirar" onclick="tirarResp('${a.id}','${u.id}')">×</button>`:""}</span>`).join("")||`<span class="ajuda">ninguém</span>`}
       ${ed?`<select onchange="porResp('${a.id}',this.value);this.value=''" style="max-width:220px"><option value="">+ adicionar…</option>${livres.map(p=>`<option value="${p.id}">${esc(p.nome)}</option>`).join("")}</select>`:""}</div></div>
     <div><label>Solicitante</label><div class="ro">${esc((a.solic||[]).map(u=>u.nome).join(", ")||"—")}</div></div>
+    ${ehMural(a)?muralVerCampo(a,ed):""}
     <div class="full" style="grid-column:span 2"><label>Obra</label><select ${dis} onchange="gravar('${a.id}','obra',this.value,this)"><option value="">— sem obra —</option>${
       OBRAS_L.map(o=>`<option value="${o.id}" ${o.id===SID(a.obraId)?"selected":""}>${esc(o.titulo)}</option>`).join("")}${a.obraId&&!OBRAS[SID(a.obraId)]?`<option selected value="${esc(a.obraId)}">(obra ligada)</option>`:""}</select></div>
   </div>`;
+}
+/* 18/12: no MURAL, quem vê o aviso (vazio = todos). Lido ao abrir; muda na hora e grava por trás. */
+const MURAL_VER={};
+function muralVerCampo(a,ed){
+  const v=MURAL_VER[a.id];
+  if(v===undefined){ lerMuralVer(a.id); return `<div class="full"><label>Quem vê no mural</label><div class="ro"><span class="load"></span></div></div>`; }
+  const nome=id=>((D.pessoas.find(p=>p.id===id)||{}).nome)||"(pessoa)";
+  const livres=D.pessoas.filter(p=>v.indexOf(p.id)<0);
+  return `<div class="full"><label>Quem vê no mural</label><div class="pess">${v.length?v.map(id=>`<span class="pchip">${esc(nome(id))}${ed?`<button title="Tirar" onclick="mudarMuralVer('${a.id}','${id}',false)">×</button>`:""}</span>`).join(""):`<span class="pchip">👥 Todos</span>`}
+    ${ed?`<select onchange="mudarMuralVer('${a.id}',this.value,true);this.value=''" style="max-width:240px"><option value="">${v.length?"+ mais alguém…":"Só algumas pessoas…"}</option>${livres.map(p=>`<option value="${p.id}">${esc(p.nome)}</option>`).join("")}</select>`:""}</div>
+    <div class="ajuda">${v.length?"Só estas pessoas, quem criou e ADM veem o aviso. Tire todas para voltar a ser de todos.":"Todo mundo que entra no portal vê o aviso."}</div></div>`;
+}
+async function lerMuralVer(id){
+  MURAL_VER[id]=MURAL_VER[id]||null;
+  let r=null; try{ r=await chamar({action:"atvMuralVisivel",pageId:id},20000,true); }catch(e){}
+  MURAL_VER[id]=r&&r.ok?(r.pessoas||[]):[];
+  const a=acha(id); if(a&&ABERTA===id) pintarCampos(a);
+}
+async function mudarMuralVer(id,pid,por){
+  if(!pid) return;
+  const antes=(MURAL_VER[id]||[]).slice(), novo=por?antes.concat([pid]):antes.filter(x=>x!==pid);
+  MURAL_VER[id]=novo; const a=acha(id); if(a) pintarCampos(a);
+  const r=await criarRF({action:"atvMuralVisivel",pageId:id,pessoas:novo});
+  if(!(r&&r.ok)){ MURAL_VER[id]=antes; if(a) pintarCampos(a); toast("Não mudou quem vê no mural: "+msgErro(r)); }
+  else toast(novo.length?"Mural: só as pessoas marcadas veem.":"Mural: todos veem.");
 }
 function porResp(id,pid){ const a=acha(id); if(!a||!pid) return; gravar(id,"resp",(a.resp||[]).map(u=>u.id).concat([pid])); }
 function tirarResp(id,pid){ const a=acha(id); if(!a) return; const l=(a.resp||[]).map(u=>u.id).filter(x=>x!==pid);
@@ -1616,26 +1671,66 @@ function novoTipo(sel){
 function novaAtividade(paraMim){
   if(RO){ toast("Modo teste: não grava."); return; }
   const hoje=hojeISO();
+  /* 18/12 (Morais: "fica muito bagunçado... vai separando as coisas em cards"): cada parte num cartão numerado, na ordem em
+     que se preenche. Descrição (o que vai DENTRO da atividade e no mural) e Comentário (recado na conversa) bem separados. */
   abrirForm(paraMim?"Atividade para mim":"Nova atividade", paraMim?"Você já vem como responsável — marque mais gente se quiser":"Você fica como solicitante",
-    `<div class="fgrid">
-      <div class="campo full"><label>Atividade <i>*</i></label><input type="text" id="n-tit" placeholder="O que precisa ser feito"></div>
-      <div class="campo"><label>Tipo</label>${tipoSelect("n-tipo",paraMim?PROPRIA:"")}</div>
-      <div class="campo"><label>Prioridade</label><select id="n-pri">${opts(D.opcoes.prioridade,"Média",true)}</select></div>
-      <div class="campo"><label>Início</label><input type="date" id="n-ini" value="${hoje}"></div>
-      <div class="campo"><label>Prazo final <i>*</i></label><input type="date" id="n-fim" value="${paraMim?hoje:""}"></div>
-      <div class="campo full"><label>Responsáveis <i>*</i></label>${respHtml(paraMim?[ME]:[])}
+    `<div class="nf">
+      <section class="nf-card"><h4><b>1</b>O que precisa ser feito</h4>
+        <div class="fgrid">
+          <div class="campo full"><label for="n-tit">Atividade <i>*</i></label><input type="text" id="n-tit" placeholder="Ex.: Conferir medição da TB 14 QD 45 LT 14"></div>
+          <div class="campo"><label for="n-tipo">Tipo</label>${tipoSelect("n-tipo",paraMim?PROPRIA:"",'onfocus="this.dataset.antes=this.value"')}</div>
+          <div class="campo"><label for="n-pri">Prioridade</label><select id="n-pri">${opts(D.opcoes.prioridade,"Média",true)}</select></div>
+          <div class="campo full"><label for="n-obra">Obra <span class="opc">opcional</span></label><select id="n-obra"><option value="">— sem obra —</option>${OBRAS_L.map(o=>`<option value="${o.id}">${esc(o.titulo)}</option>`).join("")}</select></div>
+        </div></section>
+      <section class="nf-card"><h4><b>2</b>Prazo</h4>
+        <div class="fgrid">
+          <div class="campo"><label for="n-ini">Início</label><input type="date" id="n-ini" value="${hoje}"></div>
+          <div class="campo"><label for="n-fim">Prazo final <i>*</i></label><input type="date" id="n-fim" value="${paraMim?hoje:""}"></div>
+        </div></section>
+      <section class="nf-card"><h4><b>3</b>Quem faz <i>*</i></h4>
+        ${respHtml(paraMim?[ME]:[])}
         <label class="ck-resp" title="Cada responsável marcado vira uma tarefa com o nome dele — marcar/desmarcar pessoa atualiza a lista">
-          <input type="checkbox" id="n-ckresp"> ☑ Criar checklist com os responsáveis <span class="ajuda">— uma tarefa para cada um, em Descrição e checklist</span></label></div>
-      <div class="campo full"><label>Obra</label><select id="n-obra"><option value="">— sem obra —</option>${OBRAS_L.map(o=>`<option value="${o.id}">${esc(o.titulo)}</option>`).join("")}</select></div>
-      <div class="campo full"><label>Descrição e checklist</label>${compositorHtml("n-cp")}
-        ${anexoCampo("n-arq-d","📎 Anexar na descrição")}</div>
-      <div class="campo full"><label>Comentário</label><textarea class="campo-grande" id="n-com" style="min-height:60px" placeholder="Primeiro comentário da atividade (opcional) — aparece em Comentários"></textarea>
-        ${anexoCampo("n-arq-c","📎 Anexar no comentário")}</div>
+          <input type="checkbox" id="n-ckresp"> <span>Criar uma tarefa para cada responsável <span class="ajuda">— entra no checklist do cartão 4, cada um dá baixa na sua</span></span></label></section>
+      <section class="nf-card nf-mural" id="n-mural" hidden><h4><b>📌</b>Quem vê no mural</h4>
+        <div class="nf-radios">
+          <label><input type="radio" name="n-ver" value="todos" checked> Todos</label>
+          <label><input type="radio" name="n-ver" value="alguns"> Só algumas pessoas</label>
+        </div>
+        <div id="n-ver-box" hidden>${verHtml([])}
+          <p class="ajuda">Você (quem cria) sempre vê. Os outros só veem se estiverem marcados.</p></div></section>
+      <section class="nf-card"><h4><b>4</b>Descrição e checklist <span class="opc">opcional</span></h4>
+        <p class="ajuda nf-dica">O que vai <b>dentro</b> da atividade — texto, tarefas para dar baixa e fotos. No mural, é isto que aparece.</p>
+        ${compositorHtml("n-cp")}
+        ${anexoCampo("n-arq-d","📷 Fotos e arquivos da descrição","As fotos aparecem como imagem na atividade e no mural.")}</section>
+      <section class="nf-card"><h4><b>5</b>Comentário <span class="opc">opcional</span></h4>
+        <p class="ajuda nf-dica">Um recado na conversa da atividade (fica em Comentários, com seu nome e a hora).</p>
+        <textarea class="campo-grande" id="n-com" style="min-height:70px" placeholder="Escreva um recado para os responsáveis…"></textarea>
+        ${anexoCampo("n-arq-c","📎 Anexar no comentário")}</section>
     </div>`,
     `<button class="bt ghost" onclick="fecharForm()">Cancelar</button><button class="bt" id="n-ok" onclick="criarAtividade()">Criar atividade</button>`);
   ligarCompositor("n-cp");
   ligarCkResp();
+  ligarMuralForm();
   setTimeout(()=>{ const x=document.getElementById("n-tit"); if(x) x.focus(); },50);
+}
+/* 18/12 (Morais: "no mural podia limitar para aparecer para apenas algumas pessoas"): só para o tipo MURAL */
+function verHtml(marcados){
+  const ids=marcados||[];
+  return `<input type="text" class="busca" style="min-width:0;width:100%;margin-bottom:6px" placeholder="Buscar pessoa…" oninput="filtrarLista('n-ver-lista',this.value)">
+    <div class="pessoa-lista" id="n-ver-lista">${D.pessoas.slice().sort((a,b)=>a.nome.localeCompare(b.nome)).map(p=>`<label data-n="${esc(N(p.nome))}"><input type="checkbox" value="${p.id}" class="n-ver" ${ids.indexOf(p.id)>=0?"checked":""}> ${esc(p.nome)}${p.id===ME?" <i>(você)</i>":""}</label>`).join("")||`<span class="ajuda">Lista de pessoas ainda carregando…</span>`}</div>`;
+}
+function filtrarLista(id,t){ const n=N(t); document.querySelectorAll("#"+id+" label").forEach(l=>l.classList.toggle("oculto",!!n&&l.dataset.n.indexOf(n)<0)); }
+function ligarMuralForm(){
+  const tipo=document.getElementById("n-tipo"), card=document.getElementById("n-mural"), box=document.getElementById("n-ver-box");
+  if(!tipo||!card) return;
+  const ver=()=>{ card.hidden=N(tipo.value)!=="MURAL"; };
+  tipo.addEventListener("change",ver); ver();
+  card.querySelectorAll('input[name="n-ver"]').forEach(r=>r.addEventListener("change",()=>{ box.hidden=!card.querySelector('input[name="n-ver"][value="alguns"]').checked; }));
+}
+function lerVerMural(){
+  const card=document.getElementById("n-mural");
+  if(!card||card.hidden||!card.querySelector('input[name="n-ver"][value="alguns"]').checked) return null;
+  return [...document.querySelectorAll(".n-ver:checked")].map(x=>x.value);
 }
 /* 29/09 — CHECKLIST COM OS RESPONSÁVEIS
    Ligado: cada responsável marcado vira uma Tarefa com o nome dele em
@@ -1694,10 +1789,21 @@ function ligarCompositor(id){
   box.addEventListener("click",e=>{ const x=e.target.closest(".ck-x"); if(!x) return; const l=x.closest(".cp-l"); if(box.children.length>1) l.remove(); else l.querySelector("input").value=""; });
 }
 function lerCompositor(id){ return [...document.querySelectorAll("#"+id+" .cp-l")].map(l=>({tipo:l.dataset.tipo,texto:l.querySelector("input").value.trim()})).filter(b=>b.texto); }
-function anexoCampo(id,rot){
-  return `<div style="margin-top:6px"><label class="bt ghost bt-mini" style="display:inline-flex;cursor:pointer">${rot}<input type="file" id="${id}" multiple hidden
-    accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.dwg,.zip,.txt" onchange="document.getElementById('${id}-l').textContent=[...this.files].map(f=>f.name).join(' · ')"></label>
-    <span class="ajuda" id="${id}-l"></span></div>`;
+function anexoCampo(id,rot,dica){
+  return `<div class="nf-anexo"><label class="bt ghost bt-mini nf-anexo-bt">${rot}<input type="file" id="${id}" multiple hidden
+    accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.dwg,.zip,.txt" onchange="mostrarArqs('${id}')"></label>
+    ${dica?`<span class="ajuda">${dica}</span>`:""}<div class="nf-arqs" id="${id}-l"></div></div>`;
+}
+/* os arquivos escolhidos aparecem como fichas (foto com miniatura); × tira um */
+function mostrarArqs(id){
+  const inp=document.getElementById(id), box=document.getElementById(id+"-l"); if(!inp||!box) return;
+  const fs=[...(inp.files||[])];
+  if(fs.length>5) toast("Até 5 arquivos por vez — os primeiros 5 vão.");
+  box.innerHTML=fs.slice(0,5).map((f,i)=>`<span class="nf-arq">${/^image\//.test(f.type)?`<img alt="" src="${URL.createObjectURL(f)}">`:"📎"}<span>${esc(f.name)}</span><button type="button" title="Tirar" onclick="tirarArq('${id}',${i})">×</button></span>`).join("");
+}
+function tirarArq(id,i){
+  const inp=document.getElementById(id); if(!inp) return;
+  const dt=new DataTransfer(); [...inp.files].forEach((f,k)=>{ if(k!==i) dt.items.add(f); }); inp.files=dt.files; mostrarArqs(id);
 }
 async function lerArquivos(id){
   const fs=[...((document.getElementById(id)||{}).files||[])];
@@ -1740,15 +1846,24 @@ async function criarEmSegundoPlano(payload,extra){
      O anexo da DESCRIÇÃO vai direto ao Notion e precisa do id de lá; com ele (ou com o comentário ainda no Apps
      Script), a criação inteira fica no Apps Script (o programa novo recusa com comExtras) */
   const temCom=!!(extra&&(extra.texto||(extra.arquivos&&extra.arquivos.length)));
-  const temDesc=!!(extra&&extra.anexosDescricao&&extra.anexosDescricao.length);
   let comNoNovo=false;
-  if(temCom&&!temDesc&&typeof acoesLigadas==="function"){ try{ comNoNovo=(await acoesLigadas()).indexOf("atvComentarioNovo")>=0; }catch(e){} }
-  if(temDesc||(temCom&&!comNoNovo)) payload.comExtras=true;
+  if(temCom&&typeof acoesLigadas==="function"){ try{ comNoNovo=(await acoesLigadas()).indexOf("atvComentarioNovo")>=0; }catch(e){} }
+  if(temCom&&!comNoNovo) payload.comExtras=true;
   const tmp=temporaria(payload);
   const r=await criarRF(Object.assign({},payload));
   D.atividades=D.atividades.filter(x=>x!==tmp);
   if(!(r&&r.ok)){ pintar(); falhou(`Não criou "${payload.titulo}": ${msgErro(r)}`,()=>criarEmSegundoPlano(payload,extra)); return null; }
   adotar(r.atividade);
+  /* 18/12: fotos/arquivos da descrição → fila de anexos do conteúdo (espera a atividade ficar pronta e tenta sozinha) */
+  if(extra&&r.atividade&&extra.arquivosDesc&&extra.arquivosDesc.length){
+    if(window.EditorBlocos&&EditorBlocos.anexarEmFila){ EditorBlocos.anexarEmFila(r.atividade.id,extra.arquivosDesc); toast("Atividade criada — as fotos da descrição estão subindo."); }
+    else falhou("A atividade foi criada, mas as fotos da descrição não subiram: recarregue a página e anexe de novo dentro dela.",()=>{});
+  }
+  /* mural só para algumas pessoas: o servidor já grava junto com a criação; se não confirmou, grava agora */
+  if(payload.muralVer&&r.atividade&&!r.muralVer){
+    const v=await criarRF({action:"atvMuralVisivel",pageId:r.atividade.id,pessoas:payload.muralVer});
+    if(!(v&&v.ok)) falhou(`A atividade foi criada, mas não consegui limitar quem vê no mural: ${msgErro(v)}`,()=>criarRF({action:"atvMuralVisivel",pageId:r.atividade.id,pessoas:payload.muralVer}));
+  }
   if(extra&&r.atividade&&extra.anexosDescricao&&extra.anexosDescricao.length){
     const d=await criarRF({action:"blocoAnexar",pageId:r.atividade.id,arquivos:extra.anexosDescricao});
     if(!(d&&d.ok)) falhou(`A atividade foi criada, mas o anexo da descrição não subiu: ${msgErro(d)}`,()=>criarRF({action:"blocoAnexar",pageId:r.atividade.id,arquivos:extra.anexosDescricao}));
@@ -1780,14 +1895,21 @@ async function criarAtividade(){
   if(!titulo){ err.textContent="Escreva o que precisa ser feito."; return; }
   if(!fim){ err.textContent="Informe o prazo final."; return; }
   if(!resp.length){ err.textContent="Escolha pelo menos um responsável."; return; }
-  let anexDesc=[], anexCom=[];
-  try{ anexDesc=await lerArquivos("n-arq-d"); anexCom=await lerArquivos("n-arq-c"); }catch(e){ err.textContent=e.message||"Não consegui ler o arquivo."; return; }
+  const ver=lerVerMural();
+  if(ver&&!ver.length){ err.textContent="Marque quem vê o aviso no mural (ou escolha “Todos”)."; document.getElementById("n-mural").scrollIntoView({block:"center"}); return; }
+  /* 18/12: as fotos da descrição sobem pelo mesmo caminho do conteúdo da atividade (Storage + cópia), não mais em base64
+     pelo Apps Script — era ali que a foto se perdia. Ficam guardadas no navegador até a atividade ficar pronta. */
+  const fsDesc=[...((g("n-arq-d")||{}).files||[])].slice(0,5);
+  if(fsDesc.some(f=>f.size>20*1024*1024)){ err.textContent="Tem arquivo acima de 20 MB na descrição — mande um menor."; return; }
+  let anexCom=[];
+  try{ anexCom=await lerArquivos("n-arq-c"); }catch(e){ err.textContent=e.message||"Não consegui ler o arquivo."; return; }
   const tipo=g("n-tipo").value==="__novo__"?"":g("n-tipo").value;
   const payload={action:"atvCriar",titulo,tipo,prioridade:g("n-pri").value,ini:g("n-ini").value,fim,
     resp,obraId:g("n-obra").value||"",blocos:lerCompositor("n-cp")};
+  if(ver) payload.muralVer=ver;
   const com=g("n-com").value.trim();
   fecharForm();
-  criarEmSegundoPlano(payload,{texto:com,arquivos:anexCom,anexosDescricao:anexDesc});
+  criarEmSegundoPlano(payload,{texto:com,arquivos:anexCom,arquivosDesc:fsDesc});
 }
 /* ---- checklists prontos ---- */
 function formModelo(id){

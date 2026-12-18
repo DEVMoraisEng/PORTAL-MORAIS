@@ -48,6 +48,11 @@ from fetch_vendas import ler_banco, api
 ID_OBRAS = "306c5ab532d3812fa14fe9a281510128"          # (EMP) Projeto 2.0
 ID_DOCS = (os.environ.get("DOCUMENTOS_DB_ID") or "32fc5ab532d380a0900dd7f4bfc619bd").strip()
 ID_VENDAS = (os.environ.get("VENDAS_DB_ID") or "33cc5ab532d38047ae3aee8b87ac1f4d").strip()
+# 18/12/26 (Morais): proprietário criado pelo portal no MC sem CPF e corrigido depois LÁ — o CPF não voltava para a obra.
+# A cópia diária do MC (robo_mc_bases.py, "MC - OBRAS ATIVAS") tem o CPF/CNPJ de cada proprietário; obra com o
+# CPF/CNPJ VAZIO ganha o de lá (só se o mesmo proprietário tiver um documento só no MC). Nunca troca um já preenchido.
+ID_MC_OBRAS = (os.environ.get("MC_OBRAS_DB_ID") or "3fac5ab532d38135863fdd75137987c8").strip()
+ID_CADASTRO = "3e2c5ab532d38055a241db35f74e7bbc"       # cadastro de proprietários (robo_mc_clientes.py)
 APLICAR = os.environ.get("APLICAR", "").strip() == "1"
 FORCAR = os.environ.get("FORCAR", "").strip() == "1"
 LIMITE_SEGURO = 120
@@ -389,6 +394,91 @@ def disparar_robo_mc(motivo):
 
 
 # ---------------------------------------------------------------- principal
+def so_digitos(s):
+    return "".join(c for c in str(s or "") if c.isdigit())
+
+
+def docs_do_mc(linhas):
+    """{NOME DO PROPRIETÁRIO: documento} das obras do MC — só quem tem UM documento (11 ou 14 dígitos) em todas as linhas."""
+    achados = {}
+    for pg in linhas:
+        pr = pg.get("properties") or {}
+        nome, doc = bruto(pr.get(achar(pr, ["PROPRIETÁRIO"]) or "")), bruto(pr.get(achar(pr, ["CPF/CNPJ"]) or ""))
+        if not nome or len(so_digitos(doc)) not in (11, 14):
+            continue
+        achados.setdefault(N(nome), set()).add(so_digitos(doc))
+    return {n: formatar_doc(list(d)[0]) for n, d in achados.items() if len(d) == 1}
+
+
+def formatar_doc(d):
+    """Sempre no formato da casa: 000.000.000-00 / 00.000.000/0000-00."""
+    if len(d) == 11:
+        return f"{d[:3]}.{d[3:6]}.{d[6:9]}-{d[9:]}"
+    return f"{d[:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:]}"
+
+
+def cpf_do_mc(obras, esq_obra):
+    """Obra com Proprietário e CPF/CNPJ vazio -> o documento do MC. Devolve quantas obras preencheu (e o cadastro junto)."""
+    col_cpf, col_prop = achar(esq_obra, ["CPF/CNPJ"]), achar(esq_obra, ["Proprietário", "PROPRIETÁRIO"])
+    if not col_cpf or not col_prop or esq_obra[col_cpf].get("type") not in ("select", "rich_text"):
+        print("CPF pelo MC: obra sem as colunas CPF/CNPJ e Proprietário — pulei", flush=True)
+        return 0
+    faltam = [(oid, pg) for oid, pg in obras.items() if not pg.get("archived")
+              and bruto((pg.get("properties") or {}).get(col_prop)) and vazio(bruto((pg.get("properties") or {}).get(col_cpf)))]
+    if not faltam:
+        print("CPF pelo MC: nenhuma obra com proprietário e CPF/CNPJ vazio", flush=True)
+        return 0
+    try:
+        mc = docs_do_mc(ler_banco(ID_MC_OBRAS, "MC - OBRAS ATIVAS"))
+    except (Exception, SystemExit) as e:
+        print(f"CPF pelo MC: não li a cópia do MC ({str(e)[:120]}) — pulei", flush=True)
+        return 0
+    feitos, cad_feitos, sem = 0, 0, 0
+    cad = None
+    for oid, pg in faltam:
+        pr = pg.get("properties") or {}
+        nome = bruto(pr.get(col_prop))
+        doc = mc.get(N(nome))
+        if not doc:
+            sem += 1
+            continue
+        tipo = esq_obra[col_cpf]["type"]
+        valor = {"select": {"name": doc.replace(",", " ")}} if tipo == "select" else {"rich_text": [{"text": {"content": doc}}]}
+        print(f"  CPF/CNPJ pelo MC: {titulo(pr)} (documento preenchido)", flush=True)
+        if APLICAR:
+            try:
+                api("PATCH", f"/pages/{pg['id']}", {"properties": {col_cpf: valor}})
+            except (Exception, SystemExit) as e:
+                print(f"  ! não gravou o CPF/CNPJ de {titulo(pr)}: {str(e)[:120]}", flush=True)
+                continue
+        pr[col_cpf] = {"type": tipo, **valor}           # a mesma rodada já leva para DOCUMENTOS
+        feitos += 1
+        # o cadastro do proprietário (mesmo nome) também, se estiver vazio
+        if cad is None:
+            try:
+                cad = ler_banco(ID_CADASTRO, "CADASTRO")
+            except (Exception, SystemExit):
+                cad = []
+        for c in cad:
+            cp = c.get("properties") or {}
+            k_nome = next((k for k, v in cp.items() if v.get("type") == "title"), None)
+            k_doc = achar(cp, ["CPF/CNPJ"])
+            if not k_nome or not k_doc or N(bruto(cp.get(k_nome))) != N(nome) or not vazio(bruto(cp.get(k_doc))):
+                continue
+            if cp[k_doc].get("type") != "rich_text":
+                continue
+            if APLICAR:
+                try:
+                    api("PATCH", f"/pages/{c['id']}", {"properties": {k_doc: {"rich_text": [{"text": {"content": doc}}]}}})
+                except (Exception, SystemExit):
+                    continue
+            cp[k_doc] = {"type": "rich_text", "rich_text": [{"plain_text": doc}]}
+            cad_feitos += 1
+    print(f"CPF pelo MC: {feitos} obra(s) e {cad_feitos} cadastro(s) {'preenchidos' if APLICAR else 'seriam preenchidos'}; "
+          f"{sem} sem documento único no MC", flush=True)
+    return feitos
+
+
 def main():
     esq_obra = api("GET", f"/databases/{ID_OBRAS}").get("properties") or {}
     esq_docs = api("GET", f"/databases/{ID_DOCS}").get("properties") or {}
@@ -412,6 +502,7 @@ def main():
 
     obras = {pg["id"].replace("-", ""): pg for pg in ler_banco(ID_OBRAS, "OBRAS")}
     esq_obra, criou_coluna = garantir_coluna_alerta(esq_obra)
+    cpf_do_mc(obras, esq_obra)
     if criou_coluna:
         retro_28_10(obras, esq_obra)
     pendentes = []        # (base, pagina, patch, trocas, obra_id, casa)
