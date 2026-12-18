@@ -32,6 +32,7 @@ const nomeDe = c => c.obra_opcao || c.titular_nome || "(sem nome)";
 const msgDe = r => (ERROS[r && r.erro] || ("Não deu certo (" + ((r && r.erro) || "erro") + ")")) + (r && r.mensagem ? ": " + r.mensagem : "") + (r && r.status ? " [" + r.status + "]" : "");
 // "SENHA_ERRADA · mac verify failure" (como o servidor grava o último teste) -> frase da tela + o detalhe técnico
 const msgGravada = t => { const p = String(t || "falhou").split(" · "); return ERROS[p[0]] ? ERROS[p[0]] + (p.length > 1 ? " (" + p.slice(1).join(" · ") + ")" : "") : String(t || "falhou"); };
+const VALIDADES = [[1,"1 hora"],[2,"2 horas"],[6,"6 horas"],[12,"12 horas"],[24,"24 horas"],[48,"2 dias"],[72,"3 dias"],[120,"5 dias"],[168,"7 dias"]];
 const acao = (nome, corpo) => F.api("/api/acao/" + nome, Object.assign({ action:nome }, corpo || {}));
 
 function selo(c){
@@ -94,8 +95,9 @@ function abrir(c){
         <label class="f">Senha do certificado<input type="password" id="sSenha" autocomplete="new-password"></label>
       </div>
       ${s.tem_certificado ? `<p class="dica">Certificado já guardado${s.por ? " por <b>" + e(s.por) + "</b>" : ""}${s.em ? " em " + e(F.quando(s.em)) : ""}. Anexe outro só para trocar (ex.: quando vencer).</p>` : ""}
+      <label class="f">Validade padrão do QR (dá para trocar na hora de gerar)<select id="sValid">${VALIDADES.map(v => `<option value="${v[0]}"${v[0] === (Number(s.validade_h) || 24) ? " selected" : ""}>${v[1]}</option>`).join("")}</select></label>
       <div class="f">Empreendimentos que recebem Pix por esta conta<div class="acessos" style="margin-top:4px">${ST.emps.map(x => `<label class="ac${emps.includes(x.id) ? " on" : ""}"><input type="checkbox" value="${e(x.id)}"${emps.includes(x.id) ? " checked" : ""}> ${e(x.nome)}</label>`).join("") || '<span class="resumo">Nenhum empreendimento.</span>'}</div></div>
-      ${s.teste_ok ? `<div class="f" id="sPixT"><h3 class="sub-tit" style="margin:0 0 4px">Pix de teste de R$ 1,00</h3><span class="dica" style="display:block;margin-bottom:6px">Para conferir a conta de ponta a ponta: outra pessoa paga pelo app do banco e o "Recebido" aparece aqui. Não usa proposta. Nome e CPF são opcionais (Pix nominal: o QR mostra o devedor; o CPF vai só ao Sicoob, não fica guardado).</span><div class="grade"><label class="f">Nome do devedor<input id="sPixTNome" autocomplete="off"></label><label class="f">CPF do devedor<input id="sPixTCpf" inputmode="numeric" autocomplete="off"></label></div><button type="button" class="btn" id="sPixTBt">Gerar Pix de teste de R$ 1,00</button><div id="sPixTRes"></div></div>` : ""}
+      ${s.teste_ok ? `<div class="f" id="sPixT"><h3 class="sub-tit" style="margin:0 0 4px">Pix de teste de R$ 1,00</h3><span class="dica" style="display:block;margin-bottom:6px">Para conferir a conta de ponta a ponta: outra pessoa paga pelo app do banco e o "Recebido" aparece aqui. Não usa proposta. Nome e CPF são opcionais (Pix nominal: o QR mostra o devedor; o CPF vai só ao Sicoob, não fica guardado).</span><div class="grade"><label class="f">Nome do devedor<input id="sPixTNome" autocomplete="off"></label><label class="f">CPF do devedor<input id="sPixTCpf" inputmode="numeric" autocomplete="off"></label><label class="f">Vale por<select id="sPixTVal">${VALIDADES.map(v => `<option value="${v[0]}">${v[1]}</option>`).join("")}</select></label></div><button type="button" class="btn" id="sPixTBt">Gerar Pix de teste de R$ 1,00</button><div id="sPixTRes"></div></div>` : ""}
       <div id="sTeste">${s.testado_em ? `<div class="aviso ${s.teste_ok ? "" : "erro"}" style="${s.teste_ok ? "background:var(--ok-bg);color:var(--ok)" : ""}">Último teste ${e(F.quando(s.testado_em))}: ${e(s.teste_ok ? "conexão e aviso de pagamento ok" : msgGravada(s.teste_msg))}</div>` : ""}</div>
     </div>
     <div class="rod">${s.tem_certificado ? '<button type="button" class="btn" id="sTestar">Testar de novo</button>' : ""}<button type="button" class="btn" id="cancelar">Cancelar</button><button type="button" class="btn pri" id="salvar">Salvar e testar</button></div>
@@ -111,19 +113,19 @@ function abrir(c){
   const btP = fundo.querySelector("#sPixTBt");
   if(btP) btP.onclick = async () => {
     btP.disabled = true; btP.textContent = "Gerando…";
-    const r = await acao("pixContaPixTeste", { id:c.id, valor:1, devedorNome: fundo.querySelector("#sPixTNome").value.trim(), devedorCpf: fundo.querySelector("#sPixTCpf").value.trim() });
+    const r = await acao("pixContaPixTeste", { id:c.id, valor:1, devedorNome: fundo.querySelector("#sPixTNome").value.trim(), devedorCpf: fundo.querySelector("#sPixTCpf").value.trim(), expiraHoras: Number(fundo.querySelector("#sPixTVal").value) });
     btP.disabled = false; btP.textContent = "Gerar outro Pix de teste";
     const d = fundo.querySelector("#sPixTRes");
     if(!r.ok){ d.innerHTML = `<div class="aviso erro">${e(msgDe(r))}</div>`; return; }
     let svg = ""; try { if(typeof qrcode === "function"){ const q = qrcode(0, "M"); q.addData(r.copiaCola); q.make(); svg = q.createSvgTag({ cellSize:6, margin:3, scalable:true }); } } catch(_){}
     d.innerHTML = `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-top:8px">
       ${svg ? `<div style="width:180px;max-width:100%;background:#fff;border-radius:8px;padding:4px">${svg.replace("<svg", '<svg style="width:100%;height:auto;display:block"')}</div>` : ""}
-      <div style="flex:1;min-width:0">${r.devedor ? `<div class="dica" style="margin-bottom:4px">Devedor: <b>${e(r.devedor)}</b></div>` : ""}<label class="f">Pix copia e cola (R$ 1,00, vale 1 h)<input readonly value="${e(r.copiaCola)}" id="sPixTCod"></label>
+      <div style="flex:1;min-width:0">${r.devedor ? `<div class="dica" style="margin-bottom:4px">Devedor: <b>${e(r.devedor)}</b></div>` : ""}<div class="dica" style="margin-bottom:4px;word-break:break-all">Identificador no extrato: <b>${e(r.txid)}</b></div><label class="f">Pix copia e cola (R$ 1,00, vale ${e((VALIDADES.find(v => v[0] === Math.round((r.expiraSeg||3600)/3600)) || [0,"1 hora"])[1])})<input readonly value="${e(r.copiaCola)}" id="sPixTCod"></label>
       <div id="sPixTSit" class="aviso" style="margin-top:6px">Aguardando o pagamento…</div>
       <button type="button" class="btn" id="sPixTConf" style="margin-top:6px">Conferir agora</button></div></div>`;
     const sit = d.querySelector("#sPixTSit"), cod = d.querySelector("#sPixTCod");
     cod.onclick = () => { cod.select(); try { navigator.clipboard.writeText(r.copiaCola); F.toast("Código copiado."); } catch(_){} };
-    const fim = Date.now() + 3600e3;
+    const fim = Date.now() + Math.min(r.expiraSeg || 3600, 7200) * 1000;
     const conferir = async () => {
       if(!document.body.contains(fundo)) return true;
       const x = await acao("pixDinConferir", { txid:r.txid });
@@ -147,7 +149,7 @@ function abrir(c){
   bt.onclick = async () => {
     const ativo = fundo.querySelector("#sAtivo").checked, arq = fundo.querySelector("#sPfx").files[0], senha = fundo.querySelector("#sSenha").value;
     const corpo = { id:c.id, ativo, chave: fundo.querySelector("#sChave").value.trim(), clientId: fundo.querySelector("#sCli").value.trim(),
-      empreendimentos: [...fundo.querySelectorAll(".ac input:checked")].map(i => i.value) };
+      empreendimentos: [...fundo.querySelectorAll(".ac input:checked")].map(i => i.value), validadeH: Number(fundo.querySelector("#sValid").value) };
     if(ativo && !corpo.clientId){ F.toast(ERROS.FALTA_CLIENT_ID, true); return; }
     if(ativo && !corpo.chave){ F.toast(ERROS.FALTA_CHAVE, true); return; }
     if(ativo && !arq && !s.tem_certificado){ F.toast(ERROS.FALTA_CERTIFICADO, true); return; }

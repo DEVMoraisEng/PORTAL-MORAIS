@@ -37,6 +37,9 @@
   }
   function aberta(c) { return c.status === "ATIVA" && !(c.expira_em && new Date(c.expira_em).getTime() < Date.now()); }
 
+  // validade do QR: o padrão vem da conta (Ajustes › Contas); dá para trocar na hora
+  var VALIDADES = [[1, "1 hora"], [2, "2 horas"], [6, "6 horas"], [12, "12 horas"], [24, "24 horas"], [48, "2 dias"], [72, "3 dias"], [120, "5 dias"], [168, "7 dias"]];
+  function opcoesValidade(pad) { return VALIDADES.map(function (v) { return '<option value="' + v[0] + '"' + (v[0] === Number(pad) ? " selected" : "") + ">" + v[1] + "</option>"; }).join(""); }
   function botoesProposta(p) {
     if (!p || !p.id) return "";
     setTimeout(function () { carregar(p.id); }, 0);
@@ -58,17 +61,18 @@
       '<div class="pxd-bts"><button type="button" class="bt' + (st.tipo === "RESERVA" ? " on" : "") + '" data-pxd="RESERVA">Gerar Pix para Reserva</button>' +
       '<button type="button" class="bt' + (st.tipo === "SINAL" ? " on" : "") + '" data-pxd="SINAL">Gerar Pix para Sinal</button></div>' +
       (st.tipo ? '<div class="pxd-form"><label>Valor ' + (st.tipo === "SINAL" ? "do sinal" : "da reserva") + ' (R$)<input id="pxd-valor" inputmode="decimal" placeholder="0,00" value="' + e(st.valor || "") + '"></label>' +
-        '<label>Vale por<select id="pxd-prazo"><option value="24">24 horas</option><option value="1">1 hora</option><option value="72">3 dias</option><option value="120">5 dias</option></select></label>' +
+        '<label>Vale por<select id="pxd-prazo">' + opcoesValidade(r.validadeH || 24) + '</select></label>' +
         '<button type="button" class="bt az" data-pxd-gerar="1">Gerar QR Code</button></div>' : "") +
       '<div id="pxd-aviso" class="sim-aviso" style="margin-top:8px"></div>' +
       '<div id="pxd-qr"></div>' +
       (lista.length ? '<div class="pxd-lista">' + lista.map(function (x) {
         return '<div class="pxd-it"><div><b>' + (x.tipo === "SINAL" ? "Sinal" : "Reserva") + " · R$ " + e(brl(x.valor)) + "</b><br><small>gerado " + e(quando(x.criado_em)) + " por " + e(x.criado_por) +
-          (x.status === "CONCLUIDA" && x.pago_em ? " · pago " + e(quando(x.pago_em)) + (x.pagador_nome ? " por " + e(x.pagador_nome) : "") : "") + "</small></div>" +
+          (x.status === "CONCLUIDA" && x.pago_em ? " · pago " + e(quando(x.pago_em)) + (x.pagador_nome ? " por " + e(x.pagador_nome) : "") : "") +
+          '<br><small style="word-break:break-all">Identificador no extrato: ' + e(x.txid) + "</small></small></div>" +
           '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' + situacao(x) +
           (aberta(x) ? '<button type="button" class="bt ghost" data-pxd-ver="' + e(x.txid) + '">Ver QR</button><button type="button" class="bt ghost" data-pxd-conf="' + e(x.txid) + '">Conferir agora</button>' : "") + "</div></div>";
       }).join("") + "</div>" : "") +
-      '<div class="pxd-nota">O QR é do Sicoob, com o valor e a unidade. Quando o cliente paga, aparece "Recebido" aqui sozinho (em segundos pelo aviso do banco, ou em até 5 min pela conferência do servidor).</div>';
+      '<div class="pxd-nota">O QR é do Sicoob, com o valor e a unidade. O comprovante e o extrato do Sicoob mostram o "Identificador" (empreendimento, Reserva/Sinal, unidade e comprador), que é o mesmo daqui. Quando o cliente paga, aparece "Recebido" aqui sozinho (em segundos pelo aviso do banco, ou em até 5 min pela conferência do servidor).</div>';
     var prazo = document.getElementById("pxd-prazo"); if (prazo && st.prazo) prazo.value = st.prazo;
     c.onclick = function (ev) { clique(pid, ev, lista); };
     if (st.gerado) mostrarQr(pid, st.gerado);
