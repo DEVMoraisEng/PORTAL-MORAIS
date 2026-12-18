@@ -750,9 +750,17 @@ window.mandarAoFechar = function(acao, corpo, token){
   async function anexar(st,inp){
     const fs=[...(inp.files||[])].slice(0,5); inp.value=""; if(!fs.length) return;
     if(fs.some(f=>f.size>20*1024*1024)){ aviso("Arquivo acima de 20 MB — mande um menor."); return; }
-    const pg=st.pageId, tmp={id:"tmp"+Date.now()+Math.random().toString(36).slice(2,5),tipo:"_enviando",nomes:fs.map(f=>f.name),t:Date.now(),
+    anexarEmFila(st.pageId,fs);
+    pintar(st);
+  }
+  /* 18/12 (Morais: "fotos anexadas tão falhando"): o mesmo envio, sem a tela aberta — usado pela criação da atividade
+     (anexo da descrição), que só tem o id provisório. Enquanto a atividade não fica pronta no servidor
+     (PAGINA_AINDA_NAO_COPIADA), o arquivo espera guardado neste navegador e tenta de novo a cada 15 s. */
+  async function anexarEmFila(pg,fs){
+    fs=[...(fs||[])].slice(0,5); if(!pg||!fs.length) return;
+    const tmp={id:"tmp"+Date.now()+Math.random().toString(36).slice(2,5),tipo:"_enviando",nomes:fs.map(f=>f.name),t:Date.now(),
       texto:"📎 enviando "+fs.map(f=>f.name).join(", ")+"…",opId:Date.now()+"_"+Math.random().toString(36).slice(2)};
-    (ENVIANDO[pg]=ENVIANDO[pg]||[]).push(tmp); envGravar(); pintar(st);
+    (ENVIANDO[pg]=ENVIANDO[pg]||[]).push(tmp); envGravar(); repintarPagina(pg);
     try{ await idb("put",tmp.id,fs); }catch(err){}
     enviarAnexo(pg,tmp,fs);
   }
@@ -804,6 +812,10 @@ window.mandarAoFechar = function(acao, corpo, token){
     } else if(tmp.prontos){
       tmp.texto="📎 "+tmp.nomes.join(", ")+" — já subiu, termina sozinho ("+((r&&r.erro)||"sem resposta")+")"; envGravar(); repintarPagina(pg);
       setTimeout(()=>enviarAnexo(pg,tmp),20000);
+    } else if(r&&/PAGINA_AINDA_NAO_COPIADA/.test(String(r.erro||""))&&(tmp.esperas=(tmp.esperas||0)+1)<=80){
+      // atividade recém-criada: ainda indo para o servidor. O arquivo fica guardado e tenta de novo (até ~20 min)
+      tmp.texto="📎 "+tmp.nomes.join(", ")+" — esperando a atividade ficar pronta para anexar…"; envGravar(); repintarPagina(pg);
+      setTimeout(()=>enviarAnexo(pg,tmp),15000);
     } else {
       ENVIANDO[pg]=(ENVIANDO[pg]||[]).filter(b=>b!==tmp); if(!ENVIANDO[pg].length) delete ENVIANDO[pg]; envGravar();
       idb("delete",tmp.id).catch(()=>{}); repintarPagina(pg); aviso("Não anexou: "+((r&&r.erro)||"sem resposta do servidor"));
@@ -837,6 +849,6 @@ window.mandarAoFechar = function(acao, corpo, token){
       carregar(st,d.acao!=="atvMuralCheck",d.acao==="atvMuralCheck");
     });
   });
-  window.EditorBlocos={montar, recarregar:(el)=>el&&el._eb&&carregar(el._eb,true), guardar, guardado, imgFalhou,
+  window.EditorBlocos={montar, anexarEmFila, recarregar:(el)=>el&&el._eb&&carregar(el._eb,true), guardar, guardado, imgFalhou,
     atualizar:(el)=>el&&el._eb&&!el._eb.pilha.length&&carregar(el._eb,false,true,true)};
 })();
