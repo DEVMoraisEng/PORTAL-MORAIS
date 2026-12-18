@@ -17,6 +17,7 @@
     ".pxd-it small{color:var(--text3);font-size:12px}.pxd-st{font-size:11px;font-weight:800;border-radius:20px;padding:3px 9px;white-space:nowrap}" +
     ".pxd-st.ok{background:#D5F5E3;color:#1E8449}.pxd-st.ab{background:#FEF5E7;color:#B7791F}.pxd-st.fim{background:var(--bg3);color:var(--text3)}" +
     ".pxd-it .bt{font-size:12px;padding:6px 10px}.pxd-nota{font-size:12px;color:var(--text3);margin-top:8px}" +
+    "#pxd-aviso:empty{display:none}.pxd .sim-aviso{font-size:13px;padding:8px 10px;border-radius:8px}.pxd .sim-aviso.ok{background:#E8F6EE;color:#1a6b40}.pxd .sim-aviso.err{background:#FBE1E1;color:#a12a2a}" +
     "@media (max-width:600px){.pxd .bt{min-height:44px}.pxd-form input,.pxd-form select{font-size:16px;min-height:44px;width:100%}.pxd-form label{flex:1 1 100%}.pxd-qr .img{width:220px;margin:0 auto}}";
   var estado = {};   // por proposta: {tipo, gerado, timer}
   function estilo() { if (document.getElementById("pxd-css")) return; var s = document.createElement("style"); s.id = "pxd-css"; s.textContent = ESTILO; document.head.appendChild(s); }
@@ -40,8 +41,9 @@
   // validade do QR: o padrão vem da conta (Ajustes › Contas); dá para trocar na hora
   var VALIDADES = [[1, "1 hora"], [2, "2 horas"], [6, "6 horas"], [12, "12 horas"], [24, "24 horas"], [48, "2 dias"], [72, "3 dias"], [120, "5 dias"], [168, "7 dias"]];
   function opcoesValidade(pad) { return VALIDADES.map(function (v) { return '<option value="' + v[0] + '"' + (v[0] === Number(pad) ? " selected" : "") + ">" + v[1] + "</option>"; }).join(""); }
-  function botoesProposta(p) {
+  function botoesProposta(p, o) {
     if (!p || !p.id) return "";
+    if (o && o.sempre) (estado[p.id] || (estado[p.id] = {})).sempre = true;   // cartão da venda: lista mesmo depois da reserva
     setTimeout(function () { carregar(p.id); }, 0);
     return '<div class="pxd" id="prop-pixdin" data-pid="' + e(p.id) + '" hidden></div>';
   }
@@ -53,15 +55,17 @@
     var r = null;
     try { r = await chamar({ action: "pixDinLista", pageId: pid }, 20000); } catch (x) { r = null; }
     c = caixa(pid); if (!c) return;
-    if (!r || !r.ok || !r.configurado || !r.reservada) { c.hidden = true; c.innerHTML = ""; return; }
     var st = estado[pid] || (estado[pid] = {});
+    var podeGerar = !!(r && r.ok && r.configurado && r.reservada);
+    if (r && r.ok) { st.lista = r.cobrancas || []; if (typeof raiz.__pxdAoCarregar === "function") try { raiz.__pxdAoCarregar(pid, st.lista); } catch (x) {} }
+    if (!podeGerar && !(st.sempre && r && r.ok && (r.cobrancas || []).length)) { c.hidden = true; c.innerHTML = ""; return; }
     st.info = { unidade: r.unidade || "", comprador: r.comprador || "", conta: r.conta || "" };
     var lista = r.cobrancas || [];
     c.hidden = false;
     c.innerHTML = "<h4>Pix pelo Sicoob" + (r.ambiente === "sandbox" ? " (TESTE — sandbox)" : "") + "</h4>" +
-      '<div class="pxd-bts"><button type="button" class="bt' + (st.tipo === "RESERVA" ? " on" : "") + '" data-pxd="RESERVA">Gerar Pix para Reserva</button>' +
-      '<button type="button" class="bt' + (st.tipo === "SINAL" ? " on" : "") + '" data-pxd="SINAL">Gerar Pix para Sinal</button></div>' +
-      (st.tipo ? '<div class="pxd-form"><label>Valor ' + (st.tipo === "SINAL" ? "do sinal" : "da reserva") + ' (R$)<input id="pxd-valor" inputmode="decimal" placeholder="0,00" value="' + e(st.valor || "") + '"></label>' +
+      (podeGerar ? '<div class="pxd-bts"><button type="button" class="bt' + (st.tipo === "RESERVA" ? " on" : "") + '" data-pxd="RESERVA">Gerar Pix para Reserva</button>' +
+      '<button type="button" class="bt' + (st.tipo === "SINAL" ? " on" : "") + '" data-pxd="SINAL">Gerar Pix para Sinal</button></div>' : "") +
+      (st.tipo && podeGerar ? '<div class="pxd-form"><label>Valor ' + (st.tipo === "SINAL" ? "do sinal" : "da reserva") + ' (R$)<input id="pxd-valor" inputmode="decimal" placeholder="0,00" value="' + e(st.valor || "") + '"></label>' +
         '<label>Vale por<select id="pxd-prazo">' + opcoesValidade(r.validadeH || 24) + '</select></label>' +
         '<button type="button" class="bt az" data-pxd-gerar="1">Gerar QR Code</button></div>' : "") +
       '<div id="pxd-aviso" class="sim-aviso" style="margin-top:8px"></div>' +
@@ -192,5 +196,11 @@
     return true;
   }
 
-  raiz.PixSicoobUI = { botoesProposta: botoesProposta, recarregar: carregar, perguntar: perguntar, _t: { moeda: moeda, aberta: aberta } };
+  // soma do que já foi recebido por Pix de um tipo (o cartão Sinal da venda do condomínio mostra)
+  function recebido(pid, tipo) {
+    var l = ((estado[pid] || {}).lista || []).filter(function (x) { return x.status === "CONCLUIDA" && (!tipo || x.tipo === tipo); });
+    if (!l.length) return null;
+    return { valor: l.reduce(function (a, x) { return a + (Number(x.pago_valor || x.valor) || 0); }, 0), em: l.map(function (x) { return x.pago_em; }).sort().pop(), n: l.length };
+  }
+  raiz.PixSicoobUI = { botoesProposta: botoesProposta, recarregar: carregar, perguntar: perguntar, recebido: recebido, quando: quando, brl: brl, _t: { moeda: moeda, aberta: aberta } };
 })(typeof window !== "undefined" ? window : globalThis);
