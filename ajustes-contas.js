@@ -21,6 +21,7 @@ const ERROS = {
   CERT_INVALIDO:"Este arquivo não abriu como certificado A1 (.pfx). Exporte o certificado de novo, com a chave privada.",
   CERT_RECUSADO:"O certificado abriu, mas o Sicoob recusou na conexão. Confira, no portal de desenvolvedores do Sicoob, se este mesmo certificado foi enviado no aplicativo deste client_id.",
   TOKEN:"O Sicoob recusou o client_id. Confira o client_id e se o aplicativo tem a API Pix liberada.",
+  DEVEDOR_INVALIDO:"Para o Pix nominal, digite o nome e um CPF válido.",
   SEM_CONEXAO:"Sem conexão com o Sicoob.", SICOOB_RECUSOU:"O Sicoob recusou", CONTA_NAO_ACHADA:"Conta não encontrada."
 };
 let F = null, ST = { contas:[], emps:[], todas:false, busca:"" };
@@ -94,6 +95,7 @@ function abrir(c){
       </div>
       ${s.tem_certificado ? `<p class="dica">Certificado já guardado${s.por ? " por <b>" + e(s.por) + "</b>" : ""}${s.em ? " em " + e(F.quando(s.em)) : ""}. Anexe outro só para trocar (ex.: quando vencer).</p>` : ""}
       <div class="f">Empreendimentos que recebem Pix por esta conta<div class="acessos" style="margin-top:4px">${ST.emps.map(x => `<label class="ac${emps.includes(x.id) ? " on" : ""}"><input type="checkbox" value="${e(x.id)}"${emps.includes(x.id) ? " checked" : ""}> ${e(x.nome)}</label>`).join("") || '<span class="resumo">Nenhum empreendimento.</span>'}</div></div>
+      ${s.teste_ok ? `<div class="f" id="sPixT"><h3 class="sub-tit" style="margin:0 0 4px">Pix de teste de R$ 1,00</h3><span class="dica" style="display:block;margin-bottom:6px">Para conferir a conta de ponta a ponta: outra pessoa paga pelo app do banco e o "Recebido" aparece aqui. Não usa proposta. Nome e CPF são opcionais (Pix nominal: o QR mostra o devedor; o CPF vai só ao Sicoob, não fica guardado).</span><div class="grade"><label class="f">Nome do devedor<input id="sPixTNome" autocomplete="off"></label><label class="f">CPF do devedor<input id="sPixTCpf" inputmode="numeric" autocomplete="off"></label></div><button type="button" class="btn" id="sPixTBt">Gerar Pix de teste de R$ 1,00</button><div id="sPixTRes"></div></div>` : ""}
       <div id="sTeste">${s.testado_em ? `<div class="aviso ${s.teste_ok ? "" : "erro"}" style="${s.teste_ok ? "background:var(--ok-bg);color:var(--ok)" : ""}">Último teste ${e(F.quando(s.testado_em))}: ${e(s.teste_ok ? "conexão e aviso de pagamento ok" : msgGravada(s.teste_msg))}</div>` : ""}</div>
     </div>
     <div class="rod">${s.tem_certificado ? '<button type="button" class="btn" id="sTestar">Testar de novo</button>' : ""}<button type="button" class="btn" id="cancelar">Cancelar</button><button type="button" class="btn pri" id="salvar">Salvar e testar</button></div>
@@ -105,6 +107,35 @@ function abrir(c){
   fundo.querySelectorAll(".ac input").forEach(i => i.onchange = () => i.parentNode.classList.toggle("on", i.checked));
   const mostrarTeste = t => { const d = fundo.querySelector("#sTeste"); if(!t) { d.innerHTML = ""; return; }
     d.innerHTML = t.ok ? '<div class="aviso" style="background:var(--ok-bg);color:var(--ok)">✓ Conexão com o Sicoob ok e aviso de pagamento cadastrado.</div>' : `<div class="aviso erro">${e(msgDe(t))}</div>`; };
+  // Pix de teste (R$ 1,00): QR do Sicoob + confere a cada 10 s enquanto a janela estiver aberta (até 1 h)
+  const btP = fundo.querySelector("#sPixTBt");
+  if(btP) btP.onclick = async () => {
+    btP.disabled = true; btP.textContent = "Gerando…";
+    const r = await acao("pixContaPixTeste", { id:c.id, valor:1, devedorNome: fundo.querySelector("#sPixTNome").value.trim(), devedorCpf: fundo.querySelector("#sPixTCpf").value.trim() });
+    btP.disabled = false; btP.textContent = "Gerar outro Pix de teste";
+    const d = fundo.querySelector("#sPixTRes");
+    if(!r.ok){ d.innerHTML = `<div class="aviso erro">${e(msgDe(r))}</div>`; return; }
+    let svg = ""; try { if(typeof qrcode === "function"){ const q = qrcode(0, "M"); q.addData(r.copiaCola); q.make(); svg = q.createSvgTag({ cellSize:6, margin:3, scalable:true }); } } catch(_){}
+    d.innerHTML = `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-top:8px">
+      ${svg ? `<div style="width:180px;max-width:100%;background:#fff;border-radius:8px;padding:4px">${svg.replace("<svg", '<svg style="width:100%;height:auto;display:block"')}</div>` : ""}
+      <div style="flex:1;min-width:0">${r.devedor ? `<div class="dica" style="margin-bottom:4px">Devedor: <b>${e(r.devedor)}</b></div>` : ""}<label class="f">Pix copia e cola (R$ 1,00, vale 1 h)<input readonly value="${e(r.copiaCola)}" id="sPixTCod"></label>
+      <div id="sPixTSit" class="aviso" style="margin-top:6px">Aguardando o pagamento…</div>
+      <button type="button" class="btn" id="sPixTConf" style="margin-top:6px">Conferir agora</button></div></div>`;
+    const sit = d.querySelector("#sPixTSit"), cod = d.querySelector("#sPixTCod");
+    cod.onclick = () => { cod.select(); try { navigator.clipboard.writeText(r.copiaCola); F.toast("Código copiado."); } catch(_){} };
+    const fim = Date.now() + 3600e3;
+    const conferir = async () => {
+      if(!document.body.contains(fundo)) return true;
+      const x = await acao("pixDinConferir", { txid:r.txid });
+      if(x && x.status === "CONCLUIDA"){ sit.textContent = "✓ Recebido: o Sicoob confirmou o Pix de teste."; sit.style.background = "var(--ok-bg)"; sit.style.color = "var(--ok)"; return true; }
+      if(x && x.status && x.status !== "ATIVA"){ sit.textContent = "A cobrança foi encerrada sem pagamento (" + x.status + ")."; return true; }
+      if(x && !x.ok && x.erro) sit.textContent = "Ainda aguardando (" + msgDe(x) + ")";
+      return Date.now() > fim;
+    };
+    d.querySelector("#sPixTConf").onclick = () => conferir();
+    const laco = async () => { if(!(await conferir())) setTimeout(laco, 10000); };
+    setTimeout(laco, 10000);
+  };
   const bt = fundo.querySelector("#salvar"), btT = fundo.querySelector("#sTestar");
   if(btT) btT.onclick = async () => {
     btT.disabled = true; btT.textContent = "Testando…";
