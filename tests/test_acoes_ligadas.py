@@ -185,13 +185,14 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
     src = (RAIZ / "app.js").read_text(encoding="utf-8")
     bloco = re.search(r"const ACOES_PROGRAMA_NOVO = new Set\(\[(.*?)\]\);", src, re.S).group(1)
     assert sorted(re.findall(r'"(\w+)"', bloco)) == sorted([
+        "me", "renovarSessao",  # 18/12: sessão sem o Apps Script (PORTAL-API 0215)
         "ligBaixa", "ligExcluir", "ligUpdate", "docUpdate", "docExcluir", "posObraAtvUpdate",
         "posObraRetornoExcluir", "posObraAtvExcluir", "posObraUpdate", "obraAtvUpdate", "obraEndValidar",
         "ligCriar", "posObraServicoNovo", "opStatus", "docBaixa", "atvMinhas", "atvOutras", "atvEquipe", "atvDelta",
         "atvUpdate", "atvCriar", "atvOp", "docAnexar", "posObraAnexar", "ligAnexar",
         "atvAbrir", "atvComentarios", "atvComentarioNovo", "atvComentarioExcluir", "atvAnexoUrl",
         "blocos", "blocoUpdate", "blocoNovo", "blocoExcluir", "blocoMover", "blocoAnexar", "blocoAnexarUrl", "blocoAnexarDoSupa",
-        "atvAlertas", "atvMural", "atvMuralCheck", "ckLista", "ckCriar", "ckMarcar", "ckExcluir",
+        "atvAlertas", "atvMural", "atvMuralCheck", "atvMuralVisivel", "ckLista", "ckCriar", "ckMarcar", "ckExcluir",
         "atvModelos", "atvModeloUpdate", "atvModeloExcluir", "atvModeloCriar", "aniversariantes", "atvLote", "ligVendaUpdate", "procLista", "procLote", "procCriar", "procUpdate", "simsPropostaStatus", "simsStatusInternoAcao",
         # 0020 (Correções de Projeto e Logins) e 0021 (Analista de Projetos)
         "corrVersao", "corrLista", "corrEnviarPreparar", "corrEnviar", "corrCancelar", "corrRefazer", "corrOk",
@@ -379,8 +380,10 @@ def test_criacao_de_atividade_com_comentario_ou_anexo_avisa_o_programa_novo():
     corpo = re.search(r"async function criarEmSegundoPlano\(payload,extra\)\{(.*?)\n\}", src, re.S).group(1)
     pre = corpo.split("criarRF(")[0]
     assert "payload.comExtras=true" in pre
-    for campo in ("extra.texto", "extra.arquivos", "extra.anexosDescricao"):
+    for campo in ("extra.texto", "extra.arquivos"):
         assert campo in pre
+    # 18/12: fotos da descrição não vão mais pelo Apps Script — fila de anexos do editor depois de criar
+    assert "extra.anexosDescricao" not in pre and "EditorBlocos.anexarEmFila(r.atividade.id,extra.arquivosDesc)" in corpo
 
 
 @pytest.mark.skipif(not NODE, reason="node ausente")
@@ -508,8 +511,8 @@ def test_criacao_com_comentario_vai_ao_novo_so_com_atvComentarioNovo_ligado_e_se
     corpo = re.search(r"async function criarEmSegundoPlano\(payload,extra\)\{(.*?)\n\}", src, re.S).group(1)
     trecho = corpo[corpo.index("const temCom"):corpo.index("payload.comExtras=true;") + len("payload.comExtras=true;")]
     casos = [({"texto": "oi"}, ["atvComentarioNovo"], False), ({"texto": "oi"}, [], True),
-             ({"arquivos": [{}]}, ["atvComentarioNovo"], False), ({"texto": "oi", "anexosDescricao": [{}]}, ["atvComentarioNovo"], True),
-             ({"anexosDescricao": [{}]}, ["atvComentarioNovo"], True), ({}, [], False), (None, [], False)]
+             ({"arquivos": [{}]}, ["atvComentarioNovo"], False), ({"texto": "oi", "arquivosDesc": [{}]}, ["atvComentarioNovo"], False),
+             ({"arquivosDesc": [{}]}, ["atvComentarioNovo"], False), ({}, [], False), (None, [], False)]
     js = ("(async()=>{const out=[];for(const [extra,lig] of " + json.dumps([[c[0], c[1]] for c in casos]) + "){"
           "const acoesLigadas=async()=>lig;const payload={};" + trecho + "out.push(!!payload.comExtras);}"
           "console.log(JSON.stringify(out));})()")
