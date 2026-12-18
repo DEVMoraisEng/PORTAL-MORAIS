@@ -765,6 +765,10 @@ class Motor:
         ccflag = None
         if cct == "PENDENTE":
             ccflag = 'Centro de custo "A CLASSIFICAR" — definir a obra.'
+        elif cct != "OBRA" and (N(catg).startswith("DARF RET")
+                                or re.search(r"\bDARF\b.*\bRET\b|\bRET\b.*\bDARF\b", d)):
+            # 18/12/2026 (revisão D1): DARF RET é imposto da obra/SPE — nunca em EMPRESA, escritório ou aportes
+            ccflag = "DARF RET lançado fora do CC de obra — lançar no CC da obra/SPE a que o imposto se refere."
         elif esc == "ADM" and cct == "OBRA":
             ccflag = f'Categoria administrativa ("{catg}") lançada em CC de obra.'
         elif esc == "OBRA" and cct == "ADM":
