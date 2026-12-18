@@ -865,7 +865,7 @@ html[data-tema="escuro"] .sim-tot td{background:var(--azul-esc)}
 <script src="venda-dossie.js?v=119" defer></script><!-- 28/10: termo de reserva pela proposta (VendaBlocos.montarPreReserva) -->
 <script src="venda/contrato-vendida.js?v=4" defer></script>
 <script src="venda/atualizar-venda.js?v=1"></script><!-- 07/11: Atualizar venda pela proposta -->
-<script src="venda/reserva-prazo-ui.js?v=1"></script><script src="venda/qrcode.js?v=1" defer></script><script src="venda/pix-sicoob-ui.js?v=1" defer></script><!-- 18/12: Pix dinâmico do Sicoob na proposta --><!-- 12/11: Adiar / Reabrir reserva e faixa "cai amanhã" -->
+<script src="venda/reserva-prazo-ui.js?v=1"></script><script src="venda/qrcode.js?v=1" defer></script><script src="venda/pix-sicoob-ui.js?v=3" defer></script><!-- 18/12: Pix dinâmico do Sicoob na proposta --><!-- 12/11: Adiar / Reabrir reserva e faixa "cai amanhã" -->
 <script src="venda/vgv-condominio.js?v=1"></script><!-- 03/11: VGV da Análise de vendas (período, tipo, rua) --><!-- 31/10: contrato enviado → proposta e unidade VENDIDA -->
 <script>
 /*POLL-INI*/
@@ -5301,7 +5301,9 @@ function propSimNao(msg){
    (valor, data do pagamento e data limite — a data limite vira o prazo da reserva). A linha da venda vem da resposta
    do Reservar; sem ela (resposta perdida), procura pela unidade. */
 async function propOferecerTermo(id, r){
-  if(!(await propSimNao("Reserva feita. Gerar o termo de reserva agora?"))) return;
+  /* 18/12 (Morais): depois do termo, pergunta do Pix do Sicoob — já, se não quis o termo; ao fechar o termo, se quis */
+  if(!(await propSimNao("Reserva feita. Gerar o termo de reserva agora?"))){ propOferecerPix(id); return; }
+  window.__propPixDepois=id;
   const v=r && r.emailCorretor && r.emailCorretor.venda;
   if(v && v.ok && v.linha) propAbrirPreReserva(String(v.linha), {rapido:true});
   else propPreReservaDaUnidade(id, {rapido:true});
@@ -5343,7 +5345,9 @@ function propAbrirPreReserva(linha, o){
 function propFecharPreReserva(){
   const f=document.getElementById("prop-pr-fundo"); if(f) f.style.display="none";
   if(window.VendaBlocos && VendaBlocos.soltarPreReserva) VendaBlocos.soltarPreReserva();
+  if(window.__propPixDepois) propOferecerPix(window.__propPixDepois);
 }
+function propOferecerPix(id){ window.__propPixDepois=null; if(window.PixSicoobUI && PixSicoobUI.perguntar) PixSicoobUI.perguntar(id); }
 async function propStatus(id, status){
   if(status==="VENDIDA" && !confirm("Marcar esta proposta como VENDIDA?\n\nOs dados vão para o BANCO DE DADOS VENDAS CONDOMÍNIO. No mapa a unidade fica RESERVADA até a ETAPA da venda ficar Concluída.")) return;
   /* 03/11/2026 (dono): Reservar cria a venda, manda o link ao corretor e abre o prazo de 5 dias */
