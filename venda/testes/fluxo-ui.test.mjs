@@ -495,3 +495,21 @@ test("editor: Usar FGTS para abater o sinal", () => {
   assert.match(mar, /Sinal com FGTS: <b>R\$ 20\.000,00<\/b>/);
   assert.equal(JSON.parse(D.detalheFluxoGravado("p1", { ...ed, fgtsNoSinal: true }).gravados["FLUXO PERSONALIZADO"]).fgtsNoSinal, true);
 });
+
+/* 18/12/2026 (dono): "subir o pdf do fluxo escolhido OU selecionar os fluxos simulados" — no editor, ao lado do Carregar
+   fluxo de um PDF, o botão Fluxos simulados da proposta e a lista (o escolhido pelo cliente primeiro) */
+test("fluxos simulados da proposta: botão no editor e a lista com o escolhido e o Carregar", () => {
+  const sem = D.htmlContrato(estado(fechado), { fluxoEd: editor() });
+  assert.match(botao(sem, "c-fluxo-sim"), />📋 Fluxos simulados da proposta/);
+  assert.doesNotMatch(sem, /c-fluxo-sim-usar/);
+  const cod = F.codigoFluxo({ valor: 100000, linhas }, { unidade: "22", gerado: "2026-12-18" });
+  const fluxos = [{ id: "1", codigo: cod, escolhido: true, criado_por: "Ana <b>", criado_em: "2026-12-18T15:00:00Z", resumo: { entrada: 30000, texto: "sinal R$ 10.000,00 · 20 pré-chaves" } },
+                  { id: "2", codigo: cod, escolhido: false, criado_por: "Ana", criado_em: "2026-12-17T15:00:00Z", resumo: { entrada: 30000, texto: "outro" } }];
+  const h = D.htmlContrato(estado(fechado), { fluxoEd: editor({ simulados: { proposta: "a".repeat(32), fluxos } }) });
+  assert.equal((h.match(/data-acao="c-fluxo-sim-usar"/g) || []).length, 2);
+  assert.match(h, /✓ Escolhido pelo cliente<\/b> · sinal R\$ 10\.000,00 · 20 pré-chaves/);
+  assert.match(h, /Ana &lt;b&gt;/);
+  const vazio = D.htmlContrato(estado(fechado), { fluxoEd: editor({ simulados: { proposta: "", fluxos: [] } }) });
+  assert.match(vazio, /não está ligada a uma proposta/);
+  assert.equal(F.lerCodigoFluxo(cod).valor, 100000);
+});

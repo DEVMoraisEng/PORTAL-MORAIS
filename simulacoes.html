@@ -859,11 +859,12 @@ html[data-tema="escuro"] .sim-tot td{background:var(--azul-esc)}
     </div>
   </div>
 
-<script src="app.js?v=57"></script>
+<script src="app.js?v=58"></script>
 <script src="venda/ambiente-teste.js?v=1"></script><!-- 18/12: ambiente de teste da reserva (só com ?teste=1; sem ele não faz nada) -->
 <script src="venda/FluxoLivre.js?v=32" defer></script><!-- 29/10: Alterar fluxo -->
-<script src="venda/fluxo-personalizado.js?v=3" defer></script><!-- 14/11: fluxo personalizado sem proposta (só no portal) -->
-<script src="venda-dossie.js?v=119" defer></script><!-- 28/10: termo de reserva pela proposta (VendaBlocos.montarPreReserva) -->
+<script src="venda/fluxo-personalizado.js?v=4" defer></script><!-- 14/11: fluxo personalizado sem proposta (só no portal) -->
+<script src="venda/fluxos-simulados.js?v=1" defer></script><!-- 18/12: fluxos simulados registrados na proposta (PORTAL-API 0143) -->
+<script src="venda-dossie.js?v=120" defer></script><!-- 28/10: termo de reserva pela proposta (VendaBlocos.montarPreReserva) -->
 <script src="venda/contrato-vendida.js?v=4" defer></script>
 <script src="venda/atualizar-venda.js?v=1"></script><!-- 07/11: Atualizar venda pela proposta -->
 <script src="venda/reserva-prazo-ui.js?v=1"></script><script src="venda/qrcode.js?v=1" defer></script><script src="venda/pix-sicoob-ui.js?v=5" defer></script><!-- 18/12: Pix dinâmico do Sicoob na proposta --><!-- 12/11: Adiar / Reabrir reserva e faixa "cai amanhã" -->
@@ -2355,8 +2356,29 @@ async function fluxoPersonalizadoAbrir(id){
   }
   FluxoPersonalizado.abrir(cx, {unidades, inicial, logo:SIMULADOR_URL+"assets/logo-ipes-arvore.jpg",
     origem: p ? "Aberto com os valores da proposta "+(p.proposta||"")+" — a proposta não muda." : "",
+    /* 18/12/2026 (dono): cada PDF exportado numa proposta fica nos Fluxos simulados dela */
+    aoExportar: p && window.FluxosSimulados && !ehSomenteLeitura(S) ? (info)=>fluxosSimuladosRegistrar(p, info) : null,
     aoFechar:()=>{ cx.dataset.aberto=""; }});
   cx.scrollIntoView({behavior:"smooth", block:"start"});
+}
+
+/* 18/12/2026 (dono): "sempre que ele exportar um pdf, registrar na proposta os fluxos feitos ... depois a opção de subir
+   o pdf do fluxo escolhido OU selecionar os fluxos simulados". Painel no cartão da proposta (venda/fluxos-simulados.js);
+   o servidor guarda no banco do portal (PORTAL-API 0143). A proposta no Notion não muda. */
+let FXS_PAINEL = null;
+function fluxosSimuladosPainel(p){
+  const el = document.getElementById("fxs-prop"); FXS_PAINEL = null;
+  if(!el || !window.FluxosSimulados) return;
+  FXS_PAINEL = { id: p.id, ui: FluxosSimulados.painel(el, { pageId: p.id, proposta: p.proposta||"", unidade: String(p.unidade||""),
+    podeGravar: !ehSomenteLeitura(S), chamar: (payload)=>chamar(payload, 45000, true) }) };
+}
+async function fluxosSimuladosRegistrar(p, info){
+  let r = null;
+  try{ r = await chamar({action:"propFluxoRegistrar", pageId:p.id, proposta:p.proposta||"", unidade:info.unidade, codigo:info.codigo,
+                         resumo:FluxosSimulados.resumoDe(info.fluxo)}, 45000, true); }catch(e){ r = null; }
+  if(!(r && r.ok)) return "O PDF saiu, mas não consegui registrar o fluxo na proposta agora.";
+  if(FXS_PAINEL && FXS_PAINEL.id===p.id) FXS_PAINEL.ui.recarregar();
+  return r.novo ? "Fluxo registrado nos Fluxos simulados da proposta." : "Este fluxo já estava nos Fluxos simulados da proposta.";
 }
 
 /* 07/11/2026 (dono) — PLANILHA DO FLUXO PADRÃO (o mesmo gerador do mapa: planilha-fluxo.js do simulador) */
@@ -4247,9 +4269,10 @@ function propVer(id){
     <div class="alt-acoes">
       ${podeGravar?`<button class="bt verde" onclick="altPropAbrir('${p.id}')">✎ Alterar unidade / valor financiado</button>`:""}
       <button class="bt az" onclick="fluxoPdf('prop','${p.id}')">📄 Gerar PDF do fluxo</button>
-      <button class="bt ghost" onclick="fluxoPersonalizadoAbrir('${p.id}')" title="Abre o fluxo personalizado já com a unidade e os valores desta proposta. Não muda a proposta: nada é gravado.">✎ Fluxo personalizado (não grava)</button>
+      <button class="bt ghost" onclick="fluxoPersonalizadoAbrir('${p.id}')" title="Abre o fluxo personalizado já com a unidade e os valores desta proposta. Não muda a proposta; cada PDF exportado fica nos Fluxos simulados.">✎ Fluxo personalizado (não muda a proposta)</button>
     </div>
     <div id="fxp-prop"></div>
+    <div id="fxs-prop"></div>
     <div id="alt-prop"></div>
     ${propResumoValores(p)}
     ${propQuadroFluxo(p)}
@@ -4386,6 +4409,7 @@ function propVer(id){
     ed.addEventListener("input",()=>{ if(!ed.textContent.trim() && !ed.querySelector("li,img")) ed.innerHTML=""; });
   }
   propCarregarDetalhe(p.id);
+  fluxosSimuladosPainel(p);
   /* 07/11: a venda já existe e a proposta mudou? (venda/atualizar-venda.js) */
   if(podeGravar && PROP_NORM(p.status)==='RESERVADA' && window.AtualizarVendaUI){
     window.__avAoAplicar=()=>{ setTimeout(()=>{ try{ AtualizarVendaUI.aviso("av-aviso-prop", p.id); }catch(e){} }, 300); };

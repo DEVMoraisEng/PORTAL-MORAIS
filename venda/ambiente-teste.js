@@ -16,7 +16,8 @@
   raiz.AMBIENTE_TESTE = true;
 
   // ações que seguem para o servidor de verdade: sessão, leituras e o Pix (que reconhece a proposta de teste)
-  var PASSA = { me: 1, renovarSessao: 1, aoVivoConfig: 1, opStatus: 1, simsUnidades: 1, pixDinLista: 1, pixDinGerar: 1, pixDinConferir: 1 };
+  var PASSA = { me: 1, renovarSessao: 1, aoVivoConfig: 1, opStatus: 1, simsUnidades: 1, pixDinLista: 1, pixDinGerar: 1, pixDinConferir: 1,
+    propFluxoLista: 1, propFluxoRegistrar: 1, propFluxoEscolher: 1, propFluxoTirar: 1 };
   var MSG_BLOQ = "Isto não roda no ambiente de teste (iria para o Notion, e-mail, Clicksign ou Mais Controle).";
   var origDireto = raiz._chamarDireto;
   var IDS = {};            // ids das propostas de teste da última leitura
@@ -130,6 +131,10 @@
         if (!ehTeste(payload.pageId)) return bloq(a);
         return api(a, payload, ms);
       case "ambTestePixSimular": return api(a, payload, ms);
+      // fluxos exportados registrados na proposta (PORTAL-API 0143): só banco, por proposta; na de teste segue igual
+      case "propFluxoLista": case "propFluxoRegistrar": case "propFluxoEscolher": case "propFluxoTirar":
+        if (!ehTeste(payload.pageId)) return bloq(a);
+        return origDireto(Object.assign({}, payload), ms);
       default:
         if (PASSA[a]) return origDireto(Object.assign({}, payload), ms);
         return bloq(a);
