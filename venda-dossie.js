@@ -2279,8 +2279,19 @@
     if (it.situacao === "PARCIAL") return '<span class="rec-parc">Recebido ' + esc(moedaRec(it.soma)) + " em " + pags.length + " pagamentos — falta " + esc(moedaRec(it.falta)) + "</span>";
     return '<span class="rec-pend">Aguardando confirmação</span>';
   }
-  function htmlItemRec(it, u, dis) {
+  /* 18/12/2026 (Morais): o Pix gerado na esteira (valor e comprador já digitados) aparece no Sinal; só confirmar e anexar */
+  function pixAbertoRec(e) { return ((e && e.pix) || []).filter(function (g) { return !g.recebido_em; })[0] || null; }
+  function htmlPixRec(e) {
+    var l = (e && e.pix) || []; if (!l.length) return "";
+    return '<div class="dz-linha rec-pix"><span class="dz-rot">' + l.slice(0, 3).map(function (g) {
+      var quando = g.criado_em ? new Date(g.criado_em).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "";
+      return "Pix gerado na esteira: <b>" + esc(moedaRec(g.valor)) + "</b>" + (g.comprador ? " · " + esc(g.comprador) : "") + (quando ? " · " + esc(quando) : "") + (g.criado_por ? " por " + esc(g.criado_por) : "") +
+        (g.recebido_em ? ' · <span class="rec-ok">✓ recebido' + (g.recebido_data ? " em " + esc(dataRec(g.recebido_data)) : "") + "</span>" : " · aguardando o cliente pagar");
+    }).join("<br>") + "</span></div>";
+  }
+  function htmlItemRec(it, u, dis, e) {
     var id = esc(it.id), esperado = moedaRec(it.esperado), lista = it.modo === "lista", h = "";
+    var pixA = it.id === "SINAL" ? pixAbertoRec(e) : null;
     var rasc = u.rascunho || {}, arqs = u.arquivos || {}, vals = u.valores || {}, esps = u.esperados || {};
     h += '<div class="dz-linha rec-item"><span class="dz-rot"><b>' + esc(it.rotulo) + "</b> — valor esperado: " +
       (esperado ? "<b>" + esc(esperado) + "</b>" : "<i>sem valor no contrato</i>") +
@@ -2294,6 +2305,7 @@
         '<button type="button" class="bt bt-mini" data-acao="r-valor" data-item="' + id + '"' + dis + ">Salvar valor</button>" +
         (/^(SINAL|FINANCIAMENTO|FGTS)$/.test(it.id) ? ' <small class="rec-arq">o robô acerta a parcela no Mais Controle</small>' : "") + "</div>";
     }
+    if (it.id === "SINAL") h += htmlPixRec(e);
     if (it.erro) return cartaoRec(it, h + '<div class="dz-aviso">' + esc(mensagemDeErro(it.erro)) + " — este item não grava até a coluna existir.</div>");
     h += '<div class="dz-linha"><span class="dz-rot">' + linhaSituacaoRec(it) + "</span></div>";
     if (it.mc && textoMC(it.mc)) h += '<div class="dz-linha rec-mc"><span class="dz-rot">Mais Controle: ' + esc(textoMC(it.mc)) + "</span></div>";
@@ -2311,7 +2323,7 @@
     var data = it.id in rasc ? rasc[it.id] : (lista ? "" : (it.data || ""));
     var escolhido = arqs[it.id] && arqs[it.id].name ? ' <small class="rec-arq">escolhido: ' + esc(arqs[it.id].name) + "</small>" : "";
     h += '<div class="dz-linha rec-form"><label class="dz-campo">Data do recebimento <input type="date" data-rec-data="' + id + '" value="' + esc(data) + '"' + dis + "></label> " +
-      (lista ? '<label class="dz-campo">Valor recebido <input type="text" inputmode="decimal" data-rec-valor="' + id + '" value="' + esc(vals[it.id] || "") +
+      (lista ? '<label class="dz-campo">Valor recebido <input type="text" inputmode="decimal" data-rec-valor="' + id + '" value="' + esc(vals[it.id] || (pixA && !(it.pagamentos || []).length ? numRec(pixA.valor) : "")) +
         '" placeholder="' + esc(typeof it.falta === "number" && it.falta > 0 ? numRec(it.falta) : "") + '"' + dis + "></label> " : "") +
       (it.aceitaArquivo !== false ? '<label class="dz-campo">Comprovante <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" data-rec-arq="' + id + '"' + dis + "></label>" + escolhido + " " : "") +
       '<button type="button" class="bt bt-mini" data-acao="r-confirmar" data-item="' + id + '"' + dis + ">" +
@@ -2333,7 +2345,7 @@
     if (testes) h += '<div class="dz-aviso">Perfil TESTES só consulta.</div>';
     if (!e) return h + '<div class="vazio">' + esc(u.msg || "carregando…") + "</div>";
     var dis = (ocupado || testes) ? " disabled" : "";
-    (e.itens || []).forEach(function (it) { h += htmlItemRec(it, u, dis); });
+    (e.itens || []).forEach(function (it) { h += htmlItemRec(it, u, dis, e); });
     (e.outros || []).forEach(function (it) { h += htmlItemRec(it, u, dis); });
     if (e.outrosColuna) {
       var nv = u.novo || {};
@@ -3898,7 +3910,7 @@
       if (r.ok) {
         estadoR = { itens: r.itens || [], outros: r.outros || [], outrosColuna: !!r.outrosColuna, contratoFin: r.contratoFin || null,
                     vendaLancada: r.vendaLancada, sinalMC: r.sinalMC || "", filaLigada: !!r.filaLigada, mc: r.mc || null,
-                    emailConfigurado: !!r.emailConfigurado };
+                    emailConfigurado: !!r.emailConfigurado, pix: r.pix || [] };
         if (!uiR.ocupado && uiR.msg === "carregando…") uiR.msg = "";
       } else uiR.msg = mensagemRec(r);
       pintarR();
@@ -3919,6 +3931,8 @@
       if (!it) return;
       guardarRascunhoR();
       var data = String(uiR.rascunho[id] || "").trim(), f = uiR.arquivos[id] || null, valor = String(uiR.valores[id] || "").trim();
+      var pixA = id === "SINAL" ? pixAbertoRec(estadoR) : null;
+      if (!valor && pixA && it.modo === "lista" && !(it.pagamentos || []).length) valor = numRec(pixA.valor);
       if (!data) { uiR.msg = "Informe a data do recebimento do " + it.rotulo + "."; pintarR(); return; }
       var lista = it.modo === "lista";
       if (lista && !valor && !(typeof it.falta === "number" && it.falta > 0)) { uiR.msg = mensagemRec({ erro: "VALOR_INVALIDO" }); pintarR(); return; }
@@ -3929,6 +3943,7 @@
       uiR.ocupado = id; uiR.msg = ""; pintarR();
       var payload = { action: "recebimentoConfirmar", pageId: pageId, item: id, data: data };
       if (lista && valor) payload.valor = valor;
+      if (pixA) payload.pix = pixA.id;
       if (f) {
         var arq = await prepararArquivo(f);
         if (arq.erro) { if (vivo()) { uiR.ocupado = null; uiR.msg = mensagemDeErro(arq.erro); pintarR(); } return; }
