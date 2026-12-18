@@ -1293,7 +1293,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "obraUpdate","obraConta","obraVivo","contasBancarias","contasTodas","contaAparece",  // Obras e contas (0032)
   "investidores","investidoresSensiveis","investidorUpdate",                       // investidores (0032)
   "invLista","invSalvar",                                                           // 15/12: tela Investidores com cônjuge (0130; só no programa novo)
-  "corretoresLista","corretorNovo","pixSinalPrevia","pixSinalGerar",                                                 // 17/12: listas de Corretor/Imobiliária da venda pelo cadastro (0122; só no programa novo)
+  "corretoresLista","corretorNovo","pixSinalPrevia","pixSinalGerar","pixContaAlterar",                                                 // 17/12: listas de Corretor/Imobiliária da venda pelo cadastro (0122; só no programa novo)
   "obraAtvCheck","obraAtvConteudo","obraAtvAcao",                                  // conteúdo das atividades de projeto (0032)
   "updateVenda","baixa","obra","excluirVenda",                                     // Gestão de Vendas (0033)
   "posObra","posObraSensiveis",                                                    // Pós Obra, leituras (0033)

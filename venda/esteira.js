@@ -390,18 +390,49 @@
     if (!document.body.contains(corpo)) return;
     if (!r || !r.ok) { corpo.innerHTML = '<div class="es-obs" style="margin:0">Não consegui ler a venda agora (' + esc((r && r.erro) || "REDE") + ").</div>"; return; }
     // 17/12 (Morais): confere a chave, o banco e a conta antes de gerar
-    var ct = r.conta || {}, onde = ct.origem === "contrato" ? "Último contrato assinado do vendedor" + (ct.data ? " (" + new Date(ct.data).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) + ")" : "") : ct.origem === "obra" ? "Conta da obra (Contas bancárias)" : "";
+    var dia = function (x) { return x ? " (" + new Date(x).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) + ")" : ""; };
+    var ct = r.conta || {}, onde = ct.origem === "contrato" ? "Último contrato assinado do vendedor" + dia(ct.data) : ct.origem === "obra" ? "Conta da obra (Contas bancárias)"
+      : ct.origem === "venda" ? "Alterado só para esta venda" + dia(ct.data) : ct.origem === "cadastro" ? "Cadastro do vendedor, alterado no portal" + (ct.por ? " por " + ct.por : "") + dia(ct.data) : "";
     var dados = [["Comprador", r.comprador], ["Casa", r.casa], ["Obra", r.obra], ["Recebe", ct.nome], ["Banco", ct.banco],
       ["Agência e conta", [ct.agencia ? "Ag. " + ct.agencia : "", ct.operacao ? "Op. " + ct.operacao : "", ct.numero ? "Conta " + ct.numero : ""].filter(Boolean).join(" · ")],
       ["Chave Pix", ct.chave ? ct.chave + (ct.tipoChave ? " (" + ({ cpf: "CPF", cnpj: "CNPJ", email: "e-mail", telefone: "telefone", aleatoria: "aleatória" }[ct.tipoChave] || ct.tipoChave) + ")" : "") : ""], ["Veio de", onde]].filter(function (x) { return x[1]; });
     corpo.innerHTML = (r.falta.length ? '<section class="es-bloco es-falta"><h3>Falta para gerar o Pix</h3><ul>' + r.falta.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></section>" : "") +
-      '<section class="es-bloco"><h3>Dados do Pix</h3><div class="es-dados" style="margin-top:10px">' + dados.map(function (x) { return "<div><small>" + esc(x[0]) + "</small><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div>" +
+      '<section class="es-bloco" id="es-pix-dados"><h3>Dados do Pix</h3><div class="es-dados" style="margin-top:10px">' + dados.map(function (x) { return "<div><small>" + esc(x[0]) + "</small><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div>" +
+      // 18/12 (Morais): "Alterar dados" antes de gerar, com a pergunta "só para esta venda ou para todos" e o registro de quem alterou
+      '<div class="es-pix-alt"><button type="button" class="es-bt claro" data-ac="alterar">Alterar dados</button>' +
+      (r.alteracoes && r.alteracoes.length ? '<small class="es-quem">' + r.alteracoes.slice(0, 3).map(function (a) { return "Alterado " + esc(quando(a.em)) + " por " + esc(a.por) + (a.escopo === "todos" ? " (para todos)" : " (só esta venda)"); }).join("<br>") + "</small>" : "") + "</div>" +
       '<label class="es-pix-v"><small>Valor do sinal (R$)</small><input id="es-pix-valor" inputmode="decimal" value="' + esc(r.valor ? F.brl(r.valor) : "") + '" placeholder="0,00"></label>' +
       '<p class="es-sub">Confira a chave e a conta acima antes de gerar. O comprador vê a mensagem com a casa e o nome dele na hora de pagar. Alguns bancos não mostram essa mensagem no extrato.</p></section>' +
       '<div id="es-pix-qr"></div>' +
       (r.gerados.length ? '<section class="es-bloco"><h3>Pix já gerados</h3><div class="es-dados" style="margin-top:10px">' + r.gerados.map(function (g) { return "<div><small>" + esc(quando(g.criado_em)) + " por " + esc(g.criado_por) + "</small><span>R$ " + esc(F.brl(g.valor)) + "</span></div>"; }).join("") + "</div></section>" : "");
     var pe = corpo.parentNode.querySelector(".pe");
     pe.innerHTML = pe0 + (r.falta.length ? "" : '<button type="button" class="es-bt" data-ac="gerar">Gerar Pix</button>');
+    acoes.alterar = function () { editarConta(); };
+    function editarConta() {
+      var sec = document.getElementById("es-pix-dados"); if (!sec) return;
+      var esc0 = "", campo = function (k, rot, v, extra) { return '<div class="es-c"><label for="es-pa-' + k + '">' + rot + '</label><input id="es-pa-' + k + '" value="' + esc(v || "") + '"' + (extra || "") + "></div>"; };
+      sec.innerHTML = "<h3>Alterar dados do Pix</h3>" +
+        '<div class="es-grade" style="margin-top:10px">' + campo("titular_nome", "Recebe (titular)", ct.nome || r.vendedor) + campo("banco", "Banco", ct.banco) + campo("agencia", "Agência", ct.agencia, ' inputmode="numeric"') +
+        campo("operacao", "Operação", ct.operacao, ' inputmode="numeric"') + campo("conta", "Conta", ct.numero) + campo("pix_chave", "Chave Pix", ct.chave, ' autocapitalize="off" spellcheck="false"') + "</div>" +
+        '<div class="es-c" style="margin-top:12px"><span class="es-rot">Vale para</span><div class="es-op es-pix-esc"><button type="button" data-esc="venda">Só para esta venda</button><button type="button" data-esc="todos">Para todas as vendas deste vendedor</button></div>' +
+        '<small class="es-quem">"Para todas" muda o cadastro do vendedor. Fica registrado quem alterou e quando.</small></div>';
+      sec.onclick = function (ev) { var b = ev.target.closest("[data-esc]"); if (!b) return; esc0 = b.dataset.esc; [].forEach.call(sec.querySelectorAll("[data-esc]"), function (x) { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b ? "true" : "false"); }); };
+      pe.innerHTML = '<button type="button" class="es-bt claro" data-ac="cancelarAlt">Cancelar</button><button type="button" class="es-bt" data-ac="salvarAlt">Salvar</button>';
+      acoes.cancelarAlt = function () { pixSinal(pageId, voltar); };
+      acoes.salvarAlt = async function (b) {
+        if (!esc0) { toast("Escolha: só para esta venda ou para todas as vendas deste vendedor."); return; }
+        var dadosNovos = {}; ["titular_nome", "banco", "agencia", "operacao", "conta", "pix_chave"].forEach(function (k) { dadosNovos[k] = document.getElementById("es-pa-" + k).value.trim(); });
+        if (!dadosNovos.banco) { toast("Preencha o banco."); return; }
+        if (!dadosNovos.pix_chave && !dadosNovos.conta) { toast("Preencha a chave Pix ou a conta."); return; }
+        b.disabled = true; b.textContent = "Salvando…";
+        var g = await chamar({ action: "pixContaAlterar", pageId: pageId, escopo: esc0, dados: dadosNovos });
+        b.disabled = false; b.textContent = "Salvar";
+        if (!g || !g.ok) { toast("Não salvou: " + ({ CHAVE_INVALIDA: "a chave Pix não é um CPF, CNPJ, e-mail, telefone ou chave aleatória válida", FALTA_BANCO: "preencha o banco", FALTA_CHAVE_OU_CONTA: "preencha a chave Pix ou a conta", SEM_VENDEDOR: "a venda não tem vendedor no cadastro; use só para esta venda" }[g && g.erro] || erroTexto((g && g.erro) || "REDE"))); return; }
+        toast(esc0 === "todos" ? "Alterado no cadastro do vendedor." : "Alterado só para esta venda.");
+        pixSinal(pageId, voltar);
+      };
+      var i = document.getElementById("es-pa-banco"); if (i) i.focus();
+    }
     function mostrarQr(g) {
       var alvo = document.getElementById("es-pix-qr"); if (!alvo) return;
       alvo.innerHTML = '<section class="es-bloco es-pix"><h3>Pix de R$ ' + esc(F.brl(g.valor)) + (g.novo ? "" : " (o mesmo de antes)") + '</h3>' +
