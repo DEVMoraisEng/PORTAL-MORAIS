@@ -6138,7 +6138,7 @@ async function confirmarDistratoNovo(pageId){
   erro.textContent=""; btn.disabled=true; btn.innerHTML='<span class="load"></span>';
   let r; try{ r=await distApi("direto",Object.assign({ pageId:String(pageId).replace(/-/g,""), motivo:motivo, motivoTipo:tipo }, resp)); }catch(e){ r={ok:false,erro:"REDE"}; }
   const volta=()=>{ btn.disabled=false; btn.textContent="Confirmar distrato"; };
-  if(!r||!r.ok){ volta(); erro.textContent=DIST_ERROS_NOVO[(r&&r.erro)||""]||DIST_ERROS[(r&&r.erro)||""]||("Não foi possível: "+erroTexto((r&&r.erro)||"REDE")); return; }
+  if(!r||!r.ok){ volta(); erro.textContent=DIST_ERROS_NOVO[(r&&r.erro)||""]||DIST_ERROS[(r&&r.erro)||""]||("Não foi possível: "+erroTexto((r&&r.erro)||"REDE")+(r&&r.detalhe?" ("+r.detalhe+")":"")); return; }
   if(r.limpa) return distFim(pageId, motivo, r);
   const id=r.distrato&&r.distrato.id, marca=r.marca, inicio=Date.now();
   out.innerHTML='<span class="load"></span> Acertando o Mais Controle (leva 1 a 3 minutos)…';
