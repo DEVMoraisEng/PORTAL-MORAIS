@@ -1317,6 +1317,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "afVersao","afBoot","afHistorico","afValidar","afExcecao","afManualSalvar","afManualDesativar","afReprocessar","adCfgLer","adCfgSalvar", // Auditoria Financeira e config. da Análise de Dados (0040)
   "simsLista","simsUnidades","simsPropostas","simsContato","simsPropostaObsNova","simsPropostaFluxo","simsPropostasSetup", // aba Simulações, Notion ao vivo (0041)
   "orcCatalogo","orcPreviaLer","orcPreviaSalvar",                                  // orçamento da obra (obras.html), Supabase ORÇADO/REALIZADO (0046)
+  "orcEnviarMC","orcPendenciaResolver","orcEnvioDesbloquear",                     // 18/12: envio ao Mais Controle; desbloqueio pela senha no Cognito (PORTAL-API 0225)
   "diarioVersao","diarioLer","diarioEquipe","diarioEnviar","diarioExcluir","diarioCheck","diarioConfig", // Diário do curso, Supabase ORÇADO/REALIZADO (0047)
   "posFeriasLer","posFeriasSalvar",                                                // férias dos empreiteiros do pós obra (0048)
   "analiseInsumoObras","analiseDetalheObra","analiseDados",                         // Análises e Análise de Dados, Supabase ORÇADO/REALIZADO (0049)
