@@ -165,6 +165,8 @@
       try { const f = await fetch(a.url); if (f.ok) txt = await f.text(); } catch (e) {}
       if (!txt && typeof baixar3dNovo === "function") {   /* 15/12: o Worker repassa o arquivo (PORTAL-API 0088) */
         try { const nv = await baixar3dNovo(pageId, a.nome); if (nv) txt = await nv.text(); } catch (e) { txt = null; }
+        /* 18/12: o programa novo respondeu (chave ligada) e não entregou — o Apps Script não acharia outra coisa */
+        if (!txt && baixar3dNovo.semAntigo) throw new Error("não baixei os quantitativos (" + (baixar3dNovo.erro || "erro") + ")");
       }
       if (!txt) {
         const partes = []; let ini = 0, total = 1;
