@@ -484,6 +484,22 @@
     return { pageId: pageId, gravados: { "FLUXO PERSONALIZADO": voltar ? "" : FL().serializar(f) } };
   }
   /* 09/12/2026 (Gustavo): a marca "Usar FGTS para abater o sinal" só vale com FGTS no fluxo */
+  /* 18/12/2026 (dono): a lista dos fluxos simulados da proposta (o escolhido pelo cliente primeiro) para carregar no editor */
+  function htmlFluxosSimulados(ed, dis) {
+    var s = ed.simulados;
+    if (!s) return "";
+    if (s.carregando) return '<div class="dz-nota">Lendo os fluxos simulados da proposta…</div>';
+    if (s.erro) return '<div class="dz-nota">' + esc(s.erro) + "</div>";
+    if (!s.fluxos.length) return '<div class="dz-nota">' + (s.proposta ? "A proposta desta venda ainda não tem fluxos simulados (cada PDF do Fluxo personalizado da proposta entra na lista)." : "Esta venda não está ligada a uma proposta (coluna ID PROPOSTA vazia).") + "</div>";
+    var F = FL(), h = '<div class="vb-fx-tab" style="overflow-x:auto"><table class="tbl-fx" style="border-collapse:collapse;width:100%;font-size:.9em"><thead><tr><th>Fluxo simulado</th><th>Entrada</th><th></th></tr></thead><tbody>';
+    s.fluxos.forEach(function (f, k) {
+      var r = f.resumo || {}, d = new Date(f.criado_em), p2 = function (n) { return ("0" + n).slice(-2); };
+      h += "<tr><td>" + (f.escolhido ? "<b>✓ Escolhido pelo cliente</b> · " : "") + esc(r.texto || "") + '<div class="dz-nota">' + (isNaN(d) ? "" : p2(d.getDate()) + "/" + p2(d.getMonth() + 1) + "/" + d.getFullYear()) +
+        " · " + esc(f.criado_por || "") + "</div></td><td style=\"white-space:nowrap;text-align:right\">" + esc(F.moeda(r.entrada || 0)) + "</td>" +
+        '<td><button type="button" class="bt ' + (f.escolhido ? "" : "ghost ") + 'bt-mini vb-fx-pdf" data-acao="c-fluxo-sim-usar" data-k="' + k + '"' + dis + ">Carregar</button></td></tr>";
+    });
+    return h + "</tbody></table></div>";
+  }
   function temFgts(ed) { return (ed.linhas || []).some(function (l) { return l.t === "fgts"; }); }
   /* espaço IMOVEL_* = seção do imóvel (a mensagem aparece lá) */
   function grupoDoEspaco(id) { return /^IMOVEL_/.test(String(id || "")) ? "imovel" : "comprador"; }
@@ -1501,7 +1517,10 @@
       '<button type="button" class="bt ghost bt-mini" data-acao="c-fluxo-padrao"' + dis + ">Recomeçar do fluxo da proposta</button> " +
       /* 25/11 (financeiro): o PDF do Fluxo personalizado que o cliente escolheu */
       '<label class="bt ghost bt-mini vb-fx-pdf"' + (dis ? ' aria-disabled="true"' : "") + ">📄 Carregar fluxo de um PDF" +
-      '<input type="file" accept="application/pdf,.pdf" data-fx-pdf="1" style="display:none"' + dis + "></label></div>";
+      '<input type="file" accept="application/pdf,.pdf" data-fx-pdf="1" style="display:none"' + dis + "></label> " +
+      /* 18/12/2026 (dono): ou escolher entre os fluxos simulados da proposta (Fluxo personalizado, PORTAL-API 0143) */
+      '<button type="button" class="bt ghost bt-mini vb-fx-pdf" data-acao="c-fluxo-sim"' + dis + ">📋 Fluxos simulados da proposta</button></div>";
+    h += htmlFluxosSimulados(ed, dis);
     h += '<div class="vb-fx-viva">' + htmlFluxoVivo(ed, dis) + "</div>";
     var mudouPreco = Math.round(ed.valor * 100) !== Math.round(ed.valorOriginal * 100);
     h += '<div class="dz-linha"><label class="dz-campo" style="display:block">Motivo da alteração (obrigatório) <input type="text" maxlength="300" data-fx="motivo" value="' + esc(ed.motivo || "") + '"' + dis +
@@ -4986,6 +5005,30 @@
       }
       if (!ed) return;
       if (acao === "c-fluxo-fechar") { uiC.fluxoEd = null; pintar(); return; }
+      if (acao === "c-fluxo-sim") {   /* 18/12/2026 (dono): os fluxos simulados da proposta desta venda */
+        if (ed.simulados && !ed.simulados.carregando && !ed.simulados.erro) { ed.simulados = null; pintar(); return; }
+        ed.simulados = { carregando: true, fluxos: [] }; pintar();
+        var rs = null;
+        try { rs = typeof chamar === "function" ? await chamar({ action: "vendaFluxosSimulados", pageId: pageId }, 45000, true) : null; } catch (e) { rs = null; }
+        if (!vivo() || uiC.fluxoEd !== ed) return;
+        ed.simulados = rs && rs.ok ? { proposta: rs.proposta || "", fluxos: Array.isArray(rs.fluxos) ? rs.fluxos : [] }
+                                   : { erro: "Não consegui ler os fluxos simulados da proposta agora" + (rs && rs.erro ? " (" + rs.erro + ")" : "") + ".", fluxos: [] };
+        pintar();
+        return;
+      }
+      if (acao === "c-fluxo-sim-usar") {
+        var fs = ed.simulados && ed.simulados.fluxos[k];
+        if (!fs) return;
+        var lidoS = FL().lerCodigoFluxo(fs.codigo);
+        if (lidoS.erro) { uiC.msg = lidoS.erro; pintar(); return; }
+        if (!confirm("Carregar o fluxo simulado" + (fs.escolhido ? " escolhido pelo cliente" : "") + " (" + FL().moeda(lidoS.valor) + ")?\nAs linhas de agora são trocadas (nada é gravado até salvar).")) return;
+        var rS = fluxoDoPdf(ed, lidoS);
+        if (!rS.erro && fs.resumo && fs.resumo.fgtsNoSinal && temFgts(ed)) ed.fgtsNoSinal = true;
+        uiC.msg = rS.erro || rS.msg;
+        if (!rS.erro && !String(ed.motivo || "").trim()) ed.motivo = "Fluxo simulado" + (fs.escolhido ? " escolhido pelo cliente" : "") + " na proposta";
+        pintar();
+        return;
+      }
       if (acao === "c-fluxo-add") { ed.linhas.push({ t: "balao", v: 0, n: 1, d: "", i: 1, x: "" }); pintar(); return; }
       /* 26/11/2026 (financeiro): "gerei a reserva mas o cliente não pagou" — apaga a data do pagamento no servidor (o fluxo
          alterado perde a linha e o valor volta para o sinal) e reabre o editor com o fluxo da proposta sem a reserva */

@@ -165,7 +165,8 @@ var FluxoPersonalizado = (function () {
   function hojeIso() { var d = new Date(); return iso(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
 
   /* el = onde desenhar; cfg = {unidades: [{unidade, tipo, valorVenda, avaliacao, estado}], inicial: {unidade, fin, fgts, sub,
-     sinal, nSinal, prazo, primeira, diluir}, origem: texto (ex.: "a partir da proposta PRO…"), logo: URL, aoFechar: fn} */
+     sinal, nSinal, prazo, primeira, diluir}, origem: texto (ex.: "a partir da proposta PRO…"), logo: URL, aoFechar: fn,
+     aoExportar: fn({codigo, unidade, fluxo}) — chamado a cada PDF (18/12: registra o fluxo na proposta)} */
   function abrir(el, cfg) {
     cfg = cfg || {};
     var F = FL(), UN = (cfg.unidades || []).slice().sort(function (a, b) { return (parseInt(a.unidade, 10) || 0) - (parseInt(b.unidade, 10) || 0); });
@@ -183,7 +184,8 @@ var FluxoPersonalizado = (function () {
     }
     function opDil() { return [0, 25, 50, 75, 100].map(function (p) { return '<option value="' + p + '">' + (p ? p + "%" : "não diluir") + "</option>"; }).join(""); }
     el.innerHTML = '<div class="alt-box"><div class="alt-tit">Fluxo personalizado — sem proposta e sem dados do cliente</div>' +
-      '<div class="alt-aj" style="margin-bottom:10px">Só no portal (o corretor não tem). Nada é gravado nem enviado: sai um quadro para imprimir ou copiar.' +
+      '<div class="alt-aj" style="margin-bottom:10px">Só no portal (o corretor não tem). A proposta não muda e nada é enviado: sai um quadro para imprimir ou copiar.' +
+      (cfg.aoExportar ? " Cada PDF fica registrado nos <b>Fluxos simulados</b> da proposta." : "") +
       (cfg.origem ? " <b>" + esc(cfg.origem) + "</b>" : "") + "</div>" +
       '<div class="alt-grade">' +
       '<div class="fcampo"><label>Unidade</label><select data-f="un">' + opUn() + "</select></div>" +
@@ -342,8 +344,15 @@ var FluxoPersonalizado = (function () {
         ".fxp-cod{margin-top:18px;font:7px/1.25 Consolas,monospace;color:#9A8B76;word-break:break-all;break-inside:avoid}";
       /* 25/11/2026 (financeiro): o código do fluxo no rodapé — o Alterar fluxo do cartão carrega este PDF (o cliente escolhe
          entre vários) */
-      var cod = '<div class="fxp-cod">Código do fluxo (para carregar no Alterar fluxo do portal): ' +
-        esc(F.codigoFluxo(fluxo, { unidade: sel ? sel.unidade : "", gerado: hojeIso() })) + "</div>";
+      var codigo = F.codigoFluxo(fluxo, { unidade: sel ? sel.unidade : "", gerado: hojeIso() });
+      var cod = '<div class="fxp-cod">Código do fluxo (para carregar no Alterar fluxo do portal): ' + esc(codigo) + "</div>";
+      /* 18/12/2026 (dono): aberto numa proposta, cada PDF exportado fica registrado nela (simulacoes.html → propFluxoRegistrar) */
+      if (cfg.aoExportar) {
+        try {
+          Promise.resolve(cfg.aoExportar({ codigo: codigo, unidade: sel ? String(sel.unidade) : "", fluxo: JSON.parse(JSON.stringify(fluxo)) }))
+            .then(function (t) { if (t) z("msgSaida").textContent = t; }, function () { /* o PDF sai do mesmo jeito */ });
+        } catch (e) { /* o PDF sai do mesmo jeito */ }
+      }
       w.document.write("<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Reserva do Ipês — " + esc(rotuloUn()) + "</title><style>" + css + "</style></head><body>" +
         '<div class="cab">' + (cfg.logo ? '<img src="' + esc(cfg.logo) + '" alt="">' : "") + "<div><h1>Reserva do Ipês — Fluxo de pagamento</h1><p class=\"sub\">" + esc(rotuloUn()) + " · gerado em " + F.dataBR(hojeIso()) + "</p></div></div>" +
         z("folha").innerHTML + cod + "</body></html>");
