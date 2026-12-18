@@ -1610,7 +1610,11 @@ const CFG_NAO_OBRA=new Set(['DEVOLUCAO SINAL / ENTRADA / VLR A MAIS CREDITADO','
 /* 09/11/26: compra de terreno (ITBI, escritura, registro, comissão de lote) paga pelo CC do escritório NÃO é custo fixo do escritório
    13/11/26 (dono): o FINANCIAMENTO SALA COMERCIAL (salas 1212 e 1213) ENTRA no custo do escritório — saiu desta lista */
 const CFG_NAO_ESC=new Set(['ADIANTAMENTO DE COMISSAO','DESPESA JC PESSOAL','DESPESA JV PESSOAL','DEVOLUCAO SINAL / ENTRADA / VLR A MAIS CREDITADO','DISTRATO','PAGAMENTO DUPLICADO','ADIANTAMENTO A CLIENTE',...CFG_TER]);
-const CFG_NAT={'VENDA':'receita','PRESTACAO DE SERVICOS':'receita','EXECUCAO DE OBRAS':'receita','APORTE DE CAPITAL':'socios','APORTE DE INVESTIDOR':'socios'};
+const CFG_NAT={'VENDA':'receita','PRESTACAO DE SERVICOS':'receita','EXECUCAO DE OBRAS':'receita','APORTE DE CAPITAL':'socios','APORTE DE INVESTIDOR':'socios',
+  /* 18/12/26: naturezas novas da revisão do Júlio (anexo "Regra geral"), para quando o Gustavo criar no Mais Controle */
+  'REMUNERACAO MORAIS OBRA PF':'receita','REPASSE DE VENDA OBRA PF':'nao','TRANSFERENCIA INTRAGRUPO LUCRO JA APURADO':'nao',
+  'DISTRIBUICAO DE LUCROS PARTE MORAIS':'socios','DISTRIBUICAO DE LUCROS SOCIO EXTERNO':'socios','DISTRIBUICAO DE LUCROS SOCIOS MORAIS':'socios',
+  'APORTE / DEVOLUCAO DE CAPITAL SOCIOS MORAIS':'socios','APORTE / DEVOLUCAO DE CAPITAL SOCIO EXTERNO':'socios'};
 const CFG_CLI_MORAIS=new Set([...CLIENTES_MORAIS].map(nzC).concat(['MORAIS FLORENCA SPE','MORAIS PARTICIPACOES IMOBILIARIAS SPE','MORAIS VALE DAS BRISAS SPE LTDA']));
 const ROT_TIPO={obra:'Obra',esc:'Escritório',pos:'Pós-obra',soc:'Não operacional · sócios',ign:'Não operacional · outros',desc:'Desconsiderar'};
 const ROT_DONO={MORAIS:'Grupo Morais',INVESTIDOR:'Investidor'};
@@ -1635,6 +1639,8 @@ function ccTipoAuto(cc){const n=nzC(cc);
   return 'obra';}
 function imovelAuto(cc){const n=nzC(cc),d=DOC_IDX[n],o=OBRAS_ERP[n];
   if(/^CONDOMINIO/.test(n)) return 'COND';
+  /* 18/12/26 (Felipe): o Paraíso é condomínio — não precisa de obra cadastrada no Notion */
+  if(/^PARAISO\b/.test(n)) return 'COND';
   if(d&&/^COND/.test(nzC(d.setor))) return 'COND';
   if(o&&/CONDOMINIO/.test(nzC(o.tipo))) return 'COND';
   return 'RUA';}
@@ -2672,7 +2678,7 @@ function renderAlertaDivergencia(){
   const ccErp=new Set();
   (window._pagFull||[]).forEach(p=>{if(p.cc)ccErp.add(normS(p.cc));});
   const PADROES_NAO_OBRA=/^(EMPRESA|REEMBOLSO|REFORMA|SALA |A CLASSIFICAR|ADIANTAMENTO|TERRA BELA FATURAMENTO|CONDOMÍNIO |CONDOMINIO |MOURA EMPREEND)/i;
-  const erpAll=[...ccErp].filter(cc=>!endNotion.has(cc) && !PADROES_NAO_OBRA.test(cc) && !cc.includes('ESCRIT') && !cc.includes('POS OBRA')).sort();
+  const erpAll=[...ccErp].filter(cc=>!endNotion.has(cc) && !PADROES_NAO_OBRA.test(cc) && !cc.includes('ESCRIT') && !cc.includes('POS OBRA') && ccInfo(cc).imovel!=='COND').sort();  /* 18/12/26: condomínio não precisa de obra no Notion */
   const notAll=[...endNotion].filter(end=>!ccErp.has(end)).sort();
   const erpPend=erpAll.filter(x=>!divOk(x)), notPend=notAll.filter(x=>!divOk(x));
   const nOk=erpAll.length+notAll.length-erpPend.length-notPend.length, total=erpPend.length+notPend.length;
@@ -4041,6 +4047,42 @@ function flxResRender(){
   }
 }
 
+/* ===== 18/12/26 — indicadores da revisão do Júlio (25/11): I1 margem líquida com rateio do escritório,
+   I3 retorno anualizado, I4 VPL (TMA = CDI do mês + 1% a.m.), I5 capital por casa e Resultado da Morais ===== */
+let CDI_MES=null, _cdiMesP=null;
+/* CDI acumulado de cada mês (% a.m.), série 4391 do Banco Central */
+function cdiMensal(){ if(CDI_MES) return Promise.resolve(CDI_MES); if(_cdiMesP) return _cdiMesP;
+  _cdiMesP=fetch('https://api.bcb.gov.br/dados/serie/bcdata.sgs.4391/dados?formato=json&dataInicial=01/01/2020').then(r=>r.ok?r.json():[]).then(a=>{
+    const o={}; (a||[]).forEach(x=>{ const p=String(x.data||'').split('/'); if(p.length===3) o[p[2]+'-'+p[1]]=parseFloat(x.valor); });
+    if(Object.keys(o).length) CDI_MES=o; _cdiMesP=null; return o; }).catch(()=>{ _cdiMesP=null; return {}; });
+  return _cdiMesP; }
+const mesAtualStr=()=>{ const h=new Date(); return h.getFullYear()+'-'+String(h.getMonth()+1).padStart(2,'0'); };
+/* TMA do mês em % a.m.: mês já fechado usa o CDI daquele mês; mês atual e futuros usam o CDI atual */
+function tmaMes(m,cdiM){ const c=(m<mesAtualStr()&&cdiM&&cdiM[m]!=null)?cdiM[m]:cdiAtual; return c+1; }
+/* cotas de rateio do escritório (Júlio): lote de rua = 2, Vale das Brisas (Reserva dos Jacarandás) = 17, Reserva dos Ipês = 62 */
+function cotasObra(cc){ const n=nzC(cc); if(/IPES/.test(n)) return 62; if(/JACARANDA|VALE DAS BRISAS/.test(n)) return 17; return 2; }
+/* despesa de escritório de cada mês dividida entre as obras ativas no mês, pelas cotas.
+   Obra ativa: do primeiro pagamento (lote) até o último recebimento; obra não concluída fica ativa até o mês atual. */
+function rateioEscritorio(){
+  const mA=mesAtualStr(), per={}, esc={};
+  Object.entries(pags).forEach(([cc,mp])=>{ if(ccInfo(cc).tipo!=='obra') return;
+    const ms=Object.keys(mp).filter(m=>/^\d{4}-\d{2}$/.test(m)&&mp[m]>0).sort(); if(!ms.length) return;
+    per[normS(cc)]={ini:ms[0],fim:ms[ms.length-1],cotas:cotasObra(cc),cc}; });
+  fats.forEach(f=>{ const p=per[normS(f.cc||'')]; if(p&&/^\d{4}-\d{2}$/.test(f.mes||'')&&f.mes>p.fim) p.fim=f.mes; });
+  Object.values(per).forEach(p=>{ if(p.fim<mA&&!obraConcluida(p.cc)) p.fim=mA; });
+  (window._pagFull||[]).forEach(p=>{ if(!/^\d{4}-\d{2}$/.test(p.mes||'')) return; const k=cls(p); if(k.t==='esc'&&k.i==='conta') esc[p.mes]=(esc[p.mes]||0)+(p.valor||0); });
+  const r={}; const lista=Object.entries(per);
+  Object.entries(esc).forEach(([m,v])=>{ const at=lista.filter(([,p])=>p.ini<=m&&m<=p.fim); const tot=at.reduce((s,[,p])=>s+p.cotas,0); if(!tot) return;
+    at.forEach(([u,p])=>{ (r[u]||(r[u]={}))[m]=v*p.cotas/tot; }); });
+  return r; }
+/* fluxo mês a mês (recebido − pago) de uma obra, para a TIR de cada obra */
+function fluxoObra(u){ const f={}; Object.entries(pags).forEach(([cc,mp])=>{ if(normS(cc)!==u) return; Object.entries(mp).forEach(([m,v])=>{ if(/^\d{4}-\d{2}$/.test(m)) f[m]=(f[m]||0)-v; }); });
+  fats.forEach(x=>{ if(normS(x.cc||'')===u&&/^\d{4}-\d{2}$/.test(x.mes||'')) f[x.mes]=(f[x.mes]||0)+x.valor; });
+  const ks=Object.keys(f).sort(); if(!ks.length) return [];
+  const out=[]; let y=+ks[0].slice(0,4), mo=+ks[0].slice(5,7); const fim=ks[ks.length-1];
+  for(;;){ const m=y+'-'+String(mo).padStart(2,'0'); out.push(f[m]||0); if(m>=fim) break; mo++; if(mo>12){mo=1;y++;} }
+  return out; }
+
 async function buildSetor(){
   // 27/10: obras escolhidas pela situação (Notion) + filtros da barra
   let docsF=docsSetorFiltrados(false);
@@ -4239,6 +4281,32 @@ async function buildSetor(){
   const taxaBenchAm=rRein*100; // já é % a.m. do benchmark selecionado
   const spreadTirCdi=tirAm!=null?(tirAm*100-taxaBenchAm):null;
 
+  /* 18/12/26 — indicadores novos (revisão do Júlio) */
+  const endsInd=temMorais?enderecosMorais:enderecosSel;
+  // I1: rateio do escritório pelas cotas das obras ativas
+  const RAT=rateioEscritorio(), mesSet=new Set(meses);
+  let rateioSel=0; endsInd.forEach(u=>{ const o=RAT[u]; if(o) Object.entries(o).forEach(([m,v])=>{ if(mesSet.has(m)) rateioSel+=v; }); });
+  const lucroLiqEsc=lucroLiq-rateioSel;
+  const margemLiq=totalRecebido>0?lucroLiqEsc/totalRecebido*100:null;
+  // I3: retorno anualizado sobre o capital (lucro ÷ exposição máxima, levado para 12 meses)
+  const rCap=expMaxima>0?lucroLiq/expMaxima:null;
+  const retAnual=rCap!=null&&rCap>-1&&meses.length?Math.pow(1+rCap,12/meses.length)-1:null;
+  // I4: VPL com TMA = CDI do mês + 1% a.m., trazido para o primeiro mês do fluxo
+  const cdiM=await cdiMensal();
+  let vpl=0, fatDesc=1; const tmas=meses.map(m=>tmaMes(m,cdiM));
+  fluxoLiq.forEach((f,i)=>{ if(i>0) fatDesc*=1+tmas[i]/100; vpl+=f/fatDesc; });
+  const tmaMedia=tmas.length?tmas.reduce((a,b)=>a+b,0)/tmas.length:null, tmaHoje=cdiAtual+1;
+  const tirPorObra=[]; endsInd.forEach(u=>{ const fl=fluxoObra(u); if(!fl.length) return; const g=fl.reduce((s,v)=>s+(v<0?-v:0),0);
+    const nome=(docsF.find(d=>normS(d.endereco)===u)||{}).endereco||u; tirPorObra.push({nome,t:calcTIR(fl,0.02),g}); });
+  tirPorObra.sort((a,b)=>b.g-a.g);
+  // I5: capital necessário por casa — sem aportes (capital total da obra) e com aportes (capital próprio da Morais)
+  let accS=0, expSemAp=0; fluxoLiq.forEach(f=>{ accS+=f; if(-accS>expSemAp) expSemAp=-accS; });
+  const casasSel=[...endsInd].reduce((s,u)=>{ const d=docsF.find(x=>normS(x.endereco)===u); return s+Math.max(1,Number(d&&d.n_casas)||1); },0);
+  const capCasaTot=casasSel?expSemAp/casasSel:null, capCasaProp=casasSel?expMaxima/casasSel:null;
+  // Resultado da Morais = parte Morais das SPEs/SCPs + resultado das obras PF + lucro das obras próprias
+  const distMorais=(FATS_TODOS||[]).filter(f=>nzC(f.nat)==='DISTRIBUICAO DE LUCROS PARTE MORAIS'&&mesSet.has(f.mes)).reduce((s,f)=>s+(f.valor||0),0);
+  const resMorais=(temMorais?lucroLiq:0)+(temInvest?lucroInvest:0)+distMorais;
+
   // ── Linha 1: Lucros (Total + Morais + Investidores) ──
   const kpisLucros=[];
   const lucroTotal=temMorais?lucroLiq+(temInvest?lucroInvest:0):lucroInvest;  /* 27/10: só investidor não soma duas vezes */
@@ -4264,18 +4332,28 @@ async function buildSetor(){
     pb:`<h4>Payback</h4><div>Quantos meses, desde o primeiro gasto, até o dinheiro aplicado voltar (exposição acumulada chegar a zero).</div>${_tl([['Payback',paybackMeses!=null?paybackMeses+' mês(es)':'ainda negativo',1],['Primeiro mês',meses.length?fmtM(meses[0]):'—'],['Mês em que zerou',paybackMeses!=null?fmtM(meses[paybackMeses-1]):'—']])}${_baseM}`,
     cm:`<h4>Custo médio mensal</h4>${_tl([['Gasto total',fmtBRL(totalGasto)],['÷ Meses no período',String(meses.length)],['Custo médio',custoMedioMensal!=null?fmtBRL(custoMedioMensal):'—',1]])}${_baseM}`,
     sp:`<h4>Spread TIR − ${benchNome}</h4><div>Quanto a TIR mensal das obras rende a mais (ou a menos) que o ${benchNome} no mês.</div>${_tl([['TIR mensal',tirAm!=null?fmtN(tirAm*100,3)+'%':'—'],['− '+benchNome,taxaBenchAm.toFixed(2)+'%'],['Spread',spreadTirCdi!=null?fmtN(spreadTirCdi,3)+' p.p.':'—',1]])}${_baseM}`};
+  /* 18/12/26 — resumos dos indicadores novos */
+  const _pc=v=>v!=null&&isFinite(v)?fmtN(v,2)+'%':'—';
+  Object.assign(D,{
+    ml:`<h4>Margem líquida (com escritório)</h4><div>Margem depois de descontar a parte do escritório. A despesa de escritório de cada mês é dividida entre as obras ativas no mês pelas cotas: lote de rua = 2, Vale das Brisas = 17, Reserva dos Ipês = 62. Obra ativa: do primeiro pagamento até o último recebimento.</div>${_tl([['Recebido',fmtBRL(totalRecebido)],['− Obra, terreno e custo de venda','− '+fmtBRL(totalGasto)],['= Margem bruta',_pc(margemBruta)],['− Escritório rateado','− '+fmtBRL(rateioSel)],['Lucro líquido',fmtBRL(lucroLiqEsc),1],['Margem líquida',_pc(margemLiq),1]])}${_baseM}`,
+    vp:`<h4>VPL (valor presente líquido)</h4><div>O fluxo mês a mês (recebido − pago) trazido para o primeiro mês, descontado pela TMA = CDI do mês + 1% a.m. Meses passados usam o CDI de cada mês; o mês atual usa o CDI de agora. <b>VPL negativo não é prejuízo</b>: quer dizer que as obras não renderam 1% a.m. acima do CDI.</div>${_tl([['TMA média do período',tmaMedia!=null?fmtN(tmaMedia,2)+'% a.m.':'—'],['TMA de hoje (CDI + 1%)',fmtN(tmaHoje,2)+'% a.m.'],['TIR mensal da seleção',tirAm!=null?fmtN(tirAm*100,3)+'% a.m.':'—'],['VPL',fmtBRL(vpl),1]])}${tirPorObra.length?'<div class="tr">TIR mensal de cada obra (maiores gastos)</div>'+_tl(tirPorObra.slice(0,12).map(o=>[esc(o.nome),o.t!=null?fmtN(o.t*100,2)+'% a.m.':'—']))+(tirPorObra.length>12?`<div style="color:var(--text3)">+ ${tirPorObra.length-12} obra(s)</div>`:''):''}${_baseM}`,
+    ra:`<h4>Retorno anualizado sobre o capital</h4><div>O lucro sobre o maior volume de dinheiro aplicado, levado para 12 meses: (1 + lucro ÷ exposição máxima)^(12 ÷ meses) − 1.</div>${_tl([['Lucro',fmtBRL(lucroLiq)],['÷ Exposição máxima',fmtBRL(expMaxima)],['= Retorno no período',rCap!=null?fmtN(rCap*100,2)+'%':'—'],['Meses',String(meses.length)],['Retorno anualizado',retAnual!=null?fmtN(retAnual*100,2)+'% a.a.':'—',1]])}${_baseM}`,
+    cc:`<h4>Capital necessário por casa</h4><div>Pico de dinheiro aplicado dividido pelo número de casas das obras da seleção (Nº de casas no Notion).</div>${_tl([['Casas na seleção',String(casasSel)],['Pico sem contar aportes (capital total da obra)',fmtBRL(expSemAp)],['Por casa — capital total',capCasaTot!=null?fmtBRL(capCasaTot):'—',1],['Pico contando os aportes (capital próprio da Morais)',fmtBRL(expMaxima)],['Por casa — capital próprio',capCasaProp!=null?fmtBRL(capCasaProp):'—',1]])}${_baseM}`,
+    rm:`<h4>Resultado da Morais</h4><div>Parte da Morais nas SPEs e SCPs + resultado das obras de investidor (PF) + lucro das obras próprias, no período da seleção.</div>${_tl([['Lucro das obras próprias',fmtBRL(temMorais?lucroLiq:0)],['Resultado nas obras de investidor',fmtBRL(temInvest?lucroInvest:0)],['Distribuição de lucros – parte Morais',fmtBRL(distMorais)],['Resultado da Morais',fmtBRL(resMorais),1]])}<div style="color:var(--text3);margin-top:4px">A parte das SPEs/SCPs vem dos recebimentos com a natureza <b>Distribuição de lucros – parte Morais</b>${distMorais?'':' — ainda nenhum lançamento com essa natureza no Mais Controle'}. Não tira o escritório.</div>`});
   const T=k=>tipX(k,D[k]||'');
   kpisLucros.push(`<div class="roi-card"${T('lt')}><div class="roi-lbl">Lucro Líquido Total</div><div class="roi-val ${lucroTotal>=0?'g':'r'}">${fmtBRL(lucroTotal)}</div><div class="roi-sub">Obras da Morais + lucro nas obras de investidores</div></div>`);
   if(temMorais)
     kpisLucros.push(`<div class="roi-card"${T('lm')}><div class="roi-lbl">Lucro Líquido (Morais)</div><div class="roi-val ${lucroLiq>=0?'g':''}">${fmtBRL(lucroLiq)}</div><div class="roi-sub">Recebido − Gasto (Morais)</div></div>`);
   if(temInvest)
     kpisLucros.push(`<div class="roi-card"${T('li')}><div class="roi-lbl">Lucro Morais em obras de investidores</div><div class="roi-val ${lucroInvest>=0?'g':'r'}">${fmtBRL(lucroInvest)}</div><div class="roi-sub">Aporte do investidor − custo da obra</div></div>`);
+  kpisLucros.push(`<div class="roi-card"${T('rm')}><div class="roi-lbl">Resultado da Morais</div><div class="roi-val ${resMorais>=0?'g':'r'}">${fmtBRL(resMorais)}</div><div class="roi-sub">Obras próprias + obras PF + parte Morais das SPEs</div></div>`);
   document.getElementById('roi-res-lucros').innerHTML=kpisLucros.join('');
 
   // ── Linha 2: Exposições (só Morais) ──
   const kpisExp=[];
   if(temMorais){
     kpisExp.push(`<div class="roi-card"${T('ex')}><div class="roi-lbl">Exposição Máxima</div><div class="roi-val">${fmtBRL(expMaxima)}</div><div class="roi-sub">Pico de capital exposto</div></div>`);
+    kpisExp.push(`<div class="roi-card"${T('cc')}><div class="roi-lbl">Capital por casa</div><div class="roi-val">${capCasaTot!=null?fmtBRL(capCasaTot):'—'}</div><div class="roi-sub">Total · próprio (c/ aportes): ${capCasaProp!=null?fmtBRL(capCasaProp):'—'}</div></div>`);
   }
   document.getElementById('roi-res-exp').innerHTML=kpisExp.join('');
 
@@ -4283,6 +4361,12 @@ async function buildSetor(){
   if(temMorais){
     const indSel=document.getElementById('sel-indicadores-st')?.value||'basico';
     let indicadoresHtml=[];
+    /* 18/12/26: indicadores da revisão do Júlio — aparecem em todas as opções */
+    indicadoresHtml.push(
+      `<div class="roi-card"${T('ml')}><div class="roi-lbl">Margem líquida (c/ escritório)</div><div class="roi-val ${margemLiq!=null&&margemLiq>=0?'g':'r'}">${_pc(margemLiq)}</div><div class="roi-sub">Bruta: ${_pc(margemBruta)} · escritório rateado</div></div>`,
+      `<div class="roi-card"${T('vp')}><div class="roi-lbl">VPL (TMA = CDI + 1% a.m.)</div><div class="roi-val ${vpl>=0?'g':'r'}">${fmtBRL(vpl)}</div><div class="roi-sub">TMA hoje ${fmtN(tmaHoje,2)}% a.m. · TIR ${tirAm!=null?fmtN(tirAm*100,2)+'%':'—'}</div></div>`,
+      `<div class="roi-card"${T('ra')}><div class="roi-lbl">Retorno anualizado s/ capital</div><div class="roi-val ${retAnual!=null&&retAnual>=0?'g':'r'}">${retAnual!=null?fmtN(retAnual*100,2)+'% a.a.':'—'}</div><div class="roi-sub">Lucro ÷ exposição máxima, em 12 meses</div></div>`
+    );
     if(indSel==='basico'||indSel==='todos'){
       indicadoresHtml.push(
         `<div class="roi-card"${T('rb')}><div class="roi-lbl">ROI Bruto</div><div class="roi-val ${roiBruto>=0?'g':''}">${roiBruto!=null?fmtN(roiBruto,2)+'%':'—'}</div><div class="roi-sub">Lucro / Gasto Total</div></div>`,
@@ -5594,7 +5678,7 @@ function renderConfig(){
     ${ccL.sort((a,b)=>b.p12-a.p12||a.nome.localeCompare(b.nome)).map(o=>{
       const n=o.n, ov=CFG.ccs[n]||{}, ta=ccTipoAuto(o.nome), da=donoAuto(o.nome), ia=imovelAuto(o.nome), inf=ccInfo(o.nome);
       const oe=OBRAS_ERP[n], d=DOC_IDX[n], cota=d&&d.cota_empresa!=null&&d.cota_empresa!==''?Number(d.cota_empresa):null;
-      const fl=[]; if(inf.tipo==='obra'){ if(!d) fl.push('fora do Notion'); if(!oe||!oe.cliente) fl.push('sem cliente no ERP'+(da.por==='cota'?' — dono pela cota':' — assumido Morais'));
+      const fl=[]; if(inf.tipo==='obra'){ if(!d&&inf.imovel!=='COND') fl.push('fora do Notion'); if(!oe||!oe.cliente) fl.push('sem cliente no ERP'+(da.por==='cota'?' — dono pela cota':' — assumido Morais'));
         if(cota!=null&&inf.dono==='MORAIS'&&cota===0) fl.push('cota da Morais 0% no Notion'); if(cota!=null&&inf.dono==='INVESTIDOR'&&cota>0) fl.push(`Morais tem ${Math.round(cota*100)}% no Notion`); }
       const att=(campo,auto)=>`${CFG_PODE?'':'disabled'} onchange="cfgSet('ccs','${jq(n)}','${campo}',this.value,'${auto}');this.classList.toggle('mud',this.value!=='${auto}')"`;
       return `<tr data-q="${esc(n)}" data-t="${inf.tipo}" data-a="${fl.length?1:0}" data-m="${(ov.tipo||ov.dono||ov.imovel)?1:0}"><td>${esc(o.nome)}<div>${fl.map(f=>`<span class="cfg-flag">${esc(f)}</span>`).join('')}</div></td>
