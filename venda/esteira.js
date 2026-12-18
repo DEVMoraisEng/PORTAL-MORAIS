@@ -404,7 +404,7 @@
       '<label class="es-pix-v"><small>Valor do sinal (R$)</small><input id="es-pix-valor" inputmode="decimal" value="' + esc(r.valor ? F.brl(r.valor) : "") + '" placeholder="0,00"></label>' +
       '<p class="es-sub">Confira a chave e a conta acima antes de gerar. O comprador vê a mensagem com a casa e o nome dele na hora de pagar. Alguns bancos não mostram essa mensagem no extrato.</p></section>' +
       '<div id="es-pix-qr"></div>' +
-      (r.gerados.length ? '<section class="es-bloco"><h3>Pix já gerados</h3><div class="es-dados" style="margin-top:10px">' + r.gerados.map(function (g) { return "<div><small>" + esc(quando(g.criado_em)) + " por " + esc(g.criado_por) + "</small><span>R$ " + esc(F.brl(g.valor)) + "</span></div>"; }).join("") + "</div></section>" : "");
+      (r.gerados.length ? '<section class="es-bloco"><h3>Pix já gerados</h3><div class="es-dados" style="margin-top:10px">' + r.gerados.map(function (g) { return "<div><small>" + esc(quando(g.criado_em)) + " por " + esc(g.criado_por) + "</small><span>R$ " + esc(F.brl(g.valor)) + (g.recebido_em ? " · recebido" + (g.recebido_data ? " em " + esc(String(g.recebido_data).slice(0, 10).split("-").reverse().join("/")) : "") : "") + "</span></div>"; }).join("") + "</div></section>" : "");
     var pe = corpo.parentNode.querySelector(".pe");
     pe.innerHTML = pe0 + (r.falta.length ? "" : '<button type="button" class="es-bt" data-ac="gerar">Gerar Pix</button>');
     acoes.alterar = function () { editarConta(); };
