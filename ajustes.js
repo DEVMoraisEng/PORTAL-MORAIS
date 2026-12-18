@@ -64,9 +64,10 @@ async function carregar(){
     APP.innerHTML = `<div class="aviso at">Os Ajustes só funcionam no endereço novo do portal (${esc(HOST_NOVO)}).</div>`; return;
   }
   const [r, m, u] = await Promise.all([api("/api/ajustes/comercial"), api("/api/ajustes/motor"), api("/api/ajustes/usuarios")]);
-  APP.innerHTML = `<div id="motorBox" class="hide"></div><div id="usrBox" class="hide"></div><div id="comBox" style="display:flex;flex-direction:column;gap:14px;min-width:0"></div>`;
+  APP.innerHTML = `<div id="motorBox" class="hide"></div><div id="usrBox" class="hide"></div><div id="ctaBox" class="hide"></div><div id="comBox" style="display:flex;flex-direction:column;gap:14px;min-width:0"></div>`;
   ST.M = m.ok ? m : null; pintarMotor();
   ST.U = u.ok ? u : null; window.AJ_USUARIOS && window.AJ_USUARIOS.pintar(ST.U, { api, toast, msg, quando, recarregar: carregarUsuarios });
+  window.AJ_CONTAS && window.AJ_CONTAS.carregar({ api, toast, quando });   /* 18/12: Ajustes › Contas (Pix Sicoob), só ADM/MASTER */
   if(!r.ok){
     /* quem só mexe no motor ou nos usuários (ADM sem papel no comercial) não vê o erro do comercial */
     if(!((ST.M || ST.U) && (r.erro === "SEM_PERMISSAO" || r.erro === "DESLIGADO")))
