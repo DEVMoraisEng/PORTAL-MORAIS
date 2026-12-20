@@ -59,7 +59,7 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-VERSAO = "c27"   # c27 (20/12/26): rotinas novas — elementos de cobertura nos cortes (telha + inclinação, calha, rufo, laje), cota da altura total nos cortes, cota do recuo frontal na planta; LAJE só na laje cortada (não na da casa vista ao fundo). c26 (15/12/26): IA limitada ao Opus (claude-opus-5-5, esforço high); o Fable saiu do padrão e qualquer outro modelo na config é trocado. c25 (15/12/26): carimbo edita a linha do sócio errado (não escreve por cima); cortes trocam também o MATERIAL da anotação CALHAS; duas pastas com o nome da obra (PROJETO em dois lugares do OneDrive) → usa a única que tem o .rvt. c24 (15/12/26): conferência de sobreposição antes/depois de cada rotina (vista, texto, cota; a vista mexida vai para lugar livre), rotina nova da projeção da vaga, cortes com o tipo de telha no telhado e LAJE na laje (nunca "TELHA + LAJE"), representante pelo nome do proprietário quando a obra não está ligada ao cadastro. c23 (11/12/26): c23 (11/12/26): rotinas novas — representante no carimbo, piso tátil, fachada lateral, texto dos cortes. c22 (11/12/26): OneDrive parado na leitura (OSError 22) também reinicia. c21: baixa da nuvem só o que vai editar.
+VERSAO = "c28"   # c28 (20/12/26): CALHA e RUFO nos cortes só onde o corte pega a peça do modelo, com seta; resumo/e-mail contam o item que mexeu no modelo e saiu CONFERIR. c27 (20/12/26): rotinas novas — elementos de cobertura nos cortes (telha + inclinação, calha, rufo, laje), cota da altura total nos cortes, cota do recuo frontal na planta; LAJE só na laje cortada (não na da casa vista ao fundo). c26 (15/12/26): IA limitada ao Opus (claude-opus-5-5, esforço high); o Fable saiu do padrão e qualquer outro modelo na config é trocado. c25 (15/12/26): carimbo edita a linha do sócio errado (não escreve por cima); cortes trocam também o MATERIAL da anotação CALHAS; duas pastas com o nome da obra (PROJETO em dois lugares do OneDrive) → usa a única que tem o .rvt. c24 (15/12/26): conferência de sobreposição antes/depois de cada rotina (vista, texto, cota; a vista mexida vai para lugar livre), rotina nova da projeção da vaga, cortes com o tipo de telha no telhado e LAJE na laje (nunca "TELHA + LAJE"), representante pelo nome do proprietário quando a obra não está ligada ao cadastro. c23 (11/12/26): c23 (11/12/26): rotinas novas — representante no carimbo, piso tátil, fachada lateral, texto dos cortes. c22 (11/12/26): OneDrive parado na leitura (OSError 22) também reinicia. c21: baixa da nuvem só o que vai editar.
 # c20 (10/12/26): fase 4 do Agente de Projetos — regras aprovadas no plano e registro em agente_tarefa
 AQUI = pathlib.Path(__file__).resolve().parent
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
@@ -624,12 +624,17 @@ def registrar_agente(supa, cfg: dict, ped: dict, res: dict, situacao: str, inici
 def _entregar(supa, cfg, ped, res, situacao, saida, pdf_novo) -> None:
     pid = ped["id"]
     n_feitos = sum(1 for i in res["itens"] if str(i.get("status")).upper() == "FEITO")
+    # 20/12 (LT 15): item que mexeu no modelo mas saiu CONFERIR também conta — o resumo/e-mail dizia "nenhum item
+    # tinha rotina pronta, o modelo não foi mexido" com 3 correções feitas no Revit e PDF novo.
+    n_mexidos = sum(1 for i in res["itens"] if str(i.get("status")).upper() == "CONFERIR" and i.get("mudou"))
     res["resumo"] = {
         "CONFERIDO": "Pedido conferido: pasta e modelo achados. A correção no Revit entra na fase 2 do robô.",
         "FEITO": "Todos os %d itens de projeto foram corrigidos e conferidos. PDF novo anexado." % n_feitos,
-        "PARCIAL": ("%d item(ns) corrigido(s) no Revit; os outros precisam de você (veja abaixo).%s" % (
-            n_feitos, " PDF novo anexado para conferir." if pdf_novo else " O modelo e o PDF não foram mexidos.")
-            if n_feitos else "Nenhum item tinha rotina pronta: o modelo e o PDF não foram mexidos. Veja abaixo o que fazer."),
+        "PARCIAL": ("%s; os outros precisam de você (veja abaixo).%s" % (
+            " e ".join(x for x in ("%d item(ns) corrigido(s) no Revit" % n_feitos if n_feitos else "",
+                                   "%d item(ns) corrigido(s) no Revit para você conferir" % n_mexidos if n_mexidos else "") if x),
+            " PDF novo anexado para conferir." if pdf_novo else " O PDF não foi refeito.")
+            if n_feitos or n_mexidos else "Nenhum item tinha rotina pronta: o modelo e o PDF não foram mexidos. Veja abaixo o que fazer."),
         "ERRO": "O robô não conseguiu corrigir. Veja o motivo abaixo.",
     }.get(situacao, "")
 

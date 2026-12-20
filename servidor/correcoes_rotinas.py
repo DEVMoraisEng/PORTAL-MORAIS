@@ -2106,8 +2106,8 @@ fim()
 # ---- 13. elementos de cobertura nos cortes (20/12) ---------------------------------------------------------------
 # "Indicar os elementos de cobertura nos cortes (laje, rufos, calhas, tipo de telhado, inclinação do telhado)".
 # Faz primeiro o mesmo da texto_corte_cobertura (telha certa, LAJE na laje) e depois, em cada corte da prancha:
-# tipo de telha + inclinação em cima de cada telhado, CALHA junto de cada calha do modelo e RUFO onde o telhado
-# encosta numa parede mais alta. O que já está escrito fica; só entra o que falta, em lugar livre.
+# tipo de telha + inclinação em cima de cada telhado; CALHA e RUFO (com seta) só onde o corte pega a peça do modelo
+# (20/12: texto solto, sem peça, não vale). O que já está escrito fica; só entra o que falta, em lugar livre.
 COBERTURA_EL = r"""
 def faixa_crop(v):
     cb = v.CropBox
@@ -2158,8 +2158,8 @@ def escrever(v, u, tipo, texto, xs, ztops, ocup, lim):
         except Exception:
             pass
         ocup.append(r)
-        return True
-    return False
+        return tn
+    return None
 def perto(v, u, chave, a, c, zb, zt):
     for t in textos(v):
         if chave in N(t.Text) and a <= u(t.Coord) <= c and zb <= t.Coord.Z <= zt:
@@ -2213,51 +2213,78 @@ def elementos():
                         key=lambda x: abs(x + larg / 2 - meio))
             alto = len(dizer.split(u"\r")) * h * 1.3
             niveis = [zt + 0.10 * M + alto + i * 0.2 * M for i in range(8)] + [zb - 0.15 * M - i * 0.2 * M for i in range(6)]
-            if escrever(v, u, tipo, dizer, xs, niveis, ocup, lim):
+            if escrever(v, u, tipo, dizer, xs, niveis, ocup, lim) is not None:
                 RES["feito"].append(u"%s: '%s' no telhado" % (v.Name, dizer.replace(u"\r", u" - ")))
                 mexeu = True
             else:
                 RES["avisos"].append(u"%s: não achei lugar livre para escrever '%s' — incluir à mão" % (v.Name, dizer.replace(u"\r", u" - ")))
-        calhas = []
-        for g in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_Gutter).WhereElementIsNotElementType().ToElements():
-            b = g.get_BoundingBox(v)
-            if b is None:
-                continue
-            a, c = sorted([u(b.Min), u(b.Max)])
-            if c < lim[0] or a > lim[1] or any(abs((a + c) / 2 - q[0]) < 0.4 * M for q in calhas):
-                continue
-            calhas.append(((a + c) / 2, b.Max.Z))
-        for uc, zt in calhas:
-            if perto(v, u, u"CALHA", uc - 1.5 * M, uc + 1.5 * M, zt - 1.2 * M, zt + 1.2 * M) is not None:
-                continue
-            w = 5 * h * 0.78
-            xs = [uc - w / 2 + d * passo for d in (0, -1, 1, -2, 2, -3, 3, -4, 4)]
-            if escrever(v, u, tipo, u"CALHA", xs, [zt + 0.10 * M + h * 1.3 + i * 0.2 * M for i in range(6)] +
-                        [zt - 0.35 * M - i * 0.2 * M for i in range(4)], ocup, lim):
-                RES["feito"].append(u"%s: texto CALHA junto da calha" % v.Name)
-                mexeu = True
-            else:
-                RES["avisos"].append(u"%s: não achei lugar livre para escrever CALHA — incluir à mão" % v.Name)
-        paredes = []
-        for w0 in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_Walls).WhereElementIsNotElementType().ToElements():
-            b = w0.get_BoundingBox(None)
-            if b is not None:
-                aa, cc = sorted([u(b.Min), u(b.Max)])
-                paredes.append((aa, cc, b.Max.Z))
-        for a, c, zb, zt, t, incl in tel:
-            for ponta in (a, c):
-                if not any(aa - 0.25 * M <= ponta <= cc + 0.25 * M and topo > zt + 0.05 * M for aa, cc, topo in paredes):
-                    continue                                # o telhado não encosta em parede mais alta deste lado
-                if perto(v, u, u"RUFO", min(a, ponta - 1.0 * M), max(c, ponta + 1.0 * M), zb - 0.5 * M, zt + 1.5 * M) is not None:
+        # 20/12: CALHA e RUFO só onde o corte pega a peça do modelo (cortada pelo plano), com seta apontando para ela.
+        # Peça vista ao fundo ou que não existe no modelo não ganha texto solto — vira aviso para a equipe.
+        Dv, o = v.ViewDirection, v.Origin
+        plano = o.X * Dv.X + o.Y * Dv.Y
+        def cortada(b):
+            pr = sorted([b.Min.X * Dv.X + b.Min.Y * Dv.Y, b.Max.X * Dv.X + b.Max.Y * Dv.Y])
+            return pr[0] - 0.02 * M <= plano <= pr[1] + 0.02 * M
+        def pecas(eh):
+            out = []
+            for e in FilteredElementCollector(doc, v.Id).WhereElementIsNotElementType().ToElements():
+                if e.Category is None or not eh(e):
                     continue
-                w = 4 * h * 0.78
-                dentro = 1 if ponta == a else -1
-                xs = [ponta + dentro * (0.15 * M + d * passo) - (w if dentro < 0 else 0) for d in range(8)]
-                if escrever(v, u, tipo, u"RUFO", xs, [zt + 0.10 * M + h * 1.3 + i * 0.15 * M for i in range(5)], ocup, lim):
-                    RES["feito"].append(u"%s: texto RUFO onde o telhado encosta na parede" % v.Name)
-                    mexeu = True
+                b = e.get_BoundingBox(None)
+                if b is None or not cortada(b):
+                    continue
+                try:
+                    if e.IsHidden(v):
+                        continue
+                except Exception:
+                    pass
+                a, c = sorted([u(b.Min), u(b.Max)])
+                if c < lim[0] or a > lim[1] or any(abs((a + c) / 2 - q[0]) < 0.4 * M for q in out):
+                    continue
+                out.append(((a + c) / 2, (b.Min.Z + b.Max.Z) / 2, b.Max.Z))
+            return out
+        def nome_de(e):
+            try:
+                n = N(e.Name)
+            except Exception:
+                n = u""
+            try:
+                n += u" " + N(e.Symbol.FamilyName)
+            except Exception:
+                pass
+            return n
+        cat_calha = int(BuiltInCategory.OST_Gutter)
+        calhas = pecas(lambda e: iv(e.Category.Id) == cat_calha or u"CALHA" in nome_de(e))
+        rufos = pecas(lambda e: u"RUFO" in nome_de(e))
+        def rotular(nome, lista, perto_de):
+            if not lista:
+                if perto_de:
+                    RES["avisos"].append(u"%s: o corte não pega nenhuma peça de %s do modelo (cortada) — se a prefeitura pede, "
+                                         u"desenhar e indicar à mão" % (v.Name, nome))
+                return False
+            fez = False
+            for uc, zc, zt in lista:
+                ja = perto(v, u, N(nome), uc - 1.2 * M, uc + 1.2 * M, zc - 1.2 * M, zt + 1.5 * M)
+                if ja is not None:
+                    continue
+                w = len(nome) * h * 0.78
+                xs = [uc + 0.3 * M + d * passo for d in range(6)] + [uc - 0.3 * M - w - d * passo for d in range(6)]
+                novo = escrever(v, u, tipo, nome, xs, [zt + 0.30 * M + h * 1.3 + i * 0.2 * M for i in range(5)], ocup, lim)
+                if novo is not None:
+                    try:
+                        ld = novo.AddLeader(TextNoteLeaderTypes.TNLT_STRAIGHT_L)
+                        ld.End = ponto(v, uc, zc)
+                    except Exception:
+                        RES["avisos"].append(u"%s: escrevi %s mas não consegui pôr a seta — conferir" % (v.Name, nome))
+                    RES["feito"].append(u"%s: %s com seta na peça cortada" % (v.Name, nome))
+                    fez = True
                 else:
-                    RES["avisos"].append(u"%s: não achei lugar livre para escrever RUFO — incluir à mão" % v.Name)
+                    RES["avisos"].append(u"%s: não achei lugar livre para escrever %s — incluir à mão" % (v.Name, nome))
+            return fez
+        if rotular(u"CALHA", calhas, True):
+            mexeu = True
+        if rotular(u"RUFO", rufos, not perto(v, u, u"RUFO", lim[0], lim[1], lim[2], lim[3])):
+            mexeu = True
         if mexeu:
             RES["mudou"] = True
             if eid(v) not in RES["vistas"]:
