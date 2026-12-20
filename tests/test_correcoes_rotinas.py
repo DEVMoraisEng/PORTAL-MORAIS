@@ -528,7 +528,7 @@ def test_rotinas_novas_de_cotas_e_cobertura_montam_e_entram_no_plano():
         assert rot in R.instrucoes_plano("TB 19 QD 50 LT 15", "Senador Canedo")
     assert "def elementos()" in R.CODIGO["elementos_cobertura_cortes"] and "def fazer()" in R.CODIGO["elementos_cobertura_cortes"]
     assert 'nd.Below = u"ALTURA TOTAL"' in R.CODIGO["cota_altura_total_cortes"]
-    assert 'nd.Below = u"RECUO"' in R.CODIGO["cota_recuo_frontal"]
+    assert 'nd.Below = u"RECUO"' not in R.CODIGO["cota_recuo_frontal"]   # 20/12: o dono não quer o rótulo
     assert "vista ao fundo" in R.CODIGO["texto_corte_cobertura"]      # LAJE só na laje cortada
 
 
@@ -538,3 +538,25 @@ def test_calha_e_rufo_so_na_peca_cortada_com_seta():
     assert "AddLeader(TextNoteLeaderTypes.TNLT_STRAIGHT_L)" in cod and "def cortada(b)" in cod
     assert "o telhado não encosta em parede mais alta" not in cod      # o RUFO "pela geometria" saiu
     assert "nenhuma peça de %s do modelo" in cod
+
+
+def test_medidas_do_terreno_so_com_certidao():
+    """20/12 (LT 15): área/medidas do lote só mudam conferidas com a certidão; sem ela o robô pede."""
+    class Rv:
+        chamadas = []
+        def chamar(self, rota, p, **k):
+            self.chamadas.append((rota, p))
+            return {"ok": True, "saida": ""}
+    rv = Rv()
+    params = {"area": "265,17 m²", "frente": "10,296", "fundos": "10,017", "direito": "25,00", "esquerdo": "25"}
+    r = R.rodar(rv, "medidas_terreno_certidao", params, 1, ped={"obra": "TB 19 QD 50 LT 15", "anexos": [{"papel": "despacho"}]})
+    assert r["status"] == "CONFERIR" and "certidão" in r["motivo"] and not rv.chamadas
+    r = R.rodar(rv, "medidas_terreno_certidao", params, 1,
+                ped={"obra": "TB 19 QD 50 LT 15", "anexos": [{"papel": "escritura"}]})
+    cod = [p["codigo"] for rota, p in rv.chamadas if rota == "exec" and "SITUACAO" not in p["codigo"] and "VAL = " in p["codigo"]]
+    assert cod and '"area": "265,17"' in cod[0] and '"fundos": "10,017"' in cod[0] and '"esquerdo": "25,00"' in cod[0]
+    assert '"lote": "15"' in cod[0]
+
+
+def test_recuo_sem_rotulo_recuo():
+    assert 'Below = u"RECUO"' not in R.CODIGO["cota_recuo_frontal"]

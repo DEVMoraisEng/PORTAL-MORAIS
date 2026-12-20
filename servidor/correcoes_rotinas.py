@@ -110,6 +110,16 @@ CATALOGO = {
                   "garagem com 2,50x5,00\", \"casa 01 continua com 4,80\"): acerta o retângulo tracejado da vaga na planta.",
         "params": {"largura": "largura da vaga em m (padrão 2,50)", "comprimento": "comprimento em m (padrão 5,00)"},
     },
+    "medidas_terreno_certidao": {
+        "quando": "Medidas e/ou área do TERRENO (lote) erradas, divergentes ou a apresentar de acordo com o documento do "
+                  "imóvel, na planta de situação (ex.: \"rever medidas e área do terreno descritos na planta de situação\", "
+                  "\"apresentar medidas do terreno de acordo com o documento do imóvel\"). Os valores vêm SÓ da "
+                  "ESCRITURA/MATRÍCULA/CERTIDÃO anexada (bloco ESCRITURA/MATRÍCULA) — nunca do despacho. Sem esse anexo, "
+                  "use a rotina mesmo assim, sem parâmetros (o robô pede a certidão).",
+        "params": {"area": "área total do terreno na certidão, em m² (ex.: \"265,17\")",
+                   "frente": "medida da frente na certidão, em m", "fundos": "medida do fundo, em m",
+                   "direito": "lado direito, em m", "esquerdo": "lado esquerdo, em m"},
+    },
     "area_privativa_fracao": {
         "quando": "Revisar a informação da área privativa / fração de cada unidade (planta baixa, implantação) ou a "
                   "divisa das frações.",
@@ -119,7 +129,9 @@ CATALOGO = {
 
 # limites aceitos para parâmetros que vierem da IA (o resto é descartado)
 _FAIXAS = {"diametro": (0.4, 1.5), "altura": (0.5, 3.0), "volume_min": (0.5, 3.0), "acesso": (0.5, 1.5),
-           "servico": (0.5, 1.5), "largura": (2.0, 3.5), "comprimento": (4.0, 6.0)}
+           "servico": (0.5, 1.5), "largura": (2.0, 3.5), "comprimento": (4.0, 6.0),
+           "area": (30.0, 100000.0), "frente": (2.0, 1000.0), "fundos": (2.0, 1000.0), "direito": (2.0, 1000.0),
+           "esquerdo": (2.0, 1000.0)}
 
 
 def num(v) -> float | None:
@@ -2586,15 +2598,35 @@ def fazer():
                 if isinstance(e, Dimension):
                     try:
                         if abs(e.Curve.Direction.X * F.X + e.Curve.Direction.Y * F.Y) > 0.99:
-                            continue                        # cota no mesmo sentido não atrapalha a posição
+                            # 20/12: cota no mesmo sentido ocupa a faixa da linha e do número (não a caixa inteira,
+                            # que vai até as paredes cotadas) — antes era ignorada e o 5,21 encostou no 3,06
+                            for sg in (list(e.Segments) if e.NumberOfSegments > 1 else [e]):
+                                o, meia = sg.Origin, (sg.Value or 0) / 2
+                                ocup.append((s(o) - meia, s(o) + meia, l(o) - 0.05 * M, l(o) + 0.05 * M))   # a linha
+                                try:
+                                    t = sg.TextPosition                                                    # o número
+                                    ocup.append((s(t) - 0.35 * M, s(t) + 0.35 * M, l(t) - 0.17 * M, l(t) + 0.17 * M))
+                                except Exception:
+                                    pass
+                            continue
+                        # cota atravessada: só o número de cada trecho ocupa (a caixa vai de uma ponta à outra do lote)
+                        for sg in (list(e.Segments) if e.NumberOfSegments > 1 else [e]):
+                            try:
+                                o = sg.TextPosition
+                            except Exception:
+                                o = sg.Origin
+                            ocup.append((s(o) - 0.2 * M, s(o) + 0.2 * M, l(o) - 0.4 * M, l(o) + 0.4 * M))
+                        continue
                     except Exception:
                         pass
                 ocup.append((min(s(p) for p in pts), max(s(p) for p in pts), min(l(p) for p in pts), max(l(p) for p in pts)))
+    paredes_ocup = []
     for w in paredes:
         c = getattr(w.Location, "Curve", None)
         b = w.get_BoundingBox(None)
         if b is not None and isinstance(c, Line) and abs(c.Direction.X * F.X + c.Direction.Y * F.Y) > 0.9:
             s0, s1, ll0, ll1 = caixa_sl(w)
+            paredes_ocup.append((s0, s1, ll0, ll1))
             ocup.append((s0, s1, ll0, ll1))                 # parede ao longo da cota: a linha não pode correr por cima
     for fa, fb in faixas:
         da_casa = [q for q in casa if q[1] < fb - 0.1 * M and q[2] > fa + 0.1 * M]
@@ -2615,13 +2647,8 @@ def fazer():
                 if abs(sgm.Value * FT - recuo) < 0.01 and fa - 0.3 * M < l(sgm.Origin) < fb + 0.3 * M and \
                    abs(s(sgm.Origin) - (divisa + sf) / 2) < 0.05 * M:
                     ja = sgm
-        if ja is not None:
-            if u"RECUO" in N(ja.Below or u"") or u"RECUO" in N(ja.Above or u""):
-                RES["feito"].append(u"a cota do recuo frontal %s m já estava na planta" % br(recuo))
-            else:
-                ja.Below = u"RECUO"
-                RES["feito"].append(u"a cota de %s m (divisa da frente até a casa) ganhou o rótulo RECUO" % br(recuo))
-                RES["mudou"] = True
+        if ja is not None:                                  # 20/12: sem rótulo "RECUO" (o dono não quer)
+            RES["feito"].append(u"a cota do recuo frontal %s m já estava na planta" % br(recuo))
             continue
         rc = None
         for r0, p in pontas:
@@ -2636,21 +2663,45 @@ def fazer():
         meio = (max(fa, la) + min(fb, lb)) / 2
         lote0 = min(caixa_sl(w)[2] for w in frente) + 0.3 * M      # a cota fica dentro do lote
         lote1 = max(caixa_sl(w)[3] for w in frente) - 0.3 * M
-        cands = sorted([x for x in [fa - 1.5 * M + i * 0.15 * M for i in range(int((fb - fa + 3.0 * M) / (0.15 * M)) + 1)]
+        cands = sorted([x for x in [fa - 1.5 * M + i * 0.1 * M for i in range(int((fb - fa + 3.0 * M) / (0.1 * M)) + 1)]
                         if lote0 <= x <= lote1], key=lambda x: abs(x - meio))
+        # sem lugar limpo dentro do lote: ao lado do lote, por fora do muro, do lado desta casa
+        fora = [lote0 - 0.3 * M - i * 0.05 * M for i in range(60)] if meio - lote0 < lote1 - meio else \
+               [lote1 + 0.3 * M + i * 0.05 * M for i in range(60)]
+        cands += fora
         menos = None
-        sm = (divisa + sf) / 2                              # o número e o RECUO FRONTAL ficam no meio da linha
+        # 20/12 (LT 15): o número da cota não pode tapar texto ("FOSSA SÉPTICA" ficou embaixo do 5,21). Para cada
+        # posição da linha, procura um trecho livre ao longo dela para o número (que depois é arrastado para lá).
+        textos_ocup = [o for o in ocup if o not in paredes_ocup]
+        # lado do número: o Revit escreve a cota vertical (na vista) à esquerda da linha e a horizontal por cima
+        Rv, Uv = v.RightDirection, v.UpDirection
+        if abs(F.X * Uv.X + F.Y * Uv.Y) > abs(F.X * Rv.X + F.Y * Rv.Y):
+            lado_txt = -1 if -(Rv.X * L.X + Rv.Y * L.Y) < 0 else 1
+        else:
+            lado_txt = -1 if (Uv.X * L.X + Uv.Y * L.Y) < 0 else 1
+        def trecho_livre(x):
+            larg = 0.8 * M
+            sm0 = (divisa + sf) / 2
+            pos = sorted([sf + 0.1 * M + larg / 2 + i * 0.1 * M for i in range(int(max(0, divisa - sf - 0.2 * M - larg) / (0.1 * M)) + 1)],
+                         key=lambda q: abs(q - sm0))
+            for q in pos:
+                t0, t1 = sorted([x + lado_txt * 0.06 * M, x + lado_txt * 0.45 * M])
+                if not any(o[0] < q + larg / 2 and q - larg / 2 < o[1] and o[2] < t1 and t0 < o[3]
+                           for o in textos_ocup):
+                    return q
+            return None
         for x in cands:
-            n = sum(1 for o in ocup if o[0] < divisa and sf < o[1] and o[2] < x + 0.12 * M and x - 0.12 * M < o[3])
-            n += 3 * sum(1 for o in ocup if o[0] < sm + 1.1 * M and sm - 1.1 * M < o[1] and o[2] < x + 0.5 * M and x - 0.5 * M < o[3])
-            if n == 0:
-                lugar = x
+            n = sum(1 for o in ocup if o[0] < divisa and sf < o[1] and o[2] < x + 0.08 * M and x - 0.08 * M < o[3])
+            q = trecho_livre(x)
+            if n == 0 and q is not None:
+                lugar, sm = x, q
                 break
+            n += 0 if q is not None else 3
             if menos is None or n < menos[0]:
-                menos = (n, x)
+                menos = (n, x, q)
         aviso = None
         if lugar is None:
-            lugar = menos[1] if menos else meio
+            lugar, sm = (menos[1], menos[2]) if menos else (meio, None)
             aviso = u"a cota do recuo frontal pode encostar em outro texto — conferir"
         p0 = XYZ(F.X * divisa + L.X * lugar, F.Y * divisa + L.Y * lugar, z)
         p1 = XYZ(F.X * sf + L.X * lugar, F.Y * sf + L.Y * lugar, z)
@@ -2662,7 +2713,13 @@ def fazer():
         if nd is None:
             RES["avisos"].append(u"o Revit não criou a cota do recuo de %s m — cotar à mão" % br(recuo))
             continue
-        nd.Below = u"RECUO"
+        if sm is not None:
+            try:
+                tp = nd.TextPosition
+                d_ = sm - s(tp)
+                nd.TextPosition = XYZ(tp.X + F.X * d_, tp.Y + F.Y * d_, tp.Z)
+            except Exception:
+                pass
         ocup.append((sf, divisa, lugar - 0.25 * M, lugar + 0.25 * M))
         if aviso:
             RES["avisos"].append(aviso)
@@ -3071,7 +3128,130 @@ fim()
 """
 
 
-CODIGO = {"caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "trocar_texto": TEXTO, "data_prancha": DATA, "seta_inclinacao_calcada": SETA,
+SITUACAO = r"""
+# 20/12 (LT 15): área e medidas do lote na planta de SITUAÇÃO conforme a CERTIDÃO/ESCRITURA anexada. As cotas do lote
+# são cotas com texto trocado (o desenho é esquemático): troca-se só o texto (ValueOverride), nunca a geometria. A mesma
+# medida errada que aparece trocada à mão em outras vistas da prancha (planta, cobertura, implantação) também é acertada.
+import re as _re
+VAL = PARAMS.get("valores") or {}
+LOTE = u"%s" % (PARAMS.get("lote") or u"")
+def visivel(s):
+    return u"".join(ch for ch in (s or u"") if unicodedata.category(ch) != "Cf").strip()
+def mostra(sg):
+    return visivel(sg.ValueOverride) if sg.ValueOverride else visivel(sg.ValueString)
+def numero(s):
+    m = _re.search(r"\d+(?:[.,]\d+)?", s or u"")
+    return float(m.group(0).replace(u",", u".")) if m else None
+def segs(d):
+    return list(d.Segments) if d.NumberOfSegments > 1 else [d]
+def trocar_cota(sg, novo):
+    velho = sg.ValueOverride or u""
+    resto = u"".join(ch for ch in velho if unicodedata.category(ch) == "Cf")   # a marca invisível que a equipe usa
+    sg.ValueOverride = novo + resto
+def fazer():
+    sit = [v for v in vistas_na_folha() if u"SITUA" in N(v.Name)]
+    if not sit:
+        raise Falha(u"não achei a planta de SITUAÇÃO na prancha")
+    v = sit[0]
+    alvo = None
+    for t in FilteredElementCollector(doc, v.Id).OfClass(TextNote).ToElements():
+        if LOTE and _re.search(u"\\bLT\\.?\\s*0*%s\\b" % _re.escape(LOTE), N(t.Text)):
+            alvo = t
+    if alvo is None:
+        raise Falha(u"não achei o texto do LT %s na situação" % LOTE)
+    # 1. área no texto do lote
+    if VAL.get("area"):
+        txt = alvo.Text
+        m = _re.search(u"(\\d+(?:[.,]\\d+)?)(\\s*)(m²|m2|M²|M2)", txt)
+        if m is None:
+            RES["avisos"].append(u"o texto do LT %s não tem a área em m² — escrever %s m² à mão" % (LOTE, VAL["area"]))
+        elif abs((numero(m.group(1)) or 0) - numero(VAL["area"])) < 0.005:
+            RES["feito"].append(u"a área do lote na situação já estava certa (%s m²)" % VAL["area"])
+        else:
+            alvo.Text = txt[:m.start(1)] + VAL["area"] + txt[m.end(1):]
+            RES["feito"].append(u"situação: área do lote %s m² -> %s m² (certidão)" % (m.group(1), VAL["area"]))
+            RES["mudou"] = True
+    # 2. cotas do lote: as que ficam junto do lote (região em volta do texto)
+    lados = [(k, numero(VAL[k])) for k in ("frente", "fundos", "direito", "esquerdo") if VAL.get(k)]
+    if not lados:
+        return True
+    maior = max(x[1] for x in lados)
+    p = alvo.Coord
+    curtos_c = [x for x in lados if x[0] in ("frente", "fundos")]
+    longos_c = [x for x in lados if x[0] in ("direito", "esquerdo")]
+    grupos, pares = [[], []], [curtos_c, longos_c]
+    for d in FilteredElementCollector(doc, v.Id).OfClass(Dimension).ToElements():
+        try:
+            if d.NumberOfSegments > 1 or not d.Value:
+                continue
+            o = d.Origin
+        except Exception:
+            continue
+        if ((o.X - p.X) ** 2 + (o.Y - p.Y) ** 2) ** 0.5 > (0.75 * maior + 5.0) * M:
+            continue                                      # longe do lote (cota de rua, de outro lote)
+        med = d.Value * FT
+        perto_de = min(lados, key=lambda x: abs(x[1] - med))
+        if abs(perto_de[1] - med) > 0.25 * perto_de[1]:
+            continue                                      # não é medida do lote (largura de rua, calçada)
+        grupos[0 if perto_de in curtos_c else 1].append((d, med))
+    if not grupos[0] and not grupos[1]:
+        RES["avisos"].append(u"não achei as cotas do lote na situação — conferir as medidas à mão")
+    trocas = {}
+    for cotas, certos in zip(grupos, pares):
+        if not cotas or not certos:
+            continue
+        livres = list(certos)
+        sem = []
+        for d, med in cotas:
+            igual = [x for x in livres if abs((numero(mostra(d)) or -1) - x[1]) < 0.0005]
+            if igual:
+                livres.remove(igual[0])
+                RES["feito"].append(u"situação: %s %s m já estava certo" % (igual[0][0], VAL[igual[0][0]]))
+            else:
+                sem.append(d)
+        valores = set(VAL[x[0]] for x in livres)
+        if sem and len(valores) == 1 and len(livres) >= len(sem):
+            novo = valores.pop()
+            for d in sem:
+                velho = mostra(d)
+                trocar_cota(d, novo)
+                trocas[velho] = novo
+                RES["feito"].append(u"situação: cota %s -> %s m (%s, certidão)" % (velho, novo, livres[0][0]))
+                RES["mudou"] = True
+        elif sem:
+            RES["avisos"].append(u"situação: não sei qual cota é %s — trocar à mão para %s" % (
+                u" / ".join(x[0] for x in livres), u" / ".join(VAL[x[0]] for x in livres)))
+    # 3. a mesma medida errada, trocada à mão em outras vistas da prancha
+    for vv in vistas_na_folha():
+        if vv.Id == v.Id or not trocas:
+            continue
+        for d in FilteredElementCollector(doc, vv.Id).OfClass(Dimension).ToElements():
+            if d.OwnerViewId != vv.Id:
+                continue
+            for sg in segs(d):
+                velho = mostra(sg)
+                if velho in trocas:
+                    if sg.ValueOverride:
+                        trocar_cota(sg, trocas[velho])
+                        RES["feito"].append(u"%s: cota %s -> %s m" % (vv.Name, velho, trocas[velho]))
+                        RES["mudou"] = True
+                        if eid(vv) not in RES["vistas"]:
+                            RES["vistas"].append(eid(vv))
+                    else:
+                        RES["avisos"].append(u"%s: a cota %s é do desenho (não é texto trocado) — conferir a geometria do lote" % (vv.Name, velho))
+    if RES["mudou"] and eid(v) not in RES["vistas"]:
+        RES["vistas"].insert(0, eid(v))
+    return True
+try:
+    transacao(u"Correção prefeitura - área e medidas do lote (certidão)", fazer)
+    RES["status"] = "CONFERIR" if RES["avisos"] else ("FEITO" if RES["feito"] else "FALHOU")
+    RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+"""
+
+CODIGO = {"medidas_terreno_certidao": SITUACAO, "caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "trocar_texto": TEXTO, "data_prancha": DATA, "seta_inclinacao_calcada": SETA,
           "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA, "representante_legal_carimbo": CARIMBO,
           "piso_tatil_centro": PISO, "fachada_lateral_aprovacao": FACHADA,
           "texto_corte_cobertura": COBERTURA, "vaga_projecao": VAGA, "_conferir_folha": CONFERE,
@@ -3121,6 +3301,22 @@ def rodar(revit, rotina: str, params: dict, folha: int, pedido: str = "", saida:
                     "motivo": "com Ø%s e H=%s o volume dá %s m³, abaixo do mínimo" % (
                         calc["cotas"]["diametro"], calc["cotas"]["altura"], br(calc["volume"]))}
         p["calc"] = calc
+    if rotina == "medidas_terreno_certidao":
+        # 20/12 (LT 15): medida e área do terreno só mudam conferidas com a certidão/escritura anexada ao pedido
+        if not any(str(a.get("papel") or "") == "escritura" for a in (ped or {}).get("anexos") or []):
+            return {"pedido": pedido, "rotina": rotina, "status": "CONFERIR", "mudou": False, "imagens": [],
+                    "motivo": "falta a certidão de inteiro teor (ou escritura/matrícula) do imóvel: anexe no pedido, como "
+                              "Escritura / matrícula / certidão, e rode de novo — área e medidas do terreno só mudam "
+                              "conferidas com ela"}
+        if not p.get("area") and not any(p.get(k) for k in ("frente", "fundos", "direito", "esquerdo")):
+            return {"pedido": pedido, "rotina": rotina, "status": "CONFERIR", "mudou": False, "imagens": [],
+                    "motivo": "não consegui ler a área e as medidas do terreno na certidão anexada — corrigir à mão"}
+        def fmt(k, x):
+            casas = 2 if k == "area" or round(x * 1000) % 10 == 0 else 3
+            return ("%.*f" % (casas, x)).replace(".", ",")
+        p = {"valores": {k: fmt(k, p[k]) for k in ("area", "frente", "fundos", "direito", "esquerdo") if p.get(k)}}
+        m = re.search(r"\bLT\.?\s*0*(\d+)", str((ped or {}).get("obra") or ""), re.I)
+        p["lote"] = m.group(1) if m else ""
     if rotina == "trocar_texto" and not p.get("trocas"):
         return {"pedido": pedido, "rotina": rotina, "status": "CONFERIR", "mudou": False, "imagens": [],
                 "motivo": "o despacho não diz qual é o texto errado — trocar à mão"}
