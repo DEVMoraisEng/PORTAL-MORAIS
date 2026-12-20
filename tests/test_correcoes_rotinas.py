@@ -515,3 +515,18 @@ def test_carimbo_edita_a_linha_do_socio_e_cortes_leem_o_material_da_calha():
     assert "class Rotulo" in cod and "OfClass(FamilyInstance)" in cod
     assert "TELHA + LAJE" in R.CATALOGO["texto_corte_cobertura"]["quando"] or "LAJE" in R.CATALOGO["texto_corte_cobertura"]["quando"]
     assert "sócio/representante errado" in R.CATALOGO["representante_legal_carimbo"]["quando"]
+
+
+def test_rotinas_novas_de_cotas_e_cobertura_montam_e_entram_no_plano():
+    """20/12 (LT 15): elementos de cobertura nos cortes, altura total nos cortes e recuo frontal na planta."""
+    for rot in ("elementos_cobertura_cortes", "cota_altura_total_cortes", "cota_recuo_frontal"):
+        assert rot in R.CATALOGO and rot in R.CODIGO
+        cod = R.montar(rot, {"folha": 7020569})
+        compile(cod, rot, "exec")
+        assert "##RES##" in cod and "transacao(" in cod
+        assert R.limpar_params(rot, {"qualquer": 1}) == {}
+        assert rot in R.instrucoes_plano("TB 19 QD 50 LT 15", "Senador Canedo")
+    assert "def elementos()" in R.CODIGO["elementos_cobertura_cortes"] and "def fazer()" in R.CODIGO["elementos_cobertura_cortes"]
+    assert 'nd.Below = u"ALTURA TOTAL"' in R.CODIGO["cota_altura_total_cortes"]
+    assert 'nd.Below = u"RECUO"' in R.CODIGO["cota_recuo_frontal"]
+    assert "vista ao fundo" in R.CODIGO["texto_corte_cobertura"]      # LAJE só na laje cortada

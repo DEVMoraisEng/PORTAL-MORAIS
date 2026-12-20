@@ -59,6 +59,21 @@ CATALOGO = {
                   "(\"TELHA FIBROCIMENTO\"); onde é laje, um texto \"LAJE\" na laje — nunca \"TELHA + LAJE\" junto.",
         "params": {},
     },
+    "elementos_cobertura_cortes": {
+        "quando": "Indicar nos cortes os ELEMENTOS da cobertura: laje, rufos, calhas, tipo de telhado/telha e inclinação "
+                  "do telhado (ex.: \"indicar os elementos de cobertura nos cortes (laje, rufos, calhas, tipo de telhado, "
+                  "inclinação)\"). Faz também o da texto_corte_cobertura (telha certa, LAJE na laje) e escreve o que falta: "
+                  "TELHA … - INCLINAÇÃO X% em cima do telhado, CALHA junto da calha, RUFO onde o telhado encosta na parede.",
+        "params": {},
+    },
+    "cota_altura_total_cortes": {
+        "quando": "Apresentar/indicar a cota de ALTURA TOTAL da edificação nos cortes (do chão ao ponto mais alto).",
+        "params": {},
+    },
+    "cota_recuo_frontal": {
+        "quando": "Apresentar/indicar a cota do RECUO FRONTAL na planta baixa (da divisa da frente até a casa).",
+        "params": {},
+    },
     "corte_area_descoberta": {
         "quando": "Corte mostra cobertura/laje sobre ambiente que é descoberto na planta (ex.: garagem no corte AA).",
         "params": {"corte": "letra do corte (ex.: \"A\" para CORTE A-A)", "ambiente": "nome do ambiente (ex.: \"GARAGEM\")"},
@@ -1891,7 +1906,7 @@ fim()
 # texto "LAJE" na laje. Nada de "TELHA + LAJE" junto. O texto que já existe vira o da telha (a telha vem do telhado
 # embaixo do texto no corte; sem telhado, da seta de inclinação mais próxima); sobre laje sem telhado ele vira
 # "LAJE". Cada laje do corte ganha um "LAJE" logo abaixo dela, num lugar sem texto, cota, etiqueta nem parede.
-COBERTURA = r"""
+COB_FUNCS = r"""
 class Rotulo(object):
     # texto solto (TextNote) ou parâmetro de texto de uma anotação (ex.: MATERIAL da CALHAS), com a mesma cara
     def __init__(self, e, p, v):
@@ -1937,6 +1952,10 @@ def lajes(v, u):
         b = f.get_BoundingBox(None)
         if b is None or b.Max.Z < 2.0 * M:
             continue
+        Dv, o = v.ViewDirection, v.Origin
+        pr = sorted([b.Min.X * Dv.X + b.Min.Y * Dv.Y, b.Max.X * Dv.X + b.Max.Y * Dv.Y])
+        if not (pr[0] - 0.05 * M <= o.X * Dv.X + o.Y * Dv.Y <= pr[1] + 0.05 * M):
+            continue                                    # 20/12: laje vista ao fundo (a outra casa) não ganha texto
         a, c = sorted([u(b.Min), u(b.Max)])
         out.append((a, c, b.Min.Z, b.Max.Z, f))
     return out
@@ -2065,6 +2084,8 @@ def fazer():
                 if u"já tinha" not in r:
                     RES["mudou"] = True
     return True
+"""
+COBERTURA = COB_FUNCS + r"""
 try:
     transacao(u"Correção prefeitura - texto de cobertura nos cortes", fazer)
     RES["status"] = "CONFERIR" if RES["avisos"] else ("FEITO" if RES["feito"] else "FALHOU")
@@ -2080,6 +2101,559 @@ fim()
 # detalhe (estilo PROJEÇÃO…) com o texto VAGA… dentro. O lado do fundo (junto da casa) fica; anda o lado do texto
 # (o da rua), e o texto anda junto. Se a outra vaga já está certa, o fundo é alinhado com ela. As cotas que pegam
 # nas linhas acompanham sozinhas.
+
+
+# ---- 13. elementos de cobertura nos cortes (20/12) ---------------------------------------------------------------
+# "Indicar os elementos de cobertura nos cortes (laje, rufos, calhas, tipo de telhado, inclinação do telhado)".
+# Faz primeiro o mesmo da texto_corte_cobertura (telha certa, LAJE na laje) e depois, em cada corte da prancha:
+# tipo de telha + inclinação em cima de cada telhado, CALHA junto de cada calha do modelo e RUFO onde o telhado
+# encosta numa parede mais alta. O que já está escrito fica; só entra o que falta, em lugar livre.
+COBERTURA_EL = r"""
+def faixa_crop(v):
+    cb = v.CropBox
+    T = cb.Transform
+    R = v.RightDirection
+    us, zs = [], []
+    for x in (cb.Min.X, cb.Max.X):
+        for y in (cb.Min.Y, cb.Max.Y):
+            p = T.OfPoint(XYZ(x, y, cb.Min.Z))
+            us.append(p.X * R.X + p.Y * R.Y)
+            zs.append(p.Z)
+    return min(us), max(us), min(zs), max(zs)
+def tipo_mais_usado(v):
+    cont = {}
+    for t in textos(v):
+        k = iv(t.TextNoteType.Id)
+        cont[k] = cont.get(k, 0) + 1
+    if cont:
+        return doc.GetElement(ElementId(max(cont, key=lambda k: cont[k])))
+    return doc.GetElement(doc.GetDefaultElementTypeId(ElementTypeGroup.TextNoteType))
+def inclinacao_txt(r):
+    p = r.get_Parameter(BuiltInParameter.ROOF_SLOPE)
+    try:
+        x = p.AsDouble() if p else 0
+    except Exception:
+        x = 0
+    if not x:
+        return None
+    s = (u"%.1f" % (x * 100)).replace(u".", u",")
+    if s.endswith(u",0"):
+        s = s[:-2]
+    return u"INCLINAÇÃO %s%%" % s
+def escrever(v, u, tipo, texto, xs, ztops, ocup, lim):
+    # tenta cada altura (topo do texto) e cada posição x (começo); devolve True se coube sem encostar em nada
+    h = tipo.get_Parameter(BuiltInParameter.TEXT_SIZE).AsDouble() * v.Scale
+    linhas = texto.split(u"\r")
+    w, alto = max(len(t) for t in linhas) * h * 0.78, len(linhas) * h * 1.3
+    u0, u1, z0, z1 = lim
+    for ztop, x in [(zz, xx) for zz in (ztops if isinstance(ztops, (list, tuple)) else [ztops]) for xx in xs]:
+        r = (x - 0.05 * M, ztop - alto - 0.04 * M, x + w + 0.05 * M, ztop + 0.04 * M)
+        if r[0] < u0 or r[2] > u1 or r[1] < z0 or r[3] > z1:
+            continue
+        if any(r[0] < o[2] and o[0] < r[2] and r[1] < o[3] and o[1] < r[3] for o in ocup):
+            continue
+        tn = TextNote.Create(doc, v.Id, ponto(v, x, ztop), texto, tipo.Id)
+        try:
+            tn.HorizontalAlignment = HorizontalTextAlignment.Left
+        except Exception:
+            pass
+        ocup.append(r)
+        return True
+    return False
+def perto(v, u, chave, a, c, zb, zt):
+    for t in textos(v):
+        if chave in N(t.Text) and a <= u(t.Coord) <= c and zb <= t.Coord.Z <= zt:
+            return t
+    return None
+def elementos():
+    for v in [vv for vv in vistas_na_folha() if vv.ViewType == ViewType.Section]:
+        R = v.RightDirection
+        def u(p):
+            return None if p is None else p.X * R.X + p.Y * R.Y
+        lim = faixa_crop(v)
+        tipo = tipo_mais_usado(v)
+        h = tipo.get_Parameter(BuiltInParameter.TEXT_SIZE).AsDouble() * v.Scale
+        ocup = ocupados(v, u)
+        passo = 0.15 * M
+        tel = []
+        for r in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_Roofs).WhereElementIsNotElementType().ToElements():
+            t = telha_do_nome(r.Name)
+            b = r.get_BoundingBox(None)
+            if not t or b is None or "TELHADO" not in N(r.Name):
+                continue
+            try:
+                if r.IsHidden(v):
+                    continue
+            except Exception:
+                pass
+            a, c = sorted([u(b.Min), u(b.Max)])
+            if c < lim[0] or a > lim[1]:
+                continue
+            Dv, o = v.ViewDirection, v.Origin
+            pr = sorted([b.Min.X * Dv.X + b.Min.Y * Dv.Y, b.Max.X * Dv.X + b.Max.Y * Dv.Y])
+            if not (pr[0] - 0.05 * M <= o.X * Dv.X + o.Y * Dv.Y <= pr[1] + 0.05 * M):
+                continue                                    # telhado visto ao fundo, não cortado
+            if any(abs(a - q[0]) < 0.3 * M and abs(c - q[1]) < 0.3 * M and q[4] == t for q in tel):
+                continue                                    # a outra casa, igual, atrás no corte
+            tel.append((a, c, b.Min.Z, b.Max.Z, t, inclinacao_txt(r)))
+        mexeu = False
+        for a, c, zb, zt, t, incl in tel:
+            dizer = t + ((u"\r" + incl) if incl else u"")
+            achado = perto(v, u, u"TELHA", a - 0.2 * M, c + 0.2 * M, zb - 1.0 * M, zt + 1.5 * M)
+            if achado is not None:
+                if incl and u"%" not in achado.Text:
+                    velho = achado.Text.strip()
+                    achado.Text = velho + u" - " + incl
+                    RES["feito"].append(u"%s: '%s' → '%s'" % (v.Name, velho, achado.Text.strip()))
+                    mexeu = True
+                continue
+            meio = (a + c) / 2
+            larg = max(len(x) for x in dizer.split(u"\r")) * h * 0.78
+            xs = sorted([a - 0.8 * M + i * passo for i in range(int(max(0, (c - a + 1.6 * M) / passo)) + 1)],
+                        key=lambda x: abs(x + larg / 2 - meio))
+            alto = len(dizer.split(u"\r")) * h * 1.3
+            niveis = [zt + 0.10 * M + alto + i * 0.2 * M for i in range(8)] + [zb - 0.15 * M - i * 0.2 * M for i in range(6)]
+            if escrever(v, u, tipo, dizer, xs, niveis, ocup, lim):
+                RES["feito"].append(u"%s: '%s' no telhado" % (v.Name, dizer.replace(u"\r", u" - ")))
+                mexeu = True
+            else:
+                RES["avisos"].append(u"%s: não achei lugar livre para escrever '%s' — incluir à mão" % (v.Name, dizer.replace(u"\r", u" - ")))
+        calhas = []
+        for g in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_Gutter).WhereElementIsNotElementType().ToElements():
+            b = g.get_BoundingBox(v)
+            if b is None:
+                continue
+            a, c = sorted([u(b.Min), u(b.Max)])
+            if c < lim[0] or a > lim[1] or any(abs((a + c) / 2 - q[0]) < 0.4 * M for q in calhas):
+                continue
+            calhas.append(((a + c) / 2, b.Max.Z))
+        for uc, zt in calhas:
+            if perto(v, u, u"CALHA", uc - 1.5 * M, uc + 1.5 * M, zt - 1.2 * M, zt + 1.2 * M) is not None:
+                continue
+            w = 5 * h * 0.78
+            xs = [uc - w / 2 + d * passo for d in (0, -1, 1, -2, 2, -3, 3, -4, 4)]
+            if escrever(v, u, tipo, u"CALHA", xs, [zt + 0.10 * M + h * 1.3 + i * 0.2 * M for i in range(6)] +
+                        [zt - 0.35 * M - i * 0.2 * M for i in range(4)], ocup, lim):
+                RES["feito"].append(u"%s: texto CALHA junto da calha" % v.Name)
+                mexeu = True
+            else:
+                RES["avisos"].append(u"%s: não achei lugar livre para escrever CALHA — incluir à mão" % v.Name)
+        paredes = []
+        for w0 in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_Walls).WhereElementIsNotElementType().ToElements():
+            b = w0.get_BoundingBox(None)
+            if b is not None:
+                aa, cc = sorted([u(b.Min), u(b.Max)])
+                paredes.append((aa, cc, b.Max.Z))
+        for a, c, zb, zt, t, incl in tel:
+            for ponta in (a, c):
+                if not any(aa - 0.25 * M <= ponta <= cc + 0.25 * M and topo > zt + 0.05 * M for aa, cc, topo in paredes):
+                    continue                                # o telhado não encosta em parede mais alta deste lado
+                if perto(v, u, u"RUFO", min(a, ponta - 1.0 * M), max(c, ponta + 1.0 * M), zb - 0.5 * M, zt + 1.5 * M) is not None:
+                    continue
+                w = 4 * h * 0.78
+                dentro = 1 if ponta == a else -1
+                xs = [ponta + dentro * (0.15 * M + d * passo) - (w if dentro < 0 else 0) for d in range(8)]
+                if escrever(v, u, tipo, u"RUFO", xs, [zt + 0.10 * M + h * 1.3 + i * 0.15 * M for i in range(5)], ocup, lim):
+                    RES["feito"].append(u"%s: texto RUFO onde o telhado encosta na parede" % v.Name)
+                    mexeu = True
+                else:
+                    RES["avisos"].append(u"%s: não achei lugar livre para escrever RUFO — incluir à mão" % v.Name)
+        if mexeu:
+            RES["mudou"] = True
+            if eid(v) not in RES["vistas"]:
+                RES["vistas"].append(eid(v))
+    return True
+def tudo():
+    fazer()
+    elementos()
+    return True
+try:
+    transacao(u"Correção prefeitura - elementos de cobertura nos cortes", tudo)
+    RES["status"] = "CONFERIR" if RES["avisos"] else ("FEITO" if RES["feito"] else "FALHOU")
+    RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+"""
+
+
+# ---- 14. cota de altura total nos cortes (20/12) -----------------------------------------------------------------
+# "Apresentar cota de altura total da edificação nos cortes". Em cada corte: a corrente de cotas verticais que vai
+# do chão até o ponto mais alto da casa (parede/telhado) vira uma cota só, nova, do primeiro ao último ponto dela,
+# num lugar livre ao lado da casa. Se nenhuma corrente chega ao topo, o corte fica para a equipe.
+ALTURA = r"""
+def faixa_crop(v):
+    cb = v.CropBox
+    T = cb.Transform
+    R = v.RightDirection
+    us, zs = [], []
+    for x in (cb.Min.X, cb.Max.X):
+        for y in (cb.Min.Y, cb.Max.Y):
+            p = T.OfPoint(XYZ(x, y, cb.Min.Z))
+            us.append(p.X * R.X + p.Y * R.Y)
+            zs.append(p.Z)
+    return min(us), max(us), min(zs), max(zs)
+def ponto(v, uu, z):
+    R, o = v.RightDirection, v.Origin
+    u0 = o.X * R.X + o.Y * R.Y
+    return XYZ(o.X + R.X * (uu - u0), o.Y + R.Y * (uu - u0), z)
+def br(x):
+    return (u"%.2f" % x).replace(u".", u",")
+def segs(d):
+    # [(z_baixo, z_cima)] de cada trecho da cota vertical, do jeito que aparece
+    if d.NumberOfSegments > 1:
+        return [(s.Origin.Z - s.Value / 2, s.Origin.Z + s.Value / 2) for s in d.Segments]
+    return [(d.Origin.Z - (d.Value or 0) / 2, d.Origin.Z + (d.Value or 0) / 2)]
+def vertical(d):
+    try:
+        return abs(d.Curve.Direction.Z) > 0.99
+    except Exception:
+        return False
+def fazer():
+    cortes = [vv for vv in vistas_na_folha() if vv.ViewType == ViewType.Section]
+    if not cortes:
+        raise Falha(u"não achei corte na prancha")
+    for v in cortes:
+        R = v.RightDirection
+        def u(p):
+            return p.X * R.X + p.Y * R.Y
+        lim = faixa_crop(v)
+        topo, base, ua, uc = None, None, None, None
+        for e in FilteredElementCollector(doc, v.Id).WhereElementIsNotElementType().ToElements():
+            if e.Category is None or iv(e.Category.Id) not in (int(BuiltInCategory.OST_Walls), int(BuiltInCategory.OST_Roofs)):
+                continue
+            if iv(e.Category.Id) == int(BuiltInCategory.OST_Walls) and u"MURO" in N(e.Name):
+                continue
+            b = e.get_BoundingBox(None)
+            if b is None:
+                continue
+            a, c = sorted([u(b.Min), u(b.Max)])
+            if c < lim[0] or a > lim[1]:
+                continue
+            if b.Max.Z > 2.6 * M:                         # parte da casa (muro e mureta ficam fora)
+                topo = b.Max.Z if topo is None else max(topo, b.Max.Z)
+                ua = a if ua is None else min(ua, a)
+                uc = c if uc is None else max(uc, c)
+        if topo is None:
+            RES["avisos"].append(u"%s: não achei parede nem telhado da casa — cotar a altura à mão" % v.Name)
+            continue
+        chao = [f.get_BoundingBox(None).Min.Z for f in FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_Floors)
+                .WhereElementIsNotElementType().ToElements() if f.get_BoundingBox(None) is not None]
+        chao = min(chao) if chao else None
+        dims = [d for d in FilteredElementCollector(doc, v.Id).OfClass(Dimension).ToElements() if vertical(d)]
+        ja = None
+        melhor = None
+        for d in dims:
+            ss = segs(d)
+            zb, zt = min(s[0] for s in ss), max(s[1] for s in ss)
+            if abs(zt - topo) > 0.03 * M or (chao is not None and zb > chao + 0.05 * M):
+                continue
+            if len(ss) == 1:
+                ja = d
+                break
+            if melhor is None or zb < segs(melhor)[0][0] - 0.001:
+                melhor = d
+        if ja is not None:
+            RES["feito"].append(u"%s: já tinha a cota da altura total (%s m)" % (v.Name, br((ja.Value or 0) * FT)))
+            continue
+        if melhor is None:
+            RES["avisos"].append(u"%s: nenhuma corrente de cotas vai do chão ao topo da casa — cotar a altura total à mão" % v.Name)
+            continue
+        refs = melhor.References
+        ra = ReferenceArray()
+        ra.Append(refs.get_Item(0))
+        ra.Append(refs.get_Item(refs.Size - 1))
+        ss = segs(melhor)
+        zb, zt = min(s[0] for s in ss), max(s[1] for s in ss)
+        ocup = []
+        for e in FilteredElementCollector(doc, v.Id).WhereElementIsNotElementType().ToElements():
+            if e.Category is None:
+                continue
+            if not (isinstance(e, (TextNote, Dimension, IndependentTag, SpatialElementTag)) or iv(e.Category.Id) in (
+                    int(BuiltInCategory.OST_Walls), int(BuiltInCategory.OST_GenericAnnotation), int(BuiltInCategory.OST_RoomTags))):
+                continue
+            b = e.get_BoundingBox(v)
+            if b is None:
+                continue
+            a, c = sorted([u(b.Min), u(b.Max)])
+            if b.Max.Z < zb or b.Min.Z > zt:
+                continue
+            ocup.append((a, c))
+        largura = 0.45 * M                                 # faixa que a cota com o número ocupa
+        cands = []
+        for i in range(1, 16):
+            cands.append(uc + 0.35 * M + (i - 1) * 0.2 * M)
+            cands.append(ua - 0.35 * M - (i - 1) * 0.2 * M)
+        lugar, menos = None, None
+        for x in cands:
+            if x - largura / 2 < lim[0] or x + largura / 2 > lim[1]:
+                continue
+            n = sum(1 for a, c in ocup if x - largura / 2 < c and a < x + largura / 2)
+            if n == 0:
+                lugar = x
+                break
+            if menos is None or n < menos[0]:
+                menos = (n, x)
+        aviso = None
+        if lugar is None:
+            lugar = menos[1] if menos else (uc + 0.35 * M if uc + 0.6 * M < lim[1] else ua - 0.35 * M)
+            aviso = u"%s: não achei faixa livre ao lado da casa; a cota da altura total pode encostar em outra — conferir" % v.Name
+        linha = Line.CreateBound(ponto(v, lugar, zb), ponto(v, lugar, zt))
+        nd = doc.Create.NewDimension(v, linha, ra, melhor.DimensionType)
+        if nd is None:
+            RES["avisos"].append(u"%s: o Revit não criou a cota da altura total — cotar à mão" % v.Name)
+            continue
+        try:
+            nd.Below = u"ALTURA TOTAL"
+        except Exception:
+            pass
+        if aviso:
+            RES["avisos"].append(aviso)
+        RES["feito"].append(u"%s: cota da altura total %s m (do chão ao topo da casa)" % (v.Name, br((nd.Value or 0) * FT)))
+        RES["vistas"].append(eid(v))
+        RES["mudou"] = True
+    return True
+try:
+    transacao(u"Correção prefeitura - altura total nos cortes", fazer)
+    RES["status"] = "CONFERIR" if RES["avisos"] else ("FEITO" if RES["feito"] else "FALHOU")
+    RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+"""
+
+
+# ---- 15. cota do recuo frontal na planta (20/12) -----------------------------------------------------------------
+# "Apresentar cota de recuo frontal na planta baixa". A frente é o lado de onde a FACHADA FRONTAL é vista. A divisa
+# da frente é a face de fora do muro da frente (paredes com MURO no tipo). Em cada casa: a fachada mais perto da
+# rua (sem muro, mais alta que 2,60 m, com 0,80 m ou mais) e a
+# cota dela até a divisa, com "RECUO FRONTAL" embaixo do número. Se uma cota igual já existe, ganha o rótulo.
+# Casa = as fachadas (paredes de frente para a rua) que se encostam; área descoberta na frente não conta.
+RECUO = r"""
+def br(x):
+    return (u"%.2f" % x).replace(u".", u",")
+def eh_muro(w):
+    return u"MURO" in N(w.Name)
+def fazer():
+    v = None
+    for vv in vistas_na_folha():
+        if vv.ViewType == ViewType.FloorPlan and u"PLANTA BAIXA" in N(vv.Name):
+            v = vv
+    if v is None:
+        raise Falha(u"não achei a PLANTA BAIXA na prancha")
+    fach = None
+    for vv in list(vistas_na_folha()) + list(FilteredElementCollector(doc).OfClass(View).ToElements()):
+        try:
+            if vv.ViewType == ViewType.Elevation and u"FRONTAL" in N(vv.Name) and not vv.IsTemplate:
+                fach = vv
+                break
+        except Exception:
+            pass
+    if fach is None:
+        raise Falha(u"não achei a FACHADA FRONTAL para saber qual é a frente do lote")
+    F = XYZ(fach.ViewDirection.X, fach.ViewDirection.Y, 0).Normalize()   # aponta para a rua
+    L = XYZ(-F.Y, F.X, 0)
+    def s(p):
+        return p.X * F.X + p.Y * F.Y
+    def l(p):
+        return p.X * L.X + p.Y * L.Y
+    paredes = list(FilteredElementCollector(doc, v.Id).OfClass(Wall).ToElements())
+    muros = [w for w in paredes if eh_muro(w)]
+    if not muros:
+        raise Falha(u"não achei os muros na planta para saber onde fica a divisa da frente")
+    def caixa_sl(w):
+        b = w.get_BoundingBox(None)
+        pts = [XYZ(x, y, 0) for x in (b.Min.X, b.Max.X) for y in (b.Min.Y, b.Max.Y)]
+        ss, ll = [s(p) for p in pts], [l(p) for p in pts]
+        return min(ss), max(ss), min(ll), max(ll)
+    smax = max(caixa_sl(w)[1] for w in muros)
+    frente = [w for w in muros if caixa_sl(w)[1] > smax - 0.3 * M]
+    divisa = max(caixa_sl(w)[1] for w in frente)            # face de fora do muro da frente
+    casa = []
+    for w in paredes:
+        if eh_muro(w):
+            continue
+        b = w.get_BoundingBox(None)
+        if b is None or b.Max.Z < 2.6 * M:
+            continue
+        c = getattr(w.Location, "Curve", None)
+        if not isinstance(c, Line) or c.Length < 0.8 * M:
+            continue
+        if abs(c.Direction.X * F.X + c.Direction.Y * F.Y) > 0.1:
+            continue                                        # só fachada (parede de frente para a rua)
+        s0, s1, ll0, ll1 = caixa_sl(w)
+        casa.append((s1, ll0, ll1, w))
+    if not casa:
+        raise Falha(u"não achei as paredes da casa na planta")
+    faixas = []                                             # uma faixa lateral por casa (paredes que se encostam)
+    for q in sorted(casa, key=lambda q: q[1]):
+        if faixas and q[1] < faixas[-1][1] + 0.5 * M:
+            faixas[-1] = (faixas[-1][0], max(faixas[-1][1], q[2]))
+        else:
+            faixas.append((q[1], q[2]))
+    opt = Options()
+    opt.ComputeReferences = True
+    opt.View = v
+    def face_frente(w, s_alvo):
+        # face plana da parede virada para a rua, na posição s_alvo
+        for g in w.get_Geometry(opt):
+            sol = g if isinstance(g, Solid) else None
+            itens = [sol] if sol else []
+            if isinstance(g, GeometryInstance):
+                itens = [x for x in g.GetInstanceGeometry() if isinstance(x, Solid)]
+            for so in itens:
+                for f in so.Faces:
+                    if isinstance(f, PlanarFace) and f.Reference is not None:
+                        n = f.FaceNormal
+                        if n.X * F.X + n.Y * F.Y > 0.99 and abs(s(f.Origin) - s_alvo) < 0.01 * M:
+                            return f.Reference
+        return None
+    def refs_com_posicao():
+        # (referência, s) de cada ponta das correntes de cota paralelas à frente — para reaproveitar a face do muro
+        out = []
+        for d in FilteredElementCollector(doc, v.Id).OfClass(Dimension).ToElements():
+            try:
+                D = d.Curve.Direction
+            except Exception:
+                continue
+            if abs(D.X * F.X + D.Y * F.Y) < 0.99 or d.NumberOfSegments < 2:
+                continue
+            sg = list(d.Segments)
+            sentido = 1 if (s(sg[1].Origin) - s(sg[0].Origin)) > 0 else -1
+            pos = s(sg[0].Origin) - sentido * sg[0].Value / 2
+            refs = d.References
+            out.append((refs.get_Item(0), pos))
+            for i, x in enumerate(sg):
+                pos += sentido * x.Value
+                out.append((refs.get_Item(i + 1), pos))
+        return out
+    pontas = refs_com_posicao()
+    rd = None
+    for r0, p in pontas:
+        if abs(p - divisa) < 0.01 * M:
+            rd = r0
+            break
+    if rd is None:
+        for w in frente:
+            rd = face_frente(w, divisa)
+            if rd:
+                break
+    if rd is None:
+        raise Falha(u"não consegui pegar a face do muro da frente para cotar — cotar o recuo à mão")
+    tipo_cota = None
+    for d in FilteredElementCollector(doc, v.Id).OfClass(Dimension).ToElements():
+        try:
+            if abs(d.Curve.Direction.Z) < 0.01 and d.NumberOfSegments >= 2:
+                tipo_cota = d.DimensionType
+                break
+        except Exception:
+            pass
+    z = v.GenLevel.Elevation if v.GenLevel else 0.0
+    ocup = []
+    for e in FilteredElementCollector(doc, v.Id).OwnedByView(v.Id).ToElements():
+        if isinstance(e, (TextNote, Dimension, IndependentTag, SpatialElementTag)) or (e.Category is not None and iv(e.Category.Id) in (
+                int(BuiltInCategory.OST_RoomTags), int(BuiltInCategory.OST_GenericAnnotation))):
+            b = e.get_BoundingBox(v)
+            if b is not None:
+                pts = [XYZ(x, y, 0) for x in (b.Min.X, b.Max.X) for y in (b.Min.Y, b.Max.Y)]
+                if isinstance(e, Dimension):
+                    try:
+                        if abs(e.Curve.Direction.X * F.X + e.Curve.Direction.Y * F.Y) > 0.99:
+                            continue                        # cota no mesmo sentido não atrapalha a posição
+                    except Exception:
+                        pass
+                ocup.append((min(s(p) for p in pts), max(s(p) for p in pts), min(l(p) for p in pts), max(l(p) for p in pts)))
+    for w in paredes:
+        c = getattr(w.Location, "Curve", None)
+        b = w.get_BoundingBox(None)
+        if b is not None and isinstance(c, Line) and abs(c.Direction.X * F.X + c.Direction.Y * F.Y) > 0.9:
+            s0, s1, ll0, ll1 = caixa_sl(w)
+            ocup.append((s0, s1, ll0, ll1))                 # parede ao longo da cota: a linha não pode correr por cima
+    for fa, fb in faixas:
+        da_casa = [q for q in casa if q[1] < fb - 0.1 * M and q[2] > fa + 0.1 * M]
+        if not da_casa:
+            RES["avisos"].append(u"não achei a casa entre %s e %s m da lateral — cotar o recuo à mão" % (br(fa * FT), br(fb * FT)))
+            continue
+        sf, la, lb, w = max(da_casa, key=lambda q: q[0])
+        recuo = (divisa - sf) * FT
+        ja = None
+        for d in FilteredElementCollector(doc, v.Id).OfClass(Dimension).ToElements():
+            try:
+                D = d.Curve.Direction
+            except Exception:
+                continue
+            if abs(D.X * F.X + D.Y * F.Y) < 0.99:
+                continue
+            for sgm in (list(d.Segments) if d.NumberOfSegments > 1 else [d]):
+                if abs(sgm.Value * FT - recuo) < 0.01 and fa - 0.3 * M < l(sgm.Origin) < fb + 0.3 * M and \
+                   abs(s(sgm.Origin) - (divisa + sf) / 2) < 0.05 * M:
+                    ja = sgm
+        if ja is not None:
+            if u"RECUO" in N(ja.Below or u"") or u"RECUO" in N(ja.Above or u""):
+                RES["feito"].append(u"a cota do recuo frontal %s m já estava na planta" % br(recuo))
+            else:
+                ja.Below = u"RECUO"
+                RES["feito"].append(u"a cota de %s m (divisa da frente até a casa) ganhou o rótulo RECUO" % br(recuo))
+                RES["mudou"] = True
+            continue
+        rc = None
+        for r0, p in pontas:
+            if abs(p - sf) < 0.01 * M:
+                rc = r0
+                break
+        rc = rc or face_frente(w, sf)
+        if rc is None:
+            RES["avisos"].append(u"não consegui pegar a face da parede da casa — cotar o recuo de %s m à mão" % br(recuo))
+            continue
+        lugar = None
+        meio = (max(fa, la) + min(fb, lb)) / 2
+        lote0 = min(caixa_sl(w)[2] for w in frente) + 0.3 * M      # a cota fica dentro do lote
+        lote1 = max(caixa_sl(w)[3] for w in frente) - 0.3 * M
+        cands = sorted([x for x in [fa - 1.5 * M + i * 0.15 * M for i in range(int((fb - fa + 3.0 * M) / (0.15 * M)) + 1)]
+                        if lote0 <= x <= lote1], key=lambda x: abs(x - meio))
+        menos = None
+        sm = (divisa + sf) / 2                              # o número e o RECUO FRONTAL ficam no meio da linha
+        for x in cands:
+            n = sum(1 for o in ocup if o[0] < divisa and sf < o[1] and o[2] < x + 0.12 * M and x - 0.12 * M < o[3])
+            n += 3 * sum(1 for o in ocup if o[0] < sm + 1.1 * M and sm - 1.1 * M < o[1] and o[2] < x + 0.5 * M and x - 0.5 * M < o[3])
+            if n == 0:
+                lugar = x
+                break
+            if menos is None or n < menos[0]:
+                menos = (n, x)
+        aviso = None
+        if lugar is None:
+            lugar = menos[1] if menos else meio
+            aviso = u"a cota do recuo frontal pode encostar em outro texto — conferir"
+        p0 = XYZ(F.X * divisa + L.X * lugar, F.Y * divisa + L.Y * lugar, z)
+        p1 = XYZ(F.X * sf + L.X * lugar, F.Y * sf + L.Y * lugar, z)
+        ra = ReferenceArray()
+        ra.Append(rd)
+        ra.Append(rc)
+        nd = doc.Create.NewDimension(v, Line.CreateBound(p0, p1), ra, tipo_cota) if tipo_cota else \
+            doc.Create.NewDimension(v, Line.CreateBound(p0, p1), ra)
+        if nd is None:
+            RES["avisos"].append(u"o Revit não criou a cota do recuo de %s m — cotar à mão" % br(recuo))
+            continue
+        nd.Below = u"RECUO"
+        ocup.append((sf, divisa, lugar - 0.25 * M, lugar + 0.25 * M))
+        if aviso:
+            RES["avisos"].append(aviso)
+        RES["feito"].append(u"cota do recuo frontal %s m (face de fora do muro da frente até a casa)" % br((nd.Value or 0) * FT))
+        RES["mudou"] = True
+    if RES["mudou"] and eid(v) not in RES["vistas"]:
+        RES["vistas"].append(eid(v))
+    return True
+try:
+    transacao(u"Correção prefeitura - cota do recuo frontal", fazer)
+    RES["status"] = "CONFERIR" if RES["avisos"] else ("FEITO" if RES["feito"] else "FALHOU")
+    RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+"""
+
+
 VAGA = r"""
 LARG = float(PARAMS.get("largura") or 2.50) * M
 COMP = float(PARAMS.get("comprimento") or 5.00) * M
@@ -2473,7 +3047,9 @@ fim()
 CODIGO = {"caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "trocar_texto": TEXTO, "data_prancha": DATA, "seta_inclinacao_calcada": SETA,
           "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA, "representante_legal_carimbo": CARIMBO,
           "piso_tatil_centro": PISO, "fachada_lateral_aprovacao": FACHADA,
-          "texto_corte_cobertura": COBERTURA, "vaga_projecao": VAGA, "_conferir_folha": CONFERE}
+          "texto_corte_cobertura": COBERTURA, "vaga_projecao": VAGA, "_conferir_folha": CONFERE,
+          "elementos_cobertura_cortes": COB_FUNCS + COBERTURA_EL, "cota_altura_total_cortes": ALTURA,
+          "cota_recuo_frontal": RECUO}
 
 
 def montar(rotina: str, params: dict) -> str:
