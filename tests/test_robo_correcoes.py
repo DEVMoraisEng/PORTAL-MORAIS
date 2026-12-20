@@ -418,3 +418,20 @@ def test_modelo_ja_baixado_nao_e_mandado_para_a_nuvem(tmp_path, monkeypatch):
         rodar=lambda **k: {"itens": [{"pedido": "x", "status": "FEITO"}], "avisos": [], "passos": [], "pdf": None}))
     sit, s, attribs, arq = _pedido_motor(tmp_path, monkeypatch, set(), lambda a: 1 / 0)
     assert [pathlib.Path(a[-1]).parent.parent.name for a in attribs] == ["_backup"]   # só a cópia de segurança
+
+
+def test_resumo_conta_item_que_mexeu_no_modelo_e_saiu_conferir(tmp_path):
+    """20/12 (LT 15): 3 itens mexeram no Revit (CONFERIR) e o e-mail dizia 'nenhum item tinha rotina pronta'."""
+    class S:
+        def subir(self, *a):
+            pass
+        def rest(self, *a, **k):
+            return None
+    pdf = tmp_path / "ARQ APROVACAO.pdf"
+    pdf.write_bytes(b"%PDF")
+    res = {"itens": [{"pedido": "recuo", "status": "CONFERIR", "mudou": True},
+                     {"pedido": "terreno", "status": "CONFERIR", "mudou": False},
+                     {"pedido": "ART", "status": "NAO_E_PROJETO"}], "avisos": [], "passos": [], "arquivos": []}
+    C._entregar(S(), {}, {"id": "x", "obra": "TB 19 QD 50 LT 15", "prefeitura": "SC"}, res, "PARCIAL", tmp_path, pdf)
+    assert "1 item(ns) corrigido(s) no Revit para você conferir" in res["resumo"]
+    assert "PDF novo anexado" in res["resumo"] and "rotina pronta" not in res["resumo"]

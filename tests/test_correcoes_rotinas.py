@@ -530,3 +530,11 @@ def test_rotinas_novas_de_cotas_e_cobertura_montam_e_entram_no_plano():
     assert 'nd.Below = u"ALTURA TOTAL"' in R.CODIGO["cota_altura_total_cortes"]
     assert 'nd.Below = u"RECUO"' in R.CODIGO["cota_recuo_frontal"]
     assert "vista ao fundo" in R.CODIGO["texto_corte_cobertura"]      # LAJE só na laje cortada
+
+
+def test_calha_e_rufo_so_na_peca_cortada_com_seta():
+    """20/12 (LT 15): CALHA/RUFO tinham ficado soltos no corte (calha vista ao fundo, rufo não modelado)."""
+    cod = R.CODIGO["elementos_cobertura_cortes"]
+    assert "AddLeader(TextNoteLeaderTypes.TNLT_STRAIGHT_L)" in cod and "def cortada(b)" in cod
+    assert "o telhado não encosta em parede mais alta" not in cod      # o RUFO "pela geometria" saiu
+    assert "nenhuma peça de %s do modelo" in cod
