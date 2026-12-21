@@ -2083,7 +2083,8 @@ def fazer():
                 continue
             novo = em[0]
             velho = tn.Text.strip()
-            if N(velho) == N(novo):
+            if N(velho) == N(novo) or N(novo) in N(velho):
+                # 21/12 (LT 15): "TELHA FIBROCIMENTO / INCLINAÇÃO 10%" já diz a telha — rodar de novo não pode cortar a inclinação
                 RES["feito"].append(u"%s: texto %d já dizia %s" % (v.Name, eid(tn), novo))
                 continue
             tn.Text = novo
@@ -2650,7 +2651,10 @@ def fazer():
             if abs(D.X * F.X + D.Y * F.Y) < 0.99:
                 continue
             for sgm in (list(d.Segments) if d.NumberOfSegments > 1 else [d]):
-                if abs(sgm.Value * FT - recuo) < 0.01 and fa - 0.3 * M < l(sgm.Origin) < fb + 0.3 * M and \
+                lo = l(sgm.Origin)
+                # 21/12 (LT 15): a cota pode ter ficado por fora do muro (rodada anterior) — vale a da casa mais perto
+                dist = lambda f: 0 if f[0] <= lo <= f[1] else min(abs(lo - f[0]), abs(lo - f[1]))
+                if abs(sgm.Value * FT - recuo) < 0.01 and min(faixas, key=dist) == (fa, fb) and dist((fa, fb)) < 4.0 * M and \
                    abs(s(sgm.Origin) - (divisa + sf) / 2) < 0.05 * M:
                     ja = sgm
         if ja is not None:                                  # 20/12: sem rótulo "RECUO" (o dono não quer)

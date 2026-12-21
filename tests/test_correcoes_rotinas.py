@@ -568,3 +568,9 @@ def test_volume_da_fachada_frontal():
     assert "v.HideElements(ids)" in cod and "NewDetailCurve" in cod and "FRONTAL" in cod
     assert "volume_fachada_frontal" in R.instrucoes_plano("TB 19 QD 50 LT 15", "Senador Canedo")
     compile(R.montar("volume_fachada_frontal", {"folha": 1}), "x", "exec")
+
+
+def test_rodar_de_novo_nao_estraga():
+    """21/12 (LT 15): na 2ª rodada a inclinação da telha foi cortada e a cota do recuo saiu em dobro."""
+    assert "N(novo) in N(velho)" in R.CODIGO["elementos_cobertura_cortes"]
+    assert "min(faixas, key=dist)" in R.CODIGO["cota_recuo_frontal"]
