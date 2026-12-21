@@ -75,10 +75,14 @@
   }
 
   var quando = function (iso) { return iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""; };
-  function quemConferiu(d) { return (d.conferidos || []).map(function (c) { return '<div class="r">' + esc(c.rotulo) + (c.corrigido ? " corrigido" : " conferido") + " por " + esc(c.por) + " em " + esc(quando(c.em)) + "</div>"; }).join(""); }
+  function quemConferiu(d) { return (d.conferidos || []).map(function (c) { return '<div class="r">' + esc(c.rotulo) + (c.corrigido ? " corrigido" : " conferido") + " por " + esc(c.por) + " em " + esc(quando(c.em)) + "</div>"; }).join("") +
+    (d.validada ? '<div class="r es-validada">✓ Certidão validada por ' + esc(d.validada.por) + " em " + esc(quando(d.validada.em)) + " · estado civil: " + esc(String(d.validada.estadoCivil || "").toLowerCase()) + "</div>" : ""); }
+  /* 21/12/2026 (Morais): certidão tem muitos nomes e a IA erra — o Gestor de Vendas abre, confere e valida */
+  var CIVIS = [["SOLTEIRO", "Solteiro(a)"], ["CASADO", "Casado(a)"], ["DIVORCIADO", "Divorciado(a)"], ["VIÚVO", "Viúvo(a)"], ["SEPARADO", "Separado(a)"]];
+  function civil(s) { var v = String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim().replace(/A$/, "O"); return v === "VIUVO" ? "VIÚVO" : v; }
   /* op = { estado, interno, chamar(acao, corpo) -> Promise(resposta), aoMudar(estado), verArquivo(espaco, n) } */
   function montar(raizEl, op) {
-    var e = op.estado, lendo = {}, aviso = {}, digitando = {}, erroDuv = {}, fechado = e.situacao !== "ABERTO", apontando = false;
+    var e = op.estado, lendo = {}, aviso = {}, digitando = {}, erroDuv = {}, civDig = {}, ckDig = {}, erroVal = {}, fechado = e.situacao !== "ABERTO", apontando = false;
     raizEl.innerHTML = '<div class="es-f">' + (op.interno ? "" : '<div class="es-obs" data-dev role="status" style="margin:0" hidden></div>') + '<section class="es-bloco es-falta" aria-live="polite"></section>' +
       (op.interno ? '<section class="es-bloco"><h3>Parte do Gestor de Vendas</h3><p class="es-sub">O corretor não vê estes campos. Se tiver carro na permuta, os documentos do carro aparecem no link dele.</p>' + grade("hudson", HUDSON, fechado) + '<div class="es-obs" data-se="v"></div></section>' +
       '<section class="es-bloco"><h3>Valores e banco</h3><p class="es-sub">O contrato precisa destes dados. O que já estava na planilha aparece pronto; o que faltar, preencha aqui.</p>' + grade("hudson", VALORES, fechado) + '<div class="es-conta" data-conta role="status"></div></section>' : "") +
@@ -117,9 +121,9 @@
       var ob = raizEl.querySelector('.es-obs[data-se="v"]'); if (ob) { ob.textContent = "O carro entra como o sinal do contrato de compra e venda: o valor dele é descontado do que falta pagar. Observação que vai no contrato: " + (e.obsVeiculo || ""); ob.style.display = mostra("v", e) ? "" : "none"; }
       var foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.duv : "";
       raizEl.querySelector(".es-docs").innerHTML = (e.docs || []).map(function (d) {
-        var rec = aviso[d.espaco] || (d.recusa && d.recusa.motivo), dv = (d.duvidas || []).length > 0, cls = (dv ? "duv" : d.ok ? "ok" : rec ? "ruim" : "") + (apontando && !fechado && d.pedido && !d.ok ? " falta" : "");
+        var rec = aviso[d.espaco] || (d.recusa && d.recusa.motivo), dv = (d.duvidas || []).length > 0 || !!d.validar, cls = (dv ? "duv" : d.ok ? "ok" : rec ? "ruim" : "") + (apontando && !fechado && d.pedido && !d.ok ? " falta" : "");
         return '<div class="es-doc ' + cls + '"><span class="ic" aria-hidden="true">' + (dv ? "?" : d.ok ? "✓" : rec ? "!" : "") + '</span><div style="min-width:0"><div class="n">' + esc(d.rotulo) + "</div>" +
-          (d.ok ? '<div class="r">' + esc(d.resumo) + "</div>" : "") + (d.avisos || []).map(function (a) { return '<div class="a">' + esc(a) + "</div>"; }).join("") + quemConferiu(d) + (d.duvidas || []).map(function (x) { return duvida(d.espaco, x); }).join("") +
+          (d.ok ? '<div class="r">' + esc(d.resumo) + "</div>" : "") + (d.avisos || []).map(function (a) { return '<div class="a">' + esc(a) + "</div>"; }).join("") + quemConferiu(d) + (d.duvidas || []).map(function (x) { return duvida(d.espaco, x); }).join("") + validarHtml(d) +
           (rec ? '<div class="m">' + (d.ok ? "O último envio foi recusado: " : "Recusado: ") + esc(rec) + "</div>" : "") + (!d.pedido ? '<div class="r">Não é mais pedido nesta venda.</div>' : "") + "</div>" +
           '<div class="b">' + (lendo[d.espaco] ? '<span class="es-lendo">' + esc(lendo[d.espaco]) + "</span>" :
             (d.ok && op.verArquivo ? d.arquivos.map(function (a, n) { return '<button type="button" class="es-bt az" data-ver="' + d.espaco + '" data-n="' + n + '">Ver' + (d.arquivos.length > 1 ? " " + (n + 1) : "") + "</button>"; }).join("") : "") +
@@ -150,6 +154,28 @@
       return '<div class="es-duv"><b>A IA leu com dúvida: ' + esc(x.rotulo) + "</b>" + (x.motivo ? "<span>" + esc(x.motivo) + "</span>" : "") +
         (fechado ? "<span>" + esc(x.valor) + "</span>" : '<div class="es-link"><input type="text" data-duv="' + id + '" aria-label="' + esc(x.rotulo) + '" autocomplete="off" maxlength="300" value="' + esc(v) + '"><button type="button" class="es-bt" data-conf="' + id + '">' + (v.trim() === x.valor ? "Está certo" : "Salvar correção") + "</button></div>" +
           '<span class="es-erro" role="alert">' + esc(erroDuv[id] || "") + "</span>") + "</div>";
+    }
+    function validarHtml(d) {
+      if (!d.validar) return "";
+      var esp = d.espaco, motivo = String(d.validar.motivo || ""), sel = civDig[esp] != null ? civDig[esp] : civil(d.validar.estadoCivil);
+      var txt = '<b>Valide esta certidão</b><span>' + esc(motivo.charAt(0).toUpperCase() + motivo.slice(1)) + ". Abra em <b>Ver</b> e confira. Se for a certidão do comprador, escolha o estado civil e valide. Se não for, clique em <b>Trocar</b> ou peça outra ao corretor.</span>";
+      if (fechado) return '<div class="es-duv">' + txt + "</div>";
+      return '<div class="es-duv es-val">' + txt +
+        '<label class="es-val-l">Estado civil do comprador<select data-civ="' + esp + '"><option value="">Escolha…</option>' +
+        CIVIS.map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === sel ? " selected" : "") + ">" + c[1] + "</option>"; }).join("") + "</select></label>" +
+        '<label class="es-val-ck"><input type="checkbox" data-civck="' + esp + '"' + (ckDig[esp] ? " checked" : "") + "> Abri a certidão e conferi: é a do comprador e o estado civil está certo</label>" +
+        '<button type="button" class="es-bt" data-validar="' + esp + '">Validar a certidão</button><span class="es-erro" role="alert">' + esc(erroVal[esp] || "") + "</span></div>";
+    }
+    function validar(b) {
+      var esp = b.dataset.validar, s = raizEl.querySelector('select[data-civ="' + esp + '"]'), ck = raizEl.querySelector('input[data-civck="' + esp + '"]');
+      civDig[esp] = s.value; ckDig[esp] = ck.checked;
+      if (!s.value) { erroVal[esp] = "Escolha o estado civil do comprador."; pintar(); return; }
+      if (!ck.checked) { erroVal[esp] = "Marque que você abriu e conferiu a certidão."; pintar(); return; }
+      b.disabled = true;
+      op.chamar("validar", { espaco: esp, estadoCivil: s.value, confirmo: true }).then(function (r) {
+        if (!r || !r.ok || r.erroValidar) { erroVal[esp] = r && r.erroValidar ? r.erroValidar.motivo : erroTxt(r && r.erro); pintar(); return; }
+        delete erroVal[esp]; delete civDig[esp]; delete ckDig[esp]; receber(r);
+      });
     }
     function conferir(b) {
       var id = b.dataset.conf, p = id.split("."), i = raizEl.querySelector('input[data-duv="' + id + '"]'); b.disabled = true;
@@ -239,6 +265,7 @@
       if (ev.target.dataset.busca && ev.target.nextElementSibling.hidden && !ev.target.disabled) { listar(ev.target, true); return; }
       var b = ev.target.closest("button"); if (!b || b.disabled) return;
       if (b.dataset.conf) { conferir(b); return; }
+      if (b.dataset.validar) { validar(b); return; }
       if (b.dataset.k) { var lig = b.classList.contains("on"); if (!lig || b.dataset.solta) salvar(b.dataset.parte, b.dataset.k, lig ? null : b.dataset.v); return; }
       if (b.dataset.env) { espacoDaVez = b.dataset.env; arq.value = ""; arq.click(); return; }
       if (b.dataset.ver) { op.verArquivo(b.dataset.ver, Number(b.dataset.n)); return; }
@@ -247,6 +274,8 @@
     raizEl.onchange = function (ev) {
       var i = ev.target;
       if (i === arq) { enviar(espacoDaVez, Array.prototype.slice.call(arq.files)); return; }
+      if (i.dataset.civ) { civDig[i.dataset.civ] = i.value; delete erroVal[i.dataset.civ]; return; }
+      if (i.dataset.civck) { ckDig[i.dataset.civck] = i.checked; delete erroVal[i.dataset.civck]; return; }
       if (i.dataset.k) salvar(i.dataset.parte, i.dataset.k, i.value.trim());
     };
     pintar();
