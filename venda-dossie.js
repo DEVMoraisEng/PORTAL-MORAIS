@@ -560,6 +560,8 @@
     var e = String((r && r.erro) || "");
     /* 03/11: a trava central do envelope aberto (contrato ou termo) e o contrato desatualizado já mandam o texto */
     if ((e === "ENVELOPE_ABERTO" || e === "CONTRATO_DESATUALIZADO") && r && typeof r.mensagem === "string" && r.mensagem) return r.mensagem;
+    /* 21/12/2026 (Morais): contrato só depois de o Gestor de Vendas finalizar o formulário da esteira */
+    if (e === "PROCESSO_NAO_VALIDADO") return (r && r.mensagem) || "O processo desta venda ainda não foi validado: o Gestor de Vendas precisa finalizar o formulário antes de gerar o contrato.";
     if (e === "CAMPOS_INVALIDOS" && r && Array.isArray(r.erros) && r.erros.length) return "Confira: " + r.erros.join("; ") + ".";
     /* 03/12/2026: diz o que falta na conta escolhida (nada foi gravado) */
     if (e === "CONTA_SEM_DADOS" && r && Array.isArray(r.falta) && r.falta.length)
@@ -5669,7 +5671,7 @@
        Carrega mesmo sem o painel da casa: o cartão do condomínio também usa. */
     /* 30/10: leitor das rubricas do comprador (pdf.js só carrega na hora de enviar) */
     var sr = document.createElement("script"); sr.src = "venda/RubricasVenda.js?v=9"; document.head.appendChild(sr);
-    var sa = document.createElement("script"); sa.src = "venda/assinatura-ui.js?v=33";
+    var sa = document.createElement("script"); sa.src = "venda/assinatura-ui.js?v=34";
     sa.onload = function () { [blocosCasa, blocosCond, blocosPR].forEach(function (b) { if (b) b.pintarAssinatura(); }); };
     document.head.appendChild(sa);
     var body = document.getElementById("pn-body"); if (!body) return;

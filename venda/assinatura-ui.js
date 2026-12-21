@@ -156,7 +156,8 @@
     r = r || {};
     var e = String(r.erro || "");
     /* 03/11: a trava do servidor já manda o texto (envelope aberto; contrato desatualizado pelo fluxo/condições) */
-    if ((e === "CONTRATO_DESATUALIZADO" || e === "ENVELOPE_ABERTO") && typeof r.mensagem === "string" && r.mensagem) return r.mensagem;
+    if ((e === "CONTRATO_DESATUALIZADO" || e === "ENVELOPE_ABERTO" || e === "PROCESSO_NAO_VALIDADO") && typeof r.mensagem === "string" && r.mensagem) return r.mensagem;
+    if (e === "PROCESSO_NAO_VALIDADO") return "O processo desta venda ainda não foi validado: o Gestor de Vendas precisa finalizar o formulário antes de enviar para assinatura.";
     if (!e) {
       if (r.aviso === "NOTIFICACAO_FALHOU")
         return "Enviado, mas o e-mail de aviso falhou — use Atualizar situação; se ninguém receber, avise o desenvolvedor.";
