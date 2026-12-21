@@ -184,3 +184,11 @@ html[data-tema="escuro"] .ro:has(.es-trava){background:var(--bg3);color:var(--te
 .es-pix-qr{width:min(280px,100%);margin:10px auto;background:#fff;border-radius:8px;padding:4px}.es-pix-qr svg{display:block;width:100%;height:auto}
 html[data-tema="escuro"] .es-porque,html[data-tema="escuro"] .es-c.falta .es-rot,html[data-tema="escuro"] .es-c.falta label{color:#ff9c8f}
 html[data-tema="escuro"] .es-c.falta input,html[data-tema="escuro"] .es-c.falta select,html[data-tema="escuro"] .es-c.falta .es-op button,html[data-tema="escuro"] .es-doc.falta{border-color:#ff8a7a}
+/* 21/12: assinaturas da Clicksign no cartão da venda (etapa Contrato pendente de assinatura) */
+.es-doc.pend .ic{background:#FDF0DC;color:#8a4a06}
+.es-ass .es-doc .b .es-tag{font-size:12px;white-space:nowrap}
+.es-ass-bt{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px}
+.es-obs.es-ok{background:rgba(42,157,92,.12);border-color:rgba(42,157,92,.35);color:var(--verde-esc)}
+html[data-tema="escuro"] .es-doc.pend .ic{background:#4a3314;color:#ffd9a8}
+html[data-tema="escuro"] .es-obs.es-ok{background:#16351f;border-color:#2a6a3c;color:#8ce0a5}
+@media (max-width:700px){.es-ass-bt>*{flex:1 1 100%}.es-ass .es-doc .b{justify-content:flex-start}.es-ass .es-doc .b>*{flex:0 0 auto}}

@@ -456,6 +456,77 @@
     }
   }
 
+  // ---------- assinaturas da Clicksign no cartão (pedido do Morais, 21/12) ----------
+  // Etapa "Contrato pendente de assinatura": quem já assinou e quem falta, e "Reenviar link" para quem falta.
+  // Usa as mesmas ações da aba Contrato da casa (assinaturaEstado / assinaturaReenviar em /api/venda/); o servidor
+  // segura o reenvio repetido (REENVIO_RECENTE) e manda só para quem ainda não assinou.
+  async function vendaAcao(acao, corpo, ms) {
+    var ctrl = new AbortController(), t = setTimeout(function () { ctrl.abort(); }, ms || 90000);
+    try {
+      var ir = function (aws) { var h = { "Content-Type": "application/json", "X-Sessao": TOKEN() || "" }; if (aws) h["X-Motor"] = "aws"; return fetch("/api/venda/" + acao, { method: "POST", headers: h, body: JSON.stringify(corpo), signal: ctrl.signal, cache: "no-store", credentials: "same-origin" }); };
+      var r = await ir(false), o; try { o = await r.json(); } catch (x) { o = null; }
+      if (!o && r.status === 503) { r = await ir(true); try { o = await r.json(); } catch (x) { o = null; } }   // Cloudflare sem fôlego: repete na AWS (igual à aba Contrato)
+      if (!o) return { ok: false, erro: "RESPOSTA_INVALIDA (" + r.status + ")" };
+      if (o.usarAntigo) return { ok: false, erro: "ABRA_A_CASA" };
+      return o;
+    } catch (x) { return { ok: false, erro: "SEM_RESPOSTA" }; }
+    finally { clearTimeout(t); }
+  }
+  var ASS_MSG = {
+    SEM_ENVELOPE: "Este contrato ainda não foi enviado pela Clicksign.", NINGUEM_PENDENTE: "Todos já assinaram. Não há link para reenviar.",
+    ENVELOPE_NAO_ATIVO: "O envelope não está aguardando assinaturas (foi assinado, cancelado ou é rascunho).", ASSINATURA_OCUPADA: "Outra pessoa está mexendo nas assinaturas desta venda. Tente de novo em instantes.",
+    SEM_RESPOSTA: "A Clicksign demorou a responder. Tente de novo.", ABRA_A_CASA: "Abra a casa (aba Contrato) para ver as assinaturas.", SEM_PERMISSAO: "Você não tem acesso às assinaturas desta venda."
+  };
+  function assMsg(r) {
+    var e = String((r && r.erro) || "");
+    if (e === "REENVIO_RECENTE") { var m = Number(r.minutos) || 10; return "O link foi reenviado há pouco. Espere " + m + " minuto" + (m === 1 ? "" : "s") + " para reenviar de novo."; }
+    return ASS_MSG[e] || "Não consegui ler as assinaturas (" + e + ").";
+  }
+  function assData(d) { var t = Date.parse(d || ""); if (!t) return ""; var x = new Date(t); return ("0" + x.getDate()).slice(-2) + "/" + ("0" + (x.getMonth() + 1)).slice(-2) + " " + ("0" + x.getHours()).slice(-2) + "h" + ("0" + x.getMinutes()).slice(-2); }
+  async function assinaturas(pageId, corpo) {
+    var alvo = document.getElementById("es-cart-ass"); if (!alvo) return;
+    var est = { sig: null, msg: "", ok: "", ocupado: "ler" };
+    var pintar = function () {
+      if (!alvo.isConnected) return;
+      var l = est.sig || [], falta = l.filter(function (s) { return s.situacao === "pendente"; }).length, ass = l.filter(function (s) { return s.situacao === "assinou"; }).length;
+      alvo.innerHTML = '<section class="es-bloco es-ass"><h3>Assinaturas na Clicksign</h3>' +
+        (est.sig ? '<p class="es-sub">' + (l.length ? ass + " de " + l.length + " assinaram" + (falta ? ". Falta" + (falta === 1 ? " 1 pessoa" : "m " + falta + " pessoas") + "." : ".") : "Nenhum signatário no envelope.") + "</p>" : "") +
+        (est.ocupado === "ler" && !est.sig ? '<p class="es-sub">Consultando a Clicksign…</p>' : "") +
+        (l.length ? '<div class="es-docs">' + l.map(function (s) {
+          var k = s.situacao === "assinou" ? "ok" : s.situacao === "recusou" ? "ruim" : "pend";
+          return '<div class="es-doc ' + k + '"><span class="ic" aria-hidden="true">' + (k === "ok" ? "✓" : k === "ruim" ? "✗" : "…") + '</span><div style="min-width:0"><div class="n">' + esc(s.nome || "Signatário") + '</div><div class="r">' + esc(s.papel || "") + (s.email ? " · " + esc(s.email) : "") + "</div></div>" +
+            '<div class="b"><span class="es-tag ' + (k === "ok" ? "ok" : k === "ruim" ? "atr" : "am") + '">' + (k === "ok" ? "Assinou" + (s.data ? " " + esc(assData(s.data)) : "") : k === "ruim" ? "Recusou" : "Não assinou") + "</span></div></div>";
+        }).join("") + "</div>" : "") +
+        (est.msg ? '<div class="es-obs" role="alert">' + esc(est.msg) + "</div>" : "") + (est.ok ? '<div class="es-obs es-ok" role="status">' + esc(est.ok) + "</div>" : "") +
+        '<div class="es-ass-bt"><button type="button" class="es-bt claro" data-as="ler"' + (est.ocupado ? " disabled" : "") + ">" + (est.ocupado === "ler" ? "Atualizando…" : "Atualizar") + "</button>" +
+        (falta ? '<button type="button" class="es-bt" data-as="reenviar"' + (est.ocupado ? " disabled" : "") + ">" + (est.ocupado === "reenviar" ? "Reenviando…" : "Reenviar link para quem falta") + "</button>" : "") + "</div></section>";
+    };
+    var ler = async function () {
+      est.ocupado = "ler"; est.msg = ""; pintar();
+      var r = await vendaAcao("assinaturaEstado", { pageId: pageId });
+      if (!alvo.isConnected) return;
+      est.ocupado = "";
+      if (r && r.ok) { est.sig = r.signatarios || []; if (!r.envelope) est.msg = ASS_MSG.SEM_ENVELOPE; } else est.msg = assMsg(r);
+      pintar();
+    };
+    alvo.onclick = async function (ev) {
+      var b = ev.target.closest("[data-as]"); if (!b || est.ocupado) return;
+      est.ok = "";
+      if (b.dataset.as === "ler") return ler();
+      var n = (est.sig || []).filter(function (s) { return s.situacao === "pendente"; }).length;
+      if (!confirm("Reenviar o link de assinatura? " + (n === 1 ? "A pessoa que ainda não assinou recebe" : "As " + n + " pessoas que ainda não assinaram recebem") + " de novo o e-mail da Clicksign.")) return;
+      est.ocupado = "reenviar"; est.msg = ""; pintar();
+      var r = await vendaAcao("assinaturaReenviar", { pageId: pageId });
+      if (!alvo.isConnected) return;
+      est.ocupado = "";
+      if (r && r.signatarios) est.sig = r.signatarios;
+      if (r && r.ok) { var p = Number(r.pendentes) || 0; est.ok = "Link reenviado. " + (p === 1 ? "1 pessoa recebe" : p + " pessoas recebem") + " o e-mail da Clicksign de novo."; }
+      else est.msg = assMsg(r);
+      pintar();
+    };
+    await ler();
+  }
+
   async function abrirCartao(pageId) {
     var rec = vendaPorId(pageId); if (!rec) return;
     var p = procDe(pageId), cg = getV(rec.valores, "CONTRATO GERADO"), ks = Object.keys(rec.sens || {}).find(function (k) { return norm(k) === "CONTRATO GERADO"; });
@@ -472,6 +543,7 @@
         (p && p.devolvido && p.situacao === "ABERTO" ? '<div class="es-obs" style="margin:0"><b>' + esc(quemDevolveu(p)) + ":</b> " + esc(p.devolvido) + "</div>" : "") +
         '<section class="es-bloco es-falta' + (e.pendencias.length ? "" : " pronto") + '"><h3>' + (e.pendencias.length ? "O que falta nesta etapa" : "Nada pendente nesta etapa") + "</h3>" + (i >= 0 ? "Responsável: " + esc(ETAPAS[i][2]) + (textoPrazo(p) ? ". " + esc(textoPrazo(p)) : "") + "." : "") + (na ? "<br>Entrou " + esc(na.data) + (na.tempo ? ", <b>" + esc(na.tempo) + "</b> nesta etapa" : "") + "." : "") + (e.pendencias.length ? "<ul>" + e.pendencias.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") + "</section>" +
         '<div id="es-cart-docs"></div>' + (linhas.length ? '<section class="es-bloco"><h3>Dados da venda</h3><div class="es-dados" style="margin-top:10px">' + linhas.map(function (x) { return "<div><small>" + esc(x[0]) + "</small><span>" + esc(x[1]) + "</span></div>"; }).join("") + "</div></section>" : "") +
+        (e.etapa === "assinatura" ? '<div id="es-cart-ass"></div>' : "") +
         '<section class="es-bloco"><h3>Esteira</h3><div class="es-passos" style="margin-top:8px">' + ETAPAS.map(function (x, n) { return '<div class="' + (n < i ? "ok" : n === i ? "agora" : "dep") + '"><span>' + (n < i ? "✓" : n === i ? "➜" : "○") + "</span><span>" + esc(x[1]) + (n === i && na ? "<small>entrou " + esc(na.data) + (na.tempo ? ", " + esc(na.tempo) : "") + "</small>" : n < i && passou(pas, x[0], Date.now()) ? "<small>" + esc(passou(pas, x[0], Date.now())) + "</small>" : "") + "</span></div>"; }).join("") + "</div></section>",
       pe: (p && p.situacao === "ABERTO" ? '<button type="button" class="es-bt" data-ac="form">Abrir o formulário</button>' : "") +
         (p && p.situacao === "FINALIZADO" && !p.contratoEm && !p.assinadoEm ? '<button type="button" class="es-bt claro" data-ac="devolver">Devolver ao Gestor de Vendas</button>' : "") +
@@ -479,6 +551,7 @@
         '<button type="button" class="es-bt az" data-ac="casa">' + (e.etapa === "contrato" && !gestor ? "Conferir e gerar o contrato" : "Abrir a casa") + "</button>",
       acoes: { form: function () { abrirFormulario(pageId); }, pix: function () { pixSinal(pageId, function () { abrirCartao(pageId); }); }, casa: function () { VOLTA = null; fechar(); abrirObra(pageId); if (e.etapa === "contrato" && !gestor) setTimeout(function () { pnTrocarAba("contrato"); }, 50); },
         devolver: function () { pedirMotivo(pageId, "Devolver ao Gestor de Vendas", "Escreva o que está errado. O Gestor de Vendas recebe este texto no WhatsApp e o corretor lê no link dele. O formulário reabre e as 24 horas recomeçam.", "devolver", "Devolver"); } } });
+    if (e.etapa === "assinatura") assinaturas(pageId, corpo);
     if (!p) return;
     var r = await pedir("ver", { pageId: pageId }), alvo = document.getElementById("es-cart-docs");
     if (!alvo || !corpo.isConnected || !r || !r.ok) return;
