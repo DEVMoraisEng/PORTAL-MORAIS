@@ -560,3 +560,11 @@ def test_medidas_do_terreno_so_com_certidao():
 
 def test_recuo_sem_rotulo_recuo():
     assert 'Below = u"RECUO"' not in R.CODIGO["cota_recuo_frontal"]
+
+
+def test_volume_da_fachada_frontal():
+    """21/12 (LT 15): o 'volume na lateral do recuo' some só da fachada frontal e o canto do volume alto é fechado."""
+    cod = R.CODIGO["volume_fachada_frontal"]
+    assert "v.HideElements(ids)" in cod and "NewDetailCurve" in cod and "FRONTAL" in cod
+    assert "volume_fachada_frontal" in R.instrucoes_plano("TB 19 QD 50 LT 15", "Senador Canedo")
+    compile(R.montar("volume_fachada_frontal", {"folha": 1}), "x", "exec")
