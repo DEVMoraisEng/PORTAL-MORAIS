@@ -110,6 +110,12 @@ CATALOGO = {
                   "garagem com 2,50x5,00\", \"casa 01 continua com 4,80\"): acerta o retângulo tracejado da vaga na planta.",
         "params": {"largura": "largura da vaga em m (padrão 2,50)", "comprimento": "comprimento em m (padrão 5,00)"},
     },
+    "volume_fachada_frontal": {
+        "quando": "Volume representado na FACHADA FRONTAL que não aparece nas plantas (ex.: \"verificar volume "
+                  "representado na fachada frontal que não foi demonstrado nas plantas (volume na lateral do recuo)\"): "
+                  "oculta na fachada frontal a parede por cima da garagem, ao lado do volume mais alto da casa.",
+        "params": {},
+    },
     "medidas_terreno_certidao": {
         "quando": "Medidas e/ou área do TERRENO (lote) erradas, divergentes ou a apresentar de acordo com o documento do "
                   "imóvel, na planta de situação (ex.: \"rever medidas e área do terreno descritos na planta de situação\", "
@@ -3251,7 +3257,107 @@ except Falha as e:
 fim()
 """
 
-CODIGO = {"medidas_terreno_certidao": SITUACAO, "caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "trocar_texto": TEXTO, "data_prancha": DATA, "seta_inclinacao_calcada": SETA,
+VOLUME = r"""
+# 21/12 (LT 15): "volume representado na fachada frontal que não foi demonstrado nas plantas (volume na lateral do
+# recuo)" é sempre a parede alta por cima da garagem, ao lado do volume mais alto da casa: some da FACHADA FRONTAL
+# (ocultar só nesta vista), junto com o que está em cima dela (borda, telhado), e a linha do canto do volume alto,
+# que era desenhada junto com ela, é fechada com linha de detalhe.
+from System.Collections.Generic import List
+def fazer():
+    v = None
+    for vv in vistas_na_folha():
+        if vv.ViewType == ViewType.Elevation and u"FRONTAL" in N(vv.Name):
+            v = vv
+    if v is None:
+        raise Falha(u"não achei a FACHADA FRONTAL na prancha")
+    R, D, O = v.RightDirection, v.ViewDirection, v.Origin
+    def u_(p):
+        return p.X * R.X + p.Y * R.Y
+    def pr(p):
+        return -(p.X * D.X + p.Y * D.Y)
+    def caixa(e):
+        b = e.get_BoundingBox(None)
+        if b is None:
+            return None
+        us, ps = sorted([u_(b.Min), u_(b.Max)]), sorted([pr(b.Min), pr(b.Max)])
+        return us[0], us[1], ps[0], ps[1], b.Min.Z, b.Max.Z
+    paredes = []
+    for w in FilteredElementCollector(doc, v.Id).OfClass(Wall).ToElements():
+        if u"MURO" in N(w.Name) or w.IsHidden(v):
+            continue
+        c = getattr(w.Location, "Curve", None)
+        cx = caixa(w)
+        if cx is None or not isinstance(c, Line):
+            continue
+        paredes.append((w, cx, abs(c.Direction.X * D.X + c.Direction.Y * D.Y) < 0.1))
+    ocultar, linhas = [], []
+    for w, (a, b_, p0, p1, z0, z1), de_frente in paredes:
+        if not de_frente or z0 < 2.4 * M or b_ - a < 0.8 * M:
+            continue                                            # só parede de cima, virada para a rua
+        embaixo = [x for x in paredes if x[1][4] < 1.0 * M and x[1][5] <= z0 + 0.3 * M and
+                   min(b_, x[1][1]) - max(a, x[1][0]) > 0.5 * (b_ - a) and abs(x[1][2] - p0) < 1.0 * M]
+        if embaixo:
+            continue                                            # tem casa embaixo: não é o volume solto
+        bordas = []
+        for x in paredes:
+            xa, xb, xp0, xp1, xz0, xz1 = x[1]
+            if x[0].Id == w.Id or xz1 < z1 + 0.5 * M or abs(xp0 - p0) > 0.3 * M:
+                continue                                        # vizinho mais alto, no mesmo plano da fachada
+            if abs(xa - b_) < 0.15 * M:
+                bordas.append((1, xa))                          # canto do volume alto à direita: a face dele
+            elif abs(xb - a) < 0.15 * M:
+                bordas.append((-1, xb))
+        if not bordas:
+            continue
+        ocultar.append(w)
+        for lado in (1, -1):
+            us_ = [x[1] for x in bordas if x[0] == lado]
+            if us_:
+                ub = min(us_) if lado == 1 else max(us_)        # a face mais de fora do volume alto
+                if not any(abs(ub - q[0]) < 0.02 * M for q in linhas):
+                    linhas.append((ub, z0, z1))
+        for e in FilteredElementCollector(doc, v.Id).WhereElementIsNotElementType().ToElements():
+            if e.Category is None or e.ViewSpecific or isinstance(e, (View, Wall)) or e.Id == w.Id:
+                continue
+            cx = caixa(e)
+            if cx is None:
+                continue
+            if cx[0] >= a - 0.2 * M and cx[1] <= b_ + 0.2 * M and cx[4] >= z0 - 0.1 * M and \
+               cx[2] < p0 + 0.6 * M and cx[3] > p0 - 1.0 * M and cx[3] - cx[2] < 3.0 * M:
+                ocultar.append(e)                               # borda / telhado em cima do volume
+    if not ocultar:
+        raise Falha(u"não achei, na fachada frontal, volume por cima da garagem ao lado do volume mais alto — conferir à mão")
+    ids = List[ElementId]()
+    for e in ocultar:
+        if e.CanBeHidden(v) and not e.IsHidden(v) and e.Id not in ids:
+            ids.Add(e.Id)
+    v.HideElements(ids)
+    paredes_ocultas = [e for e in ocultar if isinstance(e, Wall)]
+    RES["feito"].append(u"fachada frontal: ocultei %d volume(s) por cima da garagem (%d peça(s), só nesta vista)" % (
+        len(paredes_ocultas), ids.Count))
+    ou = u_(O)
+    for ub, z0, z1 in linhas:
+        p = XYZ(O.X + R.X * (ub - ou), O.Y + R.Y * (ub - ou), 0)
+        try:
+            doc.Create.NewDetailCurve(v, Line.CreateBound(XYZ(p.X, p.Y, z0), XYZ(p.X, p.Y, z1)))
+        except Exception as ex:
+            RES["avisos"].append(u"não consegui fechar a linha do canto do volume alto (%s) — conferir" % ex)
+    if linhas:
+        RES["feito"].append(u"fechei com linha de detalhe o canto do volume alto (%d)" % len(linhas))
+    RES["mudou"] = True
+    RES["vistas"].append(eid(v))
+    return True
+try:
+    transacao(u"Correção prefeitura - volume da fachada frontal", fazer)
+    RES["status"] = "CONFERIR" if RES["avisos"] else ("FEITO" if RES["feito"] else "FALHOU")
+    RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["status"] = "CONFERIR"
+    RES["motivo"] = u"%s" % e
+fim()
+"""
+
+CODIGO = {"volume_fachada_frontal": VOLUME, "medidas_terreno_certidao": SITUACAO, "caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "trocar_texto": TEXTO, "data_prancha": DATA, "seta_inclinacao_calcada": SETA,
           "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA, "representante_legal_carimbo": CARIMBO,
           "piso_tatil_centro": PISO, "fachada_lateral_aprovacao": FACHADA,
           "texto_corte_cobertura": COBERTURA, "vaga_projecao": VAGA, "_conferir_folha": CONFERE,
