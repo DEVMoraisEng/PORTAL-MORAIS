@@ -1,7 +1,7 @@
 /* 22/12/2026 (Morais) — APROVAÇÃO DA CAIXA A CONFERIR, na proposta (simulacoes.html). Quando o sistema não lê a parcela,
    o corretor digita o valor e a proposta entra com "CONFERIR APROVAÇÃO" nas observações. Ela só vira reserva ou venda
    depois de CONFERIDO aqui, ou de um arquivo novo em que a leitura ache a parcela. O servidor guarda quem e quando e
-   também recusa (PORTAL-API venda/aprovacao_caixa.js, 0273). Sem resposta do servidor = não deixa seguir. */
+   também recusa (PORTAL-API venda/aprovacao_caixa.js, 0277). Sem resposta do servidor = não deixa seguir. */
 (function (raiz) {
   "use strict";
   var MARCA = /CONFERIR APROVA[CÇ][AÃ]O/i, COLUNA = "PRINT APROVACAO CAIXA", TETO = 9 * 1024 * 1024;
