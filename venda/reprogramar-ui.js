@@ -25,8 +25,8 @@
     ".rpg-lista{margin:6px 0 0 18px;padding:0;font-size:12.5px}.rpg-conf{margin-top:10px;padding:10px 12px;border:1.5px solid #295778;border-radius:8px;background:#F3F8FD;font-size:13px}" +
     "html[data-tema=escuro] .rpg-conf{background:var(--bg3)}.rpg-adi{margin-top:8px;padding:8px 10px;border:1px dashed var(--border);border-radius:8px;font-size:12.5px}" +
     "@media (max-width:700px){.rpg .cd-bt{min-height:44px}.rpg input,.rpg select,.rpg textarea{font-size:16px;min-height:44px}.rpg-res{grid-template-columns:minmax(0,1fr)}.rpg td input.v{width:120px}.rpg td input.d{width:150px}}";
-  var TIPOS = [["sinal", "Sinal"], ["entrada", "Entrada à vista"], ["pre", "Pré-chaves"], ["balao", "Balão"], ["pos", "Pós-chaves"]];
-  var NOME = { sinal: "Sinal", entrada: "Entrada à vista", pre: "Pré-chaves", balao: "Balão", pos: "Pós-chaves", terceiros: "Financiamento/FGTS", outro: "Outra", prereserva: "Reserva" };
+  var TIPOS = [["sinal", "Sinal"], ["entrada", "Entrada à vista"], ["pre", "Pré-chaves"], ["balao", "Balão"], ["pos", "Pós-chaves"], ["fin", "Financiamento (só baixa)"]];
+  var NOME = { sinal: "Sinal", entrada: "Entrada à vista", pre: "Pré-chaves", balao: "Balão", pos: "Pós-chaves", fin: "Financiamento", terceiros: "Financiamento/FGTS", outro: "Outra", prereserva: "Reserva" };
   var SIT = { RASCUNHO: "Rascunho salvo", ADITIVO: "Aditivo em andamento", ASSINADO: "Aditivo assinado", NO_ROBO: "No robô do Mais Controle", APLICADO: "Aplicado no Mais Controle", ERRO: "Erro no robô" };
   var ERROS = { AREA_DESLIGADA: "o novo fluxo ainda não está ligado para você", SEM_PERMISSAO: "sem permissão para gravar", SEM_RETRATO: "ainda não li as parcelas desta venda no Mais Controle: toque em Ler do Mais Controle",
     SEM_VALOR_DA_CASA: "a venda está sem VALOR DE VENDA", MC_DIFERENTE_DO_VALOR: "a soma das parcelas no Mais Controle (em valor de contrato) não bate com o valor da casa: acerte o Mais Controle antes",
@@ -116,7 +116,7 @@
   function htmlResumo(b, soma) {
     var dif = soma == null ? null : c2(b.saldo - soma);
     return '<div class="rpg-res"><div>Valor da casa (não muda)<b>' + moeda(b.valorCasa) + "</b></div>" +
-      "<div>Fica (pagas, em parte, terceiros)<b>" + moeda(b.fica) + "</b></div>" +
+      "<div>Fica (pagas, em parte, vencidas)<b>" + moeda(b.fica) + "</b></div>" +
       '<div class="' + (dif == null ? "" : Math.abs(dif) < 0.005 ? "ok" : "err") + '">Saldo a redistribuir<b>' + moeda(b.saldo) + "</b>" +
       (dif == null ? "" : Math.abs(dif) < 0.005 ? "novo fluxo fecha ao centavo" : (dif > 0 ? "faltam " : "sobram ") + moeda(Math.abs(dif))) + "</div></div>";
   }
@@ -126,7 +126,7 @@
     return '<details><summary class="rpg-nota" style="cursor:pointer">Parcelas que ficam como estão (' + ps.length + ")</summary>" +
       '<div class="rpg-wrap"><table><thead><tr><th>Data</th><th>Tipo</th><th>Valor de contrato</th><th>Situação</th></tr></thead><tbody>' +
       ps.map(function (p) {
-        var sit = p.pago ? "paga" : p.parcial || p.recebido > 0 ? "paga em parte" : p.permuta ? "permuta" : p.tipo === "terceiros" ? "terceiros" : "fica";
+        var sit = p.pago ? "paga" : p.parcial || p.recebido > 0 ? "paga em parte" : p.permuta ? "permuta" : b.corte && String(p.data) < b.corte ? "vencida, em aberto" : p.tipo === "terceiros" ? (p.sub || "terceiros") : "fica";
         return '<tr class="trava"><td>' + e(dataBR(p.data)) + "</td><td>" + e(NOME[p.tipo] || p.tipo) + '</td><td class="n">' + e(moeda(p.raw)) + "</td><td>" + e(sit) + "</td></tr>";
       }).join("") + "</tbody></table></div></details>";
   }
@@ -140,7 +140,7 @@
   function htmlEditor(b) {
     var ed = st.ed, oc = !!st.ocupado, soma = somaLinhas(ed.linhas);
     var h = htmlResumo(b, soma) + htmlMantidas(b) +
-      '<div class="rpg-nota">Novo fluxo do saldo, em valor de contrato (sem correção). Pré-chaves e balão seguem pelo INCC-M e pós-chaves pelo IPCA + 1% desde a data-base do contrato.</div>' +
+      '<div class="rpg-nota">Novo fluxo do saldo, em valor de contrato (sem correção). Pré-chaves e balão seguem pelo INCC-M e pós-chaves pelo IPCA + 1% desde a data-base do contrato. O financiamento só pode baixar (o banco aprovou menos); a diferença vai para as parcelas do cliente.</div>' +
       '<div class="rpg-wrap"><table><thead><tr><th></th><th>Tipo</th><th>Valor</th><th>Qtde</th><th>1º vencimento</th><th>A cada (meses)</th><th>Última (se diferente)</th><th>Até</th><th></th></tr></thead><tbody>' +
       ed.linhas.map(function (l, i) {
         var n = Math.max(1, l.n | 0), ate = l.d ? dataBR(maisMeses(l.d, (n - 1) * Math.max(1, l.i | 0))) : "";

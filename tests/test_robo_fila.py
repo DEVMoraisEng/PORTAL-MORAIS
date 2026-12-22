@@ -812,3 +812,6 @@ def test_reprogramar_monta_argv_e_recusa_lixo():
         assert R.argumentos("mc-venda", dict(ok, **ruim), True) is None
     assert R.marcar_erro_argv(argv)[:5] == ["-m", "venda.mc.reprogramar", "--page", PG, "--marcar-erro"]
     assert R.apos_gravar(argv) is None
+    com_corte = R.argumentos("mc-venda", dict(ok, c="2026-12-22"), True)[0]
+    assert com_corte[-3:] == ["--corte", "2026-12-22", "--aplicar"]
+    assert R.argumentos("mc-venda", dict(ok, c="22/12/2026"), True) is None

@@ -29,8 +29,9 @@ def venda():
             "tradeReceivable": {"installments": ps, "taxWithhold": 0, "grossValue": 100000, "value": 100000}}
 
 
-FICAM = ["s1", "p1", "p3", "f1", "f2"]
-LINHAS = [{"t": "pre", "v": 1500, "n": 12, "d": "2027-01-10", "i": 1, "u": 0}, {"t": "balao", "v": 13000, "n": 1, "d": "2027-12-10", "i": 1, "u": 0}]
+FICAM = ["s1", "p1", "p3", "f1"]
+LINHAS = [{"t": "pre", "v": 1500, "n": 12, "d": "2027-01-10", "i": 1, "u": 0}, {"t": "balao", "v": 13000, "n": 1, "d": "2027-12-10", "i": 1, "u": 0},
+          {"t": "fin", "v": 37000, "n": 1, "d": "2028-11-30", "i": 1, "u": 0}]
 
 
 def test_hash_igual_ao_do_portal():
@@ -40,7 +41,7 @@ def test_hash_igual_ao_do_portal():
 
 def test_troca_so_as_abertas_e_mantem_o_valor():
     pl = RP.plano(venda(), LINHAS, RP.hash_ids(FICAM), TABS)
-    assert pl["acao"] == "ALTERAR" and pl["ficam"] == 5 and pl["saem"] == 11 and pl["entram"] == 13
+    assert pl["acao"] == "ALTERAR" and pl["ficam"] == 4 and pl["saem"] == 12 and pl["entram"] == 14
     inst = pl["corpo"]["tradeReceivable"]["installments"]
     assert {p.get("id") for p in inst if p.get("id")} == set(FICAM)
     assert round(sum(p["readjustmentDetail"]["rawValue"] for p in inst), 2) == 100000
@@ -55,7 +56,7 @@ def test_recusa_sem_gravar():
     with pytest.raises(RP.Recusa) as e:
         RP.plano(venda(), LINHAS, "deadbeef", TABS)
     assert e.value.codigo == "MC_MUDOU"
-    menos = [dict(LINHAS[0]), dict(LINHAS[1], v=12999.99)]
+    menos = [dict(LINHAS[0]), dict(LINHAS[1], v=12999.99), dict(LINHAS[2])]
     with pytest.raises(RP.Recusa) as e:
         RP.plano(venda(), menos, RP.hash_ids(FICAM), TABS)
     assert e.value.codigo == "VALOR_DA_CASA"
@@ -89,3 +90,26 @@ def test_linhas_do_pedido():
                  json.dumps([["pre", 1, 1, "10/01/2027", 1, 0]]), json.dumps([["pre", 1, 1, "2027-01-10", 1]])):
         with pytest.raises(RP.Recusa):
             RP.ler_linhas(ruim)
+
+
+def test_financiamento_so_baixa_e_vencida_fica():
+    v = venda()
+    # parcela pré de 2027-01-10 vencida no corte de 2027-02-01 fica como está
+    corte = "2027-02-01"
+    ficam = FICAM + ["a0"]
+    linhas = [{"t": "pre", "v": 1000, "n": 9, "d": "2027-02-10", "i": 1, "u": 0}, {"t": "balao", "v": 21000, "n": 1, "d": "2027-12-10", "i": 1, "u": 0}]
+    # sem financiamento em aberto no pedido, mas a venda tem f2 (financiamento): recusa
+    with pytest.raises(RP.Recusa) as e:
+        RP.plano(v, linhas, RP.hash_ids(["s1", "p1", "p3", "f1", "a0"]), TABS, corte)
+    assert e.value.codigo == "FINANCIAMENTO"
+    # financiamento baixa 2.000 e o cliente paga no balão
+    ok = linhas[:1] + [{"t": "balao", "v": 23000, "n": 1, "d": "2027-12-10", "i": 1, "u": 0}, {"t": "fin", "v": 35000, "n": 1, "d": "2028-11-30", "i": 1, "u": 0}]
+    pl = RP.plano(v, ok, RP.hash_ids(["s1", "p1", "p3", "f1", "a0"]), TABS, corte)
+    assert pl["acao"] == "ALTERAR" and "a0" in pl["ids_ficam"]
+    fin = [p for p in pl["corpo"]["tradeReceivable"]["installments"] if p["readjustmentDetail"]["type"]["id"] == R.TIPO_FINANCIAMENTO and not p.get("id")]
+    assert len(fin) == 1 and fin[0]["readjustmentDetail"]["table"] is None and fin[0]["plannedValue"] == 35000
+    # subir o financiamento: recusa
+    sobe = linhas[:1] + [{"t": "balao", "v": 19000, "n": 1, "d": "2027-12-10", "i": 1, "u": 0}, {"t": "fin", "v": 39000, "n": 1, "d": "2028-11-30", "i": 1, "u": 0}]
+    with pytest.raises(RP.Recusa) as e:
+        RP.plano(v, sobe, RP.hash_ids(["s1", "p1", "p3", "f1", "a0"]), TABS, corte)
+    assert e.value.codigo == "FINANCIAMENTO"
