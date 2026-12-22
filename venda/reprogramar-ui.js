@@ -34,6 +34,7 @@
     RETRATO_VELHO: "as parcelas foram lidas do Mais Controle antes de hoje: toque em Ler do Mais Controle e salve de novo", FALTA_MOTIVO: "escreva o motivo da mudança (pelo menos uma frase)",
     JA_TEM_PLANO: "já existe um novo fluxo com aditivo em andamento para esta venda", CANCELE_O_ADITIVO: "cancele o aditivo primeiro (na lista de aditivos)", JA_ASSINADO: "o aditivo já foi assinado",
     PASSO_INVALIDO: "este passo não vale na situação atual", ROBO_NAO_PEDIDO: "não consegui pedir ao robô, tente de novo", RETRATO_PROCESSANDO: "a leitura do Mais Controle já está em andamento",
+    NOTION_OCUPADO: "outra operação desta venda ainda está em andamento: espere um minuto e tente de novo",
     REDE: "sem conexão com o servidor", SEM_RESPOSTA: "o servidor não respondeu" };
   var st = { pid: "", el: null, ligada: null, grava: false, est: null, ed: null, ocupado: "", aviso: "", tipoAviso: "err", conf: null, sim: null, lendo: 0, adi: null };
 
@@ -57,7 +58,9 @@
   }
   function hoje() { return new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); }
   function estilo() { if (document.getElementById("rpg-css")) return; var s = document.createElement("style"); s.id = "rpg-css"; s.textContent = ESTILO; document.head.appendChild(s); }
-  function erroTxt(r) { var cd = (r && r.erro) || "REDE"; if (cd === "FALHA" && r.detalhe) return "falha no servidor: " + r.detalhe; return ERROS[cd] || cd; }
+  function erroTxt(r) { var cd = (r && r.erro) || "REDE"; if (cd === "FALHA" && r.detalhe) return "falha no servidor: " + r.detalhe; var t = ERROS[cd] || cd;
+    if (cd === "MC_DIFERENTE_DO_VALOR" && r.somaMC != null) t += " (Mais Controle " + moeda(r.somaMC) + ", casa " + moeda(r.valorCasa) + ", " + (r.somaMC > r.valorCasa ? "sobra " : "falta ") + moeda(Math.abs(r.somaMC - r.valorCasa)) + ")";
+    return t; }
   function sessao() { try { return (typeof S !== "undefined" && S && S.token) || ""; } catch (x) { return ""; } }
   async function api(acao, corpo, metodo, ms) {
     var ctl = typeof AbortController === "function" ? new AbortController() : null, tm = ctl ? setTimeout(function () { ctl.abort(); }, ms || 45000) : null;
@@ -70,6 +73,8 @@
   // a leitura do Mais Controle é a mesma da antecipação (robô mc-retrato pela fila)
   async function vendaAcao(acao, corpo) {
     try {
+      /* 22/12: id do clique, o mesmo na repetição pela AWS; com ele a repetição retoma a trava do pedido que morreu em 503 */
+      corpo = Object.assign({ _pedido: Date.now().toString(36) + Math.random().toString(36).slice(2, 12) }, corpo);
       var ir = function (aws) { var h = { "Content-Type": "application/json", "X-Sessao": sessao() }; if (aws) h["X-Motor"] = "aws"; return fetch("/api/venda/" + acao, { method: "POST", headers: h, body: JSON.stringify(corpo), cache: "no-store", credentials: "same-origin" }); };
       var r = await ir(false), o; try { o = await r.json(); } catch (x) { o = null; }
       if (!o && r.status === 503) { r = await ir(true); try { o = await r.json(); } catch (x) { o = null; } }
@@ -284,7 +289,14 @@
     var est = st.est, pl = est && est.plano, r;
     if (a === "ler") {
       st.lendo = 18; avisar("Pedindo a leitura das parcelas ao Mais Controle…", "at"); pintar();
-      r = await vendaAcao("antecipacaoLer", { action: "antecipacaoLer", pageId: st.pid });
+      var pid = st.pid;
+      for (var v = 0; v < 13; v++) {   // a trava da venda vale 2 min: tenta sozinho em vez de mostrar o erro
+        r = await vendaAcao("antecipacaoLer", { action: "antecipacaoLer", pageId: pid });
+        if (!r || r.erro !== "NOTION_OCUPADO" || st.pid !== pid || !caixa()) break;
+        avisar("Outra operação desta venda está em andamento. Tentando de novo sozinho…", "at");
+        await new Promise(function (ok) { setTimeout(ok, 10000); });
+      }
+      if (st.pid !== pid) return;
       if (r && (r.ok || r.erro === "RETRATO_PROCESSANDO")) { avisar("Lendo o Mais Controle. A tela confere sozinha a cada 10 s.", "at"); return acompanhar(18); }
       st.lendo = 0; avisar(erroTxt(r)); return pintar();
     }
