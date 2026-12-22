@@ -329,7 +329,9 @@ class Portal:
             r = self._pedir_de_novo(base)
             if not isinstance(r.get("paginas"), list) or not isinstance(r.get("esquema"), dict):
                 raise ErroPortal("resposta do portal em formato inesperado")
-            self._lidas[base] = ([como_notion(p, r["esquema"], base) for p in r["paginas"]], r["esquema"])
+            # a mais nova primeiro, como o Notion devolve sem "sorts"
+            pags = sorted(r["paginas"], key=lambda p: str(p.get("criado_em") or ""), reverse=True)
+            self._lidas[base] = ([como_notion(p, r["esquema"], base) for p in pags], r["esquema"])
             for p in self._lidas[base][0]:
                 self._base_da_pagina[_limpo(p["id"])] = base
         return self._lidas[base]
