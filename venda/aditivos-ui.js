@@ -85,7 +85,7 @@
     st.ocupado = "abrir"; pintar();
     var r = await api("abrir", { id: id }, "POST", 30000);
     st.ocupado = ""; st.conf = false; st.prev = "";
-    if (r && r.ok) { st.doc = r.doc; st.novo = false; st.aviso = ""; } else avisar(erroTxt(r));
+    if (r && r.ok) { st.sujo = false; st.doc = r.doc; st.novo = false; st.aviso = ""; } else avisar(erroTxt(r));
     pintar();
   }
 
@@ -174,7 +174,7 @@
     return { id: d.id, titulo: ti ? ti.value : d.titulo, texto: t ? t.value : undefined, signatarios: sigs };
   }
   async function trocar(r, okTxt) {
-    if (r && r.ok && r.doc) { st.doc = Object.assign({}, st.doc || {}, r.doc); avisar(r.aviso ? AVISOS[r.aviso] || r.aviso : okTxt || "", r.aviso ? "at" : "ok"); }
+    if (r && r.ok && r.doc) { st.sujo = false; st.doc = Object.assign({}, st.doc || {}, r.doc); avisar(r.aviso ? AVISOS[r.aviso] || r.aviso : okTxt || "", r.aviso ? "at" : "ok"); }
     else avisar(erroTxt(r));
     var l = await api("listar", { pageId: st.pid }, "POST", 30000); if (l && l.ok) st.lista = l.aditivos || [];
     pintar();
@@ -187,11 +187,11 @@
     var b = ev.target.closest("button"); if (!b || st.ocupado) return;
     if (b.dataset.adtAbrir) return abrir(b.dataset.adtAbrir);
     if (b.dataset.adtPdf) return linkPdf(b.dataset.adtPdf, b.dataset.assinado === "1");
-    if (b.dataset.adtTirar != null && st.doc) { var ed = lerEditor(); ed.signatarios.splice(Number(b.dataset.adtTirar), 1); st.doc.dados.signatarios = ed.signatarios; guardarTexto(ed); return pintar(); }
+    if (b.dataset.adtTirar != null && st.doc) { var ed = lerEditor(); ed.signatarios.splice(Number(b.dataset.adtTirar), 1); st.doc.dados.signatarios = ed.signatarios; guardarTexto(ed); return mexeuNaLista(); }
     var a = b.dataset.adt; if (!a) return;
     var d = st.doc, x, r;
     if (a === "novo") { st.novo = true; st.aviso = ""; return pintar(); }
-    if (a === "fechar" || a === "voltar") { st.novo = false; st.doc = null; st.conf = false; st.prev = ""; st.aviso = ""; return carregar(); }
+    if (a === "fechar" || a === "voltar") { st.novo = false; st.doc = null; st.sujo = false; st.conf = false; st.prev = ""; st.aviso = ""; return carregar(); }
     if (a === "redigir") {
       var mot = (caixa().querySelector("#adt-motivo") || {}).value || "";
       if (mot.trim().length < 10) return avisar(ERROS.FALTA_MOTIVO);
@@ -202,7 +202,7 @@
       avisar(erroTxt(r)); return pintar();
     }
     if (!d) return;
-    if (a === "maisSig") { x = lerEditor(); x.signatarios.push({ nome: "", email: "", cpf: "", role: "buyer", papel: "Comprador(a)" }); st.doc.dados.signatarios = x.signatarios; guardarTexto(x); return pintar(); }
+    if (a === "maisSig") { x = lerEditor(); x.signatarios.push({ nome: "", email: "", cpf: "", role: "buyer", papel: "Comprador(a)" }); st.doc.dados.signatarios = x.signatarios; guardarTexto(x); return mexeuNaLista(); }
     if (a === "previa") { if (st.prev) { st.prev = ""; return pintar(); } st.ocupado = "previa"; pintar(); x = await salvarSeMudou(); if (x) { r = await api("previa", { id: d.id }); if (r && r.ok) st.prev = '<!doctype html><html><head><meta charset="utf-8"><style>body{margin:24px}' + r.css + "</style></head><body>" + r.html + "</body></html>"; else avisar(erroTxt(r)); } st.ocupado = ""; return pintar(); }
     if (a === "salvar") { st.ocupado = "salvar"; pintar(); x = lerEditor(); r = await api("salvar", x); st.ocupado = ""; return trocar(r, "Salvo."); }
     if (a === "ajustar") {
@@ -215,6 +215,7 @@
     if (a === "gerar") { st.ocupado = "gerar"; pintar(); x = await salvarSeMudou(); if (!x) { st.ocupado = ""; return pintar(); } r = await api("gerar", { id: d.id }, "POST", 90000); st.ocupado = ""; return trocar(r, "PDF gerado."); }
     if (a === "verPdf") return linkPdf(d.id, false);
     if (a === "verAssinado") return linkPdf(d.id, true);
+    if ((a === "confEnviar" || a === "enviar") && mudouSemSalvar()) { st.conf = false; return avisar("Você mudou o aditivo ou os signatários: toque em Gerar PDF de novo antes de enviar."); }
     if (a === "confEnviar") { st.conf = true; return pintar(); }
     if (a === "naoEnviar") { st.conf = false; return pintar(); }
     if (a === "enviar") { st.ocupado = "enviar"; pintar(); r = await api("enviar", { id: d.id }, "POST", 200000); st.ocupado = ""; st.conf = false; return trocar(r, "Enviado para assinatura."); }
@@ -227,12 +228,18 @@
   }
   // o redesenho do editor (mais/menos signatário) não perde o texto digitado
   function guardarTexto(ed) { if (!st.doc || !ed) return; if (ed.texto !== undefined) st.doc.dados.linhas = ed.texto.split(/\n\s*\n/); if (ed.titulo) st.doc.titulo = ed.titulo; }
-  async function salvarSeMudou() {
-    var d = st.doc; if (!d || !(d.situacao === "RASCUNHO" || d.situacao === "GERADO") || !st.grava) return d;
+  // 22/12: o ✕ e o "+ Signatário" mudam a lista na tela antes de salvar; comparar só com st.doc deixava a prévia, o PDF
+  // e o envio com a lista antiga (saíam os signatários tirados). st.sujo marca isso até o servidor confirmar.
+  function mexeuNaLista() { st.sujo = true; st.prev = ""; st.conf = false; pintar(); }
+  function mudouSemSalvar() {
+    var d = st.doc; if (!d || !(d.situacao === "RASCUNHO" || d.situacao === "GERADO") || !st.grava) return false;
     var x = lerEditor(), sg = function (l) { return (l || []).map(function (s) { return [s.nome || "", s.email || "", String(s.cpf || "").replace(/\D/g, ""), s.role || ""]; }); };
-    if (JSON.stringify([d.titulo, (d.dados.linhas || []).join("\n\n"), sg(d.dados.signatarios)]) === JSON.stringify([x.titulo, x.texto, sg(x.signatarios)])) return d;
-    var r = await api("salvar", x);
-    if (r && r.ok) { st.doc = Object.assign({}, d, r.doc); return st.doc; }
+    return !!st.sujo || JSON.stringify([d.titulo, (d.dados.linhas || []).join("\n\n"), sg(d.dados.signatarios)]) !== JSON.stringify([x.titulo, x.texto, sg(x.signatarios)]);
+  }
+  async function salvarSeMudou() {
+    var d = st.doc; if (!mudouSemSalvar()) return d;
+    var r = await api("salvar", lerEditor());
+    if (r && r.ok) { st.sujo = false; st.doc = Object.assign({}, d, r.doc); return st.doc; }
     avisar(erroTxt(r)); return null;
   }
   // 22/12: aditivo do novo fluxo (venda/reprogramar-ui.js): o quadro sai do plano salvo; a IA só redige as cláusulas
