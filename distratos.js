@@ -52,6 +52,7 @@ const ERROS = {
   FILA_FECHADA: "A fila do robô está fechada no banco.",
   FILA_FALHOU: "Não consegui pedir ao robô; tente de novo.",
   JA_ENVIADO: "Já foi enviado para assinatura.",
+  DISTRATO_OCUPADO: "Já tem um envio em andamento. Aguarde um instante.",
   CLICKSIGN_FALHOU: "A Clicksign recusou",
   PDF_SUMIU: "Não achei o PDF do documento; gere de novo.",
 };
