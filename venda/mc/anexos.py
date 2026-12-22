@@ -19,6 +19,8 @@ Duas partes, cada uma idempotente pelo NOME do arquivo (já existe na pasta = n�
  4) 22/12/2026 (Morais), só condomínio: o contrato do banco (coluna CONTRATO DO BANCO, anexado na aba Andamento) vai
     "junto com os demais contratos": pasta "Contratos Venda" do Orçamento e, com a venda lançada, o recebimento
     dela. Todos os arquivos da coluna, cada um com o seu nome. Linha "Contrato do banco: …".
+5) 22/12/2026 (Morais), só casa de rua: o contrato da Caixa (coluna CONTRATO DE FINANCIAMENTO) vai para o Orçamento
+    da obra da casa (venda/mc/contrato_caixa.py). Linha "Contrato da Caixa: …".
 O resultado vai para as linhas "Contrato: …" e "Contratos (ZIP): …" de MC - SITUAÇÃO; as outras linhas ficam.
 Falha numa parte nunca impede a outra. stdout = log PÚBLICO: só códigos, nunca nomes, CPF ou valores."""
 from __future__ import annotations
@@ -30,6 +32,7 @@ import re
 import sys
 
 from . import condominio as C
+from . import contrato_caixa as CX
 from . import regras as R
 from .erp import ErpErro, do_ambiente, faltam_segredos, pelo_porteiro
 from .notion import Notion
@@ -275,6 +278,10 @@ def processar(page_id: str, notion, erp, aplicar: bool = False, bloqueado: bool 
         o = _contrato_orcamento(d, notion, erp, aplicar, bloqueado, res, cache)
         if o is not None:
             trocas.append((ROTULO_ORCAMENTO, o))
+    if not linha_cond:   # 22/12: o contrato da Caixa subido no Andamento
+        cx = CX.enviar(props, d, notion, erp, lambda: _obras_da_venda(erp, d, False), aplicar, bloqueado, res)
+        if cx is not None:
+            trocas.append((CX.ROTULO, cx))
     z = _zip(props, d, notion, erp, aplicar, bloqueado, res, linha_cond, cache)
     if z is not None:
         trocas.append((ROTULO_ZIP, z))

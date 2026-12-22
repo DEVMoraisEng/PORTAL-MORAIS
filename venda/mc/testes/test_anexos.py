@@ -342,3 +342,40 @@ def test_contrato_do_banco_bloqueado_nao_sobe_e_falha_geral_troca_a_linha(monkey
     n, e = montar(linha(**{"MC - SITUAÇÃO": txt("CRIADA\nContrato do banco: pedido ao robô em 22/12 10:15")}), monkeypatch)
     A.anotar_falha(n, LINHA_ID, "o robô falhou")
     assert sit(n) == "CRIADA\nContrato do banco: o robô falhou"
+
+
+# ---------- 22/12: contrato da Caixa da casa de rua (contrato_caixa.py) ----------
+def _pdf(nome):
+    return {"name": nome, "extension": "pdf"}
+
+
+def test_caixa_escolhe_a_pasta_dos_contratos_e_nao_duplica():
+    from venda.mc import contrato_caixa as CX
+    empreita = {"id": "1", "name": "Contratos Venda", "files": [_pdf("CONTRATO EMPREITA CS 2"), _pdf("CONTRATO DE COMPRA E VENDA CS 2")]}
+    docs = {"id": "2", "name": "Documentos obra", "files": [_pdf("CONTRATO XYZ 24 QD 1 LT 2 CS 01.pdf")]}
+    vazia = {"id": "3", "name": "Fotos", "files": []}
+    assert CX.escolher_pasta([vazia, empreita, docs], 2) == (docs, False)
+    assert CX.escolher_pasta([vazia, empreita, docs], 1) == (docs, True)
+    assert CX.escolher_pasta([vazia, empreita], 2) == (empreita, False)
+    assert CX.escolher_pasta([vazia], 2) == (None, False)
+
+
+def test_caixa_sobe_com_o_nome_dos_antigos():
+    from venda.mc import contrato_caixa as CX
+
+    class N:
+        def baixar(self, url):
+            return b"%PDF-1.4 caixa"
+
+    erp = ErpArquivos()
+    erp.pastas = lambda obra_id, origem: [{"id": "p", "name": "DOCUMENTOS OBRA", "files": []}]
+    props = {"CONTRATO DE FINANCIAMENTO": {"type": "files", "files": [{"name": "c.pdf", "file": {"url": "https://s3.falso/c"}}]}}
+    res = {"codigos": [], "falhou": False}
+    obras = lambda: [{"id": "o", "name": "Xyz 24 QD 26A LT 10"}]
+    assert CX.enviar(props, {"casa": 2}, N(), erp, obras, False, False, res).startswith("não enviado (prévia")
+    assert erp.feito == []
+    assert CX.enviar(props, {"casa": 2}, N(), erp, obras, True, False, res) == "enviado para Orçamento > Arquivos > DOCUMENTOS OBRA"
+    assert erp.feito == [("subir", "p", "CONTRATO XYZ 24 QD 26A LT 10 CS 02.pdf", b"%PDF-1.4 caixa", "application/pdf")]
+    assert CX.enviar({}, {"casa": 2}, N(), erp, obras, True, False, res) is None
+    assert "não encontrada" in CX.enviar(props, {"casa": 2}, N(), erp, lambda: [], True, False, res)
+    assert res["falhou"]
