@@ -41,7 +41,10 @@ EDITAVEIS = {"sinal", "entrada", "pre", "balao", "pos"}
 TIPO_LINHA = {"sinal": (R.TIPO_SINAL, None, "Sinal"), "entrada": (R.TIPO_ENTRADA, None, "Entrada à vista"),
               "pre": (R.TIPO_PARCELA, C.TABELA_PRE, "Pré-chaves"), "balao": (R.TIPO_INTERMEDIARIA, C.TABELA_PRE, "Balão"),
               "pos": (R.TIPO_PARCELA, C.TABELA_POS, "Pós-chaves"),
-              "fin": (R.TIPO_FINANCIAMENTO, None, "Financiamento")}
+              "fin": (R.TIPO_FINANCIAMENTO, None, "Financiamento"),
+              # 22/12 (unidade 13): FGTS que só apareceu no contrato da Caixa entra como parcela nova
+              "fgts": (R.TIPO_FGTS, None, "FGTS")}
+COL_FGTS = "VALOR DO FGTS"
 MAX_LINHAS = 12
 RE_LINHA_DATA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -108,6 +111,21 @@ def parcelas_novas(linhas: list[dict]) -> list[dict]:
     return sorted(out, key=lambda p: p["data"])
 
 
+def _fgts_no_mc(parcelas: list[dict], novas: list[dict]) -> set:
+    """Ids das parcelas de FGTS do Mais Controle que são o FGTS novo do plano (mesma data e valor)."""
+    ids = set()
+    for n in novas:
+        if n["tipo"] == R.TIPO_FGTS:
+            ids |= {p["id"] for p in parcelas if p["tipo"] == "terceiros" and p.get("sub") == "fgts"
+                    and p["data"] == n["data"] and _c(p["raw"]) == _c(n["valor"])}
+    return ids
+
+
+def _alvo(novas: list[dict]) -> list[tuple]:
+    """(data, centavos) das parcelas novas que continuam editáveis (o FGTS vira parcela de terceiros)."""
+    return sorted((p["data"], _c(p["valor"])) for p in novas if p["tipo"] != R.TIPO_FGTS)
+
+
 def plano(venda: dict, linhas: list[dict], hash_esperado: str, tabelas: dict, corte: str = "") -> dict:
     """O que a troca faria. Puro. acao: ALTERAR | NADA. `tabelas` = {nome da tabela: id} do Mais Controle."""
     if not venda or not venda.get("id"):
@@ -119,8 +137,11 @@ def plano(venda: dict, linhas: list[dict], hash_esperado: str, tabelas: dict, co
     ficam = [p for p in ret["parcelas"] if not editavel(p, corte)]
     abertas = [p for p in ret["parcelas"] if editavel(p, corte)]
     novas = parcelas_novas(linhas)
-    alvo = sorted((p["data"], _c(p["valor"])) for p in novas)
-    if sorted((p["data"], _c(p["raw"])) for p in abertas) == alvo and hash_ids([p["id"] for p in ficam]) == hash_esperado:
+    alvo = _alvo(novas)
+    n_fgts = sum(1 for p in novas if p["tipo"] == R.TIPO_FGTS)
+    ja_fgts = _fgts_no_mc(ficam, novas)
+    if sorted((p["data"], _c(p["raw"])) for p in abertas) == alvo and len(ja_fgts) == n_fgts \
+            and hash_ids([p["id"] for p in ficam if p["id"] not in ja_fgts]) == hash_esperado:
         return {"acao": "NADA", "ficam": len(ficam), "saem": 0, "entram": 0}
     if hash_ids([p["id"] for p in ficam]) != hash_esperado:
         raise Recusa("MC_MUDOU", "as parcelas pagas ou mantidas no Mais Controle mudaram depois do aditivo (recebimento novo ou "
@@ -129,6 +150,8 @@ def plano(venda: dict, linhas: list[dict], hash_esperado: str, tabelas: dict, co
     fin_novo = sum(_c(p["valor"]) for p in novas if p["tipo"] == R.TIPO_FINANCIAMENTO)
     if fin_novo > fin_antes or sum(1 for l in linhas if l["t"] == "fin") != sum(1 for p in abertas if tipo_linha(p) == "fin"):
         raise Recusa("FINANCIAMENTO", "o financiamento só pode baixar e continua em 1 parcela; nada foi gravado")
+    if n_fgts and (n_fgts > 1 or any(p["tipo"] == "terceiros" and p.get("sub") == "fgts" for p in ret["parcelas"])):
+        raise Recusa("FGTS", "a venda já tem FGTS no Mais Controle (ou o plano tem mais de um); nada foi gravado")
     total = sum(_c(p["raw"]) for p in ret["parcelas"])
     if sum(_c(p["raw"]) for p in ficam) + sum(_c(p["valor"]) for p in novas) != total:
         raise Recusa("VALOR_DA_CASA", "o que fica mais o novo fluxo não dá o valor de contrato da venda no Mais Controle; nada foi gravado")
@@ -151,16 +174,18 @@ def plano(venda: dict, linhas: list[dict], hash_esperado: str, tabelas: dict, co
     tr["grossValue"] = soma                                    # o ERP recalcula o corrigido ao salvar (como no distrato)
     tr["value"] = round(soma - D._f(tr.get("taxWithhold")), 2)
     return {"acao": "ALTERAR", "venda_id": venda["id"], "corpo": corpo, "ficam": len(ficam), "saem": len(abertas),
-            "entram": len(novas), "alvo": alvo, "ids_ficam": sorted(ids_ficam), "n_inst": len(inst), "corte": corte}
+            "entram": len(novas), "alvo": alvo, "novas": novas,
+            "fgts": round(sum(p["valor"] for p in novas if p["tipo"] == R.TIPO_FGTS), 2), "ids_ficam": sorted(ids_ficam), "n_inst": len(inst), "corte": corte}
 
 
 def conferir(depois: dict, pl: dict) -> None:
     """Relê a venda e confere: os que ficam continuam lá e as abertas são as do plano."""
     ret = RT.normalizar(depois, _dt.date.today().isoformat())
     corte = pl.get("corte") or ""
-    ficam = sorted(p["id"] for p in ret["parcelas"] if not editavel(p, corte))
+    fgts = _fgts_no_mc(ret["parcelas"], pl["novas"])
+    ficam = sorted(p["id"] for p in ret["parcelas"] if not editavel(p, corte) and p["id"] not in fgts)
     abertas = sorted((p["data"], _c(p["raw"])) for p in ret["parcelas"] if editavel(p, corte))
-    if ficam != pl["ids_ficam"] or abertas != pl["alvo"]:
+    if ficam != pl["ids_ficam"] or abertas != pl["alvo"] or len(fgts) != (1 if pl["fgts"] else 0):
         raise ErpErro("o Mais Controle aceitou a troca, mas a venda não ficou como o plano — confira à mão")
 
 
@@ -183,6 +208,8 @@ def processar(page_id: str, notion, erp, linhas, hash_esperado: str, aplicar: bo
         return {"situacao": "PREVIA", "codigo": "ALTERAR", "avisos": ["saem %d, entram %d, ficam %d" % (pl["saem"], pl["entram"], pl["ficam"])]}
     D._sem_excecao(erp.pedir("PUT", "/readjustment-sales/%s" % vid, corpo=pl["corpo"]), "troca das parcelas")
     conferir(D.ler_venda(erp, vid), pl)
+    if pl["fgts"]:
+        notion.gravar_numero(page_id, props, COL_FGTS, pl["fgts"])
     agora = _dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     RT.gravar_pagina(notion, lambda: erp, page_id, props, agora)   # o portal vê o plano aplicado pelo retrato novo
     return {"situacao": "APLICADO", "codigo": "ALTERAR"}

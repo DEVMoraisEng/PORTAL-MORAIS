@@ -25,8 +25,8 @@
     ".rpg-lista{margin:6px 0 0 18px;padding:0;font-size:12.5px}.rpg-conf{margin-top:10px;padding:10px 12px;border:1.5px solid #295778;border-radius:8px;background:#F3F8FD;font-size:13px}" +
     "html[data-tema=escuro] .rpg-conf{background:var(--bg3)}.rpg-adi{margin-top:8px;padding:8px 10px;border:1px dashed var(--border);border-radius:8px;font-size:12.5px}" +
     "@media (max-width:700px){.rpg .cd-bt{min-height:44px}.rpg input,.rpg select,.rpg textarea{font-size:16px;min-height:44px}.rpg-res{grid-template-columns:minmax(0,1fr)}.rpg td input.v{width:120px}.rpg td input.d{width:150px}}";
-  var TIPOS = [["sinal", "Sinal"], ["entrada", "Entrada à vista"], ["pre", "Pré-chaves"], ["balao", "Balão"], ["pos", "Pós-chaves"], ["fin", "Financiamento (só baixa)"]];
-  var NOME = { sinal: "Sinal", entrada: "Entrada à vista", pre: "Pré-chaves", balao: "Balão", pos: "Pós-chaves", fin: "Financiamento", terceiros: "Financiamento/FGTS", outro: "Outra", prereserva: "Reserva" };
+  var TIPOS = [["sinal", "Sinal"], ["entrada", "Entrada à vista"], ["pre", "Pré-chaves"], ["balao", "Balão"], ["pos", "Pós-chaves"], ["fin", "Financiamento (só baixa)"], ["fgts", "FGTS (novo)"]];
+  var NOME = { sinal: "Sinal", entrada: "Entrada à vista", pre: "Pré-chaves", balao: "Balão", pos: "Pós-chaves", fin: "Financiamento", fgts: "FGTS", terceiros: "Financiamento/FGTS", outro: "Outra", prereserva: "Reserva" };
   var SIT = { RASCUNHO: "Rascunho salvo", ADITIVO: "Aditivo em andamento", ASSINADO: "Aditivo assinado", NO_ROBO: "No robô do Mais Controle", APLICADO: "Aplicado no Mais Controle", ERRO: "Erro no robô" };
   var ERROS = { AREA_DESLIGADA: "o novo fluxo ainda não está ligado para você", SEM_PERMISSAO: "sem permissão para gravar", SEM_RETRATO: "ainda não li as parcelas desta venda no Mais Controle: toque em Ler do Mais Controle",
     SEM_VALOR_DA_CASA: "a venda está sem VALOR DE VENDA", MC_DIFERENTE_DO_VALOR: "a soma das parcelas no Mais Controle (em valor de contrato) não bate com o valor da casa: acerte o Mais Controle antes",
@@ -36,7 +36,7 @@
     PASSO_INVALIDO: "este passo não vale na situação atual", ROBO_NAO_PEDIDO: "não consegui pedir ao robô, tente de novo", RETRATO_PROCESSANDO: "a leitura do Mais Controle já está em andamento",
     NOTION_OCUPADO: "outra operação desta venda ainda está em andamento: espere um minuto e tente de novo",
     REDE: "sem conexão com o servidor", SEM_RESPOSTA: "o servidor não respondeu" };
-  var st = { pid: "", el: null, ligada: null, grava: false, est: null, ed: null, ocupado: "", aviso: "", tipoAviso: "err", conf: null, sim: null, lendo: 0, adi: null };
+  var st = { pid: "", el: null, ligada: null, grava: false, est: null, ed: null, ocupado: "", aviso: "", tipoAviso: "err", conf: null, sim: null, lendo: 0, adi: null, fgts: null };
 
   function e(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
   function c2(x) { return Math.round((Number(x) + (x >= 0 ? 1e-9 : -1e-9)) * 100) / 100; }
@@ -89,7 +89,7 @@
     estilo();
     var mesma = st.pid === pid;
     st.el = el; el.dataset.pid = pid;
-    if (!mesma) { st.pid = pid; st.est = null; st.ed = null; st.aviso = ""; st.conf = null; st.sim = null; st.adi = null; }
+    if (!mesma) { st.pid = pid; st.est = null; st.ed = null; st.aviso = ""; st.conf = null; st.sim = null; st.adi = null; st.fgts = null; }
     if (st.ligada === null) { var l = await api("ligada", null, "GET", 20000); st.ligada = !!(l && l.ok && l.ligada); st.grava = !!(l && l.grava); }
     if (!caixa()) return;
     if (!st.ligada) { el.hidden = true; el.innerHTML = ""; return; }
@@ -160,6 +160,7 @@
       }).join("") + "</tbody></table></div>" +
       '<div class="rpg-bts"><button type="button" class="cd-bt" data-rpg="maisLinha">+ Linha</button>' +
       '<button type="button" class="cd-bt" data-rpg="adiAbrir">Adiantar / abater…</button>' +
+      (b.temFgts ? "" : '<button type="button" class="cd-bt" data-rpg="fgtsAbrir">Incluir FGTS…</button>') +
       '<button type="button" class="cd-bt" data-rpg="desfazer">Voltar ao fluxo de hoje</button></div>';
     if (st.adi) {
       var f = fatorAtual(b);
@@ -171,6 +172,13 @@
         '<div class="rpg-bts"><label class="blk" style="margin:0">Valor pago (R$)<input id="rpg-adi-valor" inputmode="decimal" value="' + e(st.adi.valor) + '"></label>' +
         '<button type="button" class="cd-bt" data-rpg="abater" style="align-self:flex-end">Abater nas marcadas</button>' +
         '<button type="button" class="cd-bt" data-rpg="adiFechar" style="align-self:flex-end">Fechar</button></div></div>';
+    }
+    if (st.fgts) {
+      h += '<div class="rpg-adi"><b>FGTS informado no contrato da Caixa</b>' +
+        '<div class="rpg-nota">O FGTS entra como parcela nova, com vencimento no dia do financiamento, e o mesmo valor sai das linhas marcadas (sem marcar nenhuma, de todas as pré-chaves), na mesma proporção. O valor da casa não muda.</div>' +
+        '<div class="rpg-bts"><label class="blk" style="margin:0">Valor do FGTS (R$)<input id="rpg-fgts-valor" inputmode="decimal" value="' + e(st.fgts.valor) + '"></label>' +
+        '<button type="button" class="cd-bt" data-rpg="fgts" style="align-self:flex-end">Incluir e abater</button>' +
+        '<button type="button" class="cd-bt" data-rpg="fgtsFechar" style="align-self:flex-end">Fechar</button></div></div>';
     }
     if (st.sim) {
       if (st.sim.erros && st.sim.erros.length) h += '<div class="rpg-aviso err"><b>Não fecha:</b><ul class="rpg-lista">' + st.sim.erros.map(function (x) { return "<li>" + e(x) + "</li>"; }).join("") + "</ul></div>";
@@ -231,7 +239,7 @@
   function abrirEditor(pl) {
     var b = st.est.base, ls = pl ? pl.dados.linhas : b.linhas;
     st.ed = { linhas: (ls || []).map(linhaEd), motivo: pl ? pl.dados.motivo || "" : "" };
-    st.sim = null; st.adi = null; st.conf = null; st.aviso = "";
+    st.sim = null; st.adi = null; st.fgts = null; st.conf = null; st.aviso = "";
   }
   function linhasPedido() {
     return st.ed.linhas.map(function (l) {
@@ -282,6 +290,32 @@
     st.sim = null; avisar("Abatimento de " + moeda(pago) + " ≈ " + moeda(resto > 0 ? resto : raw) + " em valor de contrato. As linhas marcadas caíram " + (100 * (1 - k)).toFixed(2).replace(".", ",") + "%. Confira e salve.", "ok"); pintar();
   }
 
+  // FGTS novo: entra pelo valor cheio (é dinheiro de contrato, sem correção) e sai das pré-chaves na mesma proporção
+  function incluirFgts() {
+    var b = st.est.base, txt = (caixa().querySelector("#rpg-fgts-valor") || {}).value || "";
+    st.fgts.valor = txt;
+    var v = lerNum(txt), marc = st.ed.linhas.filter(function (l) { return l.sel && l.t !== "fgts" && l.t !== "fin"; });
+    if (!marc.length) marc = st.ed.linhas.filter(function (l) { return l.t === "pre"; });
+    var fin = st.ed.linhas.filter(function (l) { return l.t === "fin"; })[0] || (b.abertas || []).concat(b.mantidas || []).filter(function (p) { return p.sub === "financiamento"; }).map(function (p) { return { d: String(p.data).slice(0, 10) }; })[0];
+    if (!(v > 0)) return avisar("escreva o valor do FGTS");
+    if (st.ed.linhas.some(function (l) { return l.t === "fgts"; })) return avisar("o FGTS já está no novo fluxo");
+    if (!fin) return avisar("não achei a data do financiamento: inclua a linha de FGTS à mão");
+    var total = somaLinhas(marc);
+    if (!(v < total)) return avisar("o FGTS é maior que as linhas de onde ele sairia");
+    var k = (total - v) / total;
+    marc.forEach(function (l) { l.v = numBR(c2(lerNum(l.v) * k)); if (lerNum(l.u) > 0) l.u = numBR(c2(lerNum(l.u) * k)); l.sel = false; });
+    // os centavos do arredondamento ficam na última parcela da última linha abatida
+    var ult = marc[marc.length - 1], resto = c2(total - v - somaLinhas(marc)), n = Math.max(1, ult.n | 0);
+    if (resto) {
+      if (n > 1) ult.u = numBR(c2((lerNum(ult.u) > 0 ? lerNum(ult.u) : lerNum(ult.v)) + resto));
+      else ult.v = numBR(c2(lerNum(ult.v) + resto));
+    }
+    st.ed.linhas.push({ t: "fgts", v: numBR(v), n: "1", d: fin.d, i: "1", u: "", sel: false });
+    if (!st.ed.motivo) st.ed.motivo = "O contrato de financiamento informou FGTS de " + moeda(v) + ", que o comprador optou por abater das parcelas, sem alterar o valor da casa.";
+    var tm = caixa().querySelector("#rpg-motivo"); if (tm) tm.value = st.ed.motivo;   // pintar() relê o motivo da tela
+    st.sim = null; st.fgts = null; avisar("FGTS de " + moeda(v) + " incluído e abatido. Confira e salve.", "ok"); pintar();
+  }
+
   async function clique(ev) {
     var b = ev.target.closest("button"); if (!b || st.ocupado) return;
     if (b.dataset.rpgTirar != null && st.ed) { st.ed.linhas.splice(Number(b.dataset.rpgTirar), 1); st.sim = null; return pintar(); }
@@ -301,9 +335,12 @@
       st.lendo = 0; avisar(erroTxt(r)); return pintar();
     }
     if (a === "editar") { abrirEditor(pl && pl.situacao === "RASCUNHO" ? pl : null); return pintar(); }
-    if (a === "fecharEd") { st.ed = null; st.sim = null; st.adi = null; st.aviso = ""; return pintar(); }
+    if (a === "fecharEd") { st.ed = null; st.sim = null; st.adi = null; st.fgts = null; st.aviso = ""; return pintar(); }
     if (a === "desfazer") { abrirEditor(null); return pintar(); }
     if (a === "maisLinha" && st.ed) { st.ed.linhas.push({ t: "pre", v: "", n: "1", d: "", i: "1", u: "", sel: false }); return pintar(); }
+    if (a === "fgtsAbrir" && st.ed) { st.fgts = st.fgts ? null : { valor: "" }; return pintar(); }
+    if (a === "fgtsFechar") { st.fgts = null; return pintar(); }
+    if (a === "fgts" && st.ed) return incluirFgts();
     if (a === "adiAbrir" && st.ed) { st.adi = st.adi ? null : { data: "", valor: "" }; return pintar(); }
     if (a === "adiFechar") { st.adi = null; return pintar(); }
     if (a === "adiantar" && st.ed) return adiantar();
@@ -347,5 +384,5 @@
     }
   }
   raiz.ReprogramarUI = { montar: montar, recarregar: function () { if (caixa()) carregar(); },
-    soltar: function () { st.pid = ""; st.el = null; st.est = null; st.ed = null; st.conf = null; st.sim = null; st.adi = null; } };
+    soltar: function () { st.pid = ""; st.el = null; st.est = null; st.ed = null; st.conf = null; st.sim = null; st.adi = null; st.fgts = null; } };
 })(window);

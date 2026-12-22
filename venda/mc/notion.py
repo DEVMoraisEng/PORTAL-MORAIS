@@ -90,6 +90,20 @@ class Notion:
                 raise RuntimeError("Notion PATCH -> HTTP %s: %s" % (r.status_code, r.text[:300]))
         return faltou
 
+    def gravar_numero(self, page_id: str, props_atuais: dict, nome: str, valor: float) -> bool:
+        """Número numa coluna que EXISTE e é numérica. False = não há a coluna."""
+        reais = {R.chave(k): (k, v.get("type")) for k, v in (props_atuais or {}).items()}
+        achou = reais.get(R.chave(nome))
+        if not achou or achou[1] != "number":
+            return False
+        corpo = {"properties": {achou[0]: {"number": valor}}}
+        if _portal("PATCH", "/pages/" + page_id, corpo) is not None:
+            return True
+        r = self.http.patch(API + "/pages/" + page_id, json=corpo, headers=self._cab(), timeout=60)
+        if r.status_code >= 300:
+            raise RuntimeError("Notion PATCH -> HTTP %s: %s" % (r.status_code, r.text[:300]))
+        return True
+
     def gravar_texto_longo(self, page_id: str, props_atuais: dict, nome: str, texto: str) -> bool:
         """Texto grande numa coluna rich_text, em pedaços de 1900 (o Notion aceita até 100). False = coluna não existe."""
         reais = {R.chave(k): (k, v.get("type")) for k, v in (props_atuais or {}).items()}
