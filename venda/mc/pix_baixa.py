@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Baixa automática no Mais Controle do Pix pago (sinal e reserva) da venda do condomínio. RASCUNHO, DESLIGADO
-(pedido do dono de 18/12/2026; envolve dinheiro, só liga depois que ele aprovar).
+"""Baixa automática no Mais Controle do Pix pago (sinal e reserva) da venda do condomínio (pedido do dono de
+18/12/2026, aprovado por ele em 22/12).
 
 Entrada (pedido "mc-pix-baixa" da fila): a venda (MC - VENDA ID) e os Pix confirmados pelo Sicoob
 [{txid, tipo SINAL|RESERVA, valor, data, banco, agencia, conta}]. Só baixa quando NÃO há dúvida:
@@ -25,8 +25,8 @@ import sys
 
 from . import regras as R
 from .erp import ErpErro, do_ambiente, faltam_segredos
-from .recebimentos import (CENTAVO, COL_VENDA_ID, RE_ISO, Recusa, _id_venda, _por_chave, _r2, _valor, falta_receber,
-                           recebido, recibos, tipo_da_parcela)
+from .recebimentos import (CENTAVO, COL_VENDA_ID, RE_ISO, Recusa, _id_venda, _numeros, _por_chave, _r2, _valor,
+                           falta_receber, recebido, recibos, tipo_da_parcela)
 
 RE_TXID = re.compile(r"^[A-Za-z0-9]{8,35}$")
 RAIZ_REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -108,6 +108,36 @@ def conta_do_pix(pix: dict, contas: list) -> dict | None:
     return achadas[0] if len(achadas) == 1 else None
 
 
+def _conta_pelo_nome(pix: dict, contas: list) -> dict | None:
+    """Conta sem agência/número preenchidos no Mais Controle: vale a ÚNICA cujo nome tem o número da conta do Pix
+    e diz SICOOB (o Pix é sempre Sicoob). O que estiver preenchido não pode contradizer."""
+    so = lambda v: R.so_digitos(v).lstrip("0")
+    ag, ct = so(pix["agencia"]), so(pix["conta"])
+    if len(ct) < 5:
+        return None
+    achadas = [c for c in contas if c.get("id") and "SICOOB" in str(c.get("name") or "").upper() and ct in _numeros(str(c.get("name")))
+               and so(c.get("agency")) in ("", ag) and so(c.get("account")) in ("", ct, ct[:-1])]
+    return achadas[0] if len(achadas) == 1 else None
+
+
+def achar_conta(erp, pix: dict, lista: list, lidas: dict) -> dict | None:
+    """A lista do Mais Controle vem sem agência e número: lê o detalhe. Primeiro só das contas com o número no nome
+    (rápido); se nenhuma servir, de todas. `lidas` guarda os detalhes já lidos."""
+    def detalhe(c):
+        if "agency" in c or not c.get("id"):
+            return c
+        if c["id"] not in lidas:
+            lidas[c["id"]] = dict(c, **erp.conta_bancaria(c["id"]))
+        return lidas[c["id"]]
+    ct = R.so_digitos(pix["conta"]).lstrip("0")
+    com_numero = [detalhe(c) for c in lista if len(ct) >= 5 and ct in _numeros(str(c.get("name") or ""))]
+    achada = conta_do_pix(pix, com_numero)
+    if achada:
+        return achada
+    todas = [detalhe(c) for c in lista]
+    return conta_do_pix(pix, todas) or _conta_pelo_nome(pix, todas)
+
+
 def _e_pre_reserva(p: dict) -> bool:
     return str(p.get("comment") or "").strip().lower().startswith("pré-reserva")
 
@@ -154,7 +184,7 @@ def processar(page_id: str, lista, notion, erp, livro: Livro, aplicar: bool = Fa
         venda = erp.ler_venda(vid)
         if not venda.get("id"):
             raise Recusa("VENDA_NAO_ENCONTRADA", "o Mais Controle não devolveu a venda")
-        contas = None
+        contas, detalhes = None, {}
         for pix in ler_pix(lista):
             d = planejar(venda, pix, livro.ler(pix["txid"]), livro.recibos_nossos())
             item = {"txid": pix["txid"], "situacao": d["situacao"], "codigo": d["codigo"]}
@@ -163,7 +193,7 @@ def processar(page_id: str, lista, notion, erp, livro: Livro, aplicar: bool = Fa
                 continue
             if contas is None:
                 contas = erp.contas_bancarias()
-            conta = conta_do_pix(pix, contas)
+            conta = achar_conta(erp, pix, contas, detalhes)
             if not conta:
                 item.update(situacao="CONFERIR", codigo="CONTA_DO_PIX_NAO_ACHADA")
                 continue
