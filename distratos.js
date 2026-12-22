@@ -19,6 +19,8 @@ const SITU = { RASCUNHO: "Rascunho", DOCUMENTO: "Documento gerado", ENVIADO: "En
 const ABAS = [["abertos", "Em andamento", (d) => !["CONCLUIDO", "CANCELADO"].includes(d.situacao)], ["CONCLUIDO", "Concluídos", (d) => d.situacao === "CONCLUIDO"], ["CANCELADO", "Cancelados", (d) => d.situacao === "CANCELADO"]];
 const PRAZO_PADRAO = 30;   // dono, 15/12: "em até 30 dias, podendo ocorrer antes"
 const ERROS = {
+  PASSO_INVALIDO: "Este distrato não está na situação certa para este passo. Atualize a página e confira a situação no alto.",
+  PDF_INVALIDO: "O arquivo anexado não é um PDF.",
   AREA_DESLIGADA: "A área Distratos está desligada para o seu usuário.",
   SEM_PERMISSAO: "Seu usuário só pode ver os distratos (gravar é da Secretaria de vendas ou ADM).",
   VENDA_FORA_DO_ESPELHO: "Não achei esta venda no banco do portal novo.",
@@ -264,9 +266,7 @@ function pintarDistrato() {
   </section>
   ${antes.length ? `<section class="painel"><details class="mais"><summary>Como a venda estava ao abrir o distrato (${antes.length} campos)</summary>
     <dl class="kv">${antes.map(([k, v]) => `<dt>${h(k)}</dt><dd>${h(Array.isArray(v) ? v.map((x) => (x && x.nome) || x).join(", ") : typeof v === "object" ? (v.nome || v.url || JSON.stringify(v)) : v)}</dd>`).join("")}</dl></details></section>` : ""}
-  ${ST.grava && !["CONCLUIDO", "CANCELADO"].includes(d.situacao) ? `<section class="painel grupo"><h3>Encerrar</h3>
-    <label class="f">Motivo (obrigatório para cancelar ou concluir)<textarea id="sit-txt" rows="2"></textarea></label>
-    <div class="botoes"><button type="button" class="btn" id="concluir">Marcar como concluído</button><button type="button" class="btn perigo" id="cancelar">Cancelar o distrato</button></div></section>` : ""}`;
+  ${ST.grava && !["CONCLUIDO", "CANCELADO"].includes(d.situacao) ? encerrarHtml(d) : ""}`;
   $("#voltar").onclick = () => listar();
   APP.querySelectorAll("[data-pdf]").forEach((b) => b.onclick = () => verPdf(b.dataset.pdf, b));
   const g = $("#gerar"); if (g) g.onclick = gerar;
@@ -346,8 +346,29 @@ async function comentar() {
   ST.d.eventos = (ST.d.eventos || []).concat([{ id: r.id, tipo: "COMENTARIO", autor: SESS.n || SESS.u || "você", texto: t, quando: new Date().toISOString() }]);
   coletar(true); pintarDistrato();
 }
+/* 22/12 (dono, "Assinado fora"): do rascunho ou do documento dá para concluir quando o distrato foi assinado fora do portal */
+function encerrarHtml(d) {
+  const aberto = ["RASCUNHO", "DOCUMENTO"].includes(d.situacao);
+  return `<section class="painel grupo"><h3>Encerrar</h3>
+    ${d.situacao === "ENVIADO" ? '<p class="dica">Está enviado para assinatura na Clicksign. Dá para concluir quando todos assinarem.</p>' : `
+    <label class="f">Motivo (obrigatório para ${aberto ? "cancelar ou concluir" : "concluir"})<textarea id="sit-txt" rows="2"></textarea></label>
+    ${aberto ? '<label class="f">PDF assinado fora do portal (opcional, até 8 MB)<input type="file" id="sit-pdf" accept="application/pdf"></label>' : ""}
+    <div class="botoes"><button type="button" class="btn" id="concluir">${aberto ? "Concluir: assinado fora" : "Marcar como concluído"}</button>${aberto ? '<button type="button" class="btn perigo" id="cancelar">Cancelar o distrato</button>' : ""}</div>`}</section>`;
+}
+const b64De = (arq) => new Promise((ok, falha) => { const l = new FileReader(); l.onload = () => ok(String(l.result).split(",")[1] || ""); l.onerror = falha; l.readAsDataURL(arq); });
+async function concluirFora(motivo) {
+  const arq = ($("#sit-pdf") || {}).files, f = arq && arq[0];
+  if (f && f.size > 8 * 1024 * 1024) { toast("O PDF passa de 8 MB.", true); return; }
+  const bt = $("#concluir"); bt.disabled = true; bt.textContent = "Concluindo…";
+  const corpo = { id: ST.d.id, motivo };
+  if (f) corpo.pdf = await b64De(f);
+  const r = await api("concluirFora", corpo);
+  if (!r.ok) { bt.disabled = false; bt.textContent = "Concluir: assinado fora"; toast(msgErro(r), true); return; }
+  toast("Distrato concluído."); abrir(ST.d.id, true);
+}
 async function situacao(sit) {
   const m = $("#sit-txt").value.trim(); if (!m) { toast(ERROS.MOTIVO_FALTA, true); return; }
+  if (sit === "CONCLUIDO" && ["RASCUNHO", "DOCUMENTO"].includes(ST.d.situacao)) return concluirFora(m);
   const r = await api("situacao", { id: ST.d.id, situacao: sit, motivo: m });
   if (!r.ok) { toast(msgErro(r), true); return; }
   toast(sit === "CANCELADO" ? "Distrato cancelado." : "Distrato concluído."); abrir(ST.d.id, true);
