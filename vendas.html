@@ -1548,7 +1548,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 <script src="venda/FluxoLivre.js?v=32"></script><!-- 29/10: Alterar fluxo -->
 <script src="venda/quadro-fluxo.js?v=1"></script><!-- 31/10: quadro do pro soluto segue o fluxo alterado -->
 <script src="venda/Antecipacao.js?v=1"></script><!-- 31/10: Antecipação — a conta roda no navegador -->
-<script src="venda-dossie.js?v=121"></script>
+<script src="venda-dossie.js?v=122"></script>
 <script src="venda/contrato-vendida.js?v=4"></script>
 <script src="venda/atualizar-venda.js?v=1"></script><!-- 07/11: Atualizar venda pela proposta -->
 <script src="venda/qrcode.js?v=1"></script><script src="venda/esteira-form.js?v=12"></script><script src="venda/esteira.js?v=17"></script><script src="venda/esteira-alerta.js?v=1" defer></script><!-- 15/12: esteira da venda (botão CASA VENDIDA, formulário, sirene e kanban) -->
@@ -2655,13 +2655,13 @@ function condQuadroHtml(l,fx){
    detalheFluxoGravado). A linha do condomínio recebe o valor novo e o cartão aberto redesenha o topo e o quadro do
    pro soluto sem reler a base (o bloco do contrato embaixo não é remontado). Só as colunas da lista. */
 const CD_GRAVADOS_APLICA=["FLUXO PERSONALIZADO"];
-function condAplicarGravados(id,gravados){
+function condAplicarGravados(id,gravados,tudo){   /* tudo: correção feita na conferência — toda coluna entra */
   if(!COND||!gravados||typeof gravados!=="object") return;
   const semTraco=s=>String(s||"").replace(/-/g,"");
   const l=COND.linhas.find(x=>semTraco(x.id)===semTraco(id)); if(!l||!l.v) return;
   let mudou=false;
   Object.keys(gravados).forEach(nome=>{
-    const a=cdNormK(nome); if(CD_GRAVADOS_APLICA.indexOf(a)<0) return;
+    const a=cdNormK(nome); if(!tudo&&CD_GRAVADOS_APLICA.indexOf(a)<0) return;
     const k=Object.keys(l.v).find(x=>cdNormK(x)===a);
     l.v[k===undefined?nome:k]=gravados[nome]; mudou=true;
   });
@@ -2669,6 +2669,7 @@ function condAplicarGravados(id,gravados){
   condRender();
   if(COND_ABERTA!==l.id) return;
   const fx=condFluxo(l), kp=document.getElementById("cd-kpis"), qd=document.getElementById("cd-quadro");
+  const pp=document.getElementById("cd-proponente"); if(pp) pp.textContent=cdVal(l,"PROPONENTE")||"—";
   if(kp) kp.innerHTML=condKpisHtml(l,fx);
   if(qd) qd.innerHTML=condQuadroHtml(l,fx);
 }
@@ -2680,7 +2681,7 @@ function condAbrir(id){
   const ass=g("DATA DE ASSINATURA DO CONTRATO"), dia=g("DIA PAGAMENTO PARCELAS"), ent=g("DATA DA ENTREGA");
   document.getElementById("cd-card").innerHTML='<div class="cd-cardbox" data-aba="'+COND_ABA+'">'+
     '<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div>'+
-    '<h3>Unidade '+esc(g(tit)||"")+(g("CONDOMÍNIO")?' · '+esc(g("CONDOMÍNIO")):'')+'</h3><div class="sub">'+esc(g("PROPONENTE")||"—")+' · Proposta '+esc(g("PROPOSTA")||"—")+' · Corretor: '+esc(g("CORRETOR")||"—")+(g("CPF CORRETOR")?' · CPF '+esc(g("CPF CORRETOR")):'')+'</div></div>'+
+    '<h3>Unidade '+esc(g(tit)||"")+(g("CONDOMÍNIO")?' · '+esc(g("CONDOMÍNIO")):'')+'</h3><div class="sub"><span id="cd-proponente">'+esc(g("PROPONENTE")||"—")+'</span> · Proposta '+esc(g("PROPOSTA")||"—")+' · Corretor: '+esc(g("CORRETOR")||"—")+(g("CPF CORRETOR")?' · CPF '+esc(g("CPF CORRETOR")):'')+'</div></div>'+
     '<div class="cd-card-bts"><button class="cd-bt" onclick="condAtualizar()" aria-label="Atualizar" title="Relê a venda (faltas, fluxo, contrato) sem fechar a unidade">↻<span class="cd-bt-txt"> Atualizar</span></button><button class="cd-bt" onclick="condFechar()" aria-label="Fechar">✕<span class="cd-bt-txt"> Fechar</span></button></div></div>'+
     condEtapasHtml(l)+
     condAbasHtml(l)+
@@ -5113,7 +5114,7 @@ window.addEventListener("dossie:compradores", ev=>{
 window.addEventListener("venda:dados-gravados", ev=>{
   const id=ev && ev.detail && ev.detail.pageId;
   if(id) recarregarCamposCasa(String(id));
-  if(id) condAplicarGravados(String(id),ev.detail.gravados);   /* 31/10: quadro do pro soluto do cartão do condomínio */
+  if(id) condAplicarGravados(String(id),ev.detail.gravados,ev.detail.tudo);   /* 31/10: quadro do pro soluto do cartão do condomínio */
 });
 
 function cabecalhoObra(V){
