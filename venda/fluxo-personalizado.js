@@ -33,7 +33,45 @@ var FluxoPersonalizado = (function () {
   function soma(L) { return L.reduce(function (s, l) { return s + total(l); }, 0); }
   function qtdX(q) { var m = String(q || "").match(/^(\d+)\s*X$/i); return m ? Number(m[1]) : 1; }
 
-  /* cnd = {preco, aval, fin, fgts, sub, sinal (valor para o sinal; 0 = mínimo), nSinal 1..4, prazo 24|36|48,
+  /* 22/12/2026 (dono): "libera pra ele fazer o fluxo com uma parcela a mais (isso só no fluxo personalizado, o corretor
+     mesmo não tem essa opção nunca)" — SÓ AQUI o sinal vai em até 5x (ato + 30/60/90/120). O FluxoLivre continua com 4
+     para o Alterar fluxo, o contrato e o resto; o simulador do corretor não muda. */
+  var MAX_SINAL = 5, ERRO_4X = /^O sinal vai em no máximo 4 parcelas/;
+  function parcelasSinal(linhas) {
+    var P = [];
+    (linhas || []).forEach(function (l, k) {
+      if (l.t !== "sinal" || !parse(l.d)) return;
+      for (var j = 0; j < Math.max(1, l.n | 0) && j < 12; j++) P.push({ k: k, d: FL().maisMeses(l.d, j * (parseInt(l.i, 10) || 1)) });
+    });
+    return P.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.k - b.k; });
+  }
+  function validar(fluxo, padrao) {
+    var v = FL().validar(fluxo, padrao), P = parcelasSinal(fluxo.linhas);
+    if (P.length <= 4) return v;
+    v.erros = v.erros.filter(function (e) { return !ERRO_4X.test(e); });
+    if (P.length > MAX_SINAL) v.erros.push("O sinal vai em no máximo 5 parcelas (ato, 30, 60, 90 e 120 dias)");
+    else {
+      var ass = (padrao && padrao.assinatura) || fluxo.assinatura || P[0].d, certa = somaDias(ass, 120), q = P[4];
+      /* mesma folga de 3 dias dos outros prazos do sinal (feriado e fim de semana) */
+      if (Math.abs(Date.parse(q.d) - Date.parse(certa)) > 3 * 864e5) {
+        var msg = "a 5ª parcela do sinal vence em 120 dias (" + FL().dataBR(certa) + ")";
+        (v.porLinha[q.k] = v.porLinha[q.k] || []).push(msg);
+        v.erros.push("Linha " + (q.k + 1) + ": " + msg);
+      }
+    }
+    v.ok = !v.erros.length;
+    return v;
+  }
+  /* "5x": o ato fica o do simulador (que só conhece até 4x) e o resto do sinal vai em 4 partes iguais, 30 a 120 dias */
+  function sinalEm5(L, assinatura) {
+    var S = L.filter(function (l) { return l.t === "sinal"; });
+    if (S.length !== 4) return L;
+    var resto = c(S[1].v) + c(S[2].v) + c(S[3].v), parte = Math.floor(resto / 4), novas = [S[0]];
+    for (var j = 1; j <= 4; j++) novas.push({ t: "sinal", v: (j < 4 ? parte : resto - 3 * parte) / 100, n: 1, d: somaDias(assinatura, 30 * j), i: 1, x: "" });
+    return novas.concat(L.filter(function (l) { return l.t !== "sinal"; }));
+  }
+
+  /* cnd = {preco, aval, fin, fgts, sub, sinal (valor para o sinal; 0 = mínimo), nSinal 1..5, prazo 24|36|48,
             assinatura 'AAAA-MM-DD', dia 1..31, primeira 'AAAA-MM' (opcional), diluir [%, %], fgtsNoSinal (opcional)}
      calc = a função fpcGerar do simulador (no navegador, a global)
      -> {padrao: {valor, entrega, assinatura, hoje, linhas}, g, ini, opcoes, entrada, teto} ou {erro, finMax} */
@@ -57,7 +95,7 @@ var FluxoPersonalizado = (function () {
     var ops = opcoesPrimeira(cnd.assinatura, hoje, dia), ini = ops[0];
     var m = String(cnd.primeira || "").match(/^(\d{4})-(\d{2})/);
     if (m) { var p = { y: +m[1], m: +m[2] }; if (p.y * 12 + p.m >= ini.y * 12 + ini.m) ini = p; }
-    var g = calc({ preco: preco, financiado: fin, fgts: fgts, subsidio: sub, informado: r2(cnd.sinal), nSinal: cnd.nSinal,
+    var g = calc({ preco: preco, financiado: fin, fgts: fgts, subsidio: sub, informado: r2(cnd.sinal), nSinal: Number(cnd.nSinal) === 5 ? 4 : cnd.nSinal,
                    prazoEntrada: cnd.prazo, ano: ini.y, mes: ini.m, diluir: cnd.diluir });
     if (g.erroPrazo) return { erro: g.erroPrazo };
     var dB1 = noDia({ y: 2027, m: 12 }, dia), dB2 = noDia(addMes(ini, g.n1 + 12), dia);
@@ -78,6 +116,7 @@ var FluxoPersonalizado = (function () {
       }
       else if (grupo === "pos") L.push({ t: "pos", v: v, n: n, d: noDia(addMes(parse(dB2), 1), dia), i: 1, x: "" });
     });
+    if (Number(cnd.nSinal) === 5) L = sinalEm5(L, cnd.assinatura);
     if (fin > 0) L.push({ t: "fin", v: fin, n: 1, d: "", i: 1, x: "" });
     if (fgts > 0) L.push({ t: "fgts", v: fgts, n: 1, d: "", i: 1, x: "" });
     if (sub > 0) L.push({ t: "subsidio", v: sub, n: 1, d: "", i: 1, x: "" });
@@ -195,7 +234,7 @@ var FluxoPersonalizado = (function () {
       '<div class="fcampo"><label>FGTS no sinal</label><label class="fxp-chk"><input type="checkbox" data-f="fgtsSinal"> Usar FGTS para abater o sinal</label></div>' +
       '<div class="fcampo"><label>Subsídio (R$)</label><input data-f="sub" inputmode="decimal" placeholder="0,00"></div>' +
       '<div class="fcampo"><label>Valor para o sinal (R$)</label><input data-f="sinal" inputmode="decimal" placeholder="mínimo"><span class="alt-aj" data-h="sinal"></span></div>' +
-      '<div class="fcampo"><label>Sinal em</label><select data-f="ns"><option value="1">1x — à vista, no ato</option><option value="2">2x — ato + 30 dias</option><option value="3">3x — ato + 30/60 dias</option><option value="4" selected>4x — ato + 30/60/90 dias</option></select></div>' +
+      '<div class="fcampo"><label>Sinal em</label><select data-f="ns"><option value="1">1x — à vista, no ato</option><option value="2">2x — ato + 30 dias</option><option value="3">3x — ato + 30/60 dias</option><option value="4" selected>4x — ato + 30/60/90 dias</option><option value="5">5x — ato + 30/60/90/120 dias</option></select></div>' +
       '<div class="fcampo"><label>Entrada em</label><select data-f="prazo"><option value="48" selected>48 meses (24 pós-chaves)</option><option value="36">36 meses (12 pós-chaves)</option><option value="24">24 meses (sem pós-chaves)</option></select></div>' +
       '<div class="fcampo"><label>Data de assinatura</label><input data-f="ass" type="date"></div>' +
       '<div class="fcampo"><label>Dia das parcelas</label><input data-f="dia" type="number" min="1" max="31" value="10"></div>' +
@@ -268,7 +307,7 @@ var FluxoPersonalizado = (function () {
       z("editor").style.display = ""; desenhar();
     }
     function desenhar() {
-      var v = F.validar(fluxo, res.padrao), tb = [];
+      var v = validar(fluxo, res.padrao), tb = [];
       fluxo.linhas.forEach(function (l, k) {
         var tp = F.TIPOS[l.t] || { nome: l.t }, tot = F.totalLinha(l), cls = [];
         if (mudou.indexOf(k) >= 0) cls.push("fxp-mudou");
@@ -388,7 +427,14 @@ var FluxoPersonalizado = (function () {
         /* 25/11: pré-chaves com data nova termina no mesmo mês de antes — a quantidade e o valor de cada se ajustam */
         if (l.t === "pre") { var nd = F.novaDataPre(fluxo, k, a.value); fluxo.linhas = nd.linhas; } else l.d = a.value;
       }
-      else if (cc === "t") { l.t = a.value; delete travas[k]; }
+      else if (cc === "t") {
+        /* 22/12: linha que vira sinal entra no prazo seguinte (ato + 30 × as parcelas de sinal que já existem, até 120) */
+        if (a.value === "sinal" && l.t !== "sinal") {
+          var ja = parcelasSinal(fluxo.linhas).length;
+          if (ja < MAX_SINAL) { l.d = somaDias(res.padrao.assinatura, 30 * ja); l.n = 1; delete l.u; }
+        }
+        l.t = a.value; delete travas[k];
+      }
       else if (cc === "x") l.x = a.value;
       editado = true;
       if (cc !== "x") guiar();
@@ -447,6 +493,6 @@ var FluxoPersonalizado = (function () {
     }
   }
 
-  return { gerar: gerar, opcoesPrimeira: opcoesPrimeira, ultimaData: ultimaData, travasIniciais: travasIniciais, resumo: resumo, abrir: abrir, brl: brl };
+  return { gerar: gerar, opcoesPrimeira: opcoesPrimeira, ultimaData: ultimaData, travasIniciais: travasIniciais, validar: validar, resumo: resumo, abrir: abrir, brl: brl };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = FluxoPersonalizado;
