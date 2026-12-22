@@ -81,8 +81,9 @@ test("janela: compara, desmarca um, aplica só o marcado com o carimbo", async (
   await ctx.AtualizarVendaUI.abrir("pid-1", { aoAplicar: (a) => { aplicou = a; } });
   assert.equal(pedidos[0].action, "simsVendaComparar");
   assert.ok(porId["av-c0"] && porId["av-c1"], "uma caixa por campo");
-  assert.equal(porId["av-aplicar"].textContent, "Aplicar 2 mudanças");
-  porId["av-c1"].checked = false; porId["av-c1"]._ev.change();
+  /* 22/12/2026 (dono): campo já preenchido na venda vem desmarcado — a proposta antiga não desfaz correção */
+  assert.equal(porId["av-aplicar"].textContent, "Nada marcado");
+  porId["av-c0"].checked = true; porId["av-c0"]._ev.change();
   assert.equal(porId["av-aplicar"].textContent, "Aplicar 1 mudança");
   await porId["av-aplicar"].onclick();
   const ap = pedidos.find((p) => p.action === "simsVendaAplicar");
