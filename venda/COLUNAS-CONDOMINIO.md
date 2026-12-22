@@ -16,6 +16,7 @@ colunas da própria linha. O nome é comparado sem acento, caixa ou espaço sobr
 | `MC - SITUAÇÃO` | Texto | PORTAL-VENDA (PROCESSANDO…) e o robô do Mais Controle | resultado da prévia/lançamento |
 | `MC - VENDA ID` | Texto | robô do Mais Controle | id da venda criada no ERP (preenchida = já lançada) |
 | `CONTRATOS ASSINADOS (ZIP)` | Arquivos e mídia | PORTAL-VENDA (quando todos assinam, `AnexosMC.gs`) | 03/11/2026: ZIP "Un NN - COMPRADOR 1 e COMPRADOR 2.zip" com todos os PDFs assinados do envelope; o robô (`venda/mc/anexos.py`) manda para Obras > Orçamento > Arquivos > "Contratos Venda". Sem a coluna, o ZIP não é montado (o resto segue igual) |
+| `CONTRATO DO BANCO` | Arquivos e mídia | vendas.html, aba Andamento (`venda/contrato-banco-ui.js`) | 22/12/2026: contrato assinado no banco. Anexar marca `ASSINOU E ARMAZENOU CONTRATO DO BANCO?` = SIM, lê a `DATA DE ASSINATURA DO CONTRATO NO BANCO` no contrato, e o robô (`venda/mc/anexos.py`) leva ao Orçamento > "Contratos Venda" e ao recebimento da venda. Arquivo aqui OU a data preenchida bloqueia o distrato. A coluna precisa existir também na DISTRATOS CONDOMÍNIO |
 
 Coluna ausente (ou de outro tipo) não quebra nada em silêncio: a ação responde
 `COLUNA_FALTANDO: <nome>` (ou `TIPO_DE_COLUNA_ERRADO`) e a tela mostra "A base não

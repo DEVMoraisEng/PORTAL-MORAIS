@@ -5203,10 +5203,11 @@ function propSIAtual(p){
 function propSIBloco(p){
   if(ehSomenteLeitura(S)) return "";
   const at=propSIAtual(p);
+  if(at!=="DISTRATO"&&p.id&&location.hostname===HOST_PROGRAMA_NOVO) setTimeout(()=>propSITravaBanco(p.id),0);
   const bts=PROP_SI.map(([nome,cor])=>{
     const k=PROP_NORM(nome);
     const clique = k==="DISTRATO" ? `propSIDistratoAbrir('${p.id}')` : `propStatusInterno('${p.id}','${nome}')`;
-    return `<button class="bt ${at===k?'atual':''}" data-si="${k}" style="background:${cor};color:#fff" onclick="${clique}">${nome}</button>`;
+    return `<button class="bt ${at===k?'atual':''}" data-si="${k}" data-id="${p.id}" style="min-height:44px;background:${cor};color:#fff" onclick="${clique}">${nome}</button>`;
   }).join("");
   return `<div style="margin-top:16px"><b style="font-size:13px;color:var(--azul)">Distrato</b>
       <span style="font-size:12px;color:var(--text3)"> · unidade ${esc(String(p.unidade||""))}${propSeloInterno(p.unidade, p)}</span>
@@ -5226,6 +5227,19 @@ function propSIBloco(p){
         <b>Distrato</b> guarda a venda em DISTRATOS CONDOMÍNIO, tira do banco de vendas e a unidade volta a DISPONÍVEL.
       </div>
     </div>`;
+}
+/* 22/12/2026 (Morais): venda assinada no banco (contrato anexado ou data preenchida) não tem distrato até segunda ordem. Só apaga o botão; quem
+   garante é o servidor, que recusa o pedido. Sem resposta, o botão fica como está. */
+async function propSITravaBanco(id){
+  let r=null;
+  try{ r=await (await fetch("/api/venda/contratoBancoTrava",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Sessao":(S&&S.token)||""},
+    body:JSON.stringify({action:"contratoBancoTrava",pageId:id})})).json(); }catch(e){ return; }
+  const b=document.querySelector('.prop-si .bt[data-si="DISTRATO"]');
+  if(!r||r.bloqueado!==true||!b||b.dataset.id!==String(id)) return;
+  b.disabled=true; b.style.opacity=".5"; b.style.cursor="not-allowed";
+  const cx=document.getElementById("prop-siDist"), av=document.getElementById("prop-siAviso");
+  if(cx) cx.classList.add("hide");
+  if(av){ av.className="sim-aviso err"; av.textContent=r.mensagem; }
 }
 function propSIDistratoAbrir(id){
   const b=document.getElementById("prop-siDist"); if(!b) return;

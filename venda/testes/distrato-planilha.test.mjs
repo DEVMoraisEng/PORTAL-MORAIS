@@ -23,6 +23,7 @@ function ctxNovo(extra) {
   vm.runInContext([
     vendas.match(/const cdNormK=.*;/)[0],
     trecho(vendas, "function cdVal(l,nome)"),
+    trecho(vendas, "function cdTemArq(v)"), trecho(vendas, "function condDistratoBanco(l)"),
     trecho(vendas, "function condPodeDistrato(l)"), trecho(vendas, "function condDistratoHtml(l)"),
     trecho(vendas, "async function condDistrato(id)"),
   ].join("\n"), ctx);
@@ -92,4 +93,18 @@ test("erro do servidor: mostra a mensagem, não tira a linha e libera o botão",
   assert.equal(ctx.COND.linhas.length, 1);
   assert.equal(doc.els["cd-dist-ok"].disabled, false);
   assert.match(doc.els["cd-dist-aviso"].textContent, /nada foi apagado/);
+});
+
+test("contrato do banco anexado: botão apagado, sem confirmação, e o pedido não sai", async () => {
+  const chamadas = [], doc = domFalso("Cliente desistiu");
+  const ctx = ctxNovo({ document: doc, confirm: () => true, chamar: async (p) => { chamadas.push(p); return { ok: true }; } });
+  const l = linha({ "ID PROPOSTA": "abc", "CONTRATO DO BANCO": 1 });
+  ctx.COND.linhas = [l];
+  assert.match(ctx.condDistratoHtml(l), /disabled>Distrato/);
+  assert.doesNotMatch(ctx.condDistratoHtml(l), /Confirmar distrato/);
+  await ctx.condDistrato("L1");
+  assert.equal(chamadas.length, 0);
+  assert.match(doc.els["cd-dist-aviso"].textContent, /segunda ordem/);
+  assert.match(ctx.condDistratoHtml(linha({ "ID PROPOSTA": "abc", "CONTRATO DO BANCO": 0 })), /Confirmar distrato/);
+  assert.match(ctx.condDistratoHtml(linha({ "ID PROPOSTA": "abc", "DATA DE ASSINATURA DO CONTRATO NO BANCO": "2026-12-18" })), /disabled>Distrato.*assinado no banco/);
 });
