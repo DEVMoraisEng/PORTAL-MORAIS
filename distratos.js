@@ -258,6 +258,7 @@ async function abrir(id, sem) {
   if (!r.ok) { APP.innerHTML = '<div class="aviso erro">' + h(msgErro(r)) + '</div><button type="button" class="btn" onclick="listar()">← Distratos</button>'; return; }
   if (!$("#jan").classList.contains("on")) return;   // fechou a janela antes de o distrato chegar
   ST.d = r.distrato; ST.mcEstado = r.mc || null; ST.plano = null; ST.trocando = null; pintarDistrato();
+  if (acompanha(ST.d)) lerAssinaturas();
 }
 const CAMPOS = [
   ["motivoTipo", "Motivo", "sel", MOTIVOS], ["motivo", "Detalhe do motivo / unidade nova", "txt"],
@@ -316,9 +317,9 @@ function pintarDistrato() {
     <p class="dica">O texto é o dos distratos já assinados na Clicksign (8 cláusulas, foro de Goiânia), com as partes qualificadas como no contrato. Mudar um valor depois de gerar volta o distrato a rascunho. O envio pela Clicksign aparece abaixo quando estiver ligado.</p>
   </section>`}
   ${quemAssinaHtml(d, edita)}
-  ${ST.clicksign && ST.grava && ["DOCUMENTO", "ENVIADO"].includes(d.situacao) ? `<section class="painel grupo"><h3>Assinatura na Clicksign</h3>
-    <div class="botoes">${d.situacao === "DOCUMENTO" ? '<button type="button" class="btn pri" id="cs-enviar">Enviar para assinatura</button>' : '<button type="button" class="btn" id="cs-atualizar">Atualizar situação</button>'}</div>
-    <p class="dica">${d.situacao === "DOCUMENTO" ? "Vai o PDF gerado, para as pessoas da lista acima, com autenticação por e-mail." : "Enviado: quando todos assinarem, o PDF assinado aparece aqui."}</p></section>` : ""}
+  ${ST.clicksign && ST.grava && d.situacao === "DOCUMENTO" ? `<section class="painel grupo"><h3>Assinatura na Clicksign</h3>
+    <div class="botoes"><button type="button" class="btn pri" id="cs-enviar">Enviar para assinatura</button></div>
+    <p class="dica">Vai o PDF gerado, para as pessoas da lista acima, com autenticação por e-mail.</p></section>` : ""}
   ${ST.mc && ST.grava && !["CONCLUIDO", "CANCELADO"].includes(d.situacao) ? mcHtml(d) : ""}
   ${ST.limpar && ST.grava && !d.vendaLimpaEm && (["DOCUMENTO", "ENVIADO", "ASSINADO", "CONCLUIDO"].includes(d.situacao) || (d.mcPreviaEm && d.situacao !== "CANCELADO")) ? limparHtml(d) : ""}
   ${d.vendaLimpaEm ? `<section class="painel resumo">Venda limpa em ${h(dataHora(d.vendaLimpaEm))}: a casa voltou para venda. A cópia de como estava fica no histórico.</section>` : ""}
@@ -345,7 +346,8 @@ function pintarDistrato() {
   const qs = $("#qa-salvar"); if (qs) qs.onclick = salvarQuemAssina;
   ligarTroca();
   const ce = $("#cs-enviar"); if (ce) ce.onclick = enviarCs;
-  const ca2 = $("#cs-atualizar"); if (ca2) ca2.onclick = atualizarCs;
+  const ca2 = $("#cs-atualizar"); if (ca2) ca2.onclick = () => lerAssinaturas(true);
+  const rv = $("#cs-reenviar"); if (rv) rv.onclick = reenviarCs;
   const mp = $("#mc-previa"); if (mp) mp.onclick = pedirPreviaMc;
   const lv = $("#lp-ver"); if (lv) lv.onclick = () => limpar(false);
   const lk = $("#lp-ok"); if (lk) lk.onclick = () => limpar(true);
@@ -445,8 +447,53 @@ async function situacao(sit) {
 iniciar();
 
 /* ---------------- quem assina, Mais Controle, limpar a venda, Clicksign (0127) ---------------- */
+/* 22/12 (dono, "gosto da tela do condomínio"): depois do envio, quem assinou e quem falta, como na aba Contrato da casa */
+const SIG = { assinou: ["ass-ok", "✓ assinou"], recusou: ["ass-rec", "✗ recusou"], pendente: ["ass-pend", "⏳ pendente"] };
+function acompanhaHtml(d) {
+  const a = ST.ass && ST.ass.id === d.id ? ST.ass : {}, envio = d.situacao === "ENVIADO";
+  const sit = new Map((a.lista || []).map((x) => [x.email, x]));
+  const l = d.signatarios || [], falta = (a.lista || []).filter((x) => x.situacao === "pendente").length;
+  return `<section class="painel grupo"><h3>Assinatura na Clicksign</h3>
+    <p class="ass-sit">Situação: <b>${h(SITU[d.situacao] || d.situacao)}</b>${a.lendo ? " · consultando…" : ""}</p>
+    <ul class="ass-lista">${l.map((s, i) => { const x = sit.get(String(s.email || "").trim().toLowerCase()), r = x && (SIG[x.situacao] || SIG.pendente);
+      return `<li><span><b>${h(s.nome)}</b> (${h(s.papel)})</span> <span class="ass-data">- ${h(s.email || "sem e-mail")}</span>${r ? ` <b class="${r[0]}">${r[1]}</b>${x.data && x.situacao !== "pendente" ? ` <span class="ass-data">em ${h(dataHora(x.data))}</span>` : ""}` : ""}${envio && s.email && (!x || x.situacao === "pendente") ? (ST.trocando === i
+        ? `<label class="f">E-mail novo<input type="email" id="tr-email" autocomplete="off"></label><div class="botoes"><button type="button" class="btn pri" id="tr-ok" data-tr="${i}">Trocar e enviar</button><button type="button" class="btn" data-tr="-1">Voltar</button></div>`
+        : ` <button type="button" class="btn" data-tr="${i}">Trocar e-mail</button>`) : ""}</li>`; }).join("")}</ul>
+    <div class="botoes"><button type="button" class="btn" id="cs-atualizar"${a.lendo ? " disabled" : ""}>Atualizar situação</button>${envio && falta ? '<button type="button" class="btn" id="cs-reenviar">Reenviar link de assinatura</button>' : ""}</div>
+    ${a.erro ? `<p class="dica" role="status">${h(a.erro)}</p>` : ""}
+    ${envio ? '<p class="dica">Quando todos assinarem, o PDF assinado aparece aqui. Trocar o e-mail não cancela o envio.</p>' : ""}</section>`;
+}
+const acompanha = (d) => !!(ST.clicksign && ST.grava && d.envelopeId);
+/* consulta a Clicksign; avisar = o botão Atualizar situação (a leitura sozinha, ao abrir, não solta aviso) */
+async function lerAssinaturas(avisar) {
+  const d = ST.d, id = d.id, antes = d.situacao;
+  ST.ass = { id, lista: ST.ass && ST.ass.id === id ? ST.ass.lista : null, lendo: true };
+  repintar();
+  const r = await api("clicksign", { id });
+  if (!ST.d || ST.d.id !== id) return;
+  ST.ass = { id, lista: r.ok && r.assinaturas ? r.assinaturas : ST.ass.lista, lendo: false,
+    erro: r.ok ? (r.assinaturas === null ? "Não consegui ler quem já assinou. Toque em Atualizar situação." : "") : msgErro(r) };
+  if (avisar) toast(!r.ok ? msgErro(r) : r.situacaoClicksign === "closed" ? "Assinado por todos." : r.situacaoClicksign === "canceled" ? "Cancelado na Clicksign." : antes === "ENVIADO" ? "Ainda aguardando assinaturas." : "Situação atualizada.", !r.ok);
+  if (r.ok && r.distrato && r.distrato.situacao !== antes) return abrir(id, true);
+  repintar();
+}
+function repintar() {   // sem perder o que está digitado
+  const c = $("#com-txt"), e = $("#tr-email"), cv = c && c.value, ev = e && e.value;
+  pintarDistrato();
+  if (cv && $("#com-txt")) $("#com-txt").value = cv;
+  if (ev && $("#tr-email")) $("#tr-email").value = ev;
+}
+async function reenviarCs() {
+  if (!confirm("Reenviar o link de assinatura para quem ainda não assinou?")) return;
+  const bt = $("#cs-reenviar"); bt.disabled = true; bt.textContent = "Reenviando…";
+  const r = await api("reenviar", { id: ST.d.id });
+  if (!r.ok) { bt.disabled = false; bt.textContent = "Reenviar link de assinatura"; toast(r.erro === "REENVIO_RECENTE" ? "O link já foi reenviado há pouco. Espere " + r.minutos + " min." : r.erro === "NINGUEM_PENDENTE" ? "Não falta ninguém assinar." : TROCA_ERROS[r.erro] || msgErro(r), true); return; }
+  toast("Link reenviado para quem falta assinar.");
+  abrir(ST.d.id, true);
+}
 function quemAssinaHtml(d, edita) {
   const l = d.signatarios || [];
+  if (acompanha(d)) return acompanhaHtml(d);
   if (!l.length && !d.temDocumento) return "";
   const ed = edita && ST.grava;
   const troca = ST.clicksign && ST.grava && d.situacao === "ENVIADO";   // 22/12: trocar o e-mail depois do envio, sem cancelar
@@ -547,12 +594,4 @@ async function enviarCs() {
   if (!r.ok) { bt.disabled = false; bt.textContent = "Enviar para assinatura"; toast(msgErro(r), true); return; }
   toast(r.aviso ? "Enviado, mas o aviso por e-mail falhou." : "Enviado para assinatura."); await abrir(ST.d.id, true);
   if (ST.d && ST.d.tipoVenda === "CONDOMINIO") tirarVenda();   // 22/12 (dono): a venda sai já no envio
-}
-async function atualizarCs() {
-  const bt = $("#cs-atualizar"); bt.disabled = true;
-  const r = await api("clicksign", { id: ST.d.id });
-  bt.disabled = false;
-  if (!r.ok) { toast(msgErro(r), true); return; }
-  toast(r.situacaoClicksign === "closed" ? "Assinado por todos." : r.situacaoClicksign === "canceled" ? "Cancelado na Clicksign." : "Ainda aguardando assinaturas.");
-  abrir(ST.d.id, true);
 }
