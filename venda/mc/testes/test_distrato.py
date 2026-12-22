@@ -380,3 +380,47 @@ def test_titulo_recusado_nao_derruba_distrato(monkeypatch):
     pl["devolucao"] = D.plano_devolucao(pl, venda_dev(), hoje="2026-10-07", categoria_id="cat-dev",
                                         conta={"id": "c"}, condicao={"id": "x", "type": "IN_CASH"})
     assert "NÃO lançada" in D.lancar_devolucao(Recusa(venda_dev()), pl["devolucao"])
+
+
+def test_boletos_vivos_lista_so_o_que_nao_foi_cancelado():
+    venda = {"tradeReceivable": {"installments": [
+        {"id": "b", "plannedDate": "2027-02-10", "plannedValue": 1000,
+         "billings": [{"status": "CANCELED"}, {"status": "REGISTERED"}]},
+        {"id": "a", "plannedDate": "2027-01-10", "plannedValue": 500, "billings": []},
+    ]}}
+    assert D.boletos_vivos(venda) == ["parcela 2 de 2, vence 10/02/2027, %s, registrado" % D._brl(1000)]
+
+
+def test_texto_boletos_cabe_na_coluna_e_nunca_levanta():
+    ins = [{"id": str(i), "plannedDate": "2027-01-10", "plannedValue": 500, "billings": [{"status": "DRAFT"}]}
+           for i in range(80)]
+
+    class Erp:
+        def pedir(self, *a, **k):
+            return {"tradeReceivable": {"installments": ins}}
+
+    t = D.texto_boletos(Erp(), "x")
+    assert t.startswith(D.AVISO_BOLETOS + " | parcela 1 de 80") and len(t) < 1850 and "e mais" in t
+
+    class Fora:
+        def pedir(self, *a, **k):
+            raise D.ErpErro("fora")
+
+    assert D.texto_boletos(Fora(), "x") == D.AVISO_BOLETOS
+
+
+def test_recusa_por_boleto_grava_a_lista_na_coluna():
+    v = venda([SINAL] + [dict(p, billings=[{"status": "REGISTERED"}]) for p in ABERTAS])
+
+    class ComBoleto(ErpFake):
+        def pedir(self, metodo, caminho, corpo=None, params=None):
+            if metodo == "PUT":
+                raise ErpErro("PUT readjustment-sales -> HTTP 400: Existem boletos não cancelados")
+            return super().pedir(metodo, caminho, corpo, params)
+
+    n = NotionFake({D.COL_VENDA_ID: txt("v-1")})
+    res = D.processar("pg", n, ComBoleto(v), "sim", "RETIDO", aplicar=True, direto=True)
+    assert res["codigo"] == "ERP_RECUSOU" and "boletos" in res["detalhe"]
+    estado = n.estado()
+    assert estado.startswith("DISTRATO ERRO: o Mais Controle recusou — " + D.AVISO_BOLETOS)
+    assert estado.count(" | parcela ") == 2
