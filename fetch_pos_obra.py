@@ -55,7 +55,7 @@ import time
 # 429/5xx, paginação de 100 em 100 e a conversão de propriedade do Notion
 # para JSON. Importar é seguro — o main() de lá está protegido por
 # if __name__ == "__main__", então nada dele roda neste import.
-from fetch_vendas import api, ler_banco, valor, norm, gravar, SAIDA
+from fetch_vendas import api, ler_banco, valor, norm, gravar, SAIDA, TOKEN
 
 # IDs das bases (não são credencial — ver comentário no topo do fetch_vendas.py).
 # São os mesmos do CONFIG.DB do Code.gs.
@@ -332,7 +332,7 @@ def campo_do_schema(schema, nome):
 
 # --------------------------------------------------------------------------
 def main():
-    if not os.environ.get("NOTION_TOKEN", "").strip():
+    if not TOKEN:
         raise SystemExit("Falta o secret NOTION_TOKEN no GitHub Actions.")
 
     os.makedirs(SAIDA, exist_ok=True)

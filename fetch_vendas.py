@@ -64,6 +64,10 @@ ID_METAS_PADRAO = "358c5ab532d3804fbcbfebc3656b1220"
 ID_LIGACOES_PADRAO = "313c5ab532d3801e974ced0bb656c9d5"
 
 TOKEN = os.environ.get("NOTION_TOKEN", "").strip()
+# 22/12/2026: publicação do site pelo Supabase (notion_portal.so_leitura) não usa token do Notion.
+SO_BANCO = os.environ.get("ROBOS_FONTE", "").strip() == "banco" and os.environ.get("ROBOS_SO_LEITURA", "").strip() == "1"
+if SO_BANCO:
+    TOKEN = "pelo-banco"
 DB_VENDAS = (os.environ.get("VENDAS_DB_ID") or ID_VENDAS_PADRAO).strip()
 DB_DOCS = (os.environ.get("DOCUMENTOS_DB_ID") or ID_DOCUMENTOS_PADRAO).strip()
 DB_METAS = (os.environ.get("METAS_DB_ID") or ID_METAS_PADRAO).strip()
@@ -190,7 +194,12 @@ def api(method, path, body=None, tentativas=4):
     (notion_portal.py): o portal mostra na hora e a fila copia para o Notion. Sem a variável, nada muda."""
     if os.environ.get("ROBOS_FONTE"):
         import notion_portal
-        r = notion_portal.atender(method, path, body, origem=os.path.basename(sys.argv[0] or "robo"))
+        try:
+            r = notion_portal.atender(method, path, body, origem=os.path.basename(sys.argv[0] or "robo"))
+        except notion_portal.ErroPortal as e:
+            if SO_BANCO:                 # quem chama já trata a falha de leitura como SystemExit
+                raise SystemExit(f"Banco: {e}")
+            raise
         if r is not None:
             return r
     url = API + path

@@ -25,6 +25,7 @@ import datetime as dt
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 
@@ -126,7 +127,8 @@ def como_notion(pagina, esquema, base_id):
     for nome, v in (pagina.get("props") or {}).items():
         tipo = ((esquema or {}).get(nome) or {}).get("tipo") or _tipo_do_valor(v)
         props[nome] = propriedade(tipo, v)
-    return {"object": "page", "id": _hifens(pagina["id"]), "created_time": pagina.get("criado_em"),
+    return {"object": "page", "id": _hifens(pagina["id"]), "url": "https://www.notion.so/" + _limpo(pagina["id"]),
+            "created_time": pagina.get("criado_em"),
             "last_edited_time": pagina.get("editado_em"), "archived": False, "in_trash": False,
             "parent": {"type": "database_id", "database_id": _hifens(base_id)}, "properties": props}
 
@@ -242,8 +244,30 @@ def consultar_local(paginas, corpo):
 
 
 # ------------------------------------------------------------------ o Worker
+def so_leitura(env=os.environ) -> bool:
+    """22/12/2026, publicação do site (pages.yml): ROBOS_SO_LEITURA=1 = tudo sai do banco e NADA volta para o Notion.
+    Gravação é recusada, o esquema também vem do banco e cada base é baixada uma vez só."""
+    return (env.get("ROBOS_SO_LEITURA") or "").strip() == "1"
+
+
+def esquema_notion(base, esquema):
+    """Esquema do espelho -> resposta do GET /databases/{id} (tipo, opções e formato do número)."""
+    props = {}
+    for nome, e in (esquema or {}).items():
+        t = (e or {}).get("tipo")
+        corpo = {}
+        if t in ("select", "status", "multi_select"):
+            corpo["options"] = [{"name": o} for o in (e.get("opcoes") or [])]
+        if t == "number":
+            corpo["format"] = e.get("formato")
+        props[nome] = {"name": nome, "type": t, t: corpo}
+    return {"object": "database", "id": _hifens(base), "properties": props}
+
+
 class Portal:
     def __init__(self, env=os.environ, abrir=None):
+        self.so_leitura = so_leitura(env)
+        self._lidas = {}
         self.env = env
         self.abrir = abrir or urllib.request.build_opener(acesso_portal._SemRedirecionar).open
         self.url = (env.get("PORTAL_ROBOS_URL") or URL).rstrip("/") + "/"
@@ -287,6 +311,44 @@ class Portal:
 
     def liberada(self, base) -> bool:
         return self.bases is None or _limpo(base) in self.bases
+
+    def _pedir_de_novo(self, caminho, tentativas=3):
+        """Só para leitura: portal fora do ar ou 5xx por um instante não derruba a publicação do site."""
+        for n in range(tentativas):
+            try:
+                return self._pedir("GET", caminho)
+            except ErroPortal as e:
+                if n == tentativas - 1 or not re.search(r"portal (5\d\d |fora do ar)", str(e)):
+                    raise
+                time.sleep(3 * (n + 1))
+
+    def ler_uma_vez(self, base):
+        """(páginas, esquema) da base, guardados: o ler_banco pede de 100 em 100 e cada pedido baixaria a base toda."""
+        base = _limpo(base)
+        if base not in self._lidas:
+            r = self._pedir_de_novo(base)
+            if not isinstance(r.get("paginas"), list) or not isinstance(r.get("esquema"), dict):
+                raise ErroPortal("resposta do portal em formato inesperado")
+            self._lidas[base] = ([como_notion(p, r["esquema"], base) for p in r["paginas"]], r["esquema"])
+            for p in self._lidas[base][0]:
+                self._base_da_pagina[_limpo(p["id"])] = base
+        return self._lidas[base]
+
+    def _atender_leitura(self, metodo, c, corpo):
+        m = re.match(r"^/databases/([0-9a-fA-F-]{32,36})(/query)?$", c)
+        if m and metodo == "POST" and m.group(2):
+            return consultar_local(self.ler_uma_vez(m.group(1))[0], corpo)
+        if m and metodo == "GET" and not m.group(2):
+            return esquema_notion(m.group(1), self.ler_uma_vez(m.group(1))[1])
+        m = re.match(r"^/pages/([0-9a-fA-F-]{32,36}|local-[0-9a-f-]{36})$", c)
+        if m and metodo == "GET":
+            pid = _limpo(m.group(1))
+            base = self.base_da_pagina(pid)
+            pg = next((p for p in self.ler_uma_vez(base)[0] if _limpo(p["id"]) == pid), None) if base else None
+            return pg or {"object": "page", "id": _hifens(pid), "parent": {}, "properties": {}}     # apagada: sem nome
+        if c == "/search" and metodo == "POST":
+            return {"object": "list", "results": [], "has_more": False, "next_cursor": None}
+        raise ErroPortal("só leitura: %s não é atendido pelo banco" % metodo)
 
     def ler(self, base):
         r = self._pedir("GET", _limpo(base))
@@ -339,6 +401,8 @@ class Portal:
         metodo = metodo.upper()
         c = "/" + caminho.lstrip("/")
         c = c[3:] if c.startswith("/v1/") else c
+        if self.so_leitura:
+            return self._atender_leitura(metodo, c, corpo)
         m = re.match(r"^/databases/([0-9a-fA-F-]{32,36})/query$", c)
         if m and metodo == "POST":
             base = _limpo(m.group(1))
