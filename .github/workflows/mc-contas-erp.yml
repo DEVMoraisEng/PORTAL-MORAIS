@@ -38,7 +38,7 @@ jobs:
         run: |
           pip install -q requests
           case "$MODO" in
-            sondar|previa) python -m venda.mc.contas_erp "$MODO" ;;
+            sondar|previa) python -m venda.mc.contas_erp_diag ;;
             aplicar|aplicar1) if [ "$CONFIRMAR" = "APLICAR" ]; then python -m venda.mc.contas_erp "$MODO"; else echo "faltou digitar APLICAR"; exit 1; fi ;;
             *) echo "modo inválido"; exit 1 ;;
           esac
