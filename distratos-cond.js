@@ -113,7 +113,7 @@ function pintarDistratoCond() {
   ${ST.clicksign && ST.grava && ["DOCUMENTO", "ENVIADO"].includes(d.situacao) ? `<section class="painel grupo"><h3>Assinatura na Clicksign</h3>
     <div class="botoes">${d.situacao === "DOCUMENTO" ? '<button type="button" class="btn pri" id="cs-enviar">Enviar para assinatura</button>' : '<button type="button" class="btn" id="cs-atualizar">Atualizar situação</button>'}</div></section>` : ""}
   ${ST.grava && (d.situacao === "ASSINADO" || podeSemDoc) ? `<section class="painel grupo"><h3>${d.situacao === "ASSINADO" ? "Concluir o distrato" : "Cliente não assinou o contrato?"}</h3>
-    <p class="dica">${d.situacao === "ASSINADO" ? "O distrato foi assinado. Concluir" : "Sem contrato assinado não precisa de documento. Arquivar"} copia a venda (com os arquivos) para <b>DISTRATOS CONDOMÍNIO</b>, tira a linha de VENDAS CONDOMÍNIO, volta a unidade a <b>DISPONÍVEL</b> e marca a proposta como DISTRATO. Não tem como desfazer pelo site.</p>
+    <p class="dica">${d.situacao === "ASSINADO" ? "O distrato foi assinado. Concluir" : "Sem contrato assinado não precisa de documento. Arquivar"} copia a venda (com os arquivos) para <b>DISTRATOS CONDOMÍNIO</b>, deixa no Mais Controle só as parcelas recebidas, tira a linha de VENDAS CONDOMÍNIO, volta a unidade a <b>DISPONÍVEL</b> e marca a proposta como DISTRATO. Não tem como desfazer pelo site.</p>
     <label class="ac"><input type="checkbox" id="cc-ciente"> Entendi que não tem como desfazer pelo site</label>
     <div class="botoes"><button type="button" class="btn perigo" id="cc-ok" disabled>${d.situacao === "ASSINADO" ? "Concluir o distrato" : "Arquivar sem documento"}</button></div></section>` : ""}
   <section class="painel grupo">
@@ -168,7 +168,7 @@ function pintarDistratoCond() {
   const ce = $("#cs-enviar"); if (ce) ce.onclick = enviarCs;
   const ca2 = $("#cs-atualizar"); if (ca2) ca2.onclick = atualizarCs;
   const ck = $("#cc-ciente"); if (ck) ck.onchange = () => { $("#cc-ok").disabled = !ck.checked; };
-  const cok = $("#cc-ok"); if (cok) cok.onclick = concluirCond;
+  const cok = $("#cc-ok"); if (cok) cok.onclick = () => concluirCond();
   const ca = $("#cancelar"); if (ca) ca.onclick = () => situacao("CANCELADO");
   contaCond();
   $("#rodape").textContent = "Distrato " + d.id.slice(0, 8) + " · condomínio";
@@ -250,9 +250,22 @@ async function redigirIA() {
   const p = $("#cc-paragrafo"); p.value = r.paragrafo; p.classList.add("alterado"); p.focus();
   toast("Revise o parágrafo e salve.");
 }
-async function concluirCond() {
-  const bt = $("#cc-ok"); bt.disabled = true; bt.textContent = "Fazendo o distrato…";
-  const r = await api("concluirCond", { id: ST.d.id, confirmar: "DISTRATAR" });
+/* 22/12 (dono): com venda no Mais Controle, o robô tira de lá as parcelas em aberto (fica só o recebido) ANTES de o
+   portal limpar a venda; a tela chama de novo com a marca até ele terminar (pode levar alguns minutos) */
+async function concluirCond(marca, desde) {
+  const bt = $("#cc-ok"); if (!bt) return;
+  bt.disabled = true; bt.textContent = marca ? "Mais Controle: tirando as parcelas em aberto…" : "Fazendo o distrato…";
+  const r = await api("concluirCond", Object.assign({ id: ST.d.id, confirmar: "DISTRATAR" }, marca ? { marca } : {}));
+  if (r.ok && r.aguardandoMc) {
+    const t0 = desde || Date.now();
+    if (Date.now() - t0 > 25 * 60 * 1000) { bt.disabled = false; bt.textContent = "Concluir o distrato"; toast("O robô do Mais Controle ainda não respondeu. Tente concluir de novo daqui a pouco.", true); return; }
+    const av = $("#cc-mc") || Object.assign(document.createElement("p"), { id: "cc-mc", className: "dica" });
+    av.textContent = "O robô do Mais Controle está deixando na venda só as parcelas recebidas (sem nada recebido, a venda sai do Mais Controle). Depois disso o portal conclui sozinho. Pode levar alguns minutos; deixe esta tela aberta.";
+    if (!av.parentNode) bt.closest(".botoes").after(av);
+    setTimeout(() => concluirCond(r.marca, t0), 10000);
+    return;
+  }
+  if (!r.ok && r.erro === "MC_PAROU") { bt.disabled = false; bt.textContent = "Concluir o distrato"; toast("O Mais Controle não fez o distrato: " + String(r.texto || "").slice(0, 300) + " Nada foi limpo no portal.", true); return; }
   if (!r.ok) { bt.disabled = false; bt.textContent = ST.d.situacao === "ASSINADO" ? "Concluir o distrato" : "Arquivar sem documento"; toast(r.mensagem || (msgErro(r) + (r.detalhe ? ": " + r.detalhe : "")), true); return; }
   toast(r.semDocumento ? "Arquivado sem documento. Unidade disponível." : "Distrato concluído. Unidade disponível.");
   abrir(ST.d.id, true);
