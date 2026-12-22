@@ -1115,8 +1115,8 @@ def robo_antigo(nome: str) -> int:
         script = item if isinstance(item, str) else item[0]       # 06/11: item = texto ou [script, argumento...]
         argv = [sys.executable] + ([item] if isinstance(item, str) else list(item))
         env_item = dict(env, **env_do_robo_de_obras(nome, script))
-        if aplicar_copia(env_item, nome, script):
-            log("[%s] %s: lendo e gravando pelo banco" % (nome, script))
+        # 22/12: sem linha própria no log (o relatório da rodada contava como falha); vai no fim da linha do resultado
+        pelo_banco = " (pelo banco)" if aplicar_copia(env_item, nome, script) else ""
         try:
             r = rodar_com_prazo(argv, PRAZO_ROBO_ANTIGO_S, cwd=RAIZ, env=env_item)
             codigo, fim = r.returncode, ((r.stdout or "").strip().splitlines() or [""])[-1]
@@ -1132,7 +1132,7 @@ def robo_antigo(nome: str) -> int:
                     encoding="utf-8")
             except Exception:
                 pass
-        log("[%s] %s código %s %s" % (nome, script, codigo, str(fim)[:200]))
+        log("[%s] %s código %s %s%s" % (nome, script, codigo, str(fim)[:200], pelo_banco))
         try:                    # 04/11: a saída inteira da última rodada de cada robô (o log só guarda a última linha)
             if "r" in locals():
                 (LOGS / ("saida-%s.txt" % nome)).write_text(
