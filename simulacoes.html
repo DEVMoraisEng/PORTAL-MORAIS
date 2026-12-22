@@ -5241,9 +5241,21 @@ async function propSITravaBanco(id){
   if(cx) cx.classList.add("hide");
   if(av){ av.className="sim-aviso err"; av.textContent=r.mensagem; }
 }
+/* 22/12/26 (dono): distrato do condomínio com documento na área Distratos (chave dtCondominio). Com a chave ligada, a
+   caixa do distrato ganha o caminho para lá (venda com contrato assinado); o distrato direto segue para reserva sem venda. */
+let _propDistLig=null;
 function propSIDistratoAbrir(id){
   const b=document.getElementById("prop-siDist"); if(!b) return;
   b.classList.remove("hide");
+  if(location.hostname===HOST_PROGRAMA_NOVO && !document.getElementById("prop-siArea")){
+    if(!_propDistLig) _propDistLig=fetch("/api/distratos/ligada",{cache:"no-store",headers:{"X-Sessao":(S&&S.token)||""}}).then(r=>r.json()).catch(()=>({}));
+    _propDistLig.then(j=>{
+      if(!(j&&j.cond&&j.grava)||document.getElementById("prop-siArea")) return;
+      const d=document.createElement("div"); d.id="prop-siArea"; d.style.cssText="font-size:12px;margin:0 0 8px";
+      d.innerHTML='Venda com contrato assinado pelo cliente? Faça o distrato com documento na <a href="distratos.html?proposta='+encodeURIComponent(id)+'">área Distratos</a> (valores, PDF e assinatura). O botão abaixo é o distrato direto, sem documento.';
+      b.insertBefore(d,b.firstChild);
+    });
+  }
   const t=document.getElementById("prop-siMotivo"); if(t) setTimeout(()=>t.focus(),50);
 }
 function propSIMarcar(k){
