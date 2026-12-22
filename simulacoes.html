@@ -860,10 +860,10 @@ html[data-tema="escuro"] .sim-tot td{background:var(--azul-esc)}
   </div>
 
 <script src="/SIMULADOR-RESERVA-DO-IP-S/reserva-api.js"></script><!-- 22/12: anexar documento na proposta passa pelo servidor do portal quando a chave estiver ligada; desligada, segue no Apps Script -->
-<script src="app.js?v=65"></script>
+<script src="app.js?v=66"></script>
 <script src="venda/ambiente-teste.js?v=1"></script><!-- 18/12: ambiente de teste da reserva (só com ?teste=1; sem ele não faz nada) -->
 <script src="venda/FluxoLivre.js?v=32" defer></script><!-- 29/10: Alterar fluxo -->
-<script src="venda/fluxo-personalizado.js?v=6" defer></script><!-- 14/11: fluxo personalizado sem proposta (só no portal) -->
+<script src="venda/fluxo-personalizado.js?v=7" defer></script><!-- 14/11: fluxo personalizado sem proposta (só no portal) -->
 <script src="venda/fluxos-simulados.js?v=1" defer></script><!-- 18/12: fluxos simulados registrados na proposta (PORTAL-API 0143) -->
 <script src="venda-dossie.js?v=125" defer></script><!-- 28/10: termo de reserva pela proposta (VendaBlocos.montarPreReserva) -->
 <script src="venda/contrato-vendida.js?v=4" defer></script>
@@ -2082,7 +2082,13 @@ function simParaProposta(id){
   window.open("/SIMULADOR-RESERVA-DO-IP-S/proposta.html?tipo="+encodeURIComponent(d.tipo)+
     "&unidade="+encodeURIComponent(d.unidade)+"&daSimulacao=1", "_blank");
 }
-function simFecharDet(){ document.getElementById("sim-modal").classList.add("hide"); }
+function fxpNaoSalvo(){ const F=window.FluxoPersonalizado; return !!F && ["fxp-prop","fxp-caixa"].some(id=>F.pendente(document.getElementById(id))); }
+function simFecharDet(){
+  const F=window.FluxoPersonalizado;
+  if(F && !document.getElementById("sim-modal").classList.contains("hide") && F.pendente(document.getElementById("fxp-prop")) &&
+     !confirm("O fluxo personalizado não foi salvo (fica um rascunho neste aparelho). Fechar mesmo assim?")) return;
+  document.getElementById("sim-modal").classList.add("hide");
+}
 
 /* =====================================================================
  * 07/11/2026 (dono) — NOVA SIMULAÇÃO / SUBIR PASTA PELO PORTAL
@@ -2355,7 +2361,12 @@ async function fluxoPersonalizadoAbrir(id){
                prazo:altPrazo(d.prazoEntrada||p.prazoEntrada), primeira:d.primeiraParcela||"",
                diluir:(d.diluicao&&d.diluicao.length?d.diluicao.slice(0,2):[0,0]).map(x=>Number(x)||0)};
   }
+  /* 22/12/2026: salvar o fluxo na proposta (PORTAL-API 0269) e rascunho neste aparelho */
+  const falaFxp = (payload)=>chamar(Object.assign({pageId:p.id}, payload), 45000, true);
   FluxoPersonalizado.abrir(cx, {unidades, inicial, logo:SIMULADOR_URL+"assets/logo-ipes-arvore.jpg",
+    chave: p ? p.id : "avulso",
+    salvos: p ? Object.assign({ listar: ()=>falaFxp({action:"propFluxoSalvos"}) }, ehSomenteLeitura(S) ? {} : {
+      salvar: (d)=>falaFxp(Object.assign({action:"propFluxoSalvar"}, d)), apagar: (id)=>falaFxp({action:"propFluxoApagar", id}) }) : null,
     origem: p ? "Aberto com os valores da proposta "+(p.proposta||"")+" — a proposta não muda." : "",
     /* 18/12/2026 (dono): cada PDF exportado numa proposta fica nos Fluxos simulados dela */
     aoExportar: p && window.FluxosSimulados && !ehSomenteLeitura(S) ? (info)=>fluxosSimuladosRegistrar(p, info) : null,
@@ -2999,7 +3010,7 @@ async function simGravarAuto(i){
   simPintarLinha(i); simMarcarContador();
 }
 window.addEventListener("beforeunload", e=>{
-  if(SIM_GRAVANDO || SIM_FILA.length || Object.keys(SIM_TIMERS).length){ e.preventDefault(); e.returnValue=""; }
+  if(SIM_GRAVANDO || SIM_FILA.length || Object.keys(SIM_TIMERS).length || fxpNaoSalvo()){ e.preventDefault(); e.returnValue=""; }
 });
 
 async function simSalvarUnidade(i){
@@ -4426,6 +4437,8 @@ function propVer(id){
   }
   propCarregarDetalhe(p.id);
   fluxosSimuladosPainel(p);
+  /* 22/12/2026: ficou fluxo sem salvar nesta proposta → já abre de volta */
+  if(window.FluxoPersonalizado && FluxoPersonalizado.temRascunho(p.id)) fluxoPersonalizadoAbrir(p.id);
   /* 07/11: a venda já existe e a proposta mudou? (venda/atualizar-venda.js) */
   if(podeGravar && PROP_NORM(p.status)==='RESERVADA' && window.AtualizarVendaUI){
     window.__avAoAplicar=()=>{ setTimeout(()=>{ try{ AtualizarVendaUI.aviso("av-aviso-prop", p.id); }catch(e){} }, 300); };
