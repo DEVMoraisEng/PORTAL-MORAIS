@@ -108,7 +108,10 @@ def parcelas_novas(linhas: list[dict]) -> list[dict]:
     return sorted(out, key=lambda p: p["data"])
 
 
-def plano(venda: dict, linhas: list[dict], hash_esperado: str, tabelas: dict, corte: str = "") -> dict:
+FOLGA_CENTAVOS = 100   # 22/12 (diretor): venda que já estava com até R$ 1,00 de arredondamento no Mais Controle
+
+
+def plano(venda: dict, linhas: list[dict], hash_esperado: str, tabelas: dict, corte: str = "", saldo: float | None = None) -> dict:
     """O que a troca faria. Puro. acao: ALTERAR | NADA. `tabelas` = {nome da tabela: id} do Mais Controle."""
     if not venda or not venda.get("id"):
         raise Recusa("VENDA_NAO_ENCONTRADA", "o Mais Controle não devolveu a venda")
@@ -130,7 +133,10 @@ def plano(venda: dict, linhas: list[dict], hash_esperado: str, tabelas: dict, co
     if fin_novo > fin_antes or sum(1 for l in linhas if l["t"] == "fin") != sum(1 for p in abertas if tipo_linha(p) == "fin"):
         raise Recusa("FINANCIAMENTO", "o financiamento só pode baixar e continua em 1 parcela; nada foi gravado")
     total = sum(_c(p["raw"]) for p in ret["parcelas"])
-    if sum(_c(p["raw"]) for p in ficam) + sum(_c(p["valor"]) for p in novas) != total:
+    novo_total = sum(_c(p["raw"]) for p in ficam) + sum(_c(p["valor"]) for p in novas)
+    # diferença de centavos só passa se as linhas somam exatamente o saldo que o portal calculou (valor da casa - o que fica)
+    centavos = saldo is not None and sum(_c(p["valor"]) for p in novas) == _c(saldo) and abs(novo_total - total) <= FOLGA_CENTAVOS
+    if novo_total != total and not centavos:
         raise Recusa("VALOR_DA_CASA", "o que fica mais o novo fluxo não dá o valor de contrato da venda no Mais Controle; nada foi gravado")
     faltam = sorted({p["tabela"] for p in novas if p["tabela"] and not tabelas.get(p["tabela"])})
     if faltam:
@@ -171,12 +177,13 @@ def _tabelas(erp) -> dict:
     return {n: tabs[R.chave(n)][0]["id"] for n in (C.TABELA_PRE, C.TABELA_POS) if len(tabs.get(R.chave(n), [])) == 1}
 
 
-def processar(page_id: str, notion, erp, linhas, hash_esperado: str, aplicar: bool = False, corte: str = "") -> dict:
+def processar(page_id: str, notion, erp, linhas, hash_esperado: str, aplicar: bool = False, corte: str = "",
+              saldo: float | None = None) -> dict:
     page = notion.pagina(page_id)
     props = page.get("properties") or {}
     vid = RT._id_do_erp(RT._valor_da_coluna(props, RT.COL_VENDA_ID))
     venda = D.ler_venda(erp, vid)
-    pl = plano(venda, linhas, hash_esperado, _tabelas(erp), corte)
+    pl = plano(venda, linhas, hash_esperado, _tabelas(erp), corte, saldo=saldo)
     if pl["acao"] == "NADA":
         return {"situacao": "JA_APLICADO", "codigo": "NADA"}
     if not aplicar:
@@ -210,6 +217,7 @@ def main(argv=None) -> int:
     ap.add_argument("--hash", default="")
     ap.add_argument("--linhas", default="")
     ap.add_argument("--corte", default="", help="aaaa-mm-dd: parcela vencida antes disso fica (o dia em que o plano foi salvo)")
+    ap.add_argument("--saldo", type=float, default=None, help="valor da casa menos o que fica (o novo fluxo tem de somar isto)")
     ap.add_argument("--marcar-erro", default=None, help="o servidor falhou antes do robô: só anota o erro")
     ap.add_argument("--aplicar", action="store_true")
     ap.add_argument("--bloqueado", action="store_true")
@@ -231,7 +239,7 @@ def main(argv=None) -> int:
             raise Recusa("HASH_INVALIDO", "pedido sem o hash das parcelas que ficam")
         if a.corte and not RE_LINHA_DATA.match(a.corte):
             raise Recusa("CORTE_INVALIDO", "data de corte fora do formato")
-        r = processar(a.page, notion, do_ambiente(), linhas, a.hash, aplicar=a.aplicar and not a.bloqueado, corte=a.corte)
+        r = processar(a.page, notion, do_ambiente(), linhas, a.hash, aplicar=a.aplicar and not a.bloqueado, corte=a.corte, saldo=a.saldo)
         if a.bloqueado and r["situacao"] == "PREVIA":
             _anotar_erro(notion, a.page, "a gravação no Mais Controle está desligada no servidor; nada foi trocado")
             return sair({"situacao": "BLOQUEADO", "codigo": "BLOQUEADO"}, 1)

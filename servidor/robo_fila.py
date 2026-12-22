@@ -202,8 +202,10 @@ def argumentos(tipo: str, p: dict, pode_gravar: bool) -> tuple[list, dict] | Non
         corte = str(p.get("c") or "")
         if corte and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", corte):
             return None
+        s = p.get("s")
+        saldo = ["--saldo", "%.2f" % s] if isinstance(s, (int, float)) and not isinstance(s, bool) and 0 < s < 1e9 else []
         return (["-m", "venda.mc.reprogramar", "--page", pagina, "--plano", plano, "--hash", h, "--linhas", texto]
-                + (["--corte", corte] if corte else []) + flag, {})
+                + (["--corte", corte] if corte else []) + saldo + flag, {})
     if str(p.get("acao") or "lancar") != "lancar":
         return None
     if p.get("anexar") is True and flag == ["--aplicar"]:

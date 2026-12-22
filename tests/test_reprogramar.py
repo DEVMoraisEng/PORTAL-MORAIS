@@ -69,6 +69,24 @@ def test_recusa_sem_gravar():
     assert e.value.codigo == "TABELA_DE_REAJUSTE"
 
 
+def test_diferenca_de_centavos_no_mc_fecha_no_valor_da_casa():
+    v = venda()
+    a0 = next(p for p in v["tradeReceivable"]["installments"] if p["id"] == "a0")
+    a0["readjustmentDetail"]["rawValue"] = a0["plannedValue"] = 1000.78      # o MC soma 100000,78; a casa vale 100000
+    saldo = sum(l["v"] * l["n"] for l in LINHAS)
+    pl = RP.plano(v, LINHAS, RP.hash_ids(FICAM), TABS, saldo=saldo)
+    inst = pl["corpo"]["tradeReceivable"]["installments"]
+    assert round(sum(p["readjustmentDetail"]["rawValue"] for p in inst), 2) == 100000
+    for outro in (None, saldo - 0.01):                       # sem o saldo do portal, ou linhas que não somam o saldo
+        with pytest.raises(RP.Recusa) as e:
+            RP.plano(v, LINHAS, RP.hash_ids(FICAM), TABS, saldo=outro)
+        assert e.value.codigo == "VALOR_DA_CASA"
+    a0["readjustmentDetail"]["rawValue"] = a0["plannedValue"] = 1001.01      # passou de R$ 1,00: não é arredondamento
+    with pytest.raises(RP.Recusa) as e:
+        RP.plano(v, LINHAS, RP.hash_ids(FICAM), TABS, saldo=saldo)
+    assert e.value.codigo == "VALOR_DA_CASA"
+
+
 def test_pedido_repetido_nao_faz_nada_e_conferir():
     pl = RP.plano(venda(), LINHAS, RP.hash_ids(FICAM), TABS)
     depois = copy.deepcopy(pl["corpo"])
