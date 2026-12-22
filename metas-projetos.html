@@ -353,7 +353,7 @@ footer{max-width:1760px;margin:0 auto;padding:0 24px 24px;color:var(--text4);fon
 <main id="app"><div class="carregando">Abrindo as metas…</div></main>
 <footer id="rodape"></footer>
 
-<script src="app.js?v=63"></script>
+<script src="app.js?v=64"></script>
 <script src="metas-calc.js?v=3"></script>
 <script>
 (function(){   // isolado: nada daqui se mistura com os nomes do app.js
@@ -368,10 +368,12 @@ footer{max-width:1760px;margin:0 auto;padding:0 24px 24px;color:var(--text4);fon
  *  - PROJETO (?ano=&proj=): calendário e a lista geral, onde as datas são preenchidas;
  *  - CADASTRO, PESSOAS E ÁREAS: só ADM/MASTER, com criar e editar;
  *  - VALIDAR: a Paula aprova só o replanejamento (troca de data que já existia).
+ * v4 (22/12/26, 2ª entrega): na edição da meta dá para escolher de onde vem o realizado (vendas e
+ * inícios de obra do portal: o servidor conta e a pessoa não digita), e baixar os modelos de Excel em branco.
  * As contas estão no metas-calc.js (iguais às fórmulas do Excel). Quem decide o que cada
  * um vê é o servidor (PORTAL-API, worker/src/metas.js).
  * ============================================================================ */
-const PAGINA_VERSAO = "v3";
+const PAGINA_VERSAO = "v4";
 const SESS = exigirSessao();
 const MC = window.MetasCalc;
 const $ = s => document.querySelector(s);
@@ -438,6 +440,9 @@ const ERROS = {
   DATA_INVALIDA: "Informe uma data válida.",
   FALTA_MOTIVO: "Escreva o motivo do replanejamento.",
   META_DE_PROJETO: "Essa meta é calculada pelo cronograma do projeto; não precisa preencher.",
+  META_AUTOMATICA: "Essa meta é preenchida sozinha pelo portal. Para digitar, mude em Editar.",
+  FONTE_SO_QUANTIDADE: "Para puxar do portal, a unidade da meta precisa ser Quantidade.",
+  MODELO_NAO_ENCONTRADO: "O modelo em branco ainda não foi colocado no servidor.",
   META_NAO_ENCONTRADA: "Essa meta não existe mais.",
   VALOR_INVALIDO: "Valor inválido.",
   PESO_INVALIDO: "O peso precisa estar entre 0 e 100%.",
@@ -522,6 +527,7 @@ function montar(C, ano, hoje){
     vals[m.id] = { plano:s.plano, real:s.real };
     projMeta[m.id] = { det:s.det, codigo:m.projeto, n:alvo.length };
   });
+  Object.keys(C.auto||{}).forEach(id=>{ const o=vals[id]||(vals[id]={ plano:Array(12).fill(null), real:null }); o.real=C.auto[id].real; });
   (C.pedidos||[]).forEach(p=>{ if(p.situacao==="aguardando"){ const k=p.projeto+"|"+p.atividade_id+"|"+p.tipo; if(!pedAberto[k]) pedAberto[k]=p; } });
   return { vals, lanc, projMeta, pedAberto };
 }
@@ -540,7 +546,7 @@ function concluidas(pessoas){   // metas atingidas no acumulado ÷ metas ativas
   return { ok, total:l.length, pct:l.length?ok/l.length:null };
 }
 const pessoasDoCiclo = () => pessoasDe(ST.C, ST.vals, ST.mes);
-function arrumar(r){ ["atividades","pedidos","projetos","metas","areas","responsaveis","valores"].forEach(k=>{ r[k]=r[k]||[]; }); r.nomes=r.nomes||{}; r.eu=r.eu||{}; return r; }
+function arrumar(r){ ["atividades","pedidos","projetos","metas","areas","responsaveis","valores"].forEach(k=>{ r[k]=r[k]||[]; }); r.nomes=r.nomes||{}; r.auto=r.auto||{}; r.fontes=r.fontes||{}; r.eu=r.eu||{}; return r; }
 function recalcular(){ Object.assign(ST, montar(ST.C, ST.ano, ST.hoje)); }
 async function carregarAno(ano, quieto){
   if(!quieto){ APP.innerHTML='<div class="carregando">Carregando '+ano+'…</div>'; }
@@ -659,11 +665,19 @@ function desenharAnos(){
   APP.querySelectorAll(".ano").forEach(b=>b.onclick=()=>ir({ ano:+b.dataset.ano }));
   const n=$("#bt-novo"); if(n) n.onclick=()=>janelaEscolha("Novo ano", [
     ["Criar aqui no portal","Preencha os dados e, se quiser, copie áreas, pessoas e metas de um ano que já existe.", ()=>janelaBook(null)],
-    ["Subir o Excel pronto","Lê o Book de Metas preenchido (.xlsm ou .xlsx) e monta o ano.", ()=>abrirImportar()]]);
+    ["Subir o Excel pronto","Lê o Book de Metas preenchido (.xlsm ou .xlsx) e monta o ano.", ()=>abrirImportar()],
+    ["Baixar o modelo em branco","O Excel do Book de Metas vazio, para preencher e subir depois.", b=>baixarModelo("book",b)]]);
 }
 function janelaEscolha(titulo, ops){
   const f=janela(titulo, '<div class="escolha">'+ops.map((o,i)=>'<button data-e="'+i+'"><b>'+o[0]+'</b><span>'+o[1]+'</span></button>').join("")+'</div>', []);
-  f.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>ops[+b.dataset.e][2]());
+  f.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>ops[+b.dataset.e][2](b));
+}
+/* modelo de Excel em branco: o servidor devolve um endereço que vale 5 minutos */
+async function baixarModelo(tipo, bt){
+  const sp=bt.querySelector("span"), era=sp.textContent; bt.disabled=true; sp.textContent="Preparando o arquivo…";
+  const r=await api({ action:"mpModelo", tipo }); bt.disabled=false; sp.textContent=era;
+  if(!r.ok){ toast(msgErro(r.erro), true); return; }
+  const a=document.createElement("a"); a.href=r.url; a.download=r.nome; a.rel="noopener"; document.body.appendChild(a); a.click(); a.remove(); toast("Baixando: "+r.nome);
 }
 /* dados do Book: criar o ano ou editar */
 const CAMPOS_BOOK=[["versao","Versão"],["status_ciclo","Status do ciclo"],["data_criacao","Criado em","date"],["data_atualizacao","Última atualização","date"],["elaborado_por","Elaborado por"],
@@ -702,7 +716,7 @@ function telaAno(){
   const nV=filaValidacao().length;
   if(eu.valida && C.etapa2) abas.push(["validar","Validar","ok","k1",nV]);
   if(ST.edita) abas.push(["cadastro","Cadastro de metas","lista","k6"],["pessoas","Pessoas e áreas","gente","k4"]);
-  const aba=abas.some(a=>a[0]===R.aba)?R.aba:"geral";
+  const aba=abas.some(a=>a[0]===R.aba&&!a[5])?R.aba:"geral";   // "Minha página" tem endereço próprio
   APP.innerHTML =
     trilha([["Anos",{}],[String(c.ano),null]])+
     (!eu.veTudo && !(eu.pessoas||[]).length?'<div class="aviso at">Seu login ainda não está ligado a nenhuma pessoa deste Book. Peça ao ADM para ligar em <b>Pessoas e áreas</b>.</div>':'')+
@@ -771,7 +785,7 @@ function celulaAvanco(l){
 function linhaMeta(l, comPessoa){
   const m=l.meta, ab=ST.aberta===m.id;
   return '<button class="linha '+corArea(m.area)+'" data-id="'+esc(m.id)+'" aria-expanded="'+ab+'"><span>'+(comPessoa?'<span class="c-resp">'+esc(m.responsavel||"—")+'</span>':'')+'<span class="c-area">'+esc(m.area||"—")+'</span></span>'+
-    '<span class="c-ind">'+esc(m.indicador)+' <small class="chip">'+esc(m.id)+'</small>'+(m.projeto?' <small class="chip in">'+esc(m.projeto)+'</small>':'')+'</span>'+celulaAvanco(l)+'</button>'+(ab?detalheMeta(l):'');
+    '<span class="c-ind">'+esc(m.indicador)+' <small class="chip">'+esc(m.id)+'</small>'+(m.projeto?' <small class="chip in">'+esc(m.projeto)+'</small>':autoDe(m)?' <small class="chip in">automática</small>':'')+'</span>'+celulaAvanco(l)+'</button>'+(ab?detalheMeta(l):'');
 }
 function desenharAvanco(pessoas){
   const C=ST.C, alvo=$("#avanco"), ordem=C.areas.map(a=>a.area);
@@ -803,7 +817,14 @@ function detalheMeta(l){
   return '<div class="det">'+propsMeta(m,l.peso)+(m.criterio?'<div><b>Critério de medição</b><div class="crit">'+esc(m.criterio)+'</div></div>':'')+
     '<div class="tbl-wrap"><table><thead><tr><th></th>'+MC.MESES.map(x=>'<th>'+x+'</th>').join("")+'</tr></thead><tbody><tr><th>Meta</th>'+doze(v.plano).map(x=>'<td class="n">'+esc(MC.fmt(x,m.unidade))+'</td>').join("")+'</tr>'+
       '<tr><th>Realizado</th>'+doze(v.real).map(x=>'<td class="n">'+esc(MC.fmt(x,m.unidade))+'</td>').join("")+'</tr></tbody></table></div>'+
-    (m.projeto?'<p class="dica">'+textoMetaProjeto(m)+'</p>':'')+(ST.edita?'<div><button class="btn" data-meta="'+esc(m.id)+'">Editar esta meta</button></div>':'')+'</div>';
+    (m.projeto?'<p class="dica">'+textoMetaProjeto(m)+'</p>':autoDe(m)?'<p class="dica">'+textoAuto(m)+'</p>':'')+(ST.edita?'<div><button class="btn" data-meta="'+esc(m.id)+'">Editar esta meta</button></div>':'')+'</div>';
+}
+const autoDe = m => m.projeto ? null : ST.C.auto[m.id]||null;
+function textoAuto(m){
+  const a=autoDe(m), f=m.fonte||{}; if(!a) return "";
+  if(a.erro) return 'Esta meta puxa os números do portal ('+esc(a.nome)+'), mas agora não consegui ler. Recarregue a página daqui a pouco.';
+  const lim=[f.rua!=null?"casas de rua até "+f.rua:"",f.ipes!=null?"Reserva dos Ipês até "+f.ipes:""].filter(Boolean).join(" e ");
+  return 'Preenchida sozinha pelo portal: '+esc(a.nome)+'.'+(lim?' Conta '+lim+'; o que passar de um não cobre o outro.':'')+(a.det&&ST.mes?' No ano, até hoje: '+a.det.rua+' de rua e '+a.det.ipes+' do Reserva dos Ipês.':'');
 }
 function textoMetaProjeto(m){
   const pm=ST.projMeta[m.id];
@@ -878,7 +899,7 @@ function itensAtencao(pid){
     else if(s==="DEVIA_TER_INICIADO") out.push({ cor:"at", ord:"2"+a.plano_inicio, txt:esc(a.atividade), sub:a.projeto+" · devia ter começado em "+dCurta(a.plano_inicio), ativ:a });
   });
   const nome=nomeDe(pid), fechado=mesesFechados();
-  C.metas.filter(m=>m.responsavel===nome&&m.status!=="Inativo"&&!m.projeto).forEach(m=>{
+  C.metas.filter(m=>m.responsavel===nome&&m.status!=="Inativo"&&!m.projeto&&!autoDe(m)).forEach(m=>{
     const l=ST.lanc[m.id]||{}, faltam=[];
     for(let i=1;i<=fechado;i++){ const x=l[i]; if(!x||(x.valor===null&&(x.pendente===null||x.pendente===undefined))) faltam.push(MC.MESES[i-1]); }
     if(faltam.length) out.push({ cor:"div", ord:"3"+m.id, txt:"Preencher a meta: "+esc(m.indicador), sub:m.id+" · falta "+faltam.join(", "), meta:m });
@@ -912,13 +933,13 @@ function paraTela(v,u){ if(v===null||v===undefined||v==="") return ""; const n=N
 function daTela(s,u){ s=String(s).trim().replace(/[\s%]|R\$/g,""); if(s==="") return null; if(s.indexOf(",")>=0) s=s.replace(/\./g,"").replace(",","."); const n=Number(s); if(!isFinite(n)) return NaN; return ehPct(u)?+(n/100).toFixed(8):n; }
 function cartaoMeta(l, pode){
   const m=l.meta, v=ST.vals[m.id]||{ plano:[], real:[] }, fechado=mesesFechados(), atual=ST.ano===+ST.hoje.slice(0,4)?ST.mes:0, un=ehPct(m.unidade)?"em %":m.unidade==="R$"?"em R$":(m.unidade||"").toLowerCase();
-  return '<article class="mcard" data-id="'+esc(m.id)+'"><div class="m-topo"><div class="m-id '+corArea(m.area)+'"><span class="chip cor">'+esc(m.area||"—")+'</span><span class="chip">'+esc(m.id)+'</span>'+(m.projeto?'<span class="chip in">'+esc(m.projeto)+'</span>':'')+
+  return '<article class="mcard" data-id="'+esc(m.id)+'"><div class="m-topo"><div class="m-id '+corArea(m.area)+'"><span class="chip cor">'+esc(m.area||"—")+'</span><span class="chip">'+esc(m.id)+'</span>'+(m.projeto?'<span class="chip in">'+esc(m.projeto)+'</span>':autoDe(m)?'<span class="chip in">automática</span>':'')+
       (ST.edita?'<button class="btn" data-meta="'+esc(m.id)+'">Editar</button>':'')+'</div><h3>'+esc(m.indicador)+'</h3><div class="m-av">'+celulaAvanco(l)+'</div>'+
-      (m.projeto?'<p class="dica">'+textoMetaProjeto(m)+'</p>':'')+
+      (m.projeto?'<p class="dica">'+textoMetaProjeto(m)+'</p>':autoDe(m)?'<p class="dica">'+textoAuto(m)+'</p>':'')+
       '<details><summary>Como é medida</summary>'+propsMeta(m,l.peso)+(m.criterio?'<div class="crit" style="margin-top:8px">'+esc(m.criterio)+'</div>':'')+'</details></div>'+
     '<div class="m12" role="group" aria-label="Realizado por mês ('+esc(un)+')">'+MC.MESES.map((x,i)=>{
       const meta=v.plano[i]==null?'':'meta '+esc(MC.fmt(v.plano[i],m.unidade)), cls=i+1===atual?' agora':'', L=(ST.lanc[m.id]||{})[i+1];
-      if(m.projeto||!pode) return '<div class="fixo'+cls+'"><span class="ms">'+x+'</span><span class="mt">'+meta+'</span><b>'+esc(v.real[i]==null?"—":MC.fmt(v.real[i],m.unidade))+'</b></div>';
+      if(m.projeto||autoDe(m)||!pode) return '<div class="fixo'+cls+'"><span class="ms">'+x+'</span><span class="mt">'+meta+'</span><b>'+esc(v.real[i]==null?"—":MC.fmt(v.real[i],m.unidade))+'</b></div>';
       const val=v.real[i]!=null?v.real[i]:L&&L.pendente!=null?Number(L.pendente):null;
       return '<label class="'+(cls+(i<fechado&&val===null?' falta':'')).trim()+'"><span class="ms">'+x+'</span><span class="mt">'+meta+'</span><input type="text" inputmode="decimal" data-mes="'+(i+1)+'" value="'+esc(paraTela(val,m.unidade))+'" data-era="'+esc(paraTela(v.real[i],m.unidade))+'" aria-label="'+esc(MESES_NOME[i]+', '+un)+'"'+(L&&L.pendente!=null?' title="Lançado antes da mudança de regra: saia do campo para confirmar"':'')+'></label>';
     }).join("")+'</div></article>';
@@ -959,7 +980,8 @@ function desenharProjetos(){
 }
 function escolherProjeto(cod){
   janelaEscolha(cod?cod+(projetoNome(cod)?" · "+esc(projetoNome(cod)):""):"Novo projeto", [["Criar aqui no portal","Dê o nome e vá incluindo as atividades. As datas podem ficar para depois.",()=>janelaProjeto(cod,true)],
-    ["Subir o Excel pronto","Lê o Gerenciador de Projetos preenchido (.xlsm).",()=>abrirImportar(null,"projeto",cod)]]);
+    ["Subir o Excel pronto","Lê o Gerenciador de Projetos preenchido (.xlsm).",()=>abrirImportar(null,"projeto",cod)],
+    ["Baixar o modelo em branco","O Excel do projeto vazio. Escreva o código (ex.: "+(cod||"P07")+") no começo do nome do projeto e as atividades a partir da linha 11 do Cronograma.",b=>baixarModelo("projeto",b)]]);
 }
 const CAMPOS_PROJ=[["gerente","Responsável pelo projeto"],["objetivo","Objetivo","area"],["missao","Missão","area"],["visao","Visão","area"],["situacao_atual","Situação atual","area"],["situacao_desejada","Situação desejada","area"]];
 function janelaProjeto(cod, novo){
@@ -1137,16 +1159,26 @@ function janelaMeta(id, resp){
       campo("mt-an","Meta do ano",paraTela(m.meta_anual,u),"text",'inputmode="decimal"')+campo("mt-pe","Peso (%)",paraTela(m.peso,"%"),"text",'inputmode="decimal" placeholder="vazio = igual"')+selecao("mt-st","Status",m.status,["Ativo","Inativo"])+
       '<label class="campo"><span>Projeto ligado</span><input type="text" id="mt-pj" list="l-pj" value="'+esc(m.projeto||"")+'" placeholder="nenhum" maxlength="3"></label></div><datalist id="l-pj">'+codigosDeProjeto().map(c=>'<option value="'+c+'">'+esc(projetoNome(c))+'</option>').join("")+'</datalist>'+
     '<div id="mt-cp"><label class="ck"><input type="checkbox" id="mt-so"'+(m.so_minhas?' checked':'')+'> Contar só as atividades desta pessoa no projeto</label><p class="dica">Meta ligada a projeto anda sozinha pelo cronograma; não tem meta mensal para digitar.</p></div>'+
-    '<div id="mt-mm"><h3 class="subt">Meta de cada mês <span class="dica" id="mt-u"></span></h3><div class="mg">'+MC.MESES.map((x,i)=>'<label class="campo"><span>'+x+'</span><input type="text" inputmode="decimal" class="pm" value="'+esc(paraTela(plano[i],u))+'"></label>').join("")+'</div><button class="btn" type="button" id="mt-rep" style="margin-top:8px">Repetir janeiro nos 12 meses</button></div>',
+    '<div id="mt-fo"><h3 class="subt">De onde vem o realizado</h3><div class="fgrid">'+selecao("mt-fonte","Realizado",(m.fonte||{}).tipo||"",Object.keys(C.fontes).map(k=>[k,"Do portal: "+C.fontes[k]]),"A pessoa digita todo mês").replace('class="campo"','class="campo cheio"')+
+      '<label class="campo mt-lim"><span>Casas de rua: contar até</span><input type="text" inputmode="numeric" id="mt-lr" placeholder="sem limite" value="'+esc(paraTela((m.fonte||{}).rua,""))+'"></label><label class="campo mt-lim"><span>Reserva dos Ipês: contar até</span><input type="text" inputmode="numeric" id="mt-li" placeholder="sem limite" value="'+esc(paraTela((m.fonte||{}).ipes,""))+'"></label></div><p class="dica" id="mt-fd"></p></div>'+
+    '<div id="mt-mm"><h3 class="subt">Meta de cada mês <span class="dica" id="mt-u"></span></h3><div class="mg">'+MC.MESES.map((x,i)=>'<label class="campo"><span>'+x+'</span><input type="text" inputmode="decimal" class="pm" value="'+esc(paraTela(plano[i],u))+'"></label>').join("")+'</div><button class="btn" type="button" id="mt-rep" style="margin-top:8px">Repetir janeiro nos 12 meses</button> <button class="btn" type="button" id="mt-div" style="margin-top:8px">Dividir a meta do ano nos 12 meses</button></div>',
     [{ txt:id?"Salvar":"Criar meta", fn:async()=>{
       const un=$("#mt-un").value, pj=$("#mt-pj").value.trim().toUpperCase(), an=daTela($("#mt-an").value,un), pe=daTela($("#mt-pe").value,"%"), pl=[...document.querySelectorAll(".pm")].map(i=>daTela(i.value,un));
       if([an,pe].concat(pj?[]:pl).some(Number.isNaN)){ toast("Tem número inválido.", true); return false; }
       const dados={ indicador:$("#mt-ind").value, criterio:$("#mt-cri").value, responsavel:$("#mt-resp").value, area:$("#mt-area").value, unidade:un, polaridade:$("#mt-pol").value, acumulacao:$("#mt-ac").value, meta_anual:an, peso:pe, status:$("#mt-st").value, projeto:pj||null, so_minhas:!!pj&&$("#mt-so").checked };
+      const ft=pj?"":$("#mt-fonte").value, lr=daTela($("#mt-lr").value,""), li=daTela($("#mt-li").value,"");
+      if(ft==="vendas_total"&&[lr,li].some(Number.isNaN)){ toast("Tem número inválido.", true); return false; }
+      const fonte=ft?Object.assign({ tipo:ft }, ft==="vendas_total"&&lr!==null?{ rua:lr }:{}, ft==="vendas_total"&&li!==null?{ ipes:li }:{}):null;
+      if(fonte||m.fonte) dados.fonte=fonte;
       const p={ action:"mpMetaSalvar", ano:ST.ano, id:id||undefined, dados }; if(!pj&&(!id||pl.some((v,i)=>v!==(plano[i]==null?null:plano[i])))) p.plano=pl;
       const r=await api(p); if(!r.ok){ toast(msgErro(r.erro), true); return false; } fecharJanela(); toast(id?"Meta salva.":"Meta "+r.id+" criada."); recarregar(); return true;
     } }], true);
-  const troca=()=>{ const pj=!!$("#mt-pj").value.trim(); $("#mt-cp").classList.toggle("hide",!pj); $("#mt-mm").classList.toggle("hide",pj); $("#mt-u").textContent=ehPct($("#mt-un").value)?"digite em %, ex.: 85":""; };
-  $("#mt-pj").oninput=troca; $("#mt-un").onchange=troca; troca();
+  const troca=()=>{ const pj=!!$("#mt-pj").value.trim(); $("#mt-cp").classList.toggle("hide",!pj); $("#mt-mm").classList.toggle("hide",pj); $("#mt-fo").classList.toggle("hide",pj);
+    const ft=$("#mt-fonte").value; document.querySelectorAll(".mt-lim").forEach(x=>x.classList.toggle("hide",ft!=="vendas_total")); $("#mt-div").classList.toggle("hide",$("#mt-ac").value!=="Soma");
+    $("#mt-fd").textContent=!ft?"":$("#mt-un").value!=="Quantidade"?"Para puxar do portal, a unidade precisa ser Quantidade.":(ft.indexOf("obras")===0?"Conta as casas pela data de início da obra em Documentos.":(ft==="vendas_ipes"?"Conta pela data da venda, só com contrato enviado ou assinado.":"Conta pela data da venda.")+" Distrato sai da conta.")+" O que já foi digitado fica guardado, mas não conta."; $("#mt-u").textContent=ehPct($("#mt-un").value)?"digite em %, ex.: 85":""; };
+  $("#mt-pj").oninput=troca; ["mt-un","mt-fonte","mt-ac"].forEach(x=>{ $("#"+x).onchange=troca; }); troca();
+  $("#mt-div").onclick=()=>{ const un=$("#mt-un").value, an=daTela($("#mt-an").value,un), i=[...document.querySelectorAll(".pm")]; if(an===null||Number.isNaN(an)){ toast("Preencha antes a meta do ano.", true); return; }
+    const k=un==="Quantidade"&&Number.isInteger(an)?1:ehPct(un)?1e4:100, tot=Math.round(an*k); i.forEach((x,n)=>{ x.value=paraTela((Math.round(tot*(n+1)/12)-Math.round(tot*n/12))/k,un); }); };
   $("#mt-rep").onclick=()=>{ const i=[...document.querySelectorAll(".pm")]; i.forEach(x=>{ x.value=i[0].value; }); };
   $("#mt-resp").onchange=()=>{ const r=C.responsaveis.find(x=>x.nome===$("#mt-resp").value), a=$("#mt-area"); if(r&&r.area&&!a.value) a.value=r.area; };
 }
