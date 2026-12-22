@@ -8,8 +8,11 @@
  * Nenhum dado de cliente fica neste arquivo (repositório público).
  * ========================================================================================================== */
 const MOTIVOS_COND = { DESISTENCIA: "Desistência do comprador", INADIMPLENCIA: "Inadimplência do comprador", ARREPENDIMENTO: "Arrependimento em 7 dias",
-  CREDITO_NEGADO: "Crédito negado sem culpa do comprador", CULPA_VENDEDORA: "Culpa da vendedora", OUTRO: "Outros" };
-const PRAZO_COND = "em até 30 (trinta) dias após a averbação do habite-se da unidade ou em até 30 (trinta) dias da revenda da unidade a terceiros, o que ocorrer primeiro, com correção monetária pelo INCC-M (Índice Nacional de Custo da Construção – Mercado) desde a data de cada pagamento até a data da efetiva devolução";
+  CREDITO_NEGADO: "Crédito negado sem culpa do comprador", OUTRO: "Outros" };
+/* 22/12 (dono): devolução na hora por padrão, com o valor FINAL já atualizado; prazo editável. Sem "culpa da vendedora". */
+const PRAZO_COND = "à vista, na assinatura deste distrato";
+/* arrependimento (Cláusula 14) e crédito negado (item 13.4): a tela já vem com devolução total, sem retenção (editável) */
+const INTEGRAL_COND = ["ARREPENDIMENTO", "CREDITO_NEGADO"];
 Object.assign(ERROS, {
   DISTRATO_BLOQUEADO_BANCO: "Distrato bloqueado: o contrato já foi assinado no banco.",
   VENDA_COND_NAO_ACHADA: "Não achei esta venda em VENDAS CONDOMÍNIO.",
@@ -38,6 +41,7 @@ function faltasCondTela(d) {
   }
   const saldo = (n(c.saldoValor) || 0) > 0;
   if (saldo && !/^\d{4}-\d{2}-\d{2}$/.test(String(c.saldoVencimento || ""))) f.push("Vencimento do saldo a pagar pelo comprador");
+  if (saldo && String(c.saldoForma || "").trim().length < 3) f.push("Forma de pagamento do saldo (boleto, Pix…)");
   if (saldo && d.tratamento === "DEVOLVER") f.push("Escolha devolução OU saldo a pagar");
   return f;
 }
@@ -65,8 +69,24 @@ function novoCond(q) {
 }
 
 /* ---------------- um distrato do condomínio ---------------- */
+/* o que mudou na tela e ainda não foi salvo (troca de motivo, devolução etc. repinta a tela antes do Salvar) */
+function pendCond(mud) {
+  if (!ST.pend || ST.pend.id !== ST.d.id) ST.pend = { id: ST.d.id, mud: {} };
+  if (mud) { const c = Object.assign({}, ST.pend.mud.cond || {}, mud.cond || {}); Object.assign(ST.pend.mud, mud); if (Object.keys(c).length) ST.pend.mud.cond = c; }
+  return ST.pend.mud;
+}
+/* devolução total, sem retenção (arrependimento e crédito negado); só na tela, salva no Salvar */
+function integralCond() {
+  const d = ST.d, c = (d.cond = Object.assign({}, d.cond || {})), m = { tratamento: "DEVOLVER", valorRetido: 0, cond: { retemCorretagem: false } };
+  d.tratamento = "DEVOLVER"; d.valorRetido = 0; c.retemCorretagem = false;
+  if (d.valorRecebido != null) { d.valorDevolver = Number(d.valorRecebido); m.valorDevolver = d.valorDevolver; }
+  ["retencaoPct", "saldoValor", "saldoVencimento", "saldoForma"].forEach((k) => { if (c[k] != null) { delete c[k]; m.cond[k] = null; } });
+  pendCond(m);
+}
 function pintarDistratoCond() {
-  const d = ST.d, c = d.cond || {}, edita = ST.grava && ["RASCUNHO", "DOCUMENTO"].includes(d.situacao);
+  const d = ST.d, edita = ST.grava && ["RASCUNHO", "DOCUMENTO"].includes(d.situacao);
+  if (edita && INTEGRAL_COND.includes(d.motivoTipo) && !d.tratamento) integralCond();
+  const c = d.cond || {};
   const f = faltasCondTela(d), dis = edita ? "" : " disabled", eventos = (d.eventos || []).slice().reverse();
   const pctMode = c.retencaoPct != null;
   const vt = (v) => h(valorTela(v));
@@ -107,7 +127,8 @@ function pintarDistratoCond() {
   </section>
   <section class="painel grupo">
     <h3>Valores</h3>
-    <div class="aviso">O contrato prevê (item 9.2): reter até <b>50%</b> do valor pago à vendedora com patrimônio de afetação (<b>25%</b> sem), mais a corretagem. O campo é livre.${d.motivoTipo === "ARREPENDIMENTO" ? " No arrependimento em 7 dias, a lei manda devolver tudo o que foi pago, inclusive a corretagem." : ""}</div>
+    <div class="aviso">${INTEGRAL_COND.includes(d.motivoTipo) ? (d.motivoTipo === "ARREPENDIMENTO" ? "Arrependimento em 7 dias (Cláusula 14): devolução imediata e integral, com o valor atualizado, inclusive a corretagem." : "Crédito negado sem culpa do comprador (item 13.4): devolução total, inclusive a corretagem, sem retenção.") + " Os campos já vêm assim e continuam editáveis."
+      : "O contrato prevê (item 9.2): reter até <b>50%</b> do valor pago (a vendedora tem patrimônio de afetação), mais a corretagem. O campo é livre. Se reter menos que isso, o documento diz que a vendedora retém somente esse valor e abre mão do excedente por mera liberalidade."}</div>
     <div class="grade">
       <label class="f">Valor pago pelo comprador<input type="text" inputmode="decimal" id="cc-valorRecebido" value="${vt(d.valorRecebido)}" placeholder="0,00"${dis}></label>
       <label class="f">Reter em${sel("cc-retModo", [["valor", "Valor (R$)"], ["pct", "Percentual do pago"]], pctMode ? "pct" : "valor")}</label>
@@ -116,14 +137,15 @@ function pintarDistratoCond() {
       <label class="f">Retém a corretagem?${sel("cc-retemCorretagem", [["nao", "Não"], ["sim", "Sim"]], c.retemCorretagem ? "sim" : "nao")}</label>
       ${c.retemCorretagem ? `<label class="f">Valor da corretagem<input type="text" inputmode="decimal" id="cc-valorCorretagem" value="${vt(c.valorCorretagem)}" placeholder="0,00"${dis}></label>` : ""}
       <label class="f">Vai ter devolução?${sel("cc-tratamento", [["", "— escolher —"], ["RETER", "Não"], ["DEVOLVER", "Sim"]], d.tratamento || "")}</label>
-      ${d.tratamento === "DEVOLVER" ? `<label class="f">Valor a devolver<input type="text" inputmode="decimal" id="cc-valorDevolver" value="${vt(d.valorDevolver)}" placeholder="0,00"${dis}></label>
+      ${d.tratamento === "DEVOLVER" ? `<label class="f">Valor a devolver (final, já atualizado)<input type="text" inputmode="decimal" id="cc-valorDevolver" value="${vt(d.valorDevolver)}" placeholder="0,00"${dis}></label>
       <label class="f" style="grid-column:1/-1">Conta ou Pix do comprador<input type="text" id="cc-devolucaoForma" value="${h(d.devolucaoForma || "")}" autocomplete="off"${dis}></label>
       <label class="f" style="grid-column:1/-1">Prazo da devolução (como sai no documento)<textarea id="cc-devolucaoPrazoTexto" rows="3"${dis}>${h(c.devolucaoPrazoTexto || PRAZO_COND)}</textarea></label>` : ""}
       ${d.tratamento === "RETER" ? `<label class="f">Saldo a pagar pelo comprador<input type="text" inputmode="decimal" id="cc-saldoValor" value="${vt(c.saldoValor)}" placeholder="0,00"${dis}></label>
-      <label class="f">Vencimento do saldo<input type="date" id="cc-saldoVencimento" value="${h(c.saldoVencimento || "")}"${dis}></label>` : ""}
+      <label class="f">Vencimento do saldo<input type="date" id="cc-saldoVencimento" value="${h(c.saldoVencimento || "")}"${dis}></label>
+      <label class="f" style="grid-column:1/-1">Forma de pagamento do saldo (como sai no documento)<input type="text" id="cc-saldoForma" value="${h(c.saldoForma || "")}" placeholder="por boleto bancário" autocomplete="off"${dis}></label>` : ""}
     </div>
     <p class="dica" id="cc-conta"></p>
-    ${d.tratamento === "RETER" ? '<p class="dica">Com saldo a pagar, os fiadores assinam o distrato e a fiança continua até a quitação. Sem saldo, eles ficam de fora.</p>' : ""}
+    ${d.tratamento === "RETER" ? '<p class="dica">Com saldo a pagar, o documento diz que a vendedora retém o valor pago e que fica devido o saldo, com a forma de pagamento, multa de 2% e juros de 1% ao mês por atraso. Os fiadores assinam e a fiança continua até a quitação. Sem saldo, eles ficam de fora.</p>' : ""}
     ${edita ? '<div class="botoes"><button type="button" class="btn pri" id="salvar">Salvar</button></div>' : ""}
   </section>
   <section class="painel grupo">
@@ -138,7 +160,7 @@ function pintarDistratoCond() {
   APP.querySelectorAll("[data-pdf]").forEach((b) => b.onclick = () => verPdf(b.dataset.pdf, b));
   const g = $("#gerar"); if (g) g.onclick = gerarCond;
   const s = $("#salvar"); if (s) s.onclick = salvarCond;
-  if (edita) ["cc-motivoTipo", "cc-tratamento", "cc-retemCorretagem", "cc-retModo"].forEach((id) => { const el = $("#" + id); if (el) el.onchange = () => { coletarCond(true); pintarDistratoCond(); }; });
+  if (edita) ["cc-motivoTipo", "cc-tratamento", "cc-retemCorretagem", "cc-retModo"].forEach((id) => { const el = $("#" + id); if (el) el.onchange = () => { coletarCond(true); if (id === "cc-motivoTipo" && INTEGRAL_COND.includes(ST.d.motivoTipo)) integralCond(); pintarDistratoCond(); }; });
   ["cc-valorRecebido", "cc-retencaoPct", "cc-valorRetido", "cc-valorCorretagem", "cc-valorDevolver", "cc-saldoValor"].forEach((id) => { const el = $("#" + id); if (el) el.addEventListener("input", contaCond); });
   const ia = $("#cc-ia"); if (ia) ia.onclick = redigirIA;
   const co = $("#com-ok"); if (co) co.onclick = comentar;
@@ -186,9 +208,12 @@ function coletarCond(local) {
   putC("devolucaoPrazoTexto", val("cc-devolucaoPrazoTexto"), c.devolucaoPrazoTexto || (d.tratamento === "DEVOLVER" ? "" : PRAZO_COND));
   putC("saldoValor", val("cc-saldoValor") === undefined ? undefined : num(val("cc-saldoValor")), c.saldoValor, true);
   putC("saldoVencimento", val("cc-saldoVencimento") === undefined ? undefined : (val("cc-saldoVencimento") || null), c.saldoVencimento || null);
+  putC("saldoForma", val("cc-saldoForma"), c.saldoForma || "");
   // trocar para devolução apaga o saldo (e vice-versa não precisa: os campos de devolução só valem com DEVOLVER)
-  if (mud.tratamento === "DEVOLVER" && c.saldoValor != null) { cm.saldoValor = null; cm.saldoVencimento = null; }
+  if (mud.tratamento === "DEVOLVER" && c.saldoValor != null) { cm.saldoValor = null; cm.saldoVencimento = null; cm.saldoForma = null; }
   if (Object.keys(cm).length) mud.cond = cm;
+  if (local) pendCond(mud);
+  else { const p = pendCond(), pc = Object.assign({}, p.cond || {}, mud.cond || {}); Object.assign(mud, Object.assign({}, p, mud)); if (Object.keys(pc).length) mud.cond = pc; else delete mud.cond; }
   if (local) {
     Object.entries(mud).forEach(([k, v]) => { if (k !== "cond") d[k] = ["valorRecebido", "valorRetido", "valorDevolver"].includes(k) && v != null ? numDt(v) : v; });
     d.cond = Object.assign({}, c);
@@ -203,7 +228,7 @@ async function salvarCond() {
   const bt = $("#salvar"); if (bt) { bt.disabled = true; bt.textContent = "Salvando…"; }
   const r = await api("salvar", { id: ST.d.id, dados: mud });
   if (!r.ok) { if (bt) { bt.disabled = false; bt.textContent = "Salvar"; } toast(msgErro(r), true); return false; }
-  ST.d = Object.assign(ST.d, r.distrato); pintarDistratoCond(); toast("Salvo."); return true;
+  ST.pend = null; ST.d = Object.assign(ST.d, r.distrato); pintarDistratoCond(); toast("Salvo."); return true;
 }
 async function gerarCond() {
   if (Object.keys(coletarCond(false)).length && !(await salvarCond())) return;
