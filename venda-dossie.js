@@ -1604,6 +1604,30 @@
     return r.mudou;
   }
   function limparGuia(ed) { ed.travadas = {}; ed.ajustadas = {}; ed.sugestao = null; ed.sugestaoU = null; ed.guiaErro = ""; }
+  /* 22/12/2026 (Morais): fluxo simulado DA PROPOSTA carregado — o FGTS e o subsídio dele passam a valer (o servidor confere
+     no fluxo gravado e grava na venda ao salvar). fs = null volta ao padrão da venda (PDF avulso, recomeçar). */
+  var FIXOS_DA_PROPOSTA = { fgts: "VALOR DO FGTS", subsidio: "SUBSÍDIO" };
+  function fixosDoSimulado(ed, fs, lido) {
+    var F = FL();
+    ed.padraoVenda = ed.padraoVenda || ed.padrao;
+    ed.padrao = ed.padraoVenda; ed.simulado = null;
+    if (!fs || !lido || !ed.simulados || !ed.simulados.proposta) return;
+    var soma = function (ls, t) { return (ls || []).reduce(function (s, l) { return s + (l.t === t ? Math.round(F.totalLinha(l) * 100) : 0); }, 0) / 100; };
+    var linhas = ed.padraoVenda.linhas.slice(), muda = [];
+    Object.keys(FIXOS_DA_PROPOSTA).forEach(function (t) {
+      var de = soma(ed.padraoVenda.linhas, t), para = soma(lido.linhas, t);
+      if (de === para) return;
+      linhas = linhas.filter(function (l) { return l.t !== t; });
+      if (para > 0) linhas.push({ t: t, v: para, n: 1, d: "", i: 1, x: "" });
+      muda.push({ nome: FIXOS_DA_PROPOSTA[t], de: de, para: para });
+    });
+    if (!muda.length) return;
+    var p = {};
+    Object.keys(ed.padraoVenda).forEach(function (k) { p[k] = ed.padraoVenda[k]; });
+    p.linhas = linhas;
+    ed.padrao = p;
+    ed.simulado = { id: fs.id, proposta: ed.simulados.proposta, muda: muda };
+  }
   /* 25/11/2026 (financeiro): "subir um pdf e ele alterar o fluxo de acordo com o pdf" — lido = FluxoLivre.lerCodigoFluxo do
      PDF do Fluxo personalizado. Troca as linhas do editor (nada é gravado: a pessoa confere e salva). A reserva já paga
      continua dentro do sinal (reservaNoFluxo, como no servidor). Valor da casa diferente só para quem pode mudar o preço.
@@ -1886,6 +1910,8 @@
     if (faltas.length) h += '<ul class="dz-msg">' + faltas.slice(0, 6).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>";
     if (r.avisos.length) h += '<div class="dz-aviso">' + r.avisos.map(esc).join("; ") + ".</div>";
     if (errosBem.length) h += '<div class="dz-nota">Ao salvar, o portal pede os dados do bem da permuta.</div>';
+    if (ed.simulado) h += '<div class="dz-aviso">Do fluxo da proposta. Ao salvar, a venda também muda: ' + ed.simulado.muda.map(function (m) {
+      return "<b>" + esc(m.nome) + "</b> de " + esc(F.moeda(m.de)) + " para " + esc(F.moeda(m.para)); }).join("; ") + ".</div>";
     h += '<div class="dz-linha"><button type="button" class="bt bt-mini" data-acao="c-fluxo-salvar"' + ((dis || !ok) ? " disabled" : "") + ">" +
       (bate ? "Salvar fluxo" : (dif > 0 ? "Faltam " : "Sobram ") + esc(F.moeda(Math.abs(dif)))) + "</button></div>";
     return h;
@@ -5034,6 +5060,7 @@
         if (lidoS.erro) { uiC.msg = lidoS.erro; pintar(); return; }
         if (!confirm("Carregar o fluxo simulado" + (fs.escolhido ? " escolhido pelo cliente" : "") + " (" + FL().moeda(lidoS.valor) + ")?\nAs linhas de agora são trocadas (nada é gravado até salvar).")) return;
         var rS = fluxoDoPdf(ed, lidoS);
+        if (!rS.erro) fixosDoSimulado(ed, fs, lidoS);
         if (!rS.erro && fs.resumo && fs.resumo.fgtsNoSinal && temFgts(ed)) ed.fgtsNoSinal = true;
         uiC.msg = rS.erro || rS.msg;
         if (!rS.erro && !String(ed.motivo || "").trim()) ed.motivo = "Fluxo simulado" + (fs.escolhido ? " escolhido pelo cliente" : "") + " na proposta";
@@ -5114,7 +5141,7 @@
         if (depois) return aoClicarFluxo("c-fluxo-salvar", b);
         return;
       }
-      if (acao === "c-fluxo-padrao") { ed.linhas = copiaLinhas(ed.padrao.linhas); ed.valor = ed.padrao.valor; ed.semComissao = false; ed.descontos = []; limparGuia(ed); pintar(); return; }
+      if (acao === "c-fluxo-padrao") { fixosDoSimulado(ed, null); ed.linhas = copiaLinhas(ed.padrao.linhas); ed.valor = ed.padrao.valor; ed.semComissao = false; ed.descontos = []; limparGuia(ed); pintar(); return; }
       if (acao === "c-fluxo-desconto") { aplicarDescontoTela(ed); ed.ajustadas = {}; ed.sugestao = null; ed.guiaErro = ""; pintar(); return; }
       /* 04/11: cadeado da linha e "Aplicar sugestão" (fluxo guiado pelo simulador) */
       if (acao === "c-fluxo-trava") { travarLinha(ed, k); pintar(); return; }
@@ -5195,7 +5222,8 @@
               if (ed.fgtsNoSinal && temFgts(ed)) fx.fgtsNoSinal = true;   /* 09/12/2026 (Gustavo) */
               return fx;
             })(),
-            motivo: ed.motivo, motivoPreco: ed.motivoPreco || "", desconto: (ed.descontos || []).join("; ") });
+            motivo: ed.motivo, motivoPreco: ed.motivoPreco || "", desconto: (ed.descontos || []).join("; "),
+            simulado: ed.simulado ? { id: ed.simulado.id, proposta: ed.simulado.proposta } : undefined });
       if (!vivo()) return;
       uiC.ocupadoContrato = null;
       if (rs.ok) {
@@ -5238,6 +5266,7 @@
       if (!confirm("Carregar o fluxo do PDF" + (lido.unidade ? " da unidade " + lido.unidade : "") + (lido.gerado ? ", gerado em " + F.dataBR(lido.gerado) : "") +
                    " (" + F.moeda(lido.valor) + ")?\nAs linhas de agora são trocadas (nada é gravado até salvar).")) { uiC.msg = ""; pintar(); return; }
       var r = fluxoDoPdf(ed, lido);
+      if (!r.erro) fixosDoSimulado(ed, null);
       uiC.msg = r.erro || r.msg;
       pintar();
     }

@@ -17,6 +17,7 @@
     ".adt textarea{resize:vertical;line-height:1.45}.adt textarea.txt{min-height:320px;font-family:Georgia,'Times New Roman',serif;font-size:13px}" +
     ".adt-obs{margin-top:10px;padding:8px 10px;border-radius:8px;background:#FEF5E7;color:#7A4A16;font-size:12.5px}.adt-obs ul{margin:4px 0 0 18px;padding:0}" +
     ".adt-sig{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,.9fr) auto;gap:6px;align-items:center;margin-top:6px}" +
+    ".adt-sig>*{min-width:0;overflow-wrap:anywhere}" +
     ".adt-sig .cab{font-size:10.5px;font-weight:700;color:var(--text3);text-transform:uppercase}" +
     ".adt-aviso{font-size:13px;padding:8px 10px;border-radius:8px;margin-top:8px}.adt-aviso:empty{display:none}.adt-aviso.ok{background:#E8F6EE;color:#1a6b40}.adt-aviso.err{background:#FBE1E1;color:#a12a2a}.adt-aviso.at{background:#E8F1FB;color:#295778}" +
     ".adt-prev{width:100%;height:520px;border:1px solid var(--border);border-radius:8px;background:#fff;margin-top:10px}" +
@@ -116,7 +117,7 @@
   function htmlDoc() {
     var d = st.doc, dd = d.dados || {}, edita = st.grava && (d.situacao === "RASCUNHO" || d.situacao === "GERADO"), oc = !!st.ocupado;
     var sigs = dd.signatarios || [], obs = dd.observacoes || [];
-    var h = '<div class="adt-it" style="border-top:0"><div><b>' + e(d.titulo) + "</b><br><small>Motivo: " + e(dd.motivo || "") + "</small></div>" +
+    var h = '<div class="adt-it" style="border-top:0"><div><b>' + e(d.titulo) + "</b><br><small>Motivo: " + e(motivoLimpo(dd.motivo)) + "</small></div>" +
       '<span class="adt-st ' + e(d.situacao) + '">' + e(SIT[d.situacao] || d.situacao) + "</span></div>";
     if (obs.length && edita) h += '<div class="adt-obs"><b>Para conferir (observações da IA)</b><ul>' + obs.map(function (o) { return "<li>" + e(o) + "</li>"; }).join("") + "</ul></div>";
     if (edita) {
@@ -157,6 +158,11 @@
     c.innerHTML = '<div class="adt"><h4>Aditivos ao contrato</h4>' + corpo + '<div class="adt-aviso ' + e(st.tipoAviso) + '" role="status">' + e(st.aviso) + "</div></div>";
     var m2 = c.querySelector("#adt-motivo"); if (m2 && mv) m2.value = mv;
     if (!c.dataset.ligado) { c.dataset.ligado = "1"; c.addEventListener("click", clique); }
+  }
+  // aditivo escrito antes de 22/12 guardou junto a instrução que ia para a IA: mostra só o que a pessoa escreveu
+  function motivoLimpo(m) {
+    var x = /^Alteração do fluxo de pagamento[\s\S]*?Motivo: ([\s\S]*?)\.? O novo fluxo vai no ANEXO I/.exec(String(m || ""));
+    return x ? x[1] : String(m || "");
   }
   function lerEditor() {
     var c = caixa(), d = st.doc; if (!c || !d) return null;
