@@ -350,6 +350,12 @@ def valor(prop):
         if tr == "array":
             return [valor(x) for x in r.get("array", [])]
         return r.get(tr)
+    # 22/12/2026, pelo banco: item de rollup já vem simples (texto, lista, pessoa), sem o tipo original da coluna.
+    if t == "array":
+        return [valor(x) for x in prop.get("array") or []]
+    if t in ("string", "boolean"):
+        v = prop.get(t)
+        return v.get("nome") if isinstance(v, dict) else v
     # (o "relation" acima já tratou este tipo — este bloco era inalcançável)
     if t in ("created_time", "last_edited_time"):
         return prop.get(t)
