@@ -1912,6 +1912,7 @@
     if (errosBem.length) h += '<div class="dz-nota">Ao salvar, o portal pede os dados do bem da permuta.</div>';
     if (ed.simulado) h += '<div class="dz-aviso">Do fluxo da proposta. Ao salvar, a venda também muda: ' + ed.simulado.muda.map(function (m) {
       return "<b>" + esc(m.nome) + "</b> de " + esc(F.moeda(m.de)) + " para " + esc(F.moeda(m.para)); }).join("; ") + ".</div>";
+    if (ed.erroSalvar) h += '<div class="dz-aviso" role="alert">Não salvou: ' + esc(ed.erroSalvar) + "</div>";
     h += '<div class="dz-linha"><button type="button" class="bt bt-mini" data-acao="c-fluxo-salvar"' + ((dis || !ok) ? " disabled" : "") + ">" +
       (bate ? "Salvar fluxo" : (dif > 0 ? "Faltam " : "Sobram ") + esc(F.moeda(Math.abs(dif)))) + "</button></div>";
     return h;
@@ -3745,7 +3746,16 @@
     function limparCaixasCampos() { if (raiz) raiz.querySelectorAll("[data-campo]").forEach(function (x) { x.removeAttribute("data-campo"); }); }
     function contaDaTelaC() { return contaDigitando(estadoC && estadoC.conta, uiC) ? contaDigitadaNaTela() : null; }
     function limparRascunhoConta() { Object.keys(uiC.rascunho).forEach(function (k) { if (/^conta\|/.test(k)) delete uiC.rascunho[k]; }); }
+    /* 22/12/2026 (Morais, unidade 45): trocar o HTML tira o campo que está com o cursor, o navegador dispara o "change"/
+       "blur" dele NO MEIO da troca e um 2º redesenho derruba o 1º ("Failed to set the 'innerHTML'"). O 2º espera o 1º. */
+    var pintando = false, repintar = false;
     function pintar() {
+      if (pintando) { repintar = true; return; }
+      pintando = true;
+      try { pintarTudo(); } finally { pintando = false; }
+      if (repintar) { repintar = false; pintar(); }
+    }
+    function pintarTudo() {
       if (!raiz) return;
       guardarRascunho();
       guardarRascunhoR();
@@ -4120,6 +4130,7 @@
       uiP.pagDigitado = g;
     }
     function pintarP() {
+      if (pintando) { repintar = true; return; }
       if (assinadoP() !== vistoP) return pintar();
       var w = dentro(".vb-pr"); if (w) { guardarContaPR(); w.innerHTML = htmlPR(); }
       var a = dentro(".vb-pr-ass"); if (a) a.innerHTML = htmlAssPRVisivel();
@@ -5213,6 +5224,7 @@
       }
       if (!window.confirm(voltar ? "Voltar ao fluxo da proposta (simulador)? A alteração fica guardada no histórico."
                                  : "Salvar este fluxo? O pré-contrato precisa ser gerado de novo e fica registrado quem alterou e o motivo.")) return;
+      ed.erroSalvar = "";
       uiC.ocupadoContrato = "fluxo-salvar"; pintar();
       var rs = await chamarVenda(voltar ? { action: "salvarFluxo", pageId: pageId, voltar: true, motivo: ed.motivo }
         : { action: "salvarFluxo", pageId: pageId, fluxo: (function () {
@@ -5233,7 +5245,7 @@
         uiC.msg = voltar ? "Fluxo da proposta restaurado — gere o pré-contrato de novo." : "Fluxo salvo.";
         try { window.dispatchEvent(new CustomEvent(EVENTO_GRAVADO, { detail: detalheFluxoGravado(pageId, ed, voltar) })); }
         catch (e) { /* sem CustomEvent: o quadro do cartão só atualiza ao reabrir a unidade */ }
-      } else uiC.msg = mensagemContrato(rs);
+      } else uiC.msg = ed.erroSalvar = mensagemContrato(rs);
       pintar();
       /* 23/11/2026 (financeiro, unidade 30): o fluxo muda o que falta (de 36x/48x para 24x os fiadores e os termos saem;
          o contrário, entram) — relê o bloco do servidor na hora, sem precisar fechar e abrir a unidade */
