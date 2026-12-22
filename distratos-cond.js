@@ -50,6 +50,7 @@ function faltasCondTela(d) {
 
 /* ---------------- novo (vem do cartão em Vendas ou de Simulações) ---------------- */
 function novoCond(q) {
+  ST.d = null; janela(true); carregarLista();
   if (!ST.grava || !ST.cond) { APP.innerHTML = '<div class="aviso at">' + h(ST.cond ? ERROS.SEM_PERMISSAO : ERROS.PASSO_DESLIGADO) + "</div>"; return; }
   const alvo = q.get("cond") ? { linha: q.get("cond") } : { propostaId: q.get("proposta") };
   APP.innerHTML = `<section class="painel" style="display:flex;flex-direction:column;gap:12px">
@@ -60,6 +61,7 @@ function novoCond(q) {
     <div class="botoes"><button type="button" class="btn pri" id="n-ok">Abrir o distrato</button></div>
   </section>`;
   $("#voltar").onclick = () => listar();
+  montarJanela();
   $("#n-ok").onclick = async () => {
     const bt = $("#n-ok"); bt.disabled = true; bt.textContent = "Abrindo…";
     const r = await api("criarCond", Object.assign({ motivoTipo: $("#n-motivo").value }, alvo));
@@ -184,6 +186,7 @@ function pintarDistratoCond() {
   const ca = $("#cancelar"); if (ca) ca.onclick = () => situacao("CANCELADO");
   contaCond();
   $("#rodape").textContent = "Distrato " + d.id.slice(0, 8) + " · condomínio";
+  montarJanela();
 }
 /* 22/12 (dono: "no condomínio tem que puxar automático o valor que a cliente pagou"): soma o recebido no Mais Controle
    (retrato das parcelas); se o retrato não é de hoje, pede ao robô uma leitura nova (até 3 min) */
