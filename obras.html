@@ -1115,7 +1115,7 @@ const ACOES_POR_TIPO=[{tipo:"3.1",id:"SOLICITAR_PROJETOS",rotulo:"Solicitar proj
 
 const N=s=>String(s==null?"":s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/\s+/g," ").trim();
 const dt=d=>d?String(d).slice(0,10).split("-").reverse().join("/"):"—";
-const hoje=()=>new Date().toISOString().slice(0,10);
+const hoje=()=>{ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };   // 22/12: dia daqui (o UTC virava amanhã depois das 21 h)
 function toast(t){ const e=document.getElementById("toast"); e.textContent=t; e.classList.add("on"); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove("on"),4200); }
 function tagSN(v){ const n=N(v); return !v?"—":`<span class="tag ${n==="SIM"?"sim":n==="NAO"?"nao":n==="INEXISTE"?"ine":""}">${esc(v)}</span>`; }
 function opc(nome,fonte){ fonte=fonte||D.opcoes; const k=Object.keys(fonte||{}).find(x=>N(x)===N(nome)); return k?fonte[k]:[]; }
@@ -1411,6 +1411,15 @@ function linhaAtv(a,comObra){
     <div><div class="k">Controle de prazo</div><div class="v prazo">${esc(a.controle_prazo||"—")}</div></div>
   </div>`;
 }
+/* 22/12/26 (Morais: "quando finalizo a atividade não está puxando mais a data automaticamente"): a data ia para o
+   servidor, mas a linha só era redesenhada quando a caixa de Status perdia o foco (repintarSeguro espera quem está
+   "digitando" no painel) — ficava "Finalizado" com a Conclusão vazia e EM ATRASO. Agora a linha muda na hora. */
+function linhaNaHora(a,el){
+  const lin=el&&el.closest&&el.closest(".atv"); if(!lin) return;
+  const d=lin.querySelector('input[type="date"]'); if(d&&d!==document.activeElement) d.value=a.data_conclusao||"";
+  const pz=lin.querySelector(".prazo"); if(pz) pz.textContent=a.controle_prazo||"—";
+  lin.classList.toggle("fin",atvFeita(a)); lin.classList.toggle("atr",atrasada(a));
+}
 /* 25/09/26 — gravação que NÃO se perde: vai pela fila do app.js (escrever).
    Deu certo -> resposta normal. Rede caiu ou servidor não respondeu -> fica
    guardada no navegador e sobe sozinha quando a conexão voltar ({enfileirado}).
@@ -1451,6 +1460,7 @@ async function gravarAtv(id,prop,valor,el){
   a.controle_prazo=prazoLocal(a);
   ponteGuardar("obras-atv",id,prop,valor||null);
   if(autoConc) ponteGuardar("obras-atv",id,"Data De Conclusão da Atividade",a.data_conclusao);
+  linhaNaHora(a,el);
   const concluida=N(a.status)==="FINALIZADO"&&dataOk(a.data_conclusao);
   if(concluida){
     /* 25/09/26: a saída animada é só na aba Atividades. No painel da obra a
@@ -1471,7 +1481,7 @@ async function gravarAtv(id,prop,valor,el){
     toast("Sem conexão agora — a baixa ficou guardada e grava sozinha quando a conexão voltar.");
   } else if(r&&r.ok){
     if(el2) el2.classList.add("ok");
-    if(r.conclusao&&r.conclusao!==a.data_conclusao){ a.data_conclusao=r.conclusao; ponteGuardar("obras-atv",id,"Data De Conclusão da Atividade",r.conclusao); }
+    if(r.conclusao&&r.conclusao!==a.data_conclusao){ a.data_conclusao=r.conclusao; a.controle_prazo=prazoLocal(a); ponteGuardar("obras-atv",id,"Data De Conclusão da Atividade",r.conclusao); linhaNaHora(a,el2); }
     if(!concluida) toast("Salvo.");
     else acompanharProxima(a.obra_id);        // agora sim a automação do Notion já rodou
   } else {
