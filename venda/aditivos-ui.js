@@ -30,7 +30,8 @@
     IA_RECUSOU: "a IA recusou este pedido, reescreva o motivo", IA_INCOMPLETA: "o texto ficou grande demais, divida o pedido", ADITIVO_OCUPADO: "este aditivo já está sendo processado, aguarde",
     JA_ENVIADO: "o aditivo já foi enviado e não muda mais", GERE_O_PDF: "gere o PDF antes de enviar", FALTAM_DADOS: "falta", PDF_TROCADO: "o PDF mudou depois de gerado, gere de novo",
     CLICKSIGN_FALHOU: "a Clicksign recusou", JA_ASSINADO: "já está assinado", EMAIL_INVALIDO: "e-mail inválido", FALTA_NOME_SIGNATARIO: "falta o nome de um signatário",
-    PDF_NAO_CONFIGURADO: "o gerador de PDF não está configurado", PDF_LIMITE: "o gerador de PDF está no limite, tente em 1 minuto", SEM_PDF: "ainda não há PDF", REDE: "sem conexão com o servidor" };
+    PDF_NAO_CONFIGURADO: "o gerador de PDF não está configurado", PDF_LIMITE: "o gerador de PDF está no limite, tente em 1 minuto", SEM_PDF: "ainda não há PDF", REDE: "sem conexão com o servidor",
+    PLANO_NAO_ENCONTRADO: "o novo fluxo não foi encontrado", PLANO_JA_TEM_ADITIVO: "o novo fluxo já tem aditivo" };
   var AVISOS = { CONTRATO_SEM_ENVELOPE: "O contrato desta unidade não tem envelope na Clicksign: inclua os signatários à mão.",
     SIGNATARIOS_NAO_LIDOS: "Não consegui ler os signatários do contrato na Clicksign: inclua à mão.", NOTIFICACAO_FALHOU: "Enviado, mas o aviso por e-mail falhou: reenvie pela Clicksign.",
     ASSINADO_SEM_PDF: "Assinado, mas não consegui baixar o PDF assinado: clique em Atualizar de novo." };
@@ -210,11 +211,11 @@
     if (a === "confEnviar") { st.conf = true; return pintar(); }
     if (a === "naoEnviar") { st.conf = false; return pintar(); }
     if (a === "enviar") { st.ocupado = "enviar"; pintar(); r = await api("enviar", { id: d.id }, "POST", 200000); st.ocupado = ""; st.conf = false; return trocar(r, "Enviado para assinatura."); }
-    if (a === "atualizar") { st.ocupado = "atualizar"; pintar(); r = await api("atualizar", { id: d.id }, "POST", 90000); st.ocupado = ""; return trocar(r, r && r.situacaoClicksign === "running" ? "Ainda aguardando assinaturas." : "Situação atualizada."); }
+    if (a === "atualizar") { st.ocupado = "atualizar"; pintar(); r = await api("atualizar", { id: d.id }, "POST", 90000); st.ocupado = ""; if (r && r.reprogramacao) avisarReprog(); return trocar(r, r && r.situacaoClicksign === "running" ? "Ainda aguardando assinaturas." : r && r.reprogramacao === "PEDIDO_AO_ROBO" ? "Assinado. O robô vai trocar as parcelas em aberto no Mais Controle." : r && r.reprogramacao ? "Assinado, mas o pedido ao robô falhou: use Pedir ao robô de novo no Novo fluxo." : "Situação atualizada."); }
     if (a === "cancelar") {
       var mt = window.prompt("Motivo do cancelamento do aditivo:");
       if (mt === null) return;
-      st.ocupado = "cancelar"; pintar(); r = await api("cancelar", { id: d.id, motivo: mt }); st.ocupado = ""; return trocar(r, "Aditivo cancelado.");
+      st.ocupado = "cancelar"; pintar(); r = await api("cancelar", { id: d.id, motivo: mt }); st.ocupado = ""; avisarReprog(); return trocar(r, "Aditivo cancelado.");
     }
   }
   // o redesenho do editor (mais/menos signatário) não perde o texto digitado
@@ -227,5 +228,17 @@
     if (r && r.ok) { st.doc = Object.assign({}, d, r.doc); return st.doc; }
     avisar(erroTxt(r)); return null;
   }
-  raiz.AditivosUI = { montar: montar, soltar: function () { st.pid = ""; st.el = null; st.doc = null; st.novo = false; } };
+  // 22/12: aditivo do novo fluxo (venda/reprogramar-ui.js): o quadro sai do plano salvo; a IA só redige as cláusulas
+  async function doPlano(planoId) {
+    if (!caixa() || st.ocupado) return { ok: false, erro: "REDE" };
+    st.doc = null; st.novo = false; st.ocupado = "redigir"; avisar("A IA está redigindo o aditivo do novo fluxo. Pode levar até 2 minutos.", "at"); pintar();
+    var r = await api("redigir", { pageId: st.pid, reprogramacao: planoId, unidade: st.info.unidade || "", condominio: st.info.condominio || "" }, "POST", 200000);
+    st.ocupado = "";
+    if (r && r.ok) await trocar(r, "Rascunho do aditivo pronto, com o quadro do novo fluxo no ANEXO I. Revise o texto e os signatários.");
+    else { avisar(erroTxt(r)); pintar(); }
+    if (r && !r.ok) r.texto = erroTxt(r);
+    return r;
+  }
+  function avisarReprog() { if (raiz.ReprogramarUI) ReprogramarUI.recarregar(); }
+  raiz.AditivosUI = { montar: montar, doPlano: doPlano, soltar: function () { st.pid = ""; st.el = null; st.doc = null; st.novo = false; } };
 })(window);
