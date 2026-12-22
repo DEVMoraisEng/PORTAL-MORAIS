@@ -392,6 +392,11 @@ def portal():
     return _PORTAL
 
 
+def no_banco(*bases) -> bool:
+    """22/12: True = este robô está ligado no banco E todas estas bases passam por ele (o Notion fica só de cópia)."""
+    return ativo() and all(portal().liberada(b) for b in bases)
+
+
 def atender(metodo, caminho, corpo=None, origem="robo"):
     """Atalho para os clientes do Notion dos robôs: None = siga para o Notion (desligado ou pedido fora do escopo)."""
     if not ativo():

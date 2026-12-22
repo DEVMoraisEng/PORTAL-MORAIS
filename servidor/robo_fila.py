@@ -926,6 +926,18 @@ PRAZO_ROBO_ANTIGO_S = 40 * 60
 #: 16/12: os robôs de venda (filhos da fila) leem e gravam a venda pelo banco quando a FILA já está no banco, sem
 #: esperar alguém mexer no robos-portal.json do servidor. "venda": [] no arquivo desliga (volta ao Notion).
 VENDA_PADRAO = ["bfdc5ab532d3833983fc0130cffb8bac", "33cc5ab532d38047ae3aee8b87ac1f4d"]
+#: 22/12 (Felipe: "somente o Supabase"; "Pode passar"): os robôs que só COPIAM do Mais Controle gravam no banco (PORTAL-API
+#: 0264) e a fila do portal copia para o Notion. Vale quando a FILA já está no banco. É por SCRIPT porque a tarefa
+#: "contas" também roda o robô que CRIA obras no MC (robo_mc_obras.py) e o dos distratos: esses dois não mudam.
+#: Destroca: "contas": [] ou "bases": [] no fonte_banco do robos-portal.json (volta ao Notion na rodada seguinte).
+COPIAS_PADRAO = {
+    "robo_mc_contas.py": ["3e4c5ab532d380afbd3bf9f7af31d2a7"],                       # CONTAS BANCÁRIAS
+    "robo_mc_clientes.py": ["3e2c5ab532d38055a241db35f74e7bbc",                      # cadastro de proprietários
+                            "306c5ab532d3812fa14fe9a281510128",                      # obras (troca do nome)
+                            "32fc5ab532d380a0900dd7f4bfc619bd"],                     # documentos (troca do nome)
+    "robo_mc_bases.py": ["3fac5ab532d38135863fdd75137987c8",                         # MC - OBRAS ATIVAS
+                         "3fac5ab532d3812abe76f8f788311e5b"],                        # MC - FORNECEDORES
+}
 
 
 def fonte_banco(quem):
@@ -946,6 +958,20 @@ def aplicar_fonte(env, quem) -> None:
     if bases:
         env["ROBOS_FONTE"] = "banco"
         env["ROBOS_BANCO_BASES"] = ",".join(bases)
+
+
+def aplicar_copia(env, nome, script) -> bool:
+    """Liga o banco para um script de COPIAS_PADRAO. O que estiver escrito no fonte_banco para a tarefa manda."""
+    bases = COPIAS_PADRAO.get(script)
+    if not bases or not fonte_banco("fila"):
+        return False
+    try:
+        if nome in (json.loads(CONFIG.read_text(encoding="utf-8")).get("fonte_banco") or {}):
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+    env["ROBOS_FONTE"], env["ROBOS_BANCO_BASES"] = "banco", ",".join(bases)
+    return True
 
 
 def env_robos(cfg: dict) -> dict:
@@ -1089,6 +1115,8 @@ def robo_antigo(nome: str) -> int:
         script = item if isinstance(item, str) else item[0]       # 06/11: item = texto ou [script, argumento...]
         argv = [sys.executable] + ([item] if isinstance(item, str) else list(item))
         env_item = dict(env, **env_do_robo_de_obras(nome, script))
+        if aplicar_copia(env_item, nome, script):
+            log("[%s] %s: lendo e gravando pelo banco" % (nome, script))
         try:
             r = rodar_com_prazo(argv, PRAZO_ROBO_ANTIGO_S, cwd=RAIZ, env=env_item)
             codigo, fim = r.returncode, ((r.stdout or "").strip().splitlines() or [""])[-1]
