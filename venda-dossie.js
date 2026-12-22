@@ -510,7 +510,7 @@
     CPF_INVALIDO: "CPF inválido — confira os números e salve de novo. Nada foi gravado.",
     EMAIL_INVALIDO: "E-mail inválido — confira e salve de novo. Nada foi gravado.",
     CELULAR_INVALIDO: "Telefone inválido: DDD + número (ex.: 62 99999-0000). Nada foi gravado.",
-    SO_ADM_LIBERA: "Só um ADM libera divergência ou documento não anexado.",
+    SO_ADM_LIBERA: "Só um ADM ou o gestor comercial libera divergência ou documento não anexado.",
     MOTIVO_LIBERACAO: "Escreva o motivo da liberação.",
     OPCAO_INVALIDA: "Escolha uma das opções da lista e salve de novo. Nada foi gravado.",
     NADA_PARA_GRAVAR: "Nada mudou — preencha ou corrija um campo antes de salvar.",
@@ -3441,7 +3441,7 @@
       '<button type="button" class="bt ghost bt-mini" data-acao="d-corr-cancelar">Cancelar</button></div>';
     return h;
   }
-  /* 22/12/2026 (dono): divergência ou documento não anexado trava o contrato; só ADM libera, com motivo */
+  /* 22/12/2026 (dono): divergência ou documento não anexado trava o contrato; só ADM ou gestor comercial libera, com motivo */
   function soAdm(l) { return l.situacao === "diverge" || (l.situacao === "ilegivel" && (l.semArquivo === true || l.motivo === "documento não anexado")); }
   function perfilAdm() {
     var s = (typeof sessao === "function") ? sessao() : null;
@@ -3477,8 +3477,8 @@
               : '<div><button type="button" class="bt bt-mini" data-acao="d-corr-' + i + '"' + dis + ">Corrigir aqui</button> " +
                 '<button type="button" class="bt ghost bt-mini" data-acao="d-abrir-' + i + '"' + dis + ">Abrir documento</button> " +
                 (!soAdm(l) ? '<button type="button" class="bt bt-mini" data-acao="d-ok-' + i + '"' + dis + ">Conferi, está certo</button></div>"
-                  : u.adm ? '<button type="button" class="bt ghost bt-mini" data-acao="d-ok-' + i + '"' + dis + ">Liberar com motivo</button></div>"
-                  : '</div><div class="ass-data">só um ADM libera</div>');
+                  : (e.podeLiberar || u.adm) ? '<button type="button" class="bt ghost bt-mini" data-acao="d-ok-' + i + '"' + dis + ">Liberar com motivo</button></div>"
+                  : '</div><div class="ass-data">só ADM ou gestor comercial libera</div>');
           }
           /* data-rot: no celular (vendas.html, < 600 px) cada linha vira um bloco com o nome de cada campo */
           return '<tr><td data-rot="Pessoa · documento">' + esc(l.pessoa) + " · " + esc(l.documento) + '</td><td data-rot="Campo">' + esc(l.rotulo) +
@@ -4194,7 +4194,7 @@
         var r = await chamarVenda({ action: "conferirDocumentos", pageId: pageId }, 150000);
         if (!vivo()) return;
         uiD.ocupado = null;
-        if (r.ok) { estadoD = { feito: true, linhas: r.linhas, confirmados: r.confirmados || {}, em: r.em, por: "", atual: true }; }
+        if (r.ok) { estadoD = { feito: true, linhas: r.linhas, confirmados: r.confirmados || {}, em: r.em, por: "", atual: true, podeLiberar: estadoD && estadoD.podeLiberar }; }
         else uiD.msg = r.erro === "FALTAM_DADOS" ? "Faltam dados: " + (r.faltas || []).join("; ") : mensagemContrato(r);
         pintarD();
         return;
