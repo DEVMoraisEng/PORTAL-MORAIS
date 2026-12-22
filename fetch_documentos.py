@@ -273,7 +273,7 @@ def titulo_de(props):
 
 
 def main():
-    if not os.environ.get("NOTION_TOKEN", "").strip():
+    if not fv.TOKEN:
         raise SystemExit("Falta o secret NOTION_TOKEN no GitHub Actions.")
 
     os.makedirs(SAIDA, exist_ok=True)
