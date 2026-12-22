@@ -384,7 +384,7 @@ footer{max-width:1760px;margin:0 auto;padding:0 24px 24px;color:var(--text4);fon
  * As contas estão no metas-calc.js (iguais às fórmulas do Excel). Quem decide o que cada
  * um vê é o servidor (PORTAL-API, worker/src/metas.js).
  * ============================================================================ */
-const PAGINA_VERSAO = "v5";
+const PAGINA_VERSAO = "v6";
 const SESS = exigirSessao();
 const MC = window.MetasCalc;
 const $ = s => document.querySelector(s);
@@ -813,8 +813,18 @@ function calendario(ativs, tarefas, lembretes){
 
 /* ---------- avanço ---------- */
 const SIT={ ATINGIDA:['ok','Atingida'], ABAIXO:['div','Abaixo da meta'], PENDENTE:['at','Falta preencher'], SEM_PLANO:['na','Sem meta mensal'] };
+/* sem meta mensal: compara o realizado com a META DO ANO. Só para a barra; as contas do Book não mudam. */
+function avancoDoAno(l){
+  if(l.situacao!=="SEM_PLANO"||l.realAcum===null) return null;
+  const m=l.meta, at=MC.atingimento(m.meta_anual,l.realAcum,m.polaridade); if(at===null) return null;
+  const teto=/^Menor/.test(m.polaridade), ok=at>=1;
+  return { at, cor:ok?"ok":teto?"div":"in", txt:teto?(ok?"Dentro do limite do ano":"Acima do limite do ano"):(ok?"No alvo do ano":"Em andamento") };
+}
 function celulaAvanco(l){
-  const m=l.meta, s=SIT[l.situacao], w=l.atAcum===null?0:Math.max(0,Math.min(1,l.atAcum))*100;
+  const a=avancoDoAno(l), m=l.meta;
+  if(a) return '<span class="av"><span class="l1"><span class="barra"><i class="'+(a.cor==="div"?'abaixo':'')+'" style="width:'+(Math.max(0,Math.min(1,a.at))*100).toFixed(1)+'%"></i></span><b>'+MC.pct(a.at)+'</b></span>'+
+    '<span class="l2"><span class="chip '+a.cor+'">'+a.txt+'</span><span>'+esc(MC.fmt(l.realAcum,m.unidade))+' · meta do ano: '+esc(MC.fmt(m.meta_anual,m.unidade))+'</span></span></span>';
+  const s=SIT[l.situacao], w=l.atAcum===null?0:Math.max(0,Math.min(1,l.atAcum))*100;
   const l2=l.situacao==="SEM_PLANO"?'meta do ano: '+esc(MC.fmt(m.meta_anual,m.unidade)):esc(MC.fmt(l.realAcum,m.unidade))+' de '+esc(MC.fmt(l.metaAcum,m.unidade))+' no acumulado';
   return '<span class="av"><span class="l1"><span class="barra"><i class="'+(l.situacao==="ABAIXO"?'abaixo':'')+'" style="width:'+w.toFixed(1)+'%"></i></span><b>'+MC.pct(l.atAcum)+'</b></span>'+
     '<span class="l2"><span class="chip '+s[0]+'">'+s[1]+'</span><span>'+l2+'</span></span></span>';
