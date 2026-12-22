@@ -342,10 +342,10 @@ def valor(prop):
             saida.append(nome if nome else pid)
         return saida
     if t == "formula":
-        f = prop.get("formula", {})
+        f = prop.get("formula") or {}      # pelo banco, fórmula vazia vem None
         return f.get(f.get("type"))
     if t == "rollup":
-        r = prop.get("rollup", {})
+        r = prop.get("rollup") or {}
         tr = r.get("type")
         if tr == "array":
             return [valor(x) for x in r.get("array", [])]
