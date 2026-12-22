@@ -373,6 +373,26 @@ def modo_novo(mc, reg: dict, lista: list, R, gravar: bool, log=print) -> tuple[s
             passo, str(e)[:300], "" if robo["removido"] else " — nada foi removido"))
 
 
+def _alerta_pelo_portal(pid: str, corpo: dict) -> bool:
+    """22/12: o mesmo interruptor do robô de obras (robo_fila.py do clone). True = gravado no banco; False = Notion."""
+    import sys
+    clone = os.environ.get("PORTAL_CLONE", "").strip()       # o rodar_orcamento.py põe
+    if not clone:
+        return False
+    for p in (clone, os.path.join(clone, "servidor")):
+        if p not in sys.path:
+            sys.path.append(p)
+    try:
+        import notion_portal
+        import robo_fila
+    except ImportError:
+        return False
+    env = dict(os.environ)
+    if not robo_fila.aplicar_copia(env, "obras", "robo_mc_obras.py"):
+        return False
+    return notion_portal.Portal(env).atender("PATCH", "/pages/" + pid, corpo, origem="robo_mc_orcamento.py") is not None
+
+
 def alertar_cliente_vazio(obra_id: str, log=print) -> None:
     """Igual aos robôs de obras: o problema vai para a coluna MC ERRO da obra no Notion (vira alerta na aba Obras)."""
     token = os.environ.get("NOTION_TOKEN", "").strip()
@@ -386,7 +406,15 @@ def alertar_cliente_vazio(obra_id: str, log=print) -> None:
         dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).strftime("%d/%m %H:%M"))
     pid = re.sub(r"[^0-9a-f]", "", obra_id.lower())
     pid = "%s-%s-%s-%s-%s" % (pid[:8], pid[8:12], pid[12:16], pid[16:20], pid[20:32])
-    corpo = json.dumps({"properties": {"MC ERRO": {"rich_text": [{"text": {"content": texto}}]}}}).encode("utf-8")
+    props = {"properties": {"MC ERRO": {"rich_text": [{"text": {"content": texto}}]}}}
+    try:
+        if _alerta_pelo_portal(pid, props):
+            log("  alerta MC ERRO gravado na obra (cliente vazio), pelo portal")
+            return
+    except Exception as e:
+        log("  aviso: não gravei o alerta no portal: %s" % str(e)[:150])
+        return
+    corpo = json.dumps(props).encode("utf-8")
     req = urllib.request.Request("https://api.notion.com/v1/pages/" + pid, data=corpo, method="PATCH")
     req.add_header("Authorization", "Bearer " + token)
     req.add_header("Notion-Version", "2022-06-28")
