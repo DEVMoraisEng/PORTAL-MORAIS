@@ -720,13 +720,19 @@ def _pagina_pai_das_obras():
         "NOTION_PAI_CONTAS = id dessa página.")
 
 
+def _no_banco():
+    """22/12: este robô está gravando no banco do portal? (aí o Notion é só cópia e não pode parar a rodada)"""
+    import notion_portal
+    return bool(CONTAS_DB_ID) and notion_portal.no_banco(CONTAS_DB_ID)
+
+
 def achar_ou_criar_banco(aplicar):
     """Pai = a mesma página da (EMP) Projeto 2.0. Procura o filho
     "CONTAS BANCÁRIAS" pelos blocos do pai (não pelo `/search` — índice
     atrasado cria duplicata); não achando e sem APLICAR, só avisa (não
     cria). Devolve (db_id | None, criado_agora)."""
     if CONTAS_DB_ID:
-        if aplicar:
+        if aplicar and not _no_banco():
             preparar_banco_fixo(CONTAS_DB_ID)
         return CONTAS_DB_ID, False
     pai = _pagina_pai_das_obras()
@@ -1086,7 +1092,15 @@ def main():
     else:
         contas_para_coluna = [dict(c, page_id="sim-" + c["id"], id_erp=c["id"], situacao="Ativa", opcao="")
                               for c in contas_erp]
-    sincronizar_coluna_conta(db_id, contas_para_coluna, pode_gravar)
+    try:
+        sincronizar_coluna_conta(db_id, contas_para_coluna, pode_gravar)
+    except SystemExit as e:
+        if not _no_banco():
+            raise
+        # a lista de opções mora no Notion (cópia); as contas já estão gravadas no banco
+        print(f"  ! lista de opções da coluna CONTA não atualizada no Notion ({str(e)[:100]}) — fica para a próxima", flush=True)
+        if pode_gravar:
+            _gravar_nome_na_obra(contas_para_coluna, opcoes_das_contas(contas_para_coluna))
     if ligar_antigas:
         print("--ligar-antigas: sem efeito — a coluna CONTA já é preenchida pela conversão acima", flush=True)
 

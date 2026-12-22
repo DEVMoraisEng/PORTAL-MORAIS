@@ -367,7 +367,14 @@ def sincronizar(clientes):
     # LIMPEZA DAS LISTAS: nas 4 colunas de proprietário, a lista de opções passa
     # a ter só os nomes do cadastro (os reais do MC). Opção antiga só sai se
     # nenhuma página usa mais — valor em uso nunca some.
-    limpar_opcoes(finais, renomear, log)
+    try:
+        limpar_opcoes(finais, renomear, log)
+    except SystemExit as e:
+        import notion_portal
+        if not notion_portal.no_banco(ID_CADASTRO):
+            raise
+        # 22/12: a lista de opções mora no Notion (cópia); o cadastro já está gravado no banco
+        log.append(f"   ! listas de proprietário não atualizadas no Notion ({str(e)[:100]})")
 
     sem_par = [i["nome"] for i in por_nome.values() if not i["casou"]]
     print(("APLICADO" if APLICAR else "SIMULAÇÃO — nada gravado") + f": {len(log)} ações", flush=True)

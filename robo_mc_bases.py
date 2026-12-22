@@ -57,6 +57,9 @@ TITULO_OBRAS = "MC - OBRAS ATIVAS"
 TITULO_FORN = "MC - FORNECEDORES"
 OBRAS_DB_ID = os.environ.get("MC_OBRAS_DB_ID", "").strip()
 FORN_DB_ID = os.environ.get("MC_FORNECEDORES_DB_ID", "").strip()
+# 22/12: as duas bases em uso (15/10). Com o robô no banco (ROBOS_FONTE=banco), vai direto nelas: sem procurar a página
+# nem conferir as colunas no Notion, então o Notion fora do ar não para a cópia.
+OBRAS_NO_BANCO, FORN_NO_BANCO = "3fac5ab532d38135863fdd75137987c8", "3fac5ab532d3812abe76f8f788311e5b"
 
 SIMULAR = os.environ.get("SIMULAR", "").strip().lower() in ("1", "true", "sim")
 
@@ -720,18 +723,24 @@ def ler_mc():
 
 
 def main():
-    if not NOTION_TOKEN:
+    import notion_portal
+    no_banco = notion_portal.no_banco(OBRAS_NO_BANCO, FORN_NO_BANCO)
+    if not NOTION_TOKEN and not no_banco:
         raise SystemExit("Falta o secret NOTION_TOKEN.")
     no = Notion(NOTION_TOKEN)
-    pai = pagina_pai(no)
+    pai = None if no_banco else pagina_pai(no)
 
     obras, obras_fim, forn = ler_mc()
     if not obras or not forn:
         # nunca marcar tudo como "Fora do MC" por causa de uma leitura vazia
         raise SystemExit(f"Leitura do MC veio vazia (obras={len(obras)}, fornecedores={len(forn)}) — nada gravado.")
 
-    db_obras = preparar_banco(no, pai, TITULO_OBRAS, OBRAS_DB_ID, ESQ_OBRAS, "obras")
-    db_forn = preparar_banco(no, pai, TITULO_FORN, FORN_DB_ID, ESQ_FORN, "forn")
+    if no_banco:
+        db_obras, db_forn = OBRAS_NO_BANCO, FORN_NO_BANCO
+        log("Gravando no banco do portal (a fila copia para o Notion).")
+    else:
+        db_obras = preparar_banco(no, pai, TITULO_OBRAS, OBRAS_DB_ID, ESQ_OBRAS, "obras")
+        db_forn = preparar_banco(no, pai, TITULO_FORN, FORN_DB_ID, ESQ_FORN, "forn")
 
     sincronizar(no, db_obras, TITULO_OBRAS, ESQ_OBRAS, obras, marcar_fora=False)
     # finalizadas: atualiza só o STATUS de quem já está no banco
