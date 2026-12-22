@@ -2716,31 +2716,40 @@ const aoVivoTemApelido=(d, ...aps)=>Array.isArray(d&&d.apelidos)&&aps.some(a=>d.
 })();
 
 /* ---------- service worker (abre offline) ---------- */
-/* 16/12/26 — versão nova entra sozinha, sem F5: procura sw.js novo ao abrir, a cada 5 min e ao voltar para a aba;
-   quando o novo assume (controllerchange), recarrega a tela UMA vez, esperando a pessoa parar de digitar ou fechar
-   a janela aberta. A tela de vendas volta ao mesmo setor/aba/casa pelo lugar guardado. */
+/* 22/12/26 (dono) — versão nova NÃO recarrega mais a tela sozinha (antes: location.reload no controllerchange, desde
+   16/12; a unidade do condomínio aberta perdia o que estava digitado). Procura sw.js novo ao abrir, a cada 5 min e ao
+   voltar para a aba; quando ele assume, mostra o aviso "Tem versão nova" e só recarrega no clique. Fechar e abrir já
+   traz a versão nova (a página vem sempre da rede), então quem acabou de abrir na versão nova não vê o aviso. */
 if("serviceWorker" in navigator){
   window.addEventListener("load", ()=>{
     const tinha=!!navigator.serviceWorker.controller;
+    const versaoNoServidor=()=>fetch("sw.js",{cache:"no-store"}).then(r=>r.ok?r.text():"")
+      .then(t=>(t.match(/^const CACHE = "([^"]+)"/m)||[])[1]||"").catch(()=>"");
+    const versaoDaPagina=versaoNoServidor();
     navigator.serviceWorker.register("sw.js").then(reg=>{
       const procurar=()=>{ try{ reg.update().catch(()=>{}); }catch(e){} };
       setInterval(procurar, 5*60*1000);
       document.addEventListener("visibilitychange",()=>{ if(!document.hidden) procurar(); });
     }).catch(()=>{});
-    let indo=false;
-    function ocupadoSw(){
-      const a=document.activeElement;
-      if(a&&a!==document.body&&(/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||a.isContentEditable)) return true;
-      return [...document.querySelectorAll(".modal,.modal-overlay,.overlay,.modal-fundo,dialog[open]")]
-        .some(el=>el.offsetWidth>0||el.offsetHeight>0);
+    function avisarVersaoNova(){
+      if(document.getElementById("aviso-versao-nova")) return;
+      const d=document.createElement("div");
+      d.id="aviso-versao-nova"; d.setAttribute("role","status");
+      d.style.cssText="position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:2147482000;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;display:flex;align-items:center;gap:8px;background:#1f3b57;color:#fff;padding:6px 6px 6px 14px;border-radius:12px;font:600 14px/1.3 system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.25)";
+      d.innerHTML="<span>Tem versão nova</span>"+
+        "<button type='button' style='min-height:44px;padding:0 16px;background:#4ade80;color:#0b2e1a;border:0;border-radius:8px;font:700 14px system-ui,sans-serif;cursor:pointer' title='Recarrega a tela na versão nova'>Atualizar</button>"+
+        "<button type='button' aria-label='Fechar' title='Fechar o aviso' style='min-width:44px;min-height:44px;background:transparent;color:#fff;border:0;font-size:20px;cursor:pointer'>×</button>";
+      const [bAt,bX]=d.querySelectorAll("button");
+      bAt.onclick=()=>location.reload();
+      bX.onclick=()=>d.remove();
+      document.body.appendChild(d);
     }
-    function recarregar(){
-      if(indo) return;
-      if(document.hidden){ document.addEventListener("visibilitychange", function v(){ if(!document.hidden){ document.removeEventListener("visibilitychange",v); recarregar(); } }); return; }
-      if(ocupadoSw()){ setTimeout(recarregar,3000); return; }
-      indo=true; location.reload();
-    }
-    navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(tinha) recarregar(); });
+    navigator.serviceWorker.addEventListener("controllerchange",async ()=>{
+      if(!tinha) return;
+      const [antes,agora]=await Promise.all([versaoDaPagina, versaoNoServidor()]);
+      if(antes&&agora&&antes===agora) return;
+      avisarVersaoNova();
+    });
   });
 }
 
