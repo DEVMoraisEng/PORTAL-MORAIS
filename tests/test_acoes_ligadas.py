@@ -236,7 +236,8 @@ def test_lista_do_portal_igual_as_acoes_do_programa_novo():
         "simsPropostaDetalhe", "simsPropostaLink", "simsEmailsNovos",
         # Configurações › Investidores (PORTAL-MORAIS #464, PORTAL-API 0130)
         "invLista", "invSalvar", "corretoresLista", "corretorNovo", "pixSinalPrevia", "pixSinalGerar", "pixContaAlterar",
-        "propFluxoLista", "propFluxoRegistrar", "propFluxoEscolher", "propFluxoTirar", "vendaFluxosSimulados"])
+        "propFluxoLista", "propFluxoRegistrar", "propFluxoEscolher", "propFluxoTirar", "vendaFluxosSimulados",
+        "propFluxoSalvos", "propFluxoSalvar", "propFluxoApagar"])
 
 
 LOCAL = "local-00000000-0000-4000-8000-000000000001"
