@@ -291,3 +291,54 @@ def test_envio_que_falha_apaga_o_registro_orfao_ou_diz_que_ficou():
         assert False
     except ErpErro as x:
         assert "ficou na pasta" in str(x) and "apague" in str(x)
+
+
+# ---- 22/12/2026: contrato do banco (condomínio) ----
+BANCO = "CONTRATO DO BANCO CONDOMÍNIO RESERVA TESTE CASA 12 - FULANA DE TESTE (2026-12-22 10h15).pdf"
+
+
+def banco_col(*nomes):
+    return {"type": "files", "files": [{"name": n, "type": "file", "file": {"url": "https://s3.falso/" + n}} for n in nomes]}
+
+
+def so_banco(e):
+    return [x for x in e.feito if x[0] == "subir" and "BANCO" in x[2]]
+
+
+def test_contrato_do_banco_vai_para_o_orcamento_e_para_o_recebimento(monkeypatch):
+    n, e = montar(linha(**{A.COL_BANCO: banco_col("Contrato do banco 2026-12-22 10h15.pdf")}), monkeypatch,
+                  pasta_venda={"id": "rec", "files": []})
+    r = A.processar(LINHA_ID, n, e, aplicar=True)
+    assert [(x[1], x[2], x[4]) for x in so_banco(e)] == [("pasta-cv", BANCO, "application/pdf"), ("rec", BANCO, "application/pdf")]
+    assert not r["falhou"]
+    assert "Contrato do banco: enviado para Orçamento > Arquivos > Contratos Venda e recebimento da venda" in sit(n)
+    # já está nas duas pastas: não sobe de novo; a foto anexada depois sobe
+    n, e = montar(linha(**{A.COL_BANCO: banco_col("Contrato do banco 2026-12-22 10h15.pdf", "Contrato do banco 2026-12-23 09h00.JPG")}),
+                  monkeypatch, pasta_venda={"id": "rec", "files": [{"name": BANCO}]},
+                  pasta_orc={"id": "pasta-cv", "files": [{"name": BANCO[:-4], "extension": "pdf"}]})
+    A.processar(LINHA_ID, n, e, aplicar=True)
+    assert [(x[1], x[2][-22:], x[4]) for x in so_banco(e)] == [
+        ("pasta-cv", "(2026-12-23 09h00).jpg", "image/jpeg"), ("rec", "(2026-12-23 09h00).jpg", "image/jpeg")]
+
+
+def test_contrato_do_banco_sem_venda_lancada_vai_so_para_o_orcamento(monkeypatch):
+    n, e = montar(linha(**{"MC - VENDA ID": txt(""), A.COL_BANCO: banco_col("escritura.pdf")}), monkeypatch)
+    A.processar(LINHA_ID, n, e, aplicar=True)
+    assert [x[1] for x in so_banco(e)] == ["pasta-cv"] and so_banco(e)[0][2].endswith("(escritura).pdf")
+    assert sit(n).endswith("Contrato do banco: enviado para Orçamento > Arquivos > Contratos Venda")
+
+
+def test_contrato_do_banco_uma_pasta_falha_a_outra_segue(monkeypatch):
+    n, e = montar(linha(**{A.COL_BANCO: banco_col("c.pdf")}), monkeypatch, pasta_orc={}, pasta_venda={"id": "rec", "files": []})
+    r = A.processar(LINHA_ID, n, e, aplicar=True)
+    assert r["falhou"] and [x[1] for x in so_banco(e)] == ["rec"]
+    assert "Contrato do banco: não enviado por completo; está em recebimento da venda (Orçamento" in sit(n)
+
+
+def test_contrato_do_banco_bloqueado_nao_sobe_e_falha_geral_troca_a_linha(monkeypatch):
+    n, e = montar(linha(**{A.COL_BANCO: banco_col("c.pdf")}), monkeypatch)
+    A.processar(LINHA_ID, n, e, aplicar=False, bloqueado=True)
+    assert so_banco(e) == [] and "Contrato do banco: não enviado — gravar" in sit(n)
+    n, e = montar(linha(**{"MC - SITUAÇÃO": txt("CRIADA\nContrato do banco: pedido ao robô em 22/12 10:15")}), monkeypatch)
+    A.anotar_falha(n, LINHA_ID, "o robô falhou")
+    assert sit(n) == "CRIADA\nContrato do banco: o robô falhou"

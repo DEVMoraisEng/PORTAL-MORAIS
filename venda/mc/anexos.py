@@ -16,6 +16,9 @@ Duas partes, cada uma idempotente pelo NOME do arquivo (já existe na pasta = n�
  3) 05/11/2026 (dono), só casa de rua: "toda vez que o contrato for finalizado (assinado por todos) ele tem que ir
     pro orçamento" — o PDF do CONTRATO ASSINADO vai para a mesma pasta do Orçamento da obra da casa, com o nome do
     recebimento (regras.nome_do_contrato), com ou sem venda lançada. Linha "Contrato no Orçamento: …".
+ 4) 22/12/2026 (Morais), só condomínio: o contrato do banco (coluna CONTRATO DO BANCO, anexado na aba Andamento) vai
+    "junto com os demais contratos": pasta "Contratos Venda" do Orçamento e, com a venda lançada, o recebimento
+    dela. Todos os arquivos da coluna, cada um com o seu nome. Linha "Contrato do banco: …".
 O resultado vai para as linhas "Contrato: …" e "Contratos (ZIP): …" de MC - SITUAÇÃO; as outras linhas ficam.
 Falha numa parte nunca impede a outra. stdout = log PÚBLICO: só códigos, nunca nomes, CPF ou valores."""
 from __future__ import annotations
@@ -23,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 
 from . import condominio as C
@@ -34,6 +38,9 @@ COL_ZIP = "CONTRATOS ASSINADOS (ZIP)"
 ROTULO_CONTRATO = "Contrato"
 ROTULO_ZIP = "Contratos (ZIP)"
 ROTULO_ORCAMENTO = "Contrato no Orçamento"   # 05/11: casa de rua
+COL_BANCO = "CONTRATO DO BANCO"
+ROTULO_BANCO = "Contrato do banco"           # 22/12: condomínio
+MIMES = {"pdf": "application/pdf", "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 PASTA_PADRAO = "Contratos Venda"
 CABECALHO_VAZIO = "ainda não lançada"   # o mesmo que a tela mostra com a situação vazia
 
@@ -195,6 +202,68 @@ def _zip(props: dict, d: dict, notion, erp, aplicar: bool, bloqueado: bool, res:
         return "não enviado (%s) — clique em Enviar ZIP para tentar de novo" % str(e)[:120]
 
 
+def nome_do_contrato_banco(d: dict, arquivo: str, i: int) -> str:
+    """"CONTRATO DO BANCO <obra> CASA 0N - NOME (2026-12-22 10h15).pdf". A data vem do nome que a tela dá ao arquivo:
+    outro contrato anexado depois ganha outro nome e sobe. Arquivo posto à mão no Notion leva o próprio nome."""
+    raiz, _, ext = str(arquivo or "").rpartition(".")
+    if ext.lower() not in MIMES:
+        raiz, ext = str(arquivo or ""), "pdf"
+    m = re.search(r"\d{4}-\d{2}-\d{2} \d{2}h\d{2}(?: \(\d+\))?", raiz)
+    marca = m.group(0) if m else (" ".join(raiz.split())[:60] or str(i + 1))
+    base = R.nome_do_contrato(d)[len("CONTRATO "):-len(".pdf")]
+    return "CONTRATO DO BANCO %s (%s).%s" % (base, marca, ext.lower())
+
+
+def _banco(props: dict, d: dict, notion, erp, aplicar: bool, bloqueado: bool, res: dict, cache: dict) -> str | None:
+    """Texto da linha "Contrato do banco:" ou None (coluna vazia). O Orçamento e o recebimento são independentes."""
+    arqs = R._arquivos({R.chave(k): v for k, v in (props or {}).items()}.get(R.chave(COL_BANCO)))
+    if not arqs:
+        return None
+    if not aplicar:
+        res["codigos"].append("BANCO_BLOQUEADO" if bloqueado else "BANCO_PREVIA")
+        return ("não enviado — gravar no Mais Controle está desligado neste ambiente" if bloqueado
+                else "não enviado (prévia: iria para Orçamento > Arquivos > %s)" % _pasta_nome())
+    nomes = [(nome_do_contrato_banco(d, a["nome"], i), a["url"]) for i, a in enumerate(arqs)]
+    baixados: dict = {}
+
+    def subir(pasta) -> None:
+        for nome, url in nomes:
+            if erp.tem_arquivo(pasta, nome):
+                continue
+            if url not in baixados:
+                baixados[url] = notion.baixar(url)
+            if not erp.cabe_na_pasta(pasta["id"], len(baixados[url])):
+                raise ErpErro("o armazenamento de arquivos do Mais Controle está cheio")
+            erp.subir_arquivo(pasta["id"], nome, baixados[url], MIMES[nome.rpartition(".")[2]])
+
+    def orcamento() -> None:
+        obras, pasta = _pasta_orcamento(erp, d, True, cache)
+        if len(obras) != 1:
+            raise ErpErro("obra %s no Mais Controle" % ("não encontrada" if not obras else "repetida"))
+        if not pasta or not pasta.get("id"):
+            raise ErpErro('o Orçamento da obra não tem a pasta "%s" em Arquivos' % _pasta_nome())
+        subir(pasta)
+
+    partes = [("Orçamento > Arquivos > %s" % _pasta_nome(), "ORCAMENTO", orcamento)]
+    if d.get("venda_id_atual"):
+        partes.append(("recebimento da venda", "RECEBIMENTO",
+                       lambda: subir(erp.pasta_da_venda(d["venda_id_atual"], criar=True))))
+    foi, faltou = [], []
+    for onde, codigo, fazer in partes:
+        try:
+            fazer()
+            foi.append(onde)
+            res["codigos"].append("BANCO_%s_OK" % codigo)
+        except Exception as e:   # noqa: BLE001 — uma pasta com problema não impede a outra
+            faltou.append("%s: %s" % (onde, str(e)[:120]))
+            res["codigos"].append("BANCO_%s_FALHOU" % codigo)
+            res["falhou"] = True
+    if not faltou:
+        return "enviado para " + " e ".join(foi)
+    return "não enviado%s (%s) — clique em Enviar de novo" % (
+        " por completo; está em " + " e ".join(foi) if foi else "", "; ".join(faltou))
+
+
 def processar(page_id: str, notion, erp, aplicar: bool = False, bloqueado: bool = False) -> dict:
     props, d, linha_cond = _ler(page_id, notion)
     res = {"situacao": "ANEXOS", "codigos": [], "avisos": [], "falhou": False}
@@ -209,6 +278,10 @@ def processar(page_id: str, notion, erp, aplicar: bool = False, bloqueado: bool 
     z = _zip(props, d, notion, erp, aplicar, bloqueado, res, linha_cond, cache)
     if z is not None:
         trocas.append((ROTULO_ZIP, z))
+    if linha_cond:   # 22/12: o contrato que o cliente assinou no banco
+        b = _banco(props, d, notion, erp, aplicar, bloqueado, res, cache)
+        if b is not None:
+            trocas.append((ROTULO_BANCO, b))
     if not trocas:
         res["codigos"].append("NADA_A_FAZER")
         return res
@@ -262,7 +335,7 @@ def anotar_falha(notion, page_id: str, texto: str) -> None:
         por_chave = {R.chave(k): v for k, v in props.items()}
         atual = str(R._valor(por_chave.get(R.chave(R.COL["situacao"]))) or "")
         novo = atual
-        for rotulo in (ROTULO_CONTRATO, ROTULO_ORCAMENTO, ROTULO_ZIP):
+        for rotulo in (ROTULO_CONTRATO, ROTULO_ORCAMENTO, ROTULO_ZIP, ROTULO_BANCO):
             for linha in novo.split("\n")[1:]:
                 if linha.startswith(rotulo + ":") and "pedido ao robô" in linha:
                     novo = trocar_linha(novo, rotulo, texto)
