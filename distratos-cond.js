@@ -43,6 +43,8 @@ function faltasCondTela(d) {
   if (saldo && !/^\d{4}-\d{2}-\d{2}$/.test(String(c.saldoVencimento || ""))) f.push("Vencimento do saldo a pagar pelo comprador");
   if (saldo && String(c.saldoForma || "").trim().length < 3) f.push("Forma de pagamento do saldo (boleto, Pix…)");
   if (saldo && d.tratamento === "DEVOLVER") f.push("Escolha devolução OU saldo a pagar");
+  const sobra = (n(d.valorRecebido) || 0) - (n(d.valorRetido) || 0) - (c.retemCorretagem === true ? n(c.valorCorretagem) || 0 : 0);
+  if (d.tratamento === "RETER" && !saldo && n(d.valorRecebido) !== null && n(d.valorRetido) !== null && sobra > 0.005) f.push("O retido é menor que o valor pago e não há devolução: devolva a diferença ou retenha o valor todo");
   return f;
 }
 
@@ -130,7 +132,8 @@ function pintarDistratoCond() {
     <div class="aviso">${INTEGRAL_COND.includes(d.motivoTipo) ? (d.motivoTipo === "ARREPENDIMENTO" ? "Arrependimento em 7 dias (Cláusula 14): devolução imediata e integral, com o valor atualizado, inclusive a corretagem." : "Crédito negado sem culpa do comprador (item 13.4): devolução total, inclusive a corretagem, sem retenção.") + " Os campos já vêm assim e continuam editáveis."
       : "O contrato prevê (item 9.2): reter até <b>50%</b> do valor pago (a vendedora tem patrimônio de afetação), mais a corretagem. O campo é livre. Se reter menos que isso, o documento diz que a vendedora retém somente esse valor e abre mão do excedente por mera liberalidade."}</div>
     <div class="grade">
-      <label class="f">Valor pago pelo comprador<input type="text" inputmode="decimal" id="cc-valorRecebido" value="${vt(d.valorRecebido)}" placeholder="0,00"${dis}></label>
+      <div style="display:flex;flex-direction:column;gap:6px;min-width:0"><label class="f">Valor pago pelo comprador<input type="text" inputmode="decimal" id="cc-valorRecebido" value="${vt(d.valorRecebido)}" placeholder="0,00"${dis}></label>
+      ${edita ? `<button type="button" class="btn" id="cc-puxar">Puxar do Mais Controle</button><span class="dica" id="cc-pago-nota" role="status">${h(notaPago())}</span>` : ""}</div>
       <label class="f">Reter em${sel("cc-retModo", [["valor", "Valor (R$)"], ["pct", "Percentual do pago"]], pctMode ? "pct" : "valor")}</label>
       <label class="f" id="cc-retPctL"${pctMode ? "" : ' style="display:none"'}>Percentual retido (%)<input type="text" inputmode="decimal" id="cc-retencaoPct" value="${h(c.retencaoPct == null ? "" : String(c.retencaoPct).replace(".", ","))}"${dis}></label>
       <label class="f">Valor retido<input type="text" inputmode="decimal" id="cc-valorRetido" value="${vt(d.valorRetido)}" placeholder="0,00"${dis}${pctMode ? " readonly" : ""}></label>
@@ -163,6 +166,8 @@ function pintarDistratoCond() {
   if (edita) ["cc-motivoTipo", "cc-tratamento", "cc-retemCorretagem", "cc-retModo"].forEach((id) => { const el = $("#" + id); if (el) el.onchange = () => { coletarCond(true); if (id === "cc-motivoTipo" && INTEGRAL_COND.includes(ST.d.motivoTipo)) integralCond(); pintarDistratoCond(); }; });
   ["cc-valorRecebido", "cc-retencaoPct", "cc-valorRetido", "cc-valorCorretagem", "cc-valorDevolver", "cc-saldoValor"].forEach((id) => { const el = $("#" + id); if (el) el.addEventListener("input", contaCond); });
   const ia = $("#cc-ia"); if (ia) ia.onclick = redigirIA;
+  const px = $("#cc-puxar"); if (px) px.onclick = () => puxarPago(true);
+  if (edita && d.valorRecebido == null && ST.pagoAuto !== d.id) { ST.pagoAuto = d.id; puxarPago(false); }
   const co = $("#com-ok"); if (co) co.onclick = comentar;
   const qs = $("#qa-salvar"); if (qs) qs.onclick = salvarQuemAssina;
   const ce = $("#cs-enviar"); if (ce) ce.onclick = enviarCs;
@@ -172,6 +177,46 @@ function pintarDistratoCond() {
   const ca = $("#cancelar"); if (ca) ca.onclick = () => situacao("CANCELADO");
   contaCond();
   $("#rodape").textContent = "Distrato " + d.id.slice(0, 8) + " · condomínio";
+}
+/* 22/12 (dono: "no condomínio tem que puxar automático o valor que a cliente pagou"): soma o recebido no Mais Controle
+   (retrato das parcelas); se o retrato não é de hoje, pede ao robô uma leitura nova (até 3 min) */
+const notaPago = () => (ST.pagoNota && ST.d && ST.pagoNota.id === ST.d.id ? ST.pagoNota.txt : "");
+async function puxarPago(forcar) {
+  const id = ST.d.id;
+  if (ST.pagoLendo === id) return;
+  ST.pagoLendo = id;
+  const aqui = () => ST.d && ST.d.id === id && $("#cc-valorRecebido");
+  const nota = (txt) => { ST.pagoNota = { id, txt }; const el = aqui() && $("#cc-pago-nota"); if (el) el.textContent = txt; };
+  try {
+    nota("Lendo o Mais Controle…");
+    let r = await api("lerPago", { id });
+    if (!r.ok) return nota("Não li o Mais Controle: " + msgErro(r) + " Preencha à mão.");
+    if (!r.temVendaMC) return nota("Esta venda não está lançada no Mais Controle: preencha o valor à mão.");
+    if (forcar || !r.lidoHoje) {
+      const antes = r.lido;
+      const p = await post("/api/venda/antecipacaoLer", { action: "antecipacaoLer", pageId: r.linhaId });
+      if (!p.ok && p.erro !== "RETRATO_PROCESSANDO") return nota("Não consegui pedir a leitura ao Mais Controle. Preencha à mão ou tente de novo.");
+      nota("Pedi ao robô do Mais Controle (até 3 minutos)…");
+      let pronto = false;
+      for (let i = 0; i < 18 && aqui(); i++) {
+        await new Promise((ok) => setTimeout(ok, 10000));
+        r = await api("lerPago", { id });
+        if (r.ok && !r.processando && (r.lido !== antes || r.erroRobo)) { pronto = true; break; }
+      }
+      if (!pronto || r.erroRobo) return nota("O Mais Controle não respondeu" + (r.erroRobo ? ": " + r.erroRobo : "") + ". Preencha à mão ou toque em Puxar de novo.");
+    }
+    if (r.pago == null || !aqui()) return nota("Ainda não li as parcelas desta venda. Toque em Puxar de novo.");
+    if (!forcar && $("#cc-valorRecebido").value.trim()) return nota("No Mais Controle: " + moeda(r.pago) + " recebidos.");
+    coletarCond(true);
+    const dados = { valorRecebido: r.pago };
+    if (INTEGRAL_COND.includes(ST.d.motivoTipo) && ST.d.tratamento === "DEVOLVER" && (ST.d.valorDevolver == null || forcar)) dados.valorDevolver = r.pago;
+    const sv = await api("salvar", { id, dados });
+    if (!sv.ok) return nota("No Mais Controle: " + moeda(r.pago) + ", mas não salvei: " + msgErro(sv));
+    Object.assign(ST.d, dados);
+    if (ST.pend && ST.pend.id === id) Object.keys(dados).forEach((k) => delete ST.pend.mud[k]);
+    ST.pagoNota = { id, txt: (r.pago > 0 ? "Recebido no Mais Controle: " + moeda(r.pago) : "Nada recebido no Mais Controle.") + (r.permuta > 0 ? " (inclui " + moeda(r.permuta) + " de permuta)" : "") + ". Confira." };
+    if (aqui()) pintarDistratoCond();
+  } finally { if (ST.pagoLendo === id) ST.pagoLendo = null; }
 }
 /* a conta mostrada embaixo dos valores (e o retido quando é percentual) */
 function contaCond() {
