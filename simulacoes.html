@@ -865,10 +865,11 @@ html[data-tema="escuro"] .sim-tot td{background:var(--azul-esc)}
 <script src="venda/FluxoLivre.js?v=32" defer></script><!-- 29/10: Alterar fluxo -->
 <script src="venda/fluxo-personalizado.js?v=7" defer></script><!-- 14/11: fluxo personalizado sem proposta (só no portal) -->
 <script src="venda/fluxos-simulados.js?v=1" defer></script><!-- 18/12: fluxos simulados registrados na proposta (PORTAL-API 0143) -->
-<script src="venda-dossie.js?v=125" defer></script><!-- 28/10: termo de reserva pela proposta (VendaBlocos.montarPreReserva) -->
+<script src="venda-dossie.js?v=126" defer></script><!-- 28/10: termo de reserva pela proposta (VendaBlocos.montarPreReserva) -->
 <script src="venda/contrato-vendida.js?v=4" defer></script>
 <script src="venda/atualizar-venda.js?v=2"></script><!-- 07/11: Atualizar venda pela proposta -->
 <script src="venda/docs-reserva-ui.js?v=1"></script><script src="venda/reserva-prazo-ui.js?v=1"></script><script src="venda/qrcode.js?v=1" defer></script><script src="venda/pix-sicoob-ui.js?v=6" defer></script><!-- 18/12: Pix dinâmico do Sicoob na proposta --><!-- 12/11: Adiar / Reabrir reserva e faixa "cai amanhã" -->
+<script src="venda/aprovacao-caixa-ui.js?v=1"></script><!-- 22/12: aprovação da CAIXA a conferir -->
 <script src="venda/vgv-condominio.js?v=1"></script><!-- 03/11: VGV da Análise de vendas (período, tipo, rua) --><!-- 31/10: contrato enviado → proposta e unidade VENDIDA -->
 <script>
 /*POLL-INI*/
@@ -4334,6 +4335,7 @@ function propVer(id){
       <div class="sim-aviso ok"><span class="load"></span> Carregando os documentos e a conversa de e-mail…</div>
     </div>
 
+    ${window.AprovacaoCaixaUI?AprovacaoCaixaUI.bloco(p,podeGravar):""}<!-- 22/12: aprovação da CAIXA a conferir (venda/aprovacao-caixa-ui.js) -->
     ${podeGravar?`
     <div style="margin-top:16px"><b style="font-size:13px;color:var(--azul)">Decisão</b>
       <!-- 30/09: o botão do status atual fica em destaque e os outros apagados; o resultado aparece logo abaixo -->
@@ -5296,6 +5298,11 @@ async function propStatusInterno(id, nome){
   const p=PROPS.find(x=>x.id===id)||{};
   const k=PROP_NORM(nome);
   let motivo="";
+  /* 22/12: com a aprovação da CAIXA a conferir, não reserva nem vende */
+  if((k==="RESERVADA"||k==="PAGOU PREFERENCIA"||k==="VENDIDA") && window.AprovacaoCaixaUI){
+    const t=await AprovacaoCaixaUI.trava(p);
+    if(t){ const a=document.getElementById("prop-siAviso"); a.className="sim-aviso err"; a.textContent=t; return; }
+  }
   if(k==="DISTRATO"){
     motivo=((document.getElementById("prop-siMotivo")||{}).value||"").trim();
     if(!motivo){ const av0=document.getElementById("prop-siAviso"); av0.className="sim-aviso err"; av0.textContent="Escreva o motivo do distrato."; return; }
@@ -5431,6 +5438,11 @@ function propFecharPreReserva(){
 }
 function propOferecerPix(id){ window.__propPixDepois=null; if(window.PixSicoobUI && PixSicoobUI.perguntar) PixSicoobUI.perguntar(id); }
 async function propStatus(id, status){
+  /* 22/12: com a aprovação da CAIXA a conferir, não reserva nem vende */
+  if((status==="RESERVADA"||status==="VENDIDA") && window.AprovacaoCaixaUI){
+    const t=await AprovacaoCaixaUI.trava(PROPS.find(x=>x.id===id));
+    if(t){ const a=document.getElementById("prop-detAviso"); a.className="sim-aviso err"; a.textContent=t; return; }
+  }
   if(status==="VENDIDA" && !confirm("Marcar esta proposta como VENDIDA?\n\nOs dados vão para o BANCO DE DADOS VENDAS CONDOMÍNIO. No mapa a unidade fica RESERVADA até a ETAPA da venda ficar Concluída.")) return;
   /* 03/11/2026 (dono): Reservar cria a venda, manda o link ao corretor e abre o prazo de 5 dias */
   if(status==="RESERVADA" && !confirm("Reservar esta proposta?\n\n• a unidade fica RESERVADA no mapa;\n• a venda é criada no BANCO DE DADOS VENDAS CONDOMÍNIO;\n• o corretor recebe o link para completar dados e documentos;\n• prazo de "+PROP_RESERVA_DIAS+" dias corridos para gerar o contrato — sem contrato, a reserva cai sozinha.")) return;
