@@ -407,6 +407,17 @@ var FluxoPersonalizado = (function () {
     function encaixar(k) { var r = F.encaixarPre(fluxo, k == null ? null : k); if (r && r.linhas) fluxo.linhas = r.linhas; }
     function renumerar(fn) { var nt = {}; Object.keys(travas).forEach(function (j) { var n = fn(Number(j)); if (n !== null) nt[n] = true; }); travas = nt; }
 
+    /* 22/12/2026 (Morais: "o cadeado não tá destravando"): o quadro é o mesmo entre um Fechar e outro abrir; sem soltar os
+       eventos antigos, o fluxo anterior respondia junto e redesenhava por cima do novo */
+    if (el.fxpEventos) el.fxpEventos.abort();
+    el.fxpEventos = new AbortController();
+    var so = { signal: el.fxpEventos.signal };
+    /* e o redesenho espera o clique: sair de um campo digitado direto no cadeado disparava o "change", que trocava o botão
+       debaixo do ponteiro e o clique se perdia */
+    var apertado = false, pendente = false;
+    function soltar() { setTimeout(function () { apertado = false; if (pendente) { pendente = false; if (fluxo) desenhar(); } }, 0); }
+    el.addEventListener("mousedown", function (e) { if (e.target.closest("button")) apertado = true; }, so);
+    el.ownerDocument.addEventListener("mouseup", function () { if (apertado) soltar(); }, so);
     el.addEventListener("change", function (e) {
       var a = e.target, cf = a.getAttribute("data-f"), cc = a.getAttribute("data-c");
       if (cf) {
@@ -438,8 +449,8 @@ var FluxoPersonalizado = (function () {
       else if (cc === "x") l.x = a.value;
       editado = true;
       if (cc !== "x") guiar();
-      desenhar();
-    });
+      if (apertado) pendente = true; else desenhar();
+    }, so);
     el.addEventListener("click", function (e) {
       var b = e.target.closest("button"); if (!b || !el.contains(b)) return;
       var bb = b.getAttribute("data-b"), a = b.getAttribute("data-a");
@@ -470,11 +481,13 @@ var FluxoPersonalizado = (function () {
       }
       var tr = b.closest("tr[data-k]"); if (!a || !tr) return;
       var k = Number(tr.getAttribute("data-k"));
-      if (a === "trava") { if (travas[k]) delete travas[k]; else travas[k] = true; guiar(); }
+      pendente = false;
+      /* vale o que o botão mostrava quando foi clicado (digitar na linha já a trava por baixo) */
+      if (a === "trava") { if (b.classList.contains("on")) delete travas[k]; else travas[k] = true; guiar(); }
       else if (a === "absorver") { var r = F.redistribuir(fluxo, k); if (r.erro) msgGuia = r.erro; else { fluxo.linhas = r.linhas; mudou = [k]; msgGuia = ""; } }
       else if (a === "tirar") { fluxo.linhas.splice(k, 1); renumerar(function (j) { return j < k ? j : j > k ? j - 1 : null; }); guiar(); }
       editado = true; desenhar();
-    });
+    }, so);
 
     f("ass").value = hojeIso(); f("ass").min = hojeIso();
     if (ini0.nSinal) f("ns").value = String(ini0.nSinal);
