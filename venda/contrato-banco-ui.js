@@ -10,7 +10,7 @@
   var MSG = { SEM_CONTRATO_BANCO: "O contrato ainda não foi anexado.", SO_CONDOMINIO: "Só para casa de condomínio.", ARQUIVO_GRANDE: "O arquivo passa de 20 MB.",
     MODO_TESTE: "Perfil TESTES não grava.", SEM_PERMISSAO_TESTES: "Perfil TESTES não grava.", SEM_PERMISSAO: "Sem permissão para gravar.",
     NAO_AUTORIZADO: "A sessão venceu. Entre de novo no portal.", TRAVA_OCUPADA: "Já está sendo enviado. Espere um minuto." };
-  var ocupado = false;
+  var ocupado = false, espera = null, voltas = 0;
 
   function norm(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim(); }
   function temColuna() { return !!(COND && COND.colunas || []).find(function (c) { return norm(c.nome) === COL; }); }
@@ -89,6 +89,7 @@
   function atualizarDica(id) { var l = linha(id), e = document.getElementById("cb-dica"); if (l && e && COND_ABERTA === id) { e.textContent = dica(l); distrato(l); } }
 
   async function mandar(id) {
+    voltas = 0;
     var r = await pedir("/api/venda/contratoBanco", { action: "contratoBanco", pageId: id });
     if (r && r.ok) mostrar(id, ASSINOU, "SIM");
     if (COND_ABERTA !== id) return;
@@ -134,6 +135,9 @@
       });
     }
     if (mc && r.mc) mc.textContent = "Mais Controle: " + r.mc;
+    /* 22/12: o envio sai na hora; a situação se atualiza sozinha (até 3 min) */
+    clearTimeout(espera);
+    if (/^pedido ao robô/.test(r.mc || "") && voltas++ < 36) espera = setTimeout(function () { if (COND_ABERTA === id) ler(id); }, 5000);
   }
   /* o link vale poucos minutos: pede um novo a cada clique (a janela abre antes, para o navegador não bloquear) */
   async function abrir(id, nome) {
@@ -148,7 +152,7 @@
     var f = document.getElementById("cb-file"), b = document.getElementById("cb-anexar"), r = document.getElementById("cb-reenviar");
     if (b && f) { b.addEventListener("click", function () { f.click(); });
       f.addEventListener("change", function () { var x = f.files[0]; f.value = ""; anexar(l.id, x); }); }
-    if (r) r.addEventListener("click", async function () { if (ocupado) return; travar(true); dizer("Pedindo o envio…"); try { await mandar(l.id); dizer(""); } finally { travar(false); } });
+    if (r) r.addEventListener("click", async function () { if (ocupado) return; travar(true); dizer("Pedindo o envio…"); try { await mandar(l.id); dizer(""); ler(l.id); } finally { travar(false); } });
   }
   /* depois que o cartão entrou na página */
   function montar(l) { if (!temColuna()) return; ligar(l); if (tem(l)) ler(l.id); }
