@@ -1553,6 +1553,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 <script src="atv-contadores.js?v=1"></script>
 <script src="venda/painel-casa.js?v=15"></script>
 <script src="venda/FluxoLivre.js?v=32"></script><!-- 29/10: Alterar fluxo -->
+<script src="venda/visor-pdf.js?v=1"></script>
 <script src="venda/quadro-fluxo.js?v=1"></script><!-- 31/10: quadro do pro soluto segue o fluxo alterado -->
 <script src="venda/Antecipacao.js?v=1"></script><!-- 31/10: Antecipação — a conta roda no navegador -->
 <script src="venda/acerto-ui.js?v=1"></script><!-- 22/12: acerto da casa na aba Recebimentos -->
@@ -2926,7 +2927,6 @@ function condPdfFluxo(id){
   const g=n=>cdVal(l,n), fx=condFluxo(l);
   const corpo=document.createElement("div"); corpo.innerHTML=condQuadroHtml(l,fx);
   corpo.querySelectorAll(".cd-falta,.cd-aviso,.cd-abat").forEach(x=>x.remove());
-  const w=window.open("","_blank"); if(!w){ alert("O navegador bloqueou a janela — libere pop-ups para o portal e clique de novo."); return; }
   /* 14/11/2026 (dono): "coloque nesse pdf que os valores sofrem correções de INCC na pré-chave e IPCA + 1% pós-chave" —
      os mesmos índices que o Alterar fluxo mostra em cada linha (FluxoLivre.TIPOS); a frase do pós só sai se houver pós-chaves */
   const temPos=/p[óo]s-chaves/i.test(corpo.textContent||"");
@@ -2935,9 +2935,9 @@ function condPdfFluxo(id){
   const tit="Fluxo de pagamento - Unidade "+(g(COND.titulo)||"")+" - "+(g("CONDOMÍNIO")||"");
   /* 14/11/2026 (dono): "um papel timbrado ou pelo menos a logo da Morais nesse pdf, pra ficar mais organizado" —
      cabeçalho com a logo (endereço completo: a janela é about:blank), faixa nas cores da marca e rodapé; a impressão
-     espera a logo carregar (ou 2,5 s) e as cores de fundo saem mesmo sem "gráficos de plano de fundo" marcado */
+     o PDF espera a logo carregar e as cores de fundo saem mesmo sem "gráficos de plano de fundo" marcado */
   const logo=new URL("img/logo.png",location.href).href;
-  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(tit)+'</title><style>'+
+  VisorPDF.abrir('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(tit)+'</title><style>'+
     '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
     'body{font-family:Inter,Arial,sans-serif;color:#1a3347;margin:28px}'+
     '.tim{display:flex;align-items:center;gap:18px}.tim img{height:84px;width:84px;flex:0 0 auto}'+
@@ -2956,9 +2956,7 @@ function condPdfFluxo(id){
     '<div class="sub">'+esc(g("PROPONENTE")||"")+'</div></div></div><div class="faixa"></div>'+
     corpo.innerHTML+'<div class="corr"><b>Correção dos valores.</b> '+corr+'</div>'+
     '<div class="rod"><span><b>Morais Engenharia e Construção</b></span><span>Valores sujeitos a reajuste conforme o contrato · gerado em '+new Date().toLocaleDateString("pt-BR")+'</span></div>'+
-    '<script>(function(){var ok=0,i=document.getElementById("logo");function p(){if(ok)return;ok=1;setTimeout(function(){window.print()},150)}'+
-    'if(i.complete)p();else{i.onload=p;i.onerror=function(){i.style.display="none";p()};setTimeout(p,2500)}})()<\/script></body></html>');
-  w.document.close();
+    '</body></html>', tit);
 }
 function condTelaVendaHtml(){
   if(!window.VendaBlocos) return "";

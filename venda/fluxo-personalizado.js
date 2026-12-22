@@ -497,8 +497,6 @@ var FluxoPersonalizado = (function () {
       z("folha").innerHTML = folhaHtml();
     }
     function imprimir() {
-      var w = window.open("", "_blank");
-      if (!w) { z("msgSaida").textContent = "O navegador bloqueou a janela de impressão — libere os pop-ups do portal."; return; }
       var css = "body{font-family:'Segoe UI',Arial,sans-serif;color:#2A2118;margin:24px}h1{font-size:18px;color:#7A4A16;margin:0}p.sub{font-size:12.5px;color:#6B5A45;margin:2px 0 0}" +
         ".cab{display:flex;align-items:center;gap:14px;border-bottom:2px solid #EFB700;padding-bottom:12px;margin-bottom:6px}.cab img{height:54px}" +
         ".fxp-tab{border-collapse:collapse;width:100%;font-size:12px}.fxp-tab th{text-align:left;font-size:10.5px;text-transform:uppercase;color:#6B5A45;padding:5px 6px;border-bottom:1px solid #E7DCC7}" +
@@ -516,11 +514,9 @@ var FluxoPersonalizado = (function () {
             .then(function (t) { if (t) z("msgSaida").textContent = t; }, function () { /* o PDF sai do mesmo jeito */ });
         } catch (e) { /* o PDF sai do mesmo jeito */ }
       }
-      w.document.write("<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Reserva do Ipês — " + esc(rotuloUn()) + "</title><style>" + css + "</style></head><body>" +
+      window.VisorPDF.abrir("<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Reserva do Ipês — " + esc(rotuloUn()) + "</title><style>" + css + "</style></head><body>" +
         '<div class="cab">' + (cfg.logo ? '<img src="' + esc(cfg.logo) + '" alt="">' : "") + "<div><h1>Reserva do Ipês — Fluxo de pagamento</h1><p class=\"sub\">" + esc(rotuloUn()) + " · gerado em " + F.dataBR(hojeIso()) + "</p></div></div>" +
-        z("folha").innerHTML + cod + "</body></html>");
-      w.document.close();
-      setTimeout(function () { try { w.focus(); w.print(); } catch (e) { /* a pessoa imprime pela janela */ } }, 500);
+        z("folha").innerHTML + cod + "</body></html>", "Fluxo de pagamento - " + rotuloUn());
     }
     function guiar() {
       msgGuia = "";
