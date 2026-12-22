@@ -69,7 +69,18 @@
     var mesma = st.pid === pid;
     st.el = el; el.dataset.pid = pid; st.info = info || {};
     if (!mesma) { st.pid = pid; st.lista = []; st.doc = null; st.novo = false; st.aviso = ""; st.conf = false; st.prev = ""; }
-    if (st.ligada === null) { var l = await api("ligada", null, "GET", 20000); st.ligada = !!(l && l.ok && l.ligada); st.grava = !!(l && l.grava); }
+    // 22/12: falha de conexão aqui escondia a lista até recarregar o portal (no celular); só guarda a resposta que veio do servidor
+    if (st.ligada === null) {
+      var l = await api("ligada", null, "GET", 20000);
+      if (l && l.ok) { st.ligada = !!l.ligada; st.grava = !!l.grava; }
+      else if (l && l.erro === "REDE") {
+        if (!caixa() || st.ligada !== null) return;
+        el = st.el; el.hidden = false;
+        el.innerHTML = '<div class="adt"><div class="adt-aviso err">Não consegui carregar os aditivos (conexão).</div><div class="adt-bts"><button type="button" class="cd-bt" data-adt-denovo>Tentar de novo</button></div></div>';
+        el.querySelector("[data-adt-denovo]").addEventListener("click", function (ev) { ev.target.disabled = true; montar(el, st.pid, st.info); });
+        return;
+      }
+    }
     if (!caixa()) return;
     if (!st.ligada) { el.hidden = true; el.innerHTML = ""; return; }
     el.hidden = false;
