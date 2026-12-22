@@ -115,10 +115,11 @@ function pintarDistratoCond() {
   </section>`}
   ${quemAssinaHtml(d, edita)}
   ${ST.clicksign && ST.grava && d.situacao === "DOCUMENTO" ? `<section class="painel grupo"><h3>Assinatura na Clicksign</h3>
-    ${!d.vendaLimpaEm ? '<p class="dica">Ao enviar, o portal já tira a venda, sem esperar as assinaturas: a unidade volta a <b>DISPONÍVEL</b> e as parcelas em aberto são apagadas no Mais Controle (as recebidas ficam). Se o cliente não assinar, o contrato continua valendo e as parcelas precisam ser lançadas de novo; a cópia fica no histórico.</p>' : ""}
+    ${!d.vendaLimpaEm ? '<p class="dica">Ao enviar, o portal tira a venda sozinho, mesmo que você feche a tela, sem esperar as assinaturas: os boletos em aberto são cancelados, as parcelas em aberto são apagadas no Mais Controle (as recebidas ficam) e a unidade volta a <b>DISPONÍVEL</b>. Se o cliente não assinar, o contrato continua valendo e as parcelas precisam ser lançadas de novo; a cópia fica no histórico.</p>' : ""}
     <div class="botoes"><button type="button" class="btn pri" id="cs-enviar">${d.vendaLimpaEm ? "Enviar para assinatura" : "Enviar e tirar a venda"}</button></div></section>` : ""}
   ${ST.grava && d.situacao === "ENVIADO" && !d.vendaLimpaEm ? `<section class="painel grupo"><h3>Tirar a venda</h3>
     <p class="dica">A unidade volta a <b>DISPONÍVEL</b> e as parcelas em aberto são apagadas no Mais Controle (as recebidas ficam). O distrato continua em assinatura.</p>
+    ${avisoSozinho(d)}
     <div class="botoes"><button type="button" class="btn perigo" id="cc-tirar">Tirar a venda e apagar as parcelas</button></div><p class="dica" id="cc-tirar-nota" role="status"></p></section>` : ""}
   ${d.vendaLimpaEm && !["CONCLUIDO", "CANCELADO"].includes(d.situacao) ? `<section class="painel resumo">Venda tirada em ${h(dataHora(d.vendaLimpaEm))}: a unidade voltou para venda. A cópia da venda e das parcelas está no histórico.</section>` : ""}
   ${ST.grava && (d.situacao === "ASSINADO" || podeSemDoc) ? `<section class="painel grupo"><h3>${d.situacao === "ASSINADO" ? "Concluir o distrato" : "Cliente não assinou o contrato?"}</h3>
@@ -310,12 +311,20 @@ async function redigirIA() {
    portal limpar a venda; a tela chama de novo com a marca até ele terminar (pode levar alguns minutos) */
 /* 22/12: o ERP não mexe em venda com boleto não cancelado. Em vez do erro cru, o aviso e a lista que o robô leu. */
 const AVISO_BOLETOS = "Há boletos em aberto no Mais Controle";
+function avisoSozinho(d) {
+  const a = d.cond && d.cond.auto;
+  if (!a) return "";
+  const t = a.parou ? textoBoletos(a.parou, "Nada foi tirado do portal.") || "O portal parou de tentar sozinho: " + a.parou
+    : "O portal está tirando a venda sozinho (leva até uns 20 minutos). Pode fechar a tela.";
+  return `<p class="dica" style="white-space:pre-line">${h(t)}</p>`;
+}
 function textoBoletos(texto, rodape) {
   const t = String(texto || "");
   if (!/boletos (em aberto|n[aã]o cancelados)/i.test(t)) return "";
   const lista = t.includes(AVISO_BOLETOS) ? t.slice(t.indexOf(AVISO_BOLETOS)).split(" | ").slice(1) : [];
   return AVISO_BOLETOS + (lista.length ? ":\n" + lista.map((l) => "• " + l).join("\n") : ".") +
-    "\nCancele os boletos no Mais Controle e toque de novo. " + rodape;
+    (/cancelamento pedido ao banco/i.test(t) ? "\nO robô já pediu o cancelamento ao banco e o portal tenta de novo sozinho. "
+      : "\nCancele os boletos no Mais Controle e toque de novo. ") + rodape;
 }
 async function concluirCond(marca, desde) {
   const bt = $("#cc-ok"); if (!bt) return;
