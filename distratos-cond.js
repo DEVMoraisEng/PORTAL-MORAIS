@@ -50,6 +50,7 @@ function faltasCondTela(d) {
 
 /* ---------------- novo (vem do cartão em Vendas ou de Simulações) ---------------- */
 function novoCond(q) {
+  ST.d = null; janela(true); carregarLista();
   if (!ST.grava || !ST.cond) { APP.innerHTML = '<div class="aviso at">' + h(ST.cond ? ERROS.SEM_PERMISSAO : ERROS.PASSO_DESLIGADO) + "</div>"; return; }
   const alvo = q.get("cond") ? { linha: q.get("cond") } : { propostaId: q.get("proposta") };
   APP.innerHTML = `<section class="painel" style="display:flex;flex-direction:column;gap:12px">
@@ -60,6 +61,7 @@ function novoCond(q) {
     <div class="botoes"><button type="button" class="btn pri" id="n-ok">Abrir o distrato</button></div>
   </section>`;
   $("#voltar").onclick = () => listar();
+  montarJanela();
   $("#n-ok").onclick = async () => {
     const bt = $("#n-ok"); bt.disabled = true; bt.textContent = "Abrindo…";
     const r = await api("criarCond", Object.assign({ motivoTipo: $("#n-motivo").value }, alvo));
@@ -112,9 +114,9 @@ function pintarDistratoCond() {
     <p class="dica">Distrato do instrumento de promessa de compra e venda do condomínio, com as partes como no contrato. Confira o PDF antes de enviar. O texto é minuta: vale a revisão do advogado.</p>
   </section>`}
   ${quemAssinaHtml(d, edita)}
-  ${ST.clicksign && ST.grava && ["DOCUMENTO", "ENVIADO"].includes(d.situacao) ? `<section class="painel grupo"><h3>Assinatura na Clicksign</h3>
-    ${d.situacao === "DOCUMENTO" && !d.vendaLimpaEm ? '<p class="dica">Ao enviar, o portal já tira a venda, sem esperar as assinaturas: a unidade volta a <b>DISPONÍVEL</b> e as parcelas em aberto são apagadas no Mais Controle (as recebidas ficam). Se o cliente não assinar, o contrato continua valendo e as parcelas precisam ser lançadas de novo; a cópia fica no histórico.</p>' : ""}
-    <div class="botoes">${d.situacao === "DOCUMENTO" ? `<button type="button" class="btn pri" id="cs-enviar">${d.vendaLimpaEm ? "Enviar para assinatura" : "Enviar e tirar a venda"}</button>` : '<button type="button" class="btn" id="cs-atualizar">Atualizar situação</button>'}</div></section>` : ""}
+  ${ST.clicksign && ST.grava && d.situacao === "DOCUMENTO" ? `<section class="painel grupo"><h3>Assinatura na Clicksign</h3>
+    ${!d.vendaLimpaEm ? '<p class="dica">Ao enviar, o portal já tira a venda, sem esperar as assinaturas: a unidade volta a <b>DISPONÍVEL</b> e as parcelas em aberto são apagadas no Mais Controle (as recebidas ficam). Se o cliente não assinar, o contrato continua valendo e as parcelas precisam ser lançadas de novo; a cópia fica no histórico.</p>' : ""}
+    <div class="botoes"><button type="button" class="btn pri" id="cs-enviar">${d.vendaLimpaEm ? "Enviar para assinatura" : "Enviar e tirar a venda"}</button></div></section>` : ""}
   ${ST.grava && d.situacao === "ENVIADO" && !d.vendaLimpaEm ? `<section class="painel grupo"><h3>Tirar a venda</h3>
     <p class="dica">A unidade volta a <b>DISPONÍVEL</b> e as parcelas em aberto são apagadas no Mais Controle (as recebidas ficam). O distrato continua em assinatura.</p>
     <div class="botoes"><button type="button" class="btn perigo" id="cc-tirar">Tirar a venda e apagar as parcelas</button></div><p class="dica" id="cc-tirar-nota" role="status"></p></section>` : ""}
@@ -177,13 +179,15 @@ function pintarDistratoCond() {
   const qs = $("#qa-salvar"); if (qs) qs.onclick = salvarQuemAssina;
   ligarTroca();
   const ce = $("#cs-enviar"); if (ce) ce.onclick = enviarCs;
-  const ca2 = $("#cs-atualizar"); if (ca2) ca2.onclick = atualizarCs;
+  const ca2 = $("#cs-atualizar"); if (ca2) ca2.onclick = () => lerAssinaturas(true);
+  const rv = $("#cs-reenviar"); if (rv) rv.onclick = reenviarCs;
   const ck = $("#cc-ciente"); if (ck) ck.onchange = () => { $("#cc-ok").disabled = !ck.checked; };
   const cok = $("#cc-ok"); if (cok) cok.onclick = () => concluirCond();
   const ct = $("#cc-tirar"); if (ct) ct.onclick = () => tirarVenda();
   const ca = $("#cancelar"); if (ca) ca.onclick = () => situacao("CANCELADO");
   contaCond();
   $("#rodape").textContent = "Distrato " + d.id.slice(0, 8) + " · condomínio";
+  montarJanela();
 }
 /* 22/12 (dono: "no condomínio tem que puxar automático o valor que a cliente pagou"): soma o recebido no Mais Controle
    (retrato das parcelas); se o retrato não é de hoje, pede ao robô uma leitura nova (até 3 min) */

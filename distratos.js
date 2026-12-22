@@ -10,8 +10,8 @@
  * ========================================================================================================== */
 const SESS = exigirSessao();
 const $ = (s) => document.querySelector(s);
-const APP = $("#app");
-const ST = { grava: false, mc: false, limpar: false, clicksign: false, cond: false, lista: [], aba: "abertos", busca: "", d: null, mcEstado: null, plano: null };
+const APP = $("#app"), LISTA = $("#lista");   // APP = corpo da janela; LISTA = a tela por trás
+const ST = { grava: false, mc: false, limpar: false, clicksign: false, cond: false, lista: [], aba: "abertos", busca: "", tipo: "", jaba: null, d: null, mcEstado: null, plano: null };
 const h = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const MOTIVOS = { PRAZO_FINANCIAMENTO: "Financiamento não concluído em 45 dias", DESISTENCIA: "Cliente desistiu", TROCA_UNIDADE: "Troca de unidade", OUTRO: "Outro motivo" };
 const TRATAMENTOS = { RETER: "Reter o sinal", DEVOLVER: "Devolver ao cliente", OUTRA_UNIDADE: "Usar o sinal na outra unidade" };
@@ -52,6 +52,7 @@ const ERROS = {
   FILA_FECHADA: "A fila do robô está fechada no banco.",
   FILA_FALHOU: "Não consegui pedir ao robô; tente de novo.",
   JA_ENVIADO: "Já foi enviado para assinatura.",
+  DISTRATO_OCUPADO: "Já tem um envio em andamento. Aguarde um instante.",
   CLICKSIGN_FALHOU: "A Clicksign recusou",
   PDF_SUMIU: "Não achei o PDF do documento; gere de novo.",
 };
@@ -120,7 +121,10 @@ const titulo = (d) => d.tipoVenda === "CONDOMINIO" ? condTitulo(d) : [d.endereco
 /* ---------------- início ---------------- */
 async function iniciar() {
   const lig = await api("ligada", null, "GET");
-  if (!lig.ok || !lig.ligada) { APP.innerHTML = '<div class="aviso at">' + h(lig.ok ? ERROS.AREA_DESLIGADA : msgErro(lig)) + "</div>"; return; }
+  $("#u-nome").textContent = SESS.n || SESS.u || ""; $("#u-tipo").textContent = SESS.t || "";
+  $("#j-fechar").onclick = $("#ov").onclick = () => listar();
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#jan").classList.contains("on") && !$(".fundo")) listar(); });
+  if (!lig.ok || !lig.ligada) { LISTA.innerHTML = '<div class="aviso at">' + h(lig.ok ? ERROS.AREA_DESLIGADA : msgErro(lig)) + "</div>"; return; }
   ST.grava = !!lig.grava; ST.mc = !!lig.mc; ST.limpar = !!lig.limpar; ST.clicksign = !!lig.clicksign; ST.cond = !!lig.cond;
   const q = new URLSearchParams(location.search);
   if (q.get("id")) return abrir(q.get("id"));
@@ -132,36 +136,96 @@ window.addEventListener("popstate", () => { const q = new URLSearchParams(locati
 function ir(qs, sem) { if (!sem) history.pushState(null, "", "distratos.html" + (qs ? "?" + qs : "")); }
 
 /* ---------------- lista ---------------- */
+function janela(aberta) {
+  $("#ov").classList.toggle("on", aberta); $("#jan").classList.toggle("on", aberta);
+  document.body.style.overflow = aberta ? "hidden" : "";
+}
 async function listar(sem) {
   ir("", sem);
-  APP.innerHTML = '<div class="carregando">Carregando os distratos…</div>';
+  janela(false); ST.d = null;
+  if (!ST.lista.length) LISTA.innerHTML = '<div class="carregando">Carregando os distratos…</div>';
+  else pintarLista();
+  await carregarLista();
+}
+async function carregarLista() {
   const r = await api("listar", {});
-  if (!r.ok) { APP.innerHTML = '<div class="aviso erro">' + h(msgErro(r)) + "</div>"; return; }
-  ST.lista = r.distratos || []; ST.d = null;
+  if (!r.ok) { LISTA.innerHTML = '<div class="aviso erro">' + h(msgErro(r)) + "</div>"; return; }
+  ST.lista = r.distratos || [];
   pintarLista();
 }
 function pintarLista() {
   const b = nz(ST.busca), filtro = ABAS.find((a) => a[0] === ST.aba)[2];
-  const lista = ST.lista.filter(filtro).filter((d) => !b || nz([d.endereco, d.casa, d.clientes, d.empreendimento].join(" ")).includes(b));
-  APP.innerHTML = `
-  <section class="painel">
-    <div class="abas" role="tablist" style="margin-bottom:10px">${ABAS.map(([k, n, f]) => `<button type="button" role="tab" class="aba${ST.aba === k ? " on" : ""}" aria-selected="${ST.aba === k}" data-aba="${k}">${n} (${ST.lista.filter(f).length})</button>`).join("")}</div>
-    <div class="barra"><input type="search" id="busca" placeholder="Buscar por endereço, casa ou cliente…" value="${h(ST.busca)}" autocomplete="off" aria-label="Buscar"></div>
-    <p class="dica" style="margin-top:8px">Um distrato novo começa pela venda: em Gestão de Vendas, abra a casa e use <b>Distrato</b>${ST.cond ? " (casa de rua ou condomínio)" : ""}.</p>
-  </section>
-  ${lista.length ? `<div class="lista">${lista.map((d) => `<button type="button" class="cart" data-id="${h(d.id)}">
-    <span class="top"><span class="nome">${h(titulo(d))}</span><span class="selo ${h(d.situacao)}">${h(SITU[d.situacao] || d.situacao)}</span></span>
-    <span class="sub">${h(d.clientes || "sem cliente")}${d.empreendimento ? " · " + h(d.empreendimento) : ""}</span>
-    <span class="sub">${h((d.tipoVenda === "CONDOMINIO" ? MOTIVOS_COND : MOTIVOS)[d.motivoTipo] || "")}${d.tratamento && d.tipoVenda !== "CONDOMINIO" ? " · " + h(TRATAMENTOS[d.tratamento]) : ""} · aberto em ${h(dataBR(d.criadoEm))}</span>
-  </button>`).join("")}</div>` : '<div class="painel resumo">Nenhum distrato aqui.</div>'}`;
-  APP.querySelectorAll(".aba").forEach((x) => x.onclick = () => { ST.aba = x.dataset.aba; pintarLista(); });
-  const bu = $("#busca"); bu.oninput = () => { ST.busca = bu.value; const p = bu.selectionStart; pintarLista(); const n = $("#busca"); n.focus(); n.setSelectionRange(p, p); };
-  APP.querySelectorAll(".cart").forEach((c) => c.onclick = () => abrir(c.dataset.id));
-  $("#rodape").textContent = ST.lista.length + " distratos no portal novo · os antigos ficam na Clicksign e na base DISTRATOS do Notion";
+  const doTipo = (d) => !ST.tipo || (d.tipoVenda === "CONDOMINIO" ? "CONDOMINIO" : "RUA") === ST.tipo;
+  const lista = ST.lista.filter(filtro).filter(doTipo).filter((d) => !b || nz([d.endereco, d.casa, d.clientes, d.empreendimento].join(" ")).includes(b));
+  const foco = document.activeElement && document.activeElement.id === "busca" ? document.activeElement.selectionStart : null;
+  LISTA.innerHTML = `
+  <div class="tabs-outer"><div class="tabs" role="tablist">${ABAS.map(([k, n, f]) => `<button type="button" role="tab" class="tab${ST.aba === k ? " on" : ""}" aria-selected="${ST.aba === k}" data-aba="${k}">${n} (${ST.lista.filter(f).length})</button>`).join("")}</div></div>
+  <div class="toolbar">
+    <select id="f-tipo" aria-label="Tipo de venda"><option value="">Casas de rua e condomínio</option><option value="RUA"${ST.tipo === "RUA" ? " selected" : ""}>Casas de rua</option><option value="CONDOMINIO"${ST.tipo === "CONDOMINIO" ? " selected" : ""}>Condomínio</option></select>
+    <input type="search" id="busca" placeholder="Buscar por endereço, casa ou cliente…" value="${h(ST.busca)}" autocomplete="off" aria-label="Buscar">
+    <span class="count">${lista.length} distrato${lista.length === 1 ? "" : "s"}</span>
+  </div>
+  <p class="dica">Um distrato novo começa pela venda: em Gestão de Vendas, abra a casa e use <b>Distrato</b>${ST.cond ? " (casa de rua ou condomínio)" : ""}.</p>
+  <div class="tabela-wrap">${lista.length ? `<table><thead><tr><th class="stick">Endereço / unidade</th><th>Situação</th><th>Cliente</th><th>Motivo</th><th>Valor recebido</th><th>Retido</th><th>A devolver</th><th>Aberto em</th></tr></thead>
+    <tbody>${lista.map((d) => `<tr data-id="${h(d.id)}"><td class="stick"><button type="button" class="abre">${h(titulo(d))}</button></td><td><span class="selo ${h(d.situacao)}">${h(SITU[d.situacao] || d.situacao)}</span></td>
+      <td title="${h(d.clientes || "")}">${h(d.clientes || "sem cliente")}</td><td>${h((d.tipoVenda === "CONDOMINIO" ? MOTIVOS_COND : MOTIVOS)[d.motivoTipo] || "")}</td>
+      <td class="num">${h(moeda(d.valorRecebido))}</td><td class="num">${h(moeda(d.valorRetido))}</td><td class="num">${h(moeda(d.valorDevolver))}</td><td>${h(dataBR(d.criadoEm))}</td></tr>`).join("")}</tbody></table>`
+    : '<div class="carregando">Nenhum distrato aqui.</div>'}</div>
+  <p class="count">${ST.lista.length} distratos no portal novo · os antigos ficam na Clicksign e na base DISTRATOS do Notion</p>`;
+  LISTA.querySelectorAll(".tab").forEach((x) => x.onclick = () => { ST.aba = x.dataset.aba; pintarLista(); });
+  $("#f-tipo").onchange = (e) => { ST.tipo = e.target.value; pintarLista(); };
+  const bu = $("#busca"); bu.oninput = () => { ST.busca = bu.value; pintarLista(); };
+  if (foco != null) { bu.focus(); bu.setSelectionRange(foco, foco); }
+  LISTA.querySelectorAll("tr[data-id]").forEach((c) => c.onclick = () => abrir(c.dataset.id));
+}
+
+/* ---------------- a janela do distrato (como a da unidade em Gestão de Vendas) ---------------- */
+const JABAS = [["valores", "Valores"], ["doc", "Documento e assinatura"], ["fim", "Venda e encerramento"], ["hist", "Histórico"]];
+const ABA_DO_BLOCO = [["valores", /^(valores|motivo)/i], ["doc", /^(documento|contrato não assinado|quem assina|assinatura)/i],
+  ["fim", /^(mais controle|limpar|tirar|encerrar|cancelar|concluir|cliente não assinou)/i], ["hist", /^(comentários)/i]];
+function etapasDe(d) {
+  const enviado = ["ENVIADO", "ASSINADO", "CONCLUIDO"].includes(d.situacao), assinado = d.situacao === "ASSINADO" || (d.situacao === "CONCLUIDO" && !!d.assinado);
+  const feitos = [d.situacao !== "RASCUNHO", !!d.temDocumento || enviado, assinado, d.situacao === "CONCLUIDO"];
+  const agora = feitos.indexOf(false);
+  return [["Dados", "valores"], ["Documento", "doc"], ["Assinatura", "doc"], ["Concluído", "fim"]]
+    .map(([n, aba], i) => `<button type="button" class="cd-et${feitos[i] ? " feito" : i === agora && d.situacao !== "CANCELADO" ? " agora" : ""}" data-ir="${aba}"><div class="bol">${feitos[i] ? "✓" : i + 1}</div><b>${n}</b></button>`).join("");
+}
+/* pega o que a tela pintou em #app e arruma como o cartão da unidade: título no alto, etapas, abas; nada é recriado,
+   então os botões e campos continuam ligados */
+function montarJanela() {
+  const cab = APP.querySelector(":scope > section .volta");
+  const sec = cab && cab.closest("section");
+  const selo = sec && sec.querySelector(".selo"), resumo = sec && sec.querySelector(".resumo");
+  $("#j-tit").textContent = cab ? cab.querySelector("h2").textContent : "Distrato";
+  $("#j-loc").innerHTML = "";
+  if (selo) $("#j-loc").appendChild(selo);
+  if (resumo) $("#j-loc").appendChild(document.createTextNode(" " + resumo.textContent));
+  if (sec && ST.d) sec.remove(); else if (cab) cab.remove();
+  const tem = new Set();
+  APP.querySelectorAll(":scope > section").forEach((s) => {
+    const t = (s.querySelector("h3, summary") || {}).textContent || "";
+    const aba = s.querySelector("details.mais") ? "hist" : (ABA_DO_BLOCO.find(([, re]) => re.test(t.trim())) || [""])[0];
+    if (aba) { s.dataset.aba = aba; tem.add(aba); }
+  });
+  if (!ST.d) { $("#j-etapas").innerHTML = ""; $("#j-abas").innerHTML = ""; return; }
+  if (!ST.jaba || ST.jaba.id !== ST.d.id) ST.jaba = { id: ST.d.id, aba: ST.d.situacao === "RASCUNHO" ? "valores" : "doc" };
+  if (!tem.has(ST.jaba.aba)) ST.jaba.aba = (JABAS.find(([k]) => tem.has(k)) || JABAS[0])[0];
+  $("#j-etapas").innerHTML = etapasDe(ST.d);
+  $("#j-abas").innerHTML = `<div class="tabs" role="tablist">${JABAS.filter(([k]) => tem.has(k)).map(([k, n]) => `<button type="button" role="tab" class="tab" data-j="${k}">${n}</button>`).join("")}</div>`;
+  const trocar = (aba) => {
+    if (!tem.has(aba)) return;
+    ST.jaba.aba = aba;
+    APP.querySelectorAll(":scope > [data-aba]").forEach((s) => s.classList.toggle("on", s.dataset.aba === aba));
+    $("#j-abas").querySelectorAll(".tab").forEach((x) => { const on = x.dataset.j === aba; x.classList.toggle("on", on); x.setAttribute("aria-selected", on); });
+  };
+  $("#j-abas").querySelectorAll(".tab").forEach((x) => x.onclick = () => trocar(x.dataset.j));
+  $("#j-etapas").querySelectorAll("[data-ir]").forEach((x) => x.onclick = () => trocar(x.dataset.ir));
+  trocar(ST.jaba.aba);
 }
 
 /* ---------------- novo (vem da venda) ---------------- */
 function novo(pageId) {
+  ST.d = null; janela(true); carregarLista();
   if (!ST.grava) { APP.innerHTML = '<div class="aviso at">' + h(ERROS.SEM_PERMISSAO) + "</div>"; return; }
   APP.innerHTML = `<section class="painel" style="display:flex;flex-direction:column;gap:12px">
     <div class="volta"><button type="button" class="btn" id="voltar">← Distratos</button><h2>Novo distrato</h2></div>
@@ -173,6 +237,7 @@ function novo(pageId) {
     <div class="botoes"><button type="button" class="btn pri" id="n-ok">Abrir o distrato</button></div>
   </section>`;
   $("#voltar").onclick = () => listar();
+  montarJanela();
   $("#n-ok").onclick = async () => {
     const bt = $("#n-ok"); bt.disabled = true; bt.textContent = "Abrindo…";
     const r = await api("criar", { pageId, motivoTipo: $("#n-motivo").value, motivo: $("#n-texto").value.trim() });
@@ -186,10 +251,15 @@ function novo(pageId) {
 /* ---------------- um distrato ---------------- */
 async function abrir(id, sem) {
   ir("id=" + encodeURIComponent(id), sem);
-  APP.innerHTML = '<div class="carregando">Abrindo o distrato…</div>';
+  janela(true);
+  if (!ST.d || ST.d.id !== id) { $("#j-tit").textContent = "Distrato"; $("#j-loc").textContent = ""; $("#j-etapas").innerHTML = ""; $("#j-abas").innerHTML = "";
+    APP.innerHTML = '<div class="carregando">Abrindo o distrato…</div>'; }
+  if (!ST.lista.length) carregarLista();
   const r = await api("abrir", { id });
   if (!r.ok) { APP.innerHTML = '<div class="aviso erro">' + h(msgErro(r)) + '</div><button type="button" class="btn" onclick="listar()">← Distratos</button>'; return; }
+  if (!$("#jan").classList.contains("on")) return;   // fechou a janela antes de o distrato chegar
   ST.d = r.distrato; ST.mcEstado = r.mc || null; ST.plano = null; ST.trocando = null; pintarDistrato();
+  if (acompanha(ST.d)) lerAssinaturas();
 }
 const CAMPOS = [
   ["motivoTipo", "Motivo", "sel", MOTIVOS], ["motivo", "Detalhe do motivo / unidade nova", "txt"],
@@ -248,9 +318,9 @@ function pintarDistrato() {
     <p class="dica">O texto é o dos distratos já assinados na Clicksign (8 cláusulas, foro de Goiânia), com as partes qualificadas como no contrato. Mudar um valor depois de gerar volta o distrato a rascunho. O envio pela Clicksign aparece abaixo quando estiver ligado.</p>
   </section>`}
   ${quemAssinaHtml(d, edita)}
-  ${ST.clicksign && ST.grava && ["DOCUMENTO", "ENVIADO"].includes(d.situacao) ? `<section class="painel grupo"><h3>Assinatura na Clicksign</h3>
-    <div class="botoes">${d.situacao === "DOCUMENTO" ? '<button type="button" class="btn pri" id="cs-enviar">Enviar para assinatura</button>' : '<button type="button" class="btn" id="cs-atualizar">Atualizar situação</button>'}</div>
-    <p class="dica">${d.situacao === "DOCUMENTO" ? "Vai o PDF gerado, para as pessoas da lista acima, com autenticação por e-mail." : "Enviado: quando todos assinarem, o PDF assinado aparece aqui."}</p></section>` : ""}
+  ${ST.clicksign && ST.grava && d.situacao === "DOCUMENTO" ? `<section class="painel grupo"><h3>Assinatura na Clicksign</h3>
+    <div class="botoes"><button type="button" class="btn pri" id="cs-enviar">Enviar para assinatura</button></div>
+    <p class="dica">Vai o PDF gerado, para as pessoas da lista acima, com autenticação por e-mail.</p></section>` : ""}
   ${ST.mc && ST.grava && !["CONCLUIDO", "CANCELADO"].includes(d.situacao) ? mcHtml(d) : ""}
   ${ST.limpar && ST.grava && !d.vendaLimpaEm && (["DOCUMENTO", "ENVIADO", "ASSINADO", "CONCLUIDO"].includes(d.situacao) || (d.mcPreviaEm && d.situacao !== "CANCELADO")) ? limparHtml(d) : ""}
   ${d.vendaLimpaEm ? `<section class="painel resumo">Venda limpa em ${h(dataHora(d.vendaLimpaEm))}: a casa voltou para venda. A cópia de como estava fica no histórico.</section>` : ""}
@@ -277,7 +347,8 @@ function pintarDistrato() {
   const qs = $("#qa-salvar"); if (qs) qs.onclick = salvarQuemAssina;
   ligarTroca();
   const ce = $("#cs-enviar"); if (ce) ce.onclick = enviarCs;
-  const ca2 = $("#cs-atualizar"); if (ca2) ca2.onclick = atualizarCs;
+  const ca2 = $("#cs-atualizar"); if (ca2) ca2.onclick = () => lerAssinaturas(true);
+  const rv = $("#cs-reenviar"); if (rv) rv.onclick = reenviarCs;
   const mp = $("#mc-previa"); if (mp) mp.onclick = pedirPreviaMc;
   const lv = $("#lp-ver"); if (lv) lv.onclick = () => limpar(false);
   const lk = $("#lp-ok"); if (lk) lk.onclick = () => limpar(true);
@@ -286,6 +357,7 @@ function pintarDistrato() {
   const cc = $("#concluir"); if (cc) cc.onclick = () => situacao("CONCLUIDO");
   const ca = $("#cancelar"); if (ca) ca.onclick = () => situacao("CANCELADO");
   $("#rodape").textContent = "Distrato " + d.id.slice(0, 8) + " · venda " + d.vendaPagina.slice(0, 8);
+  montarJanela();
 }
 /* lê a tela; local=true só guarda no ST.d (para repintar sem perder o digitado) */
 function coletar(local) {
@@ -376,8 +448,53 @@ async function situacao(sit) {
 iniciar();
 
 /* ---------------- quem assina, Mais Controle, limpar a venda, Clicksign (0127) ---------------- */
+/* 22/12 (dono, "gosto da tela do condomínio"): depois do envio, quem assinou e quem falta, como na aba Contrato da casa */
+const SIG = { assinou: ["ass-ok", "✓ assinou"], recusou: ["ass-rec", "✗ recusou"], pendente: ["ass-pend", "⏳ pendente"] };
+function acompanhaHtml(d) {
+  const a = ST.ass && ST.ass.id === d.id ? ST.ass : {}, envio = d.situacao === "ENVIADO";
+  const sit = new Map((a.lista || []).map((x) => [x.email, x]));
+  const l = d.signatarios || [], falta = (a.lista || []).filter((x) => x.situacao === "pendente").length;
+  return `<section class="painel grupo"><h3>Assinatura na Clicksign</h3>
+    <p class="ass-sit">Situação: <b>${h(SITU[d.situacao] || d.situacao)}</b>${a.lendo ? " · consultando…" : ""}</p>
+    <ul class="ass-lista">${l.map((s, i) => { const x = sit.get(String(s.email || "").trim().toLowerCase()), r = x && (SIG[x.situacao] || SIG.pendente);
+      return `<li><span><b>${h(s.nome)}</b> (${h(s.papel)})</span> <span class="ass-data">- ${h(s.email || "sem e-mail")}</span>${r ? ` <b class="${r[0]}">${r[1]}</b>${x.data && x.situacao !== "pendente" ? ` <span class="ass-data">em ${h(dataHora(x.data))}</span>` : ""}` : ""}${envio && s.email && (!x || x.situacao === "pendente") ? (ST.trocando === i
+        ? `<label class="f">E-mail novo<input type="email" id="tr-email" autocomplete="off"></label><div class="botoes"><button type="button" class="btn pri" id="tr-ok" data-tr="${i}">Trocar e enviar</button><button type="button" class="btn" data-tr="-1">Voltar</button></div>`
+        : ` <button type="button" class="btn" data-tr="${i}">Trocar e-mail</button>`) : ""}</li>`; }).join("")}</ul>
+    <div class="botoes"><button type="button" class="btn" id="cs-atualizar"${a.lendo ? " disabled" : ""}>Atualizar situação</button>${envio && falta ? '<button type="button" class="btn" id="cs-reenviar">Reenviar link de assinatura</button>' : ""}</div>
+    ${a.erro ? `<p class="dica" role="status">${h(a.erro)}</p>` : ""}
+    ${envio ? '<p class="dica">Quando todos assinarem, o PDF assinado aparece aqui. Trocar o e-mail não cancela o envio.</p>' : ""}</section>`;
+}
+const acompanha = (d) => !!(ST.clicksign && ST.grava && d.envelopeId);
+/* consulta a Clicksign; avisar = o botão Atualizar situação (a leitura sozinha, ao abrir, não solta aviso) */
+async function lerAssinaturas(avisar) {
+  const d = ST.d, id = d.id, antes = d.situacao;
+  ST.ass = { id, lista: ST.ass && ST.ass.id === id ? ST.ass.lista : null, lendo: true };
+  repintar();
+  const r = await api("clicksign", { id });
+  if (!ST.d || ST.d.id !== id) return;
+  ST.ass = { id, lista: r.ok && r.assinaturas ? r.assinaturas : ST.ass.lista, lendo: false,
+    erro: r.ok ? (r.assinaturas === null ? "Não consegui ler quem já assinou. Toque em Atualizar situação." : "") : msgErro(r) };
+  if (avisar) toast(!r.ok ? msgErro(r) : r.situacaoClicksign === "closed" ? "Assinado por todos." : r.situacaoClicksign === "canceled" ? "Cancelado na Clicksign." : antes === "ENVIADO" ? "Ainda aguardando assinaturas." : "Situação atualizada.", !r.ok);
+  if (r.ok && r.distrato && r.distrato.situacao !== antes) return abrir(id, true);
+  repintar();
+}
+function repintar() {   // sem perder o que está digitado
+  const c = $("#com-txt"), e = $("#tr-email"), cv = c && c.value, ev = e && e.value;
+  pintarDistrato();
+  if (cv && $("#com-txt")) $("#com-txt").value = cv;
+  if (ev && $("#tr-email")) $("#tr-email").value = ev;
+}
+async function reenviarCs() {
+  if (!confirm("Reenviar o link de assinatura para quem ainda não assinou?")) return;
+  const bt = $("#cs-reenviar"); bt.disabled = true; bt.textContent = "Reenviando…";
+  const r = await api("reenviar", { id: ST.d.id });
+  if (!r.ok) { bt.disabled = false; bt.textContent = "Reenviar link de assinatura"; toast(r.erro === "REENVIO_RECENTE" ? "O link já foi reenviado há pouco. Espere " + r.minutos + " min." : r.erro === "NINGUEM_PENDENTE" ? "Não falta ninguém assinar." : TROCA_ERROS[r.erro] || msgErro(r), true); return; }
+  toast("Link reenviado para quem falta assinar.");
+  abrir(ST.d.id, true);
+}
 function quemAssinaHtml(d, edita) {
   const l = d.signatarios || [];
+  if (acompanha(d)) return acompanhaHtml(d);
   if (!l.length && !d.temDocumento) return "";
   const ed = edita && ST.grava;
   const troca = ST.clicksign && ST.grava && d.situacao === "ENVIADO";   // 22/12: trocar o e-mail depois do envio, sem cancelar
@@ -478,12 +595,4 @@ async function enviarCs() {
   if (!r.ok) { bt.disabled = false; bt.textContent = "Enviar para assinatura"; toast(msgErro(r), true); return; }
   toast(r.aviso ? "Enviado, mas o aviso por e-mail falhou." : "Enviado para assinatura."); await abrir(ST.d.id, true);
   if (ST.d && ST.d.tipoVenda === "CONDOMINIO") tirarVenda();   // 22/12 (dono): a venda sai já no envio
-}
-async function atualizarCs() {
-  const bt = $("#cs-atualizar"); bt.disabled = true;
-  const r = await api("clicksign", { id: ST.d.id });
-  bt.disabled = false;
-  if (!r.ok) { toast(msgErro(r), true); return; }
-  toast(r.situacaoClicksign === "closed" ? "Assinado por todos." : r.situacaoClicksign === "canceled" ? "Cancelado na Clicksign." : "Ainda aguardando assinaturas.");
-  abrir(ST.d.id, true);
 }
