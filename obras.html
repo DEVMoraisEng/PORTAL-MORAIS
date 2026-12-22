@@ -1484,6 +1484,7 @@ async function gravarAtv(id,prop,valor,el){
     if(r.conclusao&&r.conclusao!==a.data_conclusao){ a.data_conclusao=r.conclusao; a.controle_prazo=prazoLocal(a); ponteGuardar("obras-atv",id,"Data De Conclusão da Atividade",r.conclusao); linhaNaHora(a,el2); }
     if(!concluida) toast("Salvo.");
     else acompanharProxima(a.obra_id);        // agora sim a automação do Notion já rodou
+    if(r.criou&&r.criou.length) toast("Atividade concluída — criada: "+r.criou.join(", ")+".");   // 22/12: a 5.2 nasce junto
   } else {
     Object.assign(a,antes);
     if(_acomp[a.obra_id]&&_acomp[a.obra_id].espera){ delete _acomp[a.obra_id]; mostrarProcurando(false); }
