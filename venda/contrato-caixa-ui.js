@@ -81,6 +81,16 @@
     if (/^COLUNA_FALTANDO/.test(e)) return "Falta criar a coluna CONTRATO DE FINANCIAMENTO na base de vendas.";
     return (r && r.mensagem) || MSG[e] || "Não deu certo" + (e ? " (" + e + ")" : "") + ".";
   }
+  /* 22/12 (Morais, "na hora"): o robô responde em instantes; a linha do Mais Controle se atualiza sozinha (até 3 min) */
+  async function acompanhar(pageId) {
+    for (var i = 0; i < 36; i++) {
+      var g = guardado[pageId];
+      if (!g || !g.estado || !/^pedido ao robô/.test(g.estado.mc || "")) return;
+      await new Promise(function (ok) { setTimeout(ok, 5000); });
+      if (!caixa(pageId)) return;
+      await ler(pageId);
+    }
+  }
   async function ler(pageId) {
     var r = await pedir("/api/venda/contratoCaixaEstado", { action: "contratoCaixaEstado", pageId: pageId });
     if (!r || !r.ok) return;   /* desligada para este perfil, outra base ou sem a coluna: a caixa não aparece */
@@ -110,6 +120,7 @@
     var g = guardado[pageId] || (guardado[pageId] = {});
     g.lido = r.lido || null; g.msg = "É o contrato desta casa. Anexado."; g.erro = false;
     await ler(pageId);
+    acompanhar(pageId);
   }
   async function reenviar(pageId) {
     if (ocupado) return;
@@ -119,6 +130,7 @@
     if (!r || !r.ok) return dizer(pageId, erroTxt(r), true);
     dizer(pageId, "");
     await ler(pageId);
+    acompanhar(pageId);
   }
   /* o link vale poucos minutos: pede um novo a cada clique (a janela abre antes, para o navegador não bloquear) */
   async function abrir(pageId, nome) {
