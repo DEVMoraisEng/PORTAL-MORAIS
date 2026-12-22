@@ -1475,6 +1475,20 @@ async function acaoNoProgramaNovo(acao){
   if(location.hostname !== HOST_PROGRAMA_NOVO || !ACOES_PROGRAMA_NOVO.has(acao)) return false;
   return (await acoesLigadas()).indexOf(acao) >= 0;
 }
+/* 22/12/26 (Morais): distrato do condomínio travado pelo contrato do banco (PORTAL-API 0245, contratoBancoTrava). Confere na
+   hora do clique, porque o distrato ainda é feito pelo Apps Script, que não conhece a trava, e a tela pode estar velha.
+   Devolve o motivo ou "" (livre). Sem resposta = não deixa seguir. Fora do endereço novo não há como conferir: "". */
+async function distratoTravaBanco(propostaId){
+  if(location.hostname !== HOST_PROGRAMA_NOVO) return "";
+  try{
+    const s=sessao();
+    const r=await fetch("/api/venda/contratoBancoTrava",{ method:"POST", cache:"no-store", headers:{ "Content-Type":"application/json", "X-Sessao":(s&&s.token)||"" },
+      body:JSON.stringify({ action:"contratoBancoTrava", pageId:propostaId }) });
+    const j=await r.json();
+    if(j && j.ok===true) return j.bloqueado===true ? String(j.mensagem||"Distrato bloqueado até segunda ordem.") : "";
+  }catch(e){}
+  return "Não consegui conferir se o contrato do banco já foi assinado. O distrato não foi feito; tente de novo.";
+}
 /* sobe um arquivo pelo link assinado de upload do Storage (vale 2 h, um caminho só) */
 async function subirPeloLink(url, arquivo, tipo){
   const r=await fetch(url,{ method:"PUT", headers:{ "Content-Type": tipo||arquivo.type||"application/octet-stream", "x-upsert":"true" }, body:arquivo });
