@@ -48,7 +48,11 @@ jobs:
           MC_API_SENHA: ${{ secrets.MC_API_SENHA || secrets.MC_ROBO_SENHA }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          # 22/12/2026: as casas da VENDAS vêm do Supabase, pelo portal (antes: Notion).
+          # Voltar atrás: trocar as 3 linhas abaixo por NOTION_TOKEN (secrets.NOTION_TOKEN)
+          ROBOS_FONTE: banco
+          PORTAL_ROBOS_ID: ${{ secrets.PORTAL_ROBOS_ID }}
+          PORTAL_ROBOS_SEGREDO: ${{ secrets.PORTAL_ROBOS_SEGREDO }}
           # se a API do MC falhar, usa as planilhas publicadas da Análise de Dados
           ERP_CSV_PAGAMENTOS: ${{ secrets.ERP_CSV_PAGAMENTOS }}
           ERP_CSV_OBRAS: ${{ secrets.ERP_CSV_OBRAS }}
