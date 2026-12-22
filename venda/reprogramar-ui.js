@@ -25,7 +25,7 @@
     ".rpg-lista{margin:6px 0 0 18px;padding:0;font-size:12.5px}.rpg-conf{margin-top:10px;padding:10px 12px;border:1.5px solid #295778;border-radius:8px;background:#F3F8FD;font-size:13px}" +
     "html[data-tema=escuro] .rpg-conf{background:var(--bg3)}.rpg-adi{margin-top:8px;padding:8px 10px;border:1px dashed var(--border);border-radius:8px;font-size:12.5px}" +
     "@media (max-width:700px){.rpg .cd-bt{min-height:44px}.rpg input,.rpg select,.rpg textarea{font-size:16px;min-height:44px}.rpg-res{grid-template-columns:minmax(0,1fr)}.rpg td input.v{width:120px}.rpg td input.d{width:150px}}";
-  var TIPOS = [["sinal", "Sinal"], ["entrada", "Entrada à vista"], ["pre", "Pré-chaves"], ["balao", "Balão"], ["pos", "Pós-chaves"], ["fin", "Financiamento (só baixa)"], ["fgts", "FGTS (novo)"]];
+  var TIPOS = [["sinal", "Sinal"], ["entrada", "Entrada à vista"], ["pre", "Pré-chaves"], ["balao", "Balão"], ["pos", "Pós-chaves"], ["fin", "Financiamento (só baixa)"], ["fgts", "FGTS"]];
   var NOME = { sinal: "Sinal", entrada: "Entrada à vista", pre: "Pré-chaves", balao: "Balão", pos: "Pós-chaves", fin: "Financiamento", fgts: "FGTS", terceiros: "Financiamento/FGTS", outro: "Outra", prereserva: "Reserva" };
   var SIT = { RASCUNHO: "Rascunho salvo", ADITIVO: "Aditivo em andamento", ASSINADO: "Aditivo assinado", NO_ROBO: "No robô do Mais Controle", APLICADO: "Aplicado no Mais Controle", ERRO: "Erro no robô" };
   var ERROS = { AREA_DESLIGADA: "o novo fluxo ainda não está ligado para você", SEM_PERMISSAO: "sem permissão para gravar", SEM_RETRATO: "ainda não li as parcelas desta venda no Mais Controle: toque em Ler do Mais Controle",
@@ -160,7 +160,7 @@
       }).join("") + "</tbody></table></div>" +
       '<div class="rpg-bts"><button type="button" class="cd-bt" data-rpg="maisLinha">+ Linha</button>' +
       '<button type="button" class="cd-bt" data-rpg="adiAbrir">Adiantar / abater…</button>' +
-      (b.temFgts ? "" : '<button type="button" class="cd-bt" data-rpg="fgtsAbrir">Incluir FGTS…</button>') +
+      (b.temFgts && !b.nFgts ? "" : '<button type="button" class="cd-bt" data-rpg="fgtsAbrir">FGTS do contrato da Caixa…</button>') +
       '<button type="button" class="cd-bt" data-rpg="desfazer">Voltar ao fluxo de hoje</button></div>';
     if (st.adi) {
       var f = fatorAtual(b);
@@ -174,10 +174,10 @@
         '<button type="button" class="cd-bt" data-rpg="adiFechar" style="align-self:flex-end">Fechar</button></div></div>';
     }
     if (st.fgts) {
-      h += '<div class="rpg-adi"><b>FGTS informado no contrato da Caixa</b>' +
-        '<div class="rpg-nota">O FGTS entra como parcela nova, com vencimento no dia do financiamento, e o mesmo valor sai das linhas marcadas (sem marcar nenhuma, de todas as pré-chaves), na mesma proporção. O valor da casa não muda.</div>' +
-        '<div class="rpg-bts"><label class="blk" style="margin:0">Valor do FGTS (R$)<input id="rpg-fgts-valor" inputmode="decimal" value="' + e(st.fgts.valor) + '"></label>' +
-        '<button type="button" class="cd-bt" data-rpg="fgts" style="align-self:flex-end">Incluir e abater</button>' +
+      h += '<div class="rpg-adi"><b>FGTS do contrato da Caixa</b>' +
+        '<div class="rpg-nota">Escreva o FGTS que está no contrato. A diferença para o que existe hoje sai das linhas marcadas (sem marcar nenhuma, de todas as pré-chaves), na mesma proporção; se o FGTS baixou, volta para elas. O valor da casa não muda.</div>' +
+        '<div class="rpg-bts"><label class="blk" style="margin:0">FGTS no contrato (R$)<input id="rpg-fgts-valor" inputmode="decimal" value="' + e(st.fgts.valor) + '"></label>' +
+        '<button type="button" class="cd-bt" data-rpg="fgts" style="align-self:flex-end">Aplicar</button>' +
         '<button type="button" class="cd-bt" data-rpg="fgtsFechar" style="align-self:flex-end">Fechar</button></div></div>';
     }
     if (st.sim) {
@@ -290,30 +290,32 @@
     st.sim = null; avisar("Abatimento de " + moeda(pago) + " ≈ " + moeda(resto > 0 ? resto : raw) + " em valor de contrato. As linhas marcadas caíram " + (100 * (1 - k)).toFixed(2).replace(".", ",") + "%. Confira e salve.", "ok"); pintar();
   }
 
-  // FGTS novo: entra pelo valor cheio (é dinheiro de contrato, sem correção) e sai das pré-chaves na mesma proporção
+  // FGTS do contrato da Caixa: pelo valor cheio (sem correção); a diferença sai das pré-chaves na mesma proporção
   function incluirFgts() {
     var b = st.est.base, txt = (caixa().querySelector("#rpg-fgts-valor") || {}).value || "";
     st.fgts.valor = txt;
     var v = lerNum(txt), marc = st.ed.linhas.filter(function (l) { return l.sel && l.t !== "fgts" && l.t !== "fin"; });
     if (!marc.length) marc = st.ed.linhas.filter(function (l) { return l.t === "pre"; });
+    var lf = st.ed.linhas.filter(function (l) { return l.t === "fgts"; })[0];
     var fin = st.ed.linhas.filter(function (l) { return l.t === "fin"; })[0] || (b.abertas || []).concat(b.mantidas || []).filter(function (p) { return p.sub === "financiamento"; }).map(function (p) { return { d: String(p.data).slice(0, 10) }; })[0];
     if (!(v > 0)) return avisar("escreva o valor do FGTS");
-    if (st.ed.linhas.some(function (l) { return l.t === "fgts"; })) return avisar("o FGTS já está no novo fluxo");
-    if (!fin) return avisar("não achei a data do financiamento: inclua a linha de FGTS à mão");
-    var total = somaLinhas(marc);
-    if (!(v < total)) return avisar("o FGTS é maior que as linhas de onde ele sairia");
-    var k = (total - v) / total;
+    if (!lf && !fin) return avisar("não achei a data do financiamento: inclua a linha de FGTS à mão");
+    var dif = c2(v - (lf ? lerNum(lf.v) : 0)), total = somaLinhas(marc);
+    if (!dif) return avisar("o FGTS do novo fluxo já é esse valor", "at");
+    if (!marc.length || !(dif < total)) return avisar("a diferença é maior que as linhas de onde ela sairia");
+    var k = (total - dif) / total;
     marc.forEach(function (l) { l.v = numBR(c2(lerNum(l.v) * k)); if (lerNum(l.u) > 0) l.u = numBR(c2(lerNum(l.u) * k)); l.sel = false; });
-    // os centavos do arredondamento ficam na última parcela da última linha abatida
-    var ult = marc[marc.length - 1], resto = c2(total - v - somaLinhas(marc)), n = Math.max(1, ult.n | 0);
+    // os centavos do arredondamento ficam na última parcela da última linha mexida
+    var ult = marc[marc.length - 1], resto = c2(total - dif - somaLinhas(marc)), n = Math.max(1, ult.n | 0);
     if (resto) {
       if (n > 1) ult.u = numBR(c2((lerNum(ult.u) > 0 ? lerNum(ult.u) : lerNum(ult.v)) + resto));
       else ult.v = numBR(c2(lerNum(ult.v) + resto));
     }
-    st.ed.linhas.push({ t: "fgts", v: numBR(v), n: "1", d: fin.d, i: "1", u: "", sel: false });
-    if (!st.ed.motivo) st.ed.motivo = "O contrato de financiamento informou FGTS de " + moeda(v) + ", que o comprador optou por abater das parcelas, sem alterar o valor da casa.";
+    if (lf) lf.v = numBR(v); else st.ed.linhas.push({ t: "fgts", v: numBR(v), n: "1", d: fin.d, i: "1", u: "", sel: false });
+    if (!st.ed.motivo) st.ed.motivo = "O contrato de financiamento informou FGTS de " + moeda(v) + ", e a diferença de " + moeda(Math.abs(dif)) + (dif > 0 ? " foi abatida das" : " voltou para as") + " parcelas, sem alterar o valor da casa.";
+    st.sim = null; st.fgts = null;
     var tm = caixa().querySelector("#rpg-motivo"); if (tm) tm.value = st.ed.motivo;   // pintar() relê o motivo da tela
-    st.sim = null; st.fgts = null; avisar("FGTS de " + moeda(v) + " incluído e abatido. Confira e salve.", "ok"); pintar();
+    avisar("FGTS agora é " + moeda(v) + ". Confira e salve.", "ok"); pintar();
   }
 
   async function clique(ev) {
