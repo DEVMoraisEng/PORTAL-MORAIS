@@ -59,6 +59,8 @@ class Banco:
         if metodo == "GET" and caminho.startswith("pagina/"):
             pid = caminho[7:]
             return {"base": next(b for b, d in self.dados.items() if any(p["id"] == pid for p in d["paginas"]))}
+        if metodo == "GET" and caminho.startswith("arquivos/"):
+            return {"arquivos": []}                   # o portal não tem o arquivo: o link fica com o Notion
         if metodo == "GET":
             base = caminho.split("?")[0]              # ?pagina= devolve a base: o robô procura a linha nela
             return dict(self.dados[base], base=base)
@@ -194,3 +196,47 @@ def test_robo_de_obras_pelo_banco_nao_toca_no_notion(monkeypatch):
     RO.renomeada_ok({"id": pid, "titulo": "RUA TESTE QD 1 LT 1", "nome_mc": "ANTIGO"})
     assert [f[0] for f in b.feitos] == [RO.ID_OBRAS, RO.ID_OBRAS]
     assert b.feitos[0][3] == {"MAIS CONTROLE": {"select": {"name": "Criada"}}}
+
+
+# ---------------------------------------------------------------- 22/12: anexos e documentos sem o Notion (0276)
+class Anexos(NP.Portal):
+    def __init__(self, links, files):
+        super().__init__(env={"ROBOS_FONTE": "banco"})
+        self.links, self.files, self.pedidos = links, files, []
+
+    def base_da_pagina(self, pid):
+        return "b" * 32
+
+    def ler_pagina(self, base, pid):
+        return {"properties": {n: {"type": "files", "files": [{"name": f, "type": "file", "file": {"url": None}} for f in fs]}
+                               for n, fs in self.files.items()}}
+
+    def _pedir(self, metodo, caminho, corpo=None, bruto=None, mime="application/json"):
+        self.pedidos.append((metodo, caminho, bruto))
+        if metodo == "PUT":
+            return {"ok": True, "nome": "m.pdf"}
+        return {"arquivos": [{"coluna": c, "nome": n, "url": u} for (c, n), u in self.links.items()]}
+
+
+def test_contrato_e_comprovante_vem_do_portal_e_o_que_falta_volta_ao_notion():
+    files = {"CONTRATO ASSINADO": ["c.pdf"], "IMÓVEL - ART": ["a.pdf"]}
+    p = Anexos({("CONTRATO ASSINADO", "c.pdf"): "https://st/c"}, files)
+    pg = p.atender("GET", "/pages/" + "a" * 32)
+    assert pg["properties"]["CONTRATO ASSINADO"]["files"][0]["file"]["url"] == "https://st/c"
+    assert Anexos({}, files).atender("GET", "/pages/" + "a" * 32) is None              # falta: Notion
+    so_dossie = Anexos({}, {"IMÓVEL - ART": ["a.pdf"]})
+    assert so_dossie.atender("GET", "/pages/" + "a" * 32) and not so_dossie.pedidos    # nada a baixar
+
+
+def test_robo_de_documentos_envia_o_arquivo_novo_pelo_portal():
+    from venda.mc import documentos_obra as D
+    p = Anexos({}, {})
+    gravado = []
+    p.atender = lambda metodo, caminho, corpo=None, **k: gravado.append((metodo, caminho, corpo)) or {}
+    n = D.NotionArquivos("t", portal=p, base="b" * 32)
+    fid = n.subir("m.pdf", "application/pdf", b"PDF")
+    n.gravar("a" * 32, {"IMÓVEL - ART": {"files": [{"type": "file", "name": "velho.pdf", "file": {"url": None}},
+                                                   {"type": "file_upload", "name": "m.pdf", "file_upload": {"id": fid}}]},
+                        "OBS": {"rich_text": []}})
+    assert [(m, c.split("?")[0], b) for m, c, b in p.pedidos] == [("PUT", "arquivo/%s/%s" % ("b" * 32, "a" * 32), b"PDF")]
+    assert gravado == [("PATCH", "/pages/" + "a" * 32, {"properties": {"OBS": {"rich_text": []}}})]

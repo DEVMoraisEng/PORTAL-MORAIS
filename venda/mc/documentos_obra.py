@@ -268,11 +268,14 @@ def vendedor_do_mc(obra: dict) -> dict:
 
 # ---------------------------------------------------------------- Notion
 class NotionArquivos:
-    """O pouco de Notion que o robô usa: ler a base, a página, subir arquivo e gravar a página."""
+    """O pouco de Notion que o robô usa: ler a base, a página, subir arquivo e gravar a página.
+    22/12: com o robô ligado no banco para a VENDAS, tudo passa pelo portal (notion_portal.py) e nada vai ao Notion."""
 
-    def __init__(self, token: str, sessao=None):
+    def __init__(self, token: str, sessao=None, portal=None, base: str = ""):
         self.token = token
         self.http = sessao or requests.Session()
+        self.portal, self.base = portal, base
+        self._subidos = {}
 
     def _cab(self, json_=True) -> dict:
         h = {"Authorization": "Bearer " + self.token, "Notion-Version": VERSAO}
@@ -285,23 +288,38 @@ class NotionArquivos:
             raise RuntimeError("Notion %s -> HTTP %s" % (oque, r.status_code))
         return r.json() if r.text.strip() else {}
 
+    def _pelo_portal(self, metodo, caminho, corpo=None):
+        r = self.portal.atender(metodo, caminho, corpo, origem="robo_mc_documentos.py", sem_arquivos=True)
+        if r is None:
+            raise RuntimeError("o portal não atendeu %s" % metodo)
+        return r
+
     def linhas(self, db_id: str) -> list:
         out, cur = [], None
         while True:
             corpo = {"page_size": 100}
             if cur:
                 corpo["start_cursor"] = cur
-            j = self._ok(self.http.post(API + "/databases/%s/query" % db_id, json=corpo, headers=self._cab(), timeout=60), "query")
+            if self.portal:
+                j = self._pelo_portal("POST", "/databases/%s/query" % db_id, corpo)
+            else:
+                j = self._ok(self.http.post(API + "/databases/%s/query" % db_id, json=corpo, headers=self._cab(), timeout=60), "query")
             out += j.get("results") or []
             if not j.get("has_more"):
                 return out
             cur = j.get("next_cursor")
 
     def pagina(self, page_id: str) -> dict:
+        if self.portal:
+            return self._pelo_portal("GET", "/pages/" + page_id)
         return self._ok(self.http.get(API + "/pages/" + page_id, headers=self._cab(), timeout=60), "GET página")
 
     def subir(self, nome: str, mime: str, conteudo: bytes) -> str:
         """File Upload API (single part, até 20 MB): cria, envia e devolve o id para pôr na coluna."""
+        if self.portal:                         # o envio de verdade é no gravar, quando se sabe a coluna
+            chave = "portal-%d" % len(self._subidos)
+            self._subidos[chave] = (mime, conteudo)
+            return chave
         fu = self._ok(self.http.post(API + "/file_uploads", json={"filename": nome, "content_type": mime},
                                      headers=self._cab(), timeout=60), "file_uploads")
         url = fu.get("upload_url") or (API + "/file_uploads/%s/send" % fu.get("id"))
@@ -309,7 +327,30 @@ class NotionArquivos:
         return fu["id"]
 
     def gravar(self, page_id: str, props: dict) -> None:
+        if self.portal:
+            return self._gravar_no_portal(page_id, props)
         self._ok(self.http.patch(API + "/pages/" + page_id, json={"properties": props}, headers=self._cab(), timeout=60), "PATCH")
+
+
+    def _gravar_no_portal(self, page_id: str, props: dict) -> None:
+        """Arquivo novo vai pelo envio do portal (o que já está na coluna fica como está); o resto, pela gravação."""
+        resto = {}
+        for col, v in props.items():
+            if "files" not in v:
+                resto[col] = v
+                continue
+            for f in v["files"]:
+                if f.get("type") != "file_upload":
+                    continue
+                mime, conteudo = self._subidos.pop(f["file_upload"]["id"])
+                try:
+                    self.portal.enviar_arquivo(self.base, page_id, col, f["name"], mime, conteudo,
+                                               origem="robo_mc_documentos.py")
+                except Exception as e:   # noqa: BLE001
+                    if "ARQUIVO_REPETIDO" not in str(e):      # já está na venda (outra coluna/nome): não repete
+                        raise
+        if resto:
+            self._pelo_portal("PATCH", "/pages/" + page_id, {"properties": resto})
 
 
 def _manter(f: dict) -> dict:
@@ -460,6 +501,15 @@ def rodar(notion, erp, http, db_id: str, aplicar: bool, hoje: str, imprimir=prin
     return 1 if falhou else 0
 
 
+def cliente_da_venda(token: str, db_id: str) -> NotionArquivos:
+    """Banco (portal) quando a tarefa está ligada nele para a VENDAS; senão, o Notion."""
+    if os.environ.get("ROBOS_FONTE"):
+        import notion_portal
+        if notion_portal.no_banco(db_id):
+            return NotionArquivos(token, portal=notion_portal.portal(), base=db_id.replace("-", "").lower())
+    return NotionArquivos(token)
+
+
 def main(argv=None) -> int:
     from . import erp as E
     if not E.pelo_porteiro():
@@ -473,7 +523,7 @@ def main(argv=None) -> int:
     hoje = dt.date.today().strftime("%d/%m")
     erp = E.do_ambiente()
     try:
-        return rodar(NotionArquivos(tok), erp, requests.Session(), db_id, aplicar, hoje)
+        return rodar(cliente_da_venda(tok, db_id), erp, requests.Session(), db_id, aplicar, hoje)
     except E.ErpErro as e:
         print("FALHOU: Mais Controle — %s" % str(e).split(": ")[0][:200])   # sem o corpo da resposta (pode ter dado)
         return 1
