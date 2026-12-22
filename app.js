@@ -1455,6 +1455,10 @@ async function _acaoNoProgramaNovoPost(acao, payload, signal){
     return { status:r.status, obj };
   };
   const auto=!!(_acoesMotor && _acoesMotor.modo==="auto" && _acoesMotor.pesadas.indexOf(acao)>=0);
+  /* 21/12/26: ação pesada no automático leva o id do clique (_pedido), o mesmo na repetição pela AWS. Se a Cloudflare
+     matar o pedido (503), a trava da proposta que ele deixou é retomada pelo mesmo clique (PORTAL-API 0217) em vez de
+     responder "já está sendo gravada". */
+  if(auto) corpo._pedido=(typeof crypto!=="undefined" && crypto.randomUUID) ? crypto.randomUUID() : (Date.now().toString(36)+Math.random().toString(36).slice(2,12));
   let r=await enviar(auto && _acoesAws);
   if(r.obj===undefined && r.status===503 && auto && !_acoesAws){ _acoesAws=true; r=await enviar(true); }
   if(r.status===401) return null;
