@@ -23,6 +23,8 @@
     ".adt-prev{width:100%;height:520px;border:1px solid var(--border);border-radius:8px;background:#fff;margin-top:10px}" +
     ".adt-conf{margin-top:10px;padding:10px 12px;border:1.5px solid #B7791F;border-radius:8px;background:#FFFBF2;font-size:13px;color:#5b3a10}.adt-conf ul{margin:6px 0 0 18px;padding:0}" +
     ".adt-nota{font-size:12px;color:var(--text3);margin-top:6px}.adt-tirar{display:none}" +
+    ".adt-ass{margin-top:12px;font-size:13px}.adt-ass ul{list-style:none;padding:0;margin:6px 0 0}.adt-ass li{display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--border)}" +
+    ".adt-ass li>div{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}.adt-ass small{display:block;color:var(--text3);font-size:12px}.adt-ass li>span{font-weight:700}.adt-ass .ok{color:#1E8E4E}.adt-ass .pend{color:#B7791F}.adt-ass .rec{color:#C0392B}" +
     "@media (max-width:700px){.adt .cd-bt{min-height:44px}.adt textarea,.adt input,.adt select,.adt textarea.txt{font-size:16px;min-height:44px}" +
     ".adt textarea.txt{min-height:360px}.adt-sig{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.adt-sig .cab{display:none}.adt-sig>*:nth-child(5n+1),.adt-sig>*:nth-child(5n+2),.adt-sig>*:nth-child(5n){grid-column:1/-1}.adt-sig>*:nth-child(5n){margin-bottom:8px}.adt-prev{height:420px}.adt-tirar{display:inline}}";
   var ERROS = { AREA_DESLIGADA: "os aditivos ainda não estão ligados para você", SEM_PERMISSAO: "sem permissão para gravar", FALTA_MOTIVO: "escreva o motivo do aditivo (pelo menos uma frase)",
@@ -96,7 +98,7 @@
     st.ocupado = "abrir"; pintar();
     var r = await api("abrir", { id: id }, "POST", 30000);
     st.ocupado = ""; st.conf = false; st.prev = "";
-    if (r && r.ok) { st.sujo = false; st.doc = r.doc; st.novo = false; st.aviso = ""; } else avisar(erroTxt(r));
+    if (r && r.ok) { st.sujo = false; st.ass = null; st.doc = r.doc; st.novo = false; st.aviso = ""; } else avisar(erroTxt(r));
     pintar();
   }
 
@@ -125,6 +127,43 @@
       '<input data-sig="cpf" data-i="' + i + '" inputmode="numeric" value="' + e(s.cpf) + '" placeholder="CPF" aria-label="CPF">' +
       '<button type="button" class="cd-bt" data-adt-tirar="' + i + '" aria-label="Tirar signatário">✕<span class="adt-tirar"> Tirar</span></button>';
   }
+  function quandoAss(x) { return Date.parse(x || "") ? new Date(x).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""; }
+  function htmlAssinaturas(a) {
+    var l = a.lista || [], falta = l.filter(function (x) { return x.situacao === "pendente"; }).length, ok = l.filter(function (x) { return x.situacao === "assinou"; }).length;
+    var h = '<div class="adt-ass"><b>Assinaturas na Clicksign</b>';
+    if (a.lista) h += '<div class="adt-nota">' + ok + " de " + l.length + " assinaram" + (falta ? ". Falta" + (falta === 1 ? " 1 pessoa." : "m " + falta + " pessoas.") : ".") + "</div>";
+    else if (a.ocupado === "ler") h += '<div class="adt-nota">Consultando a Clicksign…</div>';
+    if (l.length) h += "<ul>" + l.map(function (x) {
+      var k = x.situacao === "assinou" ? ["ok", "✓ assinou " + quandoAss(x.data)] : x.situacao === "recusou" ? ["rec", "✗ recusou"] : ["pend", "⏳ falta assinar"];
+      return '<li><div><b>' + e(x.nome) + "</b> (" + e(x.papel) + ")<small>" + e(x.email) + '</small></div><span class="' + k[0] + '">' + e(k[1]) + "</span></li>";
+    }).join("") + "</ul>";
+    if (a.msg) h += '<div class="adt-aviso err">' + e(a.msg) + "</div>";
+    if (a.ok) h += '<div class="adt-aviso ok">' + e(a.ok) + "</div>";
+    if (a.msg && !a.lista) h += '<div class="adt-bts"><button type="button" class="cd-bt" data-adt="lerAss">Tentar de novo</button></div>';
+    if (st.grava && st.doc.situacao === "ENVIADO" && falta) h += '<div class="adt-bts"><button type="button" class="cd-bt" data-adt="reenviar"' + (a.ocupado ? " disabled" : "") + ">" +
+      (a.ocupado === "reenviar" ? "Reenviando…" : "Reenviar link para quem falta") + "</button></div>";
+    return h + "</div>";
+  }
+  async function lerAssinaturas() {
+    var a = st.ass; if (!a) return;
+    var r = await api("assinaturas", { id: a.id }, "POST", 60000);
+    if (st.ass !== a) return;
+    a.ocupado = "";
+    if (r && r.ok) { a.lista = r.signatarios || []; a.msg = ""; } else a.msg = "Não consegui ler as assinaturas: " + erroTxt(r);
+    if (caixa()) pintar();
+  }
+  async function reenviar() {
+    var a = st.ass; if (!a || a.ocupado) return;
+    if (!window.confirm("Reenviar o link de assinatura? Quem ainda não assinou recebe de novo o e-mail da Clicksign.")) return;
+    a.ocupado = "reenviar"; a.msg = ""; a.ok = ""; pintar();
+    var r = await api("reenviar", { id: a.id }, "POST", 90000);
+    if (st.ass !== a) return;
+    a.ocupado = "";
+    if (r && r.signatarios) a.lista = r.signatarios;
+    if (r && r.ok) a.ok = "Link reenviado para quem falta.";
+    else a.msg = r && r.erro === "REENVIO_RECENTE" ? "O link foi reenviado há pouco. Espere " + (r.minutos || 10) + " min." : "Não consegui reenviar: " + erroTxt(r);
+    if (caixa()) pintar();
+  }
   function htmlDoc() {
     var d = st.doc, dd = d.dados || {}, edita = st.grava && (d.situacao === "RASCUNHO" || d.situacao === "GERADO"), oc = !!st.ocupado;
     var sigs = dd.signatarios || [], obs = dd.observacoes || [];
@@ -138,7 +177,11 @@
         '<label>Pedir ajuste à IA<input id="adt-instr" placeholder="Ex.: inclua que a multa da cláusula quarta continua valendo"></label>' +
         '<div class="adt-bts"><button type="button" class="cd-bt" data-adt="ajustar"' + (oc ? " disabled" : "") + ">" + (st.ocupado === "ajustar" ? "Ajustando… (até 2 min)" : "Ajustar com IA") + "</button></div>";
     }
-    h += "<label>Signatários (os mesmos do contrato)</label>" +
+    // 22/12: depois de enviado, quem assinou e quem falta, como no contrato
+    var enviado = d.situacao === "ENVIADO" || d.situacao === "ASSINADO", ass = enviado && st.ass && st.ass.id === d.id ? st.ass : null;
+    if (enviado && !ass) { ass = st.ass = { id: d.id, lista: null, msg: "", ok: "", ocupado: "ler" }; setTimeout(lerAssinaturas, 0); }
+    if (enviado) h += htmlAssinaturas(ass);
+    if (!enviado || (ass.msg && !ass.lista)) h += "<label>Signatários (os mesmos do contrato)</label>" +
       '<div class="adt-sig"><span class="cab">Nome</span><span class="cab">E-mail</span><span class="cab">Papel</span><span class="cab">CPF</span><span class="cab"></span>' +
       sigs.map(function (s, i) { return linhaSig(s, i, edita); }).join("") + "</div>" +
       (edita ? '<div class="adt-bts"><button type="button" class="cd-bt" data-adt="maisSig">+ Signatário</button></div>' : "");
@@ -185,7 +228,7 @@
     return { id: d.id, titulo: ti ? ti.value : d.titulo, texto: t ? t.value : undefined, signatarios: sigs };
   }
   async function trocar(r, okTxt) {
-    if (r && r.ok && r.doc) { st.sujo = false; st.doc = Object.assign({}, st.doc || {}, r.doc); avisar(r.aviso ? AVISOS[r.aviso] || r.aviso : okTxt || "", r.aviso ? "at" : "ok"); }
+    if (r && r.ok && r.doc) { st.sujo = false; st.ass = null; st.doc = Object.assign({}, st.doc || {}, r.doc); avisar(r.aviso ? AVISOS[r.aviso] || r.aviso : okTxt || "", r.aviso ? "at" : "ok"); }
     else avisar(erroTxt(r));
     var l = await api("listar", { pageId: st.pid }, "POST", 30000); if (l && l.ok) st.lista = l.aditivos || [];
     pintar();
@@ -201,6 +244,8 @@
     if (b.dataset.adtTirar != null && st.doc) { var ed = lerEditor(); ed.signatarios.splice(Number(b.dataset.adtTirar), 1); st.doc.dados.signatarios = ed.signatarios; guardarTexto(ed); return mexeuNaLista(); }
     var a = b.dataset.adt; if (!a) return;
     var d = st.doc, x, r;
+    if (a === "reenviar") return reenviar();
+    if (a === "lerAss") { st.ass = null; return pintar(); }
     if (a === "novo") { st.novo = true; st.aviso = ""; return pintar(); }
     if (a === "fechar" || a === "voltar") { st.novo = false; st.doc = null; st.sujo = false; st.conf = false; st.prev = ""; st.aviso = ""; return carregar(); }
     if (a === "redigir") {
