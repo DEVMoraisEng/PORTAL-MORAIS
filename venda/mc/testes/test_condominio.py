@@ -640,3 +640,27 @@ def test_condominio_financiamento_e_fgts_vencem_em_30_11_2028_sem_depender_da_da
     fx = C.fluxo(fluxo_props(**_livre(LIVRE)))
     ps = C.parcelas(fx, {"data_venda": "2026-11-03"}, 30)
     assert {p["data"] for p in ps if p["tipo"] in (R.TIPO_FINANCIAMENTO, R.TIPO_FGTS)} == {"2028-11-30"}
+
+
+def test_completa_a_venda_que_nasceu_so_com_o_sinal_do_pix(monkeypatch, tmp_path):
+    from venda.mc import pix_venda as PV
+    monkeypatch.delenv("DB_VENDAS_COND", raising=False)
+    monkeypatch.setenv("MC_BACKUP_VENDAS", str(tmp_path))
+    venda_p = dados_venda()
+    venda_p["MC - VENDA ID"] = {"type": "rich_text", "rich_text": [{"plain_text": "v-pix"}]}
+    venda_p["MC - SITUAÇÃO"] = {"type": "rich_text", "rich_text": [{"plain_text": "SINAL | COMPLETAR | venda v-pix"}]}
+
+    class ErpPix(ErpCond):
+        venda_pix = {"id": "v-pix", "tradeReceivable": {"installments": [{
+            "id": "p1", "plannedValue": 1.0, "plannedDate": "2026-12-22", "comment": PV.COMENTARIO,
+            "readjustmentDetail": {"type": {"id": R.TIPO_SINAL}}, "receipts": [], "sumOfReceivedValues": 0}]}}
+
+        def ler_venda(self, _):
+            return self.venda_pix
+
+    n = NotionDuas(venda_p, fluxo_props())
+    n.props.update({k: venda_p[k] for k in ("MC - VENDA ID", "MC - SITUAÇÃO")})   # o NotionFake zera a situação
+    r = L.processar("p", n, ErpPix(), aplicar=False)
+    assert r["situacao"] == "PREVIA", r["motivos"]
+    assert "COMPLETAR" in n.props["MC - SITUAÇÃO"]["rich_text"][0]["plain_text"].split("\n")[0] if n.props["MC - SITUAÇÃO"]["rich_text"] else True
+    assert r["corpo_venda"]["tradeReceivable"]["installments"][0]["id"] == "p1"
