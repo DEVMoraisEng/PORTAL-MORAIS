@@ -242,6 +242,19 @@ jobs:
       - name: Nuvem - tirar a pasta nuvem do pacote do GitHub Pages
         run: rm -rf nuvem
 
+      # 22/12/2026 (vazamento): o endereço antigo é ABERTO, sem login, e publicava CPF, telefone, comissão e proprietário em
+      # dist/*.json. Lista FECHADA do que fica lá: arquivo novo nunca vai sem alguém pôr aqui. O endereço novo (com login)
+      # já foi publicado acima, com tudo.
+      - name: Tirar os dados do pacote do GitHub Pages
+        run: |
+          mkdir -p "$RUNNER_TEMP/aberto"
+          for f in mapa_vendas.json obras_sinc.json updated.json; do
+            if [ -f "dist/$f" ]; then cp "dist/$f" "$RUNNER_TEMP/aberto/"; fi
+          done
+          rm -rf dist
+          mv "$RUNNER_TEMP/aberto" dist
+          ls dist
+
       - name: Configurar Pages
         uses: actions/configure-pages@v5
 
