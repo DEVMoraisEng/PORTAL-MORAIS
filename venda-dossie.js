@@ -4170,10 +4170,19 @@
         uiD.ocupado = null;
         if (!rs.ok) { uiD.msg = rs.erro === "CPF_INVALIDO" ? "CPF inválido — confira os números." : mensagemContrato(rs); pintarD(); return; }
         uiD.corr = null;
-        uiD.msg = rs.mudou && rs.mudou.length ? "Corrigido (" + rs.mudou.join(", ") + "). Gere o contrato de novo para sair com o dado certo." : "Nada mudou.";
+        var aviso = rs.mudou && rs.mudou.length ? "Corrigido (" + rs.mudou.join(", ") + "). Gere o contrato de novo para sair com o dado certo." : "Nada mudou.";
+        uiD.msg = aviso;
         if (rs.mudou && rs.mudou.length) {
-          try { window.dispatchEvent(new CustomEvent("venda:dados-gravados", { detail: { pageId: pageId } })); } catch (e) {}
-          await carregarConf();
+          /* 22/12/2026 (dono): "quero q atualize automaticamente a tela (no contrato), sem recarregar a página" —
+             a linha muda na hora, e o resto (planilha, título do cartão, contrato) se relê por baixo */
+          var gravados = {};
+          rs.mudou.forEach(function (col) { if (col in valores) gravados[col] = valores[col]; });
+          if (c.campos.length === 1 && c.campos[0].coluna in gravados) { l.esperado = String(gravados[c.campos[0].coluna]).trim(); l.situacao = "ok"; }
+          pintarD();
+          try { window.dispatchEvent(new CustomEvent("venda:dados-gravados", { detail: { pageId: pageId, gravados: gravados, tudo: true } })); } catch (e) {}
+          carregarContrato();
+          await carregarConf();     /* o servidor refaz a situação de verdade; a mensagem continua */
+          if (vivo()) { uiD.msg = aviso; pintarD(); }
         } else pintarD();
         return;
       }
