@@ -188,7 +188,11 @@ def argumentos(tipo: str, p: dict, pode_gravar: bool) -> tuple[list, dict] | Non
         texto = json.dumps(linhas, separators=(",", ":"))
         if len(texto) > 1500 or not re.fullmatch(r"[\[\],\"a-z0-9.\-]*", texto):
             return None
-        return (["-m", "venda.mc.reprogramar", "--page", pagina, "--plano", plano, "--hash", h, "--linhas", texto] + flag, {})
+        corte = str(p.get("c") or "")
+        if corte and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", corte):
+            return None
+        return (["-m", "venda.mc.reprogramar", "--page", pagina, "--plano", plano, "--hash", h, "--linhas", texto]
+                + (["--corte", corte] if corte else []) + flag, {})
     if str(p.get("acao") or "lancar") != "lancar":
         return None
     if p.get("anexar") is True and flag == ["--aplicar"]:

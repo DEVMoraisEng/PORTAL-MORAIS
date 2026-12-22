@@ -40,7 +40,8 @@ EDITAVEIS = {"sinal", "entrada", "pre", "balao", "pos"}
 # tipo da linha -> (tipo no MC, tabela de reajuste, rótulo); os mesmos do lançamento (condominio._TIPO_LIVRE)
 TIPO_LINHA = {"sinal": (R.TIPO_SINAL, None, "Sinal"), "entrada": (R.TIPO_ENTRADA, None, "Entrada à vista"),
               "pre": (R.TIPO_PARCELA, C.TABELA_PRE, "Pré-chaves"), "balao": (R.TIPO_INTERMEDIARIA, C.TABELA_PRE, "Balão"),
-              "pos": (R.TIPO_PARCELA, C.TABELA_POS, "Pós-chaves")}
+              "pos": (R.TIPO_PARCELA, C.TABELA_POS, "Pós-chaves"),
+              "fin": (R.TIPO_FINANCIAMENTO, None, "Financiamento")}
 MAX_LINHAS = 12
 RE_LINHA_DATA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -64,10 +65,15 @@ def _c(v) -> int:
     return int(round(float(v or 0) * 100))
 
 
-def editavel(p: dict) -> bool:
-    """A mesma regra do portal (reprogramar/index.js editavel), sobre a parcela do retrato."""
-    return p["tipo"] in EDITAVEIS and not p.get("pago") and not p.get("parcial") and not (p.get("recebido") or 0) > 0 \
-        and not p.get("permuta")
+def tipo_linha(p: dict) -> str:
+    return "fin" if p["tipo"] == "terceiros" and p.get("sub") == "financiamento" else p["tipo"]
+
+
+def editavel(p: dict, corte: str = "") -> bool:
+    """A mesma regra do portal (reprogramar/index.js editavel), sobre a parcela do retrato. O financiamento em aberto
+    pode baixar; parcela vencida antes do corte (dia em que o plano foi salvo) fica como está."""
+    return (p["tipo"] in EDITAVEIS or tipo_linha(p) == "fin") and not p.get("pago") and not p.get("parcial") \
+        and not (p.get("recebido") or 0) > 0 and not p.get("permuta") and not (corte and str(p.get("data") or "") < corte)
 
 
 def ler_linhas(texto) -> list[dict]:
@@ -102,7 +108,7 @@ def parcelas_novas(linhas: list[dict]) -> list[dict]:
     return sorted(out, key=lambda p: p["data"])
 
 
-def plano(venda: dict, linhas: list[dict], hash_esperado: str, tabelas: dict) -> dict:
+def plano(venda: dict, linhas: list[dict], hash_esperado: str, tabelas: dict, corte: str = "") -> dict:
     """O que a troca faria. Puro. acao: ALTERAR | NADA. `tabelas` = {nome da tabela: id} do Mais Controle."""
     if not venda or not venda.get("id"):
         raise Recusa("VENDA_NAO_ENCONTRADA", "o Mais Controle não devolveu a venda")
@@ -110,8 +116,8 @@ def plano(venda: dict, linhas: list[dict], hash_esperado: str, tabelas: dict) ->
         raise Recusa("VENDA_NAO_REAJUSTAVEL", "a venda não é do tipo reajustável (a que o robô lança); troque as parcelas à mão")
     ret = RT.normalizar(venda, _dt.date.today().isoformat())
     inst = (venda.get("tradeReceivable") or {}).get("installments") or []
-    ficam = [p for p in ret["parcelas"] if not editavel(p)]
-    abertas = [p for p in ret["parcelas"] if editavel(p)]
+    ficam = [p for p in ret["parcelas"] if not editavel(p, corte)]
+    abertas = [p for p in ret["parcelas"] if editavel(p, corte)]
     novas = parcelas_novas(linhas)
     alvo = sorted((p["data"], _c(p["valor"])) for p in novas)
     if sorted((p["data"], _c(p["raw"])) for p in abertas) == alvo and hash_ids([p["id"] for p in ficam]) == hash_esperado:
@@ -119,6 +125,10 @@ def plano(venda: dict, linhas: list[dict], hash_esperado: str, tabelas: dict) ->
     if hash_ids([p["id"] for p in ficam]) != hash_esperado:
         raise Recusa("MC_MUDOU", "as parcelas pagas ou mantidas no Mais Controle mudaram depois do aditivo (recebimento novo ou "
                      "parcela mexida à mão); leia o Mais Controle de novo no portal e refaça o novo fluxo")
+    fin_antes = sum(_c(p["raw"]) for p in abertas if tipo_linha(p) == "fin")
+    fin_novo = sum(_c(p["valor"]) for p in novas if p["tipo"] == R.TIPO_FINANCIAMENTO)
+    if fin_novo > fin_antes or sum(1 for l in linhas if l["t"] == "fin") != sum(1 for p in abertas if tipo_linha(p) == "fin"):
+        raise Recusa("FINANCIAMENTO", "o financiamento só pode baixar e continua em 1 parcela; nada foi gravado")
     total = sum(_c(p["raw"]) for p in ret["parcelas"])
     if sum(_c(p["raw"]) for p in ficam) + sum(_c(p["valor"]) for p in novas) != total:
         raise Recusa("VALOR_DA_CASA", "o que fica mais o novo fluxo não dá o valor de contrato da venda no Mais Controle; nada foi gravado")
@@ -141,14 +151,15 @@ def plano(venda: dict, linhas: list[dict], hash_esperado: str, tabelas: dict) ->
     tr["grossValue"] = soma                                    # o ERP recalcula o corrigido ao salvar (como no distrato)
     tr["value"] = round(soma - D._f(tr.get("taxWithhold")), 2)
     return {"acao": "ALTERAR", "venda_id": venda["id"], "corpo": corpo, "ficam": len(ficam), "saem": len(abertas),
-            "entram": len(novas), "alvo": alvo, "ids_ficam": sorted(ids_ficam), "n_inst": len(inst)}
+            "entram": len(novas), "alvo": alvo, "ids_ficam": sorted(ids_ficam), "n_inst": len(inst), "corte": corte}
 
 
 def conferir(depois: dict, pl: dict) -> None:
     """Relê a venda e confere: os que ficam continuam lá e as abertas são as do plano."""
     ret = RT.normalizar(depois, _dt.date.today().isoformat())
-    ficam = sorted(p["id"] for p in ret["parcelas"] if not editavel(p))
-    abertas = sorted((p["data"], _c(p["raw"])) for p in ret["parcelas"] if editavel(p))
+    corte = pl.get("corte") or ""
+    ficam = sorted(p["id"] for p in ret["parcelas"] if not editavel(p, corte))
+    abertas = sorted((p["data"], _c(p["raw"])) for p in ret["parcelas"] if editavel(p, corte))
     if ficam != pl["ids_ficam"] or abertas != pl["alvo"]:
         raise ErpErro("o Mais Controle aceitou a troca, mas a venda não ficou como o plano — confira à mão")
 
@@ -160,12 +171,12 @@ def _tabelas(erp) -> dict:
     return {n: tabs[R.chave(n)][0]["id"] for n in (C.TABELA_PRE, C.TABELA_POS) if len(tabs.get(R.chave(n), [])) == 1}
 
 
-def processar(page_id: str, notion, erp, linhas, hash_esperado: str, aplicar: bool = False) -> dict:
+def processar(page_id: str, notion, erp, linhas, hash_esperado: str, aplicar: bool = False, corte: str = "") -> dict:
     page = notion.pagina(page_id)
     props = page.get("properties") or {}
     vid = RT._id_do_erp(RT._valor_da_coluna(props, RT.COL_VENDA_ID))
     venda = D.ler_venda(erp, vid)
-    pl = plano(venda, linhas, hash_esperado, _tabelas(erp))
+    pl = plano(venda, linhas, hash_esperado, _tabelas(erp), corte)
     if pl["acao"] == "NADA":
         return {"situacao": "JA_APLICADO", "codigo": "NADA"}
     if not aplicar:
@@ -198,6 +209,7 @@ def main(argv=None) -> int:
     ap.add_argument("--plano", default="")
     ap.add_argument("--hash", default="")
     ap.add_argument("--linhas", default="")
+    ap.add_argument("--corte", default="", help="aaaa-mm-dd: parcela vencida antes disso fica (o dia em que o plano foi salvo)")
     ap.add_argument("--marcar-erro", default=None, help="o servidor falhou antes do robô: só anota o erro")
     ap.add_argument("--aplicar", action="store_true")
     ap.add_argument("--bloqueado", action="store_true")
@@ -217,7 +229,9 @@ def main(argv=None) -> int:
         linhas = ler_linhas(a.linhas)
         if not re.fullmatch(r"[0-9a-f]{8}", a.hash):
             raise Recusa("HASH_INVALIDO", "pedido sem o hash das parcelas que ficam")
-        r = processar(a.page, notion, do_ambiente(), linhas, a.hash, aplicar=a.aplicar and not a.bloqueado)
+        if a.corte and not RE_LINHA_DATA.match(a.corte):
+            raise Recusa("CORTE_INVALIDO", "data de corte fora do formato")
+        r = processar(a.page, notion, do_ambiente(), linhas, a.hash, aplicar=a.aplicar and not a.bloqueado, corte=a.corte)
         if a.bloqueado and r["situacao"] == "PREVIA":
             _anotar_erro(notion, a.page, "a gravação no Mais Controle está desligada no servidor; nada foi trocado")
             return sair({"situacao": "BLOQUEADO", "codigo": "BLOQUEADO"}, 1)
