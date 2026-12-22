@@ -237,6 +237,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
+      # 22/12/2026: o endereço antigo não tem login. Vão só as telas (redirecionamento, fila presa, corretores), sem os
+      # dados do dist/. Falhou = o Pages não publica (fica a versão anterior) e a rodada termina vermelha.
+      - name: Montar o endereço antigo sem os dados
+        run: python nuvem/montar_antigo.py . _antigo
+
       # O pacote do GitHub Pages empacota '.' e ignora o .gitignore: sem isto, nuvem/entrada (cópias dos outros
       # repositórios, com código) e nuvem/site iriam para o endereço antigo.
       - name: Nuvem - tirar a pasta nuvem do pacote do GitHub Pages
@@ -258,10 +263,10 @@ jobs:
       - name: Configurar Pages
         uses: actions/configure-pages@v5
 
-      - name: Empacotar o site (raiz do repo)
+      - name: Empacotar o site (só o que o endereço antigo pode mostrar)
         uses: actions/upload-pages-artifact@v3
         with:
-          path: '.'
+          path: '_antigo'
 
       # 26/11/26: o deploy-pages às vezes procura o pacote 0,2 s depois do upload e não acha ("Found 0 artifact(s)").
       # Espera o pacote aparecer na API (até 2 min) antes de publicar.
