@@ -455,7 +455,8 @@ async function enviarCs() {
   const bt = $("#cs-enviar"); bt.disabled = true; bt.textContent = "Enviando…";
   const r = await api("enviar", { id: ST.d.id });
   if (!r.ok) { bt.disabled = false; bt.textContent = "Enviar para assinatura"; toast(msgErro(r), true); return; }
-  toast(r.aviso ? "Enviado, mas o aviso por e-mail falhou." : "Enviado para assinatura."); abrir(ST.d.id, true);
+  toast(r.aviso ? "Enviado, mas o aviso por e-mail falhou." : "Enviado para assinatura."); await abrir(ST.d.id, true);
+  if (ST.d && ST.d.tipoVenda === "CONDOMINIO") tirarVenda();   // 22/12 (dono): a venda sai já no envio
 }
 async function atualizarCs() {
   const bt = $("#cs-atualizar"); bt.disabled = true;

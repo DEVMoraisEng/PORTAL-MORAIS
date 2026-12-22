@@ -113,9 +113,14 @@ function pintarDistratoCond() {
   </section>`}
   ${quemAssinaHtml(d, edita)}
   ${ST.clicksign && ST.grava && ["DOCUMENTO", "ENVIADO"].includes(d.situacao) ? `<section class="painel grupo"><h3>Assinatura na Clicksign</h3>
-    <div class="botoes">${d.situacao === "DOCUMENTO" ? '<button type="button" class="btn pri" id="cs-enviar">Enviar para assinatura</button>' : '<button type="button" class="btn" id="cs-atualizar">Atualizar situação</button>'}</div></section>` : ""}
+    ${d.situacao === "DOCUMENTO" && !d.vendaLimpaEm ? '<p class="dica">Ao enviar, o portal já tira a venda, sem esperar as assinaturas: a unidade volta a <b>DISPONÍVEL</b> e as parcelas em aberto são apagadas no Mais Controle (as recebidas ficam). Se o cliente não assinar, o contrato continua valendo e as parcelas precisam ser lançadas de novo; a cópia fica no histórico.</p>' : ""}
+    <div class="botoes">${d.situacao === "DOCUMENTO" ? `<button type="button" class="btn pri" id="cs-enviar">${d.vendaLimpaEm ? "Enviar para assinatura" : "Enviar e tirar a venda"}</button>` : '<button type="button" class="btn" id="cs-atualizar">Atualizar situação</button>'}</div></section>` : ""}
+  ${ST.grava && d.situacao === "ENVIADO" && !d.vendaLimpaEm ? `<section class="painel grupo"><h3>Tirar a venda</h3>
+    <p class="dica">A unidade volta a <b>DISPONÍVEL</b> e as parcelas em aberto são apagadas no Mais Controle (as recebidas ficam). O distrato continua em assinatura.</p>
+    <div class="botoes"><button type="button" class="btn perigo" id="cc-tirar">Tirar a venda e apagar as parcelas</button></div><p class="dica" id="cc-tirar-nota" role="status"></p></section>` : ""}
+  ${d.vendaLimpaEm && !["CONCLUIDO", "CANCELADO"].includes(d.situacao) ? `<section class="painel resumo">Venda tirada em ${h(dataHora(d.vendaLimpaEm))}: a unidade voltou para venda. A cópia da venda e das parcelas está no histórico.</section>` : ""}
   ${ST.grava && (d.situacao === "ASSINADO" || podeSemDoc) ? `<section class="painel grupo"><h3>${d.situacao === "ASSINADO" ? "Concluir o distrato" : "Cliente não assinou o contrato?"}</h3>
-    <p class="dica">${d.situacao === "ASSINADO" ? "O distrato foi assinado. Concluir" : "Sem contrato assinado não precisa de documento. Arquivar"} copia a venda (com os arquivos) para <b>DISTRATOS CONDOMÍNIO</b>, deixa no Mais Controle só as parcelas recebidas, tira a linha de VENDAS CONDOMÍNIO, volta a unidade a <b>DISPONÍVEL</b> e marca a proposta como DISTRATO. Não tem como desfazer pelo site.</p>
+    <p class="dica">${d.vendaLimpaEm ? "A venda já saiu no envio. Concluir só fecha o distrato.</p>" : `${d.situacao === "ASSINADO" ? "O distrato foi assinado. Concluir" : "Sem contrato assinado não precisa de documento. Arquivar"} copia a venda (com os arquivos) para <b>DISTRATOS CONDOMÍNIO</b>, deixa no Mais Controle só as parcelas recebidas, tira a linha de VENDAS CONDOMÍNIO, volta a unidade a <b>DISPONÍVEL</b> e marca a proposta como DISTRATO. Não tem como desfazer pelo site.</p>`}
     <label class="ac"><input type="checkbox" id="cc-ciente"> Entendi que não tem como desfazer pelo site</label>
     <div class="botoes"><button type="button" class="btn perigo" id="cc-ok" disabled>${d.situacao === "ASSINADO" ? "Concluir o distrato" : "Arquivar sem documento"}</button></div></section>` : ""}
   <section class="painel grupo">
@@ -175,6 +180,7 @@ function pintarDistratoCond() {
   const ca2 = $("#cs-atualizar"); if (ca2) ca2.onclick = atualizarCs;
   const ck = $("#cc-ciente"); if (ck) ck.onchange = () => { $("#cc-ok").disabled = !ck.checked; };
   const cok = $("#cc-ok"); if (cok) cok.onclick = () => concluirCond();
+  const ct = $("#cc-tirar"); if (ct) ct.onclick = () => tirarVenda();
   const ca = $("#cancelar"); if (ca) ca.onclick = () => situacao("CANCELADO");
   contaCond();
   $("#rodape").textContent = "Distrato " + d.id.slice(0, 8) + " · condomínio";
@@ -315,4 +321,41 @@ async function concluirCond(marca, desde) {
   if (!r.ok) { bt.disabled = false; bt.textContent = ST.d.situacao === "ASSINADO" ? "Concluir o distrato" : "Arquivar sem documento"; toast(r.mensagem || (msgErro(r) + (r.detalhe ? ": " + r.detalhe : "")), true); return; }
   toast(r.semDocumento ? "Arquivado sem documento. Unidade disponível." : "Distrato concluído. Unidade disponível.");
   abrir(ST.d.id, true);
+}
+
+/* 22/12 (dono, "Já no envio"): tira a venda e apaga as parcelas em aberto assim que o distrato vai para assinatura. O
+   servidor guarda a cópia antes; aqui só se lê o Mais Controle (se preciso) e se espera o robô. */
+async function tirarVenda(marca, desde, leu) {
+  const id = ST.d.id, bt = $("#cc-tirar");
+  if (!bt) return;
+  const aqui = () => ST.d && ST.d.id === id && $("#cc-tirar");
+  const nota = (txt) => { const el = aqui() && $("#cc-tirar-nota"); if (el) el.textContent = txt; };
+  const parar = (txt) => { const b = aqui() && $("#cc-tirar"); if (b) b.disabled = false; nota(txt); toast(txt, true); };
+  bt.disabled = true;
+  if (!marca) nota("Guardando a cópia da venda…");
+  const r = await api("concluirCond", Object.assign({ id, confirmar: "DISTRATAR", noEnvio: true }, marca ? { marca } : {}));
+  if (!aqui()) return;
+  if (!r.ok && r.erro === "LEIA_O_MC" && !leu) {
+    nota("Lendo as parcelas de hoje no Mais Controle (até 3 minutos)…");
+    const p = await post("/api/venda/antecipacaoLer", { action: "antecipacaoLer", pageId: r.linhaId });
+    if (!p.ok && p.erro !== "RETRATO_PROCESSANDO") return parar("Não consegui pedir a leitura ao Mais Controle. Nada foi apagado.");
+    for (let i = 0; i < 18 && aqui(); i++) {
+      await new Promise((ok) => setTimeout(ok, 10000));
+      const l = await api("lerPago", { id });
+      if (l.ok && !l.processando && (l.lidoHoje || l.erroRobo)) break;
+    }
+    if (aqui()) return tirarVenda(null, null, true);
+    return;
+  }
+  if (r.ok && r.aguardandoMc) {
+    const t0 = desde || Date.now();
+    if (Date.now() - t0 > 25 * 60 * 1000) return parar("O robô do Mais Controle ainda não respondeu. Toque de novo daqui a pouco.");
+    nota("O robô do Mais Controle está apagando as parcelas em aberto. Deixe esta tela aberta.");
+    setTimeout(() => tirarVenda(r.marca, t0, leu), 10000);
+    return;
+  }
+  if (!r.ok && r.erro === "MC_PAROU") return parar("O Mais Controle não fez: " + String(r.texto || "").slice(0, 300) + " Nada foi tirado do portal.");
+  if (!r.ok) return parar(r.mensagem || (msgErro(r) + (r.detalhe ? ": " + r.detalhe : "")));
+  toast("Venda tirada. A unidade voltou para venda.");
+  abrir(id, true);
 }
