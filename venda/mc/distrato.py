@@ -39,6 +39,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 
 from . import regras as R
 from .erp import Erp, ErpErro, do_ambiente, faltam_segredos
@@ -410,6 +411,62 @@ def recusa_por_boleto(erro: Exception) -> bool:
     return "boletos n" in str(erro).lower()
 
 
+# 22/12 (Morais: "pode inclusive colocar para cancelar os boletos"): no distrato pedido pelo portal, o robô cancela no
+# Cobrança Fácil os boletos das parcelas que vão sair, só no condomínio. Cancelar não tem volta: parcela com recebimento
+# nunca; boleto da Caixa nunca (o site só deixa "cancelar manualmente", sem avisar o banco); contrato do banco = nada.
+# Rota e regras lidas no código do site do ERP (22/12): POST /billings/{id}/cancellation; só o boleto REGISTERED.
+OBRA_BOLETO = "CONDOMÍNIO RESERVA DOS IPÊS"   # a mesma do retrato.OBRA
+EM_ANDAMENTO = {"REGISTERED", "ISSUED", "DRAFT", "PENDING_WRITE_OFF"}
+CANCELAMENTO_PEDIDO = "cancelamento pedido ao banco"
+COLUNAS_BANCO = ("CONTRATO DO BANCO", "DATA DE ASSINATURA DO CONTRATO NO BANCO")
+
+
+def assinado_no_banco(props: dict) -> bool:
+    alvo = {R.chave(c) for c in COLUNAS_BANCO}
+    for nome, v in (props or {}).items():
+        if R.chave(nome) in alvo and isinstance(v, dict) and (v.get("files") or v.get("date") or
+                                                             any(x.get("plain_text") for x in v.get("rich_text") or [])):
+            return True
+    return False
+
+
+def _boletos_a_sair(venda: dict, pl: dict) -> list[dict]:
+    """O boleto atual de cada parcela que o distrato tira e que não tem recebimento."""
+    saem = {x["id"] for x in pl["removidas"]}
+    out = []
+    for p in (venda.get("tradeReceivable") or {}).get("installments") or []:
+        if p.get("id") in saem and not tem_recebimento(p) and p.get("billings"):
+            out.append(p["billings"][-1])
+    return out
+
+
+def _da_caixa(boleto: dict) -> bool:
+    banco = str((boleto.get("account") or {}).get("bankCode") or "").upper()
+    return banco.lstrip("0") == "104" or "CAIXA" in banco
+
+
+def cancelar_boletos(erp, venda: dict, pl: dict, tentativas: int = 6, esperar=None) -> tuple[int, bool]:
+    """Devolve (quantos cancelamentos pediu, ainda há boleto por sair). Nunca repete um pedido."""
+    if ((venda.get("work") or {}).get("name") or "").strip() != OBRA_BOLETO or pl["acao"] == "NADA":
+        return 0, False
+    pedidos = 0
+    for b in _boletos_a_sair(venda, pl):
+        if str(b.get("status") or "").upper() == "REGISTERED" and b.get("id") and not _da_caixa(b):
+            try:
+                erp.pedir_core("POST", "/billings/%s/cancellation" % b["id"])
+                pedidos += 1
+            except ErpErro:   # recusa de um não para os outros: a releitura diz o que sobrou
+                pass
+    for i in range(tentativas):
+        vivos = [b for b in _boletos_a_sair(ler_venda(erp, pl["venda_id"]), pl)
+                 if str(b.get("status") or "").upper() in EM_ANDAMENTO]
+        if not vivos:
+            return pedidos, False
+        if i + 1 < tentativas:
+            (esperar or time.sleep)(20)
+    return pedidos, True
+
+
 def _executar_venda(erp, pl: dict) -> str:
     vid = pl["venda_id"]
     if pl["acao"] == "NADA":
@@ -487,6 +544,8 @@ def processar(page_id: str, notion, erp, recebeu: str, destino: str, aplicar: bo
                                       _txt(props, COL_DESTINO))
             if (r_arq, d_arq) != (rec, dest):
                 raise Recusa("RESPOSTA_DIFERENTE_DO_ARQUIVO", "as respostas do pedido não batem com as do arquivo do distrato")
+        if direto and assinado_no_banco(props):
+            raise Recusa("BANCO", "o contrato já foi assinado no banco: distrato bloqueado, nada foi mexido no Mais Controle")
         venda = ler_venda(erp, vid)
         pl = plano(venda, rec, dest)
         if dest == "DEVOLVIDO":
@@ -500,13 +559,22 @@ def processar(page_id: str, notion, erp, recebeu: str, destino: str, aplicar: bo
             pre = ("BLOQUEADO: gravar no Mais Controle está desligado neste ambiente (MC_VENDA_APLICAR) — " if bloqueado else "")
             return fim("PREVIA", pre + texto_previa(pl), "BLOQUEADO" if bloqueado else "PREVIA")
         def aplicar_no_erp():
+            pedidos, falta = 0, False
+            if direto:
+                pedidos, falta = cancelar_boletos(erp, venda, pl)
+                if pedidos:
+                    res["avisos"].append("BOLETOS_CANCELADOS_%d" % pedidos)
             try:
-                return fim("APLICADO", executar(erp, pl), "APLICADO_" + pl["acao"])
+                texto = executar(erp, pl)
+                if pedidos:
+                    texto += "; %d boleto(s) cancelado(s)" % pedidos
+                return fim("APLICADO", texto, "APLICADO_" + pl["acao"])
             except ErpErro as e:
                 if not recusa_por_boleto(e):
                     raise
                 res["detalhe"] = str(e)[:400]   # o log leva só a frase do ERP; a lista vai para a coluna
-                return fim("ERRO", "DISTRATO ERRO: o Mais Controle recusou — " + texto_boletos(erp, vid), "ERP_RECUSOU")
+                aviso = " (%s; o portal tenta de novo)" % CANCELAMENTO_PEDIDO if falta else ""
+                return fim("ERRO", "DISTRATO ERRO: o Mais Controle recusou%s — %s" % (aviso, texto_boletos(erp, vid)), "ERP_RECUSOU")
         if direto:
             return aplicar_no_erp()
         vista = assinatura_do_texto(_txt(props, COL_PREVIA_ACEITA))
