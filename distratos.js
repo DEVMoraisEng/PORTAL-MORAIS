@@ -11,7 +11,7 @@
 const SESS = exigirSessao();
 const $ = (s) => document.querySelector(s);
 const APP = $("#app");
-const ST = { grava: false, mc: false, limpar: false, clicksign: false, lista: [], aba: "abertos", busca: "", d: null, mcEstado: null, plano: null };
+const ST = { grava: false, mc: false, limpar: false, clicksign: false, cond: false, lista: [], aba: "abertos", busca: "", d: null, mcEstado: null, plano: null };
 const h = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const MOTIVOS = { PRAZO_FINANCIAMENTO: "Financiamento não concluído em 45 dias", DESISTENCIA: "Cliente desistiu", TROCA_UNIDADE: "Troca de unidade", OUTRO: "Outro motivo" };
 const TRATAMENTOS = { RETER: "Reter o sinal", DEVOLVER: "Devolver ao cliente", OUTRA_UNIDADE: "Usar o sinal na outra unidade" };
@@ -113,16 +113,17 @@ function faltas(d) {
   if (d.tratamento === "OUTRA_UNIDADE" && n(d.valorSinal) === null) f.push("Valor do sinal");
   return f;
 }
-const titulo = (d) => [d.endereco, d.casa ? "Casa " + String(d.casa).replace(/^casa\s*/i, "") : ""].filter(Boolean).join(" · ") || "(sem endereço)";
+const titulo = (d) => d.tipoVenda === "CONDOMINIO" ? condTitulo(d) : [d.endereco, d.casa ? "Casa " + String(d.casa).replace(/^casa\s*/i, "") : ""].filter(Boolean).join(" · ") || "(sem endereço)";
 
 /* ---------------- início ---------------- */
 async function iniciar() {
   const lig = await api("ligada", null, "GET");
   if (!lig.ok || !lig.ligada) { APP.innerHTML = '<div class="aviso at">' + h(lig.ok ? ERROS.AREA_DESLIGADA : msgErro(lig)) + "</div>"; return; }
-  ST.grava = !!lig.grava; ST.mc = !!lig.mc; ST.limpar = !!lig.limpar; ST.clicksign = !!lig.clicksign;
+  ST.grava = !!lig.grava; ST.mc = !!lig.mc; ST.limpar = !!lig.limpar; ST.clicksign = !!lig.clicksign; ST.cond = !!lig.cond;
   const q = new URLSearchParams(location.search);
   if (q.get("id")) return abrir(q.get("id"));
   if (q.get("venda")) return novo(q.get("venda"));
+  if (q.get("cond") || q.get("proposta")) return novoCond(q);   // condomínio (distratos-cond.js)
   listar();
 }
 window.addEventListener("popstate", () => { const q = new URLSearchParams(location.search); if (q.get("id")) abrir(q.get("id"), true); else listar(true); });
@@ -144,12 +145,12 @@ function pintarLista() {
   <section class="painel">
     <div class="abas" role="tablist" style="margin-bottom:10px">${ABAS.map(([k, n, f]) => `<button type="button" role="tab" class="aba${ST.aba === k ? " on" : ""}" aria-selected="${ST.aba === k}" data-aba="${k}">${n} (${ST.lista.filter(f).length})</button>`).join("")}</div>
     <div class="barra"><input type="search" id="busca" placeholder="Buscar por endereço, casa ou cliente…" value="${h(ST.busca)}" autocomplete="off" aria-label="Buscar"></div>
-    <p class="dica" style="margin-top:8px">Um distrato novo começa pela venda: em Gestão de Vendas, abra a casa e use <b>Distrato</b> › “abrir o distrato na área Distratos”.</p>
+    <p class="dica" style="margin-top:8px">Um distrato novo começa pela venda: em Gestão de Vendas, abra a casa e use <b>Distrato</b>${ST.cond ? " (casa de rua ou condomínio)" : ""}.</p>
   </section>
   ${lista.length ? `<div class="lista">${lista.map((d) => `<button type="button" class="cart" data-id="${h(d.id)}">
     <span class="top"><span class="nome">${h(titulo(d))}</span><span class="selo ${h(d.situacao)}">${h(SITU[d.situacao] || d.situacao)}</span></span>
     <span class="sub">${h(d.clientes || "sem cliente")}${d.empreendimento ? " · " + h(d.empreendimento) : ""}</span>
-    <span class="sub">${h(MOTIVOS[d.motivoTipo] || "")}${d.tratamento ? " · " + h(TRATAMENTOS[d.tratamento]) : ""} · aberto em ${h(dataBR(d.criadoEm))}</span>
+    <span class="sub">${h((d.tipoVenda === "CONDOMINIO" ? MOTIVOS_COND : MOTIVOS)[d.motivoTipo] || "")}${d.tratamento && d.tipoVenda !== "CONDOMINIO" ? " · " + h(TRATAMENTOS[d.tratamento]) : ""} · aberto em ${h(dataBR(d.criadoEm))}</span>
   </button>`).join("")}</div>` : '<div class="painel resumo">Nenhum distrato aqui.</div>'}`;
   APP.querySelectorAll(".aba").forEach((x) => x.onclick = () => { ST.aba = x.dataset.aba; pintarLista(); });
   const bu = $("#busca"); bu.oninput = () => { ST.busca = bu.value; const p = bu.selectionStart; pintarLista(); const n = $("#busca"); n.focus(); n.setSelectionRange(p, p); };
@@ -219,6 +220,7 @@ function campoHtml([k, rot, tipo, ops], d, sug, edita) {
   return `<label class="f" data-k="${k}"${tipo === "txt" ? ' style="grid-column:1/-1"' : ""}>${h(rot)}${c}${dica}</label>`;
 }
 function pintarDistrato() {
+  if (ST.d && ST.d.tipoVenda === "CONDOMINIO") return pintarDistratoCond();
   const d = ST.d, edita = ST.grava && ["RASCUNHO", "DOCUMENTO"].includes(d.situacao), sug = sugestoes(d);
   const f = faltas(Object.assign({}, d, { valorSinal: d.valorSinal ?? sug.valorSinal, valorContrato: d.valorContrato ?? sug.valorContrato }));
   const eventos = (d.eventos || []).slice().reverse();
