@@ -61,6 +61,9 @@
   .av-tab tr{display:grid;grid-template-columns:28px 1fr;gap:2px 8px;padding:8px 0;border-bottom:1px solid var(--border,#e3e8ed)}
   .av-tab td{border:0;padding:2px 0}
   .av-tab td.av-ck{grid-row:span 3}
+  .av-tab input{width:22px;height:22px}
+  .av-tab td label{display:flex;align-items:center;min-height:44px}
+  .av-bt{min-height:44px}
   .av-tab td[data-r]::before{content:attr(data-r) ": ";font-size:11px;color:var(--text3,#5b6672);text-transform:uppercase}
   .av-caixa{padding:14px}
 }`;
@@ -68,6 +71,9 @@
   }
   function fechar(){ const f = document.getElementById("av-fundo"); if(f) f.remove(); document.removeEventListener("keydown", tecla); }
   function tecla(e){ if(e.key === "Escape") fechar(); }
+
+  /* 22/12/2026 (dono): a venda corrigida não pode ser desfeita pela proposta antiga — vem marcado só o que falta */
+  const semValor = v => { const t = String(v == null ? "" : v).trim(); return t === "" || t === "0"; };
 
   async function abrir(pageId, opcoes){
     opcoes = opcoes || {};
@@ -98,9 +104,9 @@
       document.getElementById("av-fechar").onclick = fechar; return;
     }
     corpo.innerHTML = (avisoAntes ? '<div class="av-msg inf">' + esc(avisoAntes) + '</div>' : '') +
-      '<p style="margin:0 0 8px;font-size:13.5px"><b>' + ds.length + (ds.length === 1 ? " campo diferente" : " campos diferentes") + '</b> entre a proposta e a venda. Desmarque o que deve ficar como está na venda.</p>' +
+      '<p style="margin:0 0 8px;font-size:13.5px"><b>' + ds.length + (ds.length === 1 ? " campo diferente" : " campos diferentes") + '</b> entre a proposta e a venda. Só vêm marcados os que estão vazios na venda. O que já está preenchido (ou foi corrigido) só muda se você marcar.</p>' +
       '<div style="overflow-x:auto"><table class="av-tab"><thead><tr><th></th><th>Campo</th><th>Na venda hoje</th><th>Na proposta</th></tr></thead><tbody>' +
-      ds.map((d, i) => '<tr data-i="' + i + '"><td class="av-ck"><input type="checkbox" id="av-c' + i + '" checked aria-label="Aplicar ' + esc(d.coluna) + '"></td>' +
+      ds.map((d, i) => '<tr data-i="' + i + '"><td class="av-ck"><input type="checkbox" id="av-c' + i + '"' + (semValor(d.naVenda) ? " checked" : "") + ' aria-label="Aplicar ' + esc(d.coluna) + '"></td>' +
         '<td><label for="av-c' + i + '"><b>' + esc(d.coluna) + '</b></label></td>' +
         '<td data-r="Na venda" class="av-antes">' + (d.naVenda ? esc(d.naVenda) : '<span class="av-vazio">vazio</span>') + '</td>' +
         '<td data-r="Na proposta" class="av-depois">' + esc(d.naProposta) + '</td></tr>').join("") +
