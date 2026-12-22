@@ -186,13 +186,25 @@ def financeiro(hoje: str, ler_linhas=None, guardado=ULTIMO_FINANCEIRO, indices=I
     return dict(_financeiro(hoje, ler_linhas, guardado), indices=ler_indices(indices))
 
 
+def _leitor_do_condominio():
+    """22/12: com a fila no banco, a VENDAS CONDOMÍNIO vem do portal (é onde o retrato do MC é gravado); senão, Notion.
+    Destroca: "financeiro": [] no fonte_banco do robos-portal.json."""
+    import robo_fila
+    cfg = _cfg()
+    db = str((cfg.get("vars") or {})["DB_VENDAS_COND"])
+    env = dict(os.environ)
+    if robo_fila.aplicar_copia(env, "financeiro", "boletos_portal.py"):
+        import notion_portal
+        return lambda: notion_portal.Portal(env).ler(db)
+    from venda.mc.notion import Notion
+    tok = pathlib.Path(cfg["notion_token_arquivo"]).read_text(encoding="utf-8").strip()
+    return lambda: Notion(tok).linhas(db)
+
+
 def _financeiro(hoje: str, ler_linhas, guardado) -> dict:
     try:
         if ler_linhas is None:
-            from venda.mc.notion import Notion
-            cfg = _cfg()
-            tok = pathlib.Path(cfg["notion_token_arquivo"]).read_text(encoding="utf-8").strip()
-            ler_linhas = lambda: Notion(tok).linhas(str((cfg.get("vars") or {})["DB_VENDAS_COND"]))  # noqa: E731
+            ler_linhas = _leitor_do_condominio()
         d = F.montar(ler_linhas(), hoje)
         pathlib.Path(guardado).write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
         return d
