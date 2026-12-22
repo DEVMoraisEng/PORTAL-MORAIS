@@ -158,3 +158,22 @@ def test_nome_sem_sicoob_ou_agencia_diferente_nao_vale(tmp_path):
         erp = ErpListaMagra(venda(parcela("s1", 1000.0)), {"b": {"name": nome, "agency": agencia, "account": None}})
         assert um(rodar(erp, tmp_path, [pix()]))[1] == "CONTA_DO_PIX_NAO_ACHADA"
         assert erp.baixas == []
+
+
+def test_portal_sem_numero_acha_pelo_nome_exato(tmp_path):
+    erp = ErpListaMagra(venda(parcela("s1", 1000.0)), {
+        "a": {"name": "Empresa X - Sicoob 2", "agency": "1111", "agencyDigit": "0", "account": "99999"},
+        "b": {"name": "Empresa X - Sicoob", "agency": "1111", "agencyDigit": "0", "account": "22222"}})
+    r = rodar(erp, tmp_path, [pix(conta="", agencia="1111-0", nome="EMPRESA X - SICOOB")])
+    assert um(r)[0] == "BAIXADO" and erp.baixas[0][3] == "b" and erp.lidos == ["b"]
+
+
+def test_portal_sem_numero_nao_arrisca(tmp_path):
+    for nome, agencia, nomes in (("EMPRESA X - SICOOB", "9999-9", ["Empresa X - Sicoob"]),
+                                 ("EMPRESA X - SICOOB", "1111-0", ["Empresa X - Sicoob", "EMPRESA X  SICOOB"]),
+                                 ("EMPRESA X - ITAU", "1111-0", ["Empresa X - Itau"]),
+                                 ("", "1111-0", ["Empresa X - Sicoob"])):
+        erp = ErpListaMagra(venda(parcela("s1", 1000.0)),
+                            {str(i): {"name": n, "agency": "1111", "agencyDigit": "0"} for i, n in enumerate(nomes)})
+        assert um(rodar(erp, tmp_path, [pix(conta="", agencia=agencia, nome=nome)]))[1] == "CONTA_DO_PIX_NAO_ACHADA"
+        assert erp.baixas == []

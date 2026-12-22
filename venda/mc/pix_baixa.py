@@ -22,12 +22,15 @@ import os
 import pathlib
 import re
 import sys
+import unicodedata
 
 from . import regras as R
 from .erp import ErpErro, do_ambiente, faltam_segredos
 from .recebimentos import (CENTAVO, COL_VENDA_ID, RE_ISO, Recusa, _id_venda, _numeros, _por_chave, _r2, _valor,
                            falta_receber, recebido, recibos, tipo_da_parcela)
 
+#: vai no RESULTADO da fila: diz qual código o servidor rodou
+VERSAO = 3
 RE_TXID = re.compile(r"^[A-Za-z0-9]{8,35}$")
 RAIZ_REPO = pathlib.Path(__file__).resolve().parents[2]
 
@@ -93,7 +96,7 @@ def ler_pix(lista) -> list:
             continue
         vistos.add(txid)
         out.append({"txid": txid, "tipo": tipo, "data": data, "valor": _r2(valor), "banco": str(x.get("banco") or ""),
-                    "agencia": str(x.get("agencia") or ""), "conta": str(x.get("conta") or "")})
+                    "agencia": str(x.get("agencia") or ""), "conta": str(x.get("conta") or ""), "nome": str(x.get("nome") or "")})
     return sorted(out, key=lambda p: (p["data"], p["txid"]))
 
 
@@ -120,6 +123,26 @@ def _conta_pelo_nome(pix: dict, contas: list) -> dict | None:
     return achadas[0] if len(achadas) == 1 else None
 
 
+def _palavras(nome) -> list:
+    s = unicodedata.normalize("NFD", str(nome or "").upper()).encode("ascii", "ignore").decode()
+    return re.findall(r"[A-Z0-9]+", s)
+
+
+def _conta_pelo_nome_exato(pix: dict, lista: list, detalhe) -> dict | None:
+    """Conta do portal SEM número (cópia das contas do Mais Controle, só com nome e agência): vale a ÚNICA conta
+    com exatamente o mesmo nome, que diga SICOOB e cuja agência não contradiga (com ou sem o dígito)."""
+    so = lambda v: R.so_digitos(v).lstrip("0")
+    nome = _palavras(pix.get("nome"))
+    if R.so_digitos(pix["conta"]) or "SICOOB" not in nome:
+        return None
+    iguais = [detalhe(c) for c in lista or [] if c.get("id") and _palavras(c.get("name")) == nome]
+    if len(iguais) != 1:
+        return None
+    ag, c = so(pix["agencia"]), iguais[0]
+    da_conta = (so(c.get("agency")), so(str(c.get("agency") or "") + str(c.get("agencyDigit") or "")))
+    return c if not ag or not da_conta[0] or ag in da_conta else None
+
+
 def achar_conta(erp, pix: dict, lista: list, lidas: dict) -> dict | None:
     """A lista do Mais Controle vem sem agência e número: lê o detalhe. Primeiro só das contas com o número no nome
     (rápido); se nenhuma servir, de todas. `lidas` guarda os detalhes já lidos."""
@@ -129,6 +152,8 @@ def achar_conta(erp, pix: dict, lista: list, lidas: dict) -> dict | None:
         if c["id"] not in lidas:
             lidas[c["id"]] = dict(c, **erp.conta_bancaria(c["id"]))
         return lidas[c["id"]]
+    if not R.so_digitos(pix["conta"]):
+        return _conta_pelo_nome_exato(pix, lista, detalhe)
     ct = R.so_digitos(pix["conta"]).lstrip("0")
     com_numero = [detalhe(c) for c in lista if len(ct) >= 5 and ct in _numeros(str(c.get("name") or ""))]
     achada = conta_do_pix(pix, com_numero)
@@ -177,7 +202,7 @@ def planejar(venda: dict, pix: dict, anotado: dict | None, nossos: set) -> dict:
 
 
 def processar(page_id: str, lista, notion, erp, livro: Livro, aplicar: bool = False) -> dict:
-    res = {"situacao": "OK", "codigo": "OK", "itens": []}
+    res = {"situacao": "OK", "codigo": "OK", "v": VERSAO, "itens": []}
     try:
         props = (notion.pagina(page_id) or {}).get("properties") or {}
         vid = _id_venda(_valor(_por_chave(props), COL_VENDA_ID))
