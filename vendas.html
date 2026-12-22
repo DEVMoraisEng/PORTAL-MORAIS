@@ -453,6 +453,13 @@ html[data-tema="escuro"] #cd-wrap tbody tr:nth-child(even) td.un{background:#121
 .cd-and label{display:block;font-size:11px;font-weight:700;color:var(--text3,#5b6b78);margin-bottom:3px;text-transform:uppercase}
 .cd-and select,.cd-and input{width:100%;box-sizing:border-box;height:36px}   /* 31/10: data e select na mesma altura */
 .cd-and .st{font-size:11px;margin-top:2px;min-height:14px;overflow-wrap:anywhere}
+/* 22/12/2026: contrato da Caixa na casa de rua (venda/contrato-caixa-ui.js); as classes cb- são as do condomínio */
+#cx-box{border:1px solid var(--border);border-radius:12px;padding:12px;margin:0 22px 14px}
+#cx-box .cb-msg.err{color:#C0392B}html[data-tema="escuro"] #cx-box .cb-msg.err{color:#FF8A80}
+#cx-box[hidden]{display:none}
+.cx-titulo{font-weight:700;margin-bottom:6px}
+.cx-lido{font-size:13px;margin-top:8px}.cx-lido .cd-bt{margin-top:8px}.cx-lin{color:var(--text3)}
+@media (max-width:640px){#cx-box .cd-bt{min-height:44px;width:100%}#cx-box .cb-ver{min-height:44px}}
 /* 22/12/2026: contrato do banco (venda/contrato-banco-ui.js) */
 .cb-dica{font-size:12.5px;color:#7A4A16;margin-top:6px}.cb-dica:empty,.cb-msg:empty,.cb-mc:empty{display:none}
 html[data-tema="escuro"] .cb-dica{color:#EFC36B}
@@ -1555,6 +1562,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 <script src="venda/qrcode.js?v=1"></script><script src="venda/esteira-form.js?v=12"></script><script src="venda/esteira.js?v=17"></script><script src="venda/esteira-alerta.js?v=1" defer></script><!-- 15/12: esteira da venda (botão CASA VENDIDA, formulário, sirene e kanban) -->
 <script src="venda/reserva-prazo-ui.js?v=1"></script><!-- 12/11: faixa "a reserva cai amanhã" -->
 <script src="venda/pix-sicoob-ui.js?v=6" defer></script>
+<script src="venda/contrato-caixa-ui.js?v=1" defer></script><!-- 22/12: contrato da Caixa no Andamento da casa de rua (PORTAL-API 0273) -->
 <script src="venda/contrato-banco-ui.js?v=1" defer></script><!-- 22/12: contrato do banco na aba Andamento do condomínio (PORTAL-API 0245) -->
 <script src="venda/aditivos-ui.js?v=4" defer></script><script src="venda/reprogramar-ui.js?v=5" defer></script><!-- 22/12: novo fluxo depois do contrato, com aditivo (PORTAL-API 0240) --><!-- 19/12: aditivos ao contrato no cartão da venda do condomínio (PORTAL-API 0228) --><!-- 18/12: Pix do Sicoob da proposta no cartão da venda do condomínio -->
 <script>
@@ -5868,7 +5876,9 @@ function renderPainel(V,pageId,sensPendente){
   const ligsHtml=pnLigacoesHtml(V,pageId);
   const grupos=pnPorEtapa(porAba.andamento), ETAPA_ENTREGA="VISTORIA E ENTREGA DA CASA";
   /* 26/11/2026 (dono): alerta da pré-vistoria sem protocolo anexado (etapa da vistoria) e a data de pagamento do GCAP */
-  const alertaEtapa=e=>e===ETAPA_ENTREGA?pnAlertaPreVistoriaHtml(V,sensPendente):(e==="GCAP"?pnGcapHtml(V,sensPendente):"");
+  /* 22/12/2026 (Morais): subir o contrato da Caixa no topo da etapa do banco (venda/contrato-caixa-ui.js) */
+  const CX=window.ContratoCaixaUI||null;
+  const alertaEtapa=e=>e===ETAPA_ENTREGA?pnAlertaPreVistoriaHtml(V,sensPendente):(e==="GCAP"?pnGcapHtml(V,sensPendente):(e==="CONFORMIDADE E CONTRATO DO BANCO"&&CX?CX.html(pageId):""));
   sec.andamento+=grupos.map(g=>blocoTitulado(g.campos,g.titulo,"",g.etapa,g.etapa===ETAPA_ENTREGA?ligsHtml:"",alertaEtapa(g.etapa))).join("");
   if(!grupos.some(g=>g.etapa===ETAPA_ENTREGA)) sec.andamento+=ligsHtml;
   /* 09/11/2026 (dono): aba Links — layout, fotos e localização da casa num lugar só */
@@ -5943,6 +5953,7 @@ function renderPainel(V,pageId,sensPendente){
   body.insertAdjacentHTML("beforeend",`<div data-sec="resumo" class="pn-rodape">${sec.rodape}</div>`);
   pnDesenharAbas();
   ligarMoedas(body);          // máscara de R$ nos campos de valor
+  if(CX) CX.montar(pageId);
   carregarComentarios(pageId);
 }
 
