@@ -15,6 +15,7 @@ Log curto: só números e códigos — nunca nome ou e-mail."""
 from __future__ import annotations
 
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -31,12 +32,19 @@ def log(msg):
 
 
 # ------------------------------------------------------------------ portal ----
+def credencial():
+    """(id, segredo) ou None. 22/12: sem o cofre "portal-acesso", vale o token de serviço que os robôs do servidor já
+    usam para /api/servico/base/* (cofre ROBOS_PORTAL_COFRE, o mesmo do notion_portal.py)."""
+    return acesso_portal.credenciais() or acesso_portal.credenciais(
+        "PORTAL_ROBOS_ID", "PORTAL_ROBOS_SEGREDO", (os.environ.get("ROBOS_PORTAL_COFRE") or "agua-energia-portal").strip())
+
+
 class SemToken(RuntimeError):
     """16/12: credencial do Access ausente. Erro comum (não SystemExit) para não derrubar a rodada da fila."""
 
 
 def portal(metodo, caminho="", corpo=None, timeout=60):
-    cred = acesso_portal.credenciais()
+    cred = credencial()
     if not cred:
         raise SemToken("sem o token de serviço do portal (cofre 'portal-acesso' ou PORTAL_ACESSO_ID/SEGREDO)")
     dados = json.dumps(corpo).encode("utf-8") if corpo is not None else None
