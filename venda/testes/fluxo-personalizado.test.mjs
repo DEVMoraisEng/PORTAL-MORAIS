@@ -128,3 +128,28 @@ test("FGTS no sinal: o sinal em dinheiro baixa no valor do FGTS (das últimas pa
   // sem FGTS, a marca não muda nada
   assert.deepEqual(gerar({ fgtsNoSinal: true }).padrao.linhas, gerar().padrao.linhas);
 });
+
+/* 22/12/2026 (dono): uma parcela de sinal a mais, só no Fluxo personalizado */
+test("sinal em 5x: ato + 30/60/90/120, fecha ao centavo e passa só na conta do Fluxo personalizado", () => {
+  const r4 = gerar(), r = gerar({ nSinal: 5 });
+  assert.equal(r.erro, undefined);
+  const s = r.padrao.linhas.filter((l) => l.t === "sinal");
+  assert.deepEqual(resumo(s), [["sinal", 1000, 1, "2026-11-14"], ["sinal", 2250, 1, "2026-12-14"], ["sinal", 2250, 1, "2027-01-13"],
+    ["sinal", 2250, 1, "2027-02-12"], ["sinal", 2250, 1, "2027-03-14"]]);
+  assert.equal(F.soma(r.padrao.linhas), F.soma(r4.padrao.linhas));
+  const v = P.validar(r.padrao, r.padrao);
+  assert.deepEqual(v.erros, []);
+  assert.equal(v.ok, true);
+  assert.equal(v.diferenca, 0);
+  /* o Alterar fluxo da venda continua em 4 */
+  assert.ok(F.validar(r.padrao, r.padrao).erros.some((e) => /no máximo 4 parcelas/.test(e)));
+});
+
+test("sinal: a 5ª tem de ser em 120 dias e a 6ª não entra", () => {
+  const r = gerar({ nSinal: 5 });
+  const fl = JSON.parse(JSON.stringify(r.padrao));
+  fl.linhas.filter((l) => l.t === "sinal")[4].d = "2027-05-14";
+  assert.ok(P.validar(fl, r.padrao).erros.some((e) => /5ª parcela do sinal vence em 120 dias/.test(e)));
+  fl.linhas.splice(5, 0, { t: "sinal", v: 100, n: 1, d: "2027-04-13", i: 1, x: "" });
+  assert.ok(P.validar(fl, r.padrao).erros.some((e) => /no máximo 5 parcelas/.test(e)));
+});
