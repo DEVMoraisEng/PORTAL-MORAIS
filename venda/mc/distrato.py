@@ -367,6 +367,49 @@ def executar(erp, pl: dict) -> str:
     return t + lancar_devolucao(erp, pl.get("devolucao"))
 
 
+# 22/12: o ERP recusa mexer na venda com boleto não cancelado. Aqui só se LÊ quais são, para a tela mostrar a lista.
+# O robô NÃO cancela boleto (cancelar não tem volta).
+BOLETO_MORTO = {"CANCELED", "CANCELLED", "WRITTEN_OFF", "FAILED", "REJECTED"}
+BOLETO_SITUACAO = {"AWAITING": "aguardando", "DRAFT": "em processamento", "ISSUED": "emitido", "REGISTERED": "registrado",
+                   "SETTLED": "pago", "RECEIVED": "pago", "PENDING_WRITE_OFF": "cancelamento pedido"}
+AVISO_BOLETOS = "Há boletos em aberto no Mais Controle"
+
+
+def boletos_vivos(venda: dict) -> list[str]:
+    """Uma linha por boleto não cancelado: parcela, vencimento, valor e situação. Sem nome de cliente."""
+    ins = sorted(((venda.get("tradeReceivable") or {}).get("installments") or []),
+                 key=lambda p: str(p.get("plannedDate") or ""))
+    out = []
+    for n, p in enumerate(ins, 1):
+        d = str(p.get("plannedDate") or "")[:10]
+        for b in p.get("billings") or []:
+            st = str(b.get("status") or "").upper()
+            if st in BOLETO_MORTO:
+                continue
+            out.append("parcela %d de %d, vence %s, %s, %s%s" % (
+                n, len(ins), "/".join(reversed(d.split("-"))), _brl(_f(p.get("plannedValue"))),
+                BOLETO_SITUACAO.get(st, st or "sem situação"), " (parcela recebida)" if tem_recebimento(p) else ""))
+    return out
+
+
+def texto_boletos(erp, venda_id: str) -> str:
+    """O texto da recusa por boleto, com a lista quando der para ler. Nunca levanta."""
+    try:
+        linhas = boletos_vivos(ler_venda(erp, venda_id))
+    except Exception:   # noqa: BLE001
+        linhas = []
+    texto = AVISO_BOLETOS
+    for i, linha in enumerate(linhas):
+        if len(texto) + len(linha) > 1750:   # uma célula de texto guarda 2000 caracteres
+            return texto + " | e mais %d" % (len(linhas) - i)
+        texto += " | " + linha
+    return texto
+
+
+def recusa_por_boleto(erro: Exception) -> bool:
+    return "boletos n" in str(erro).lower()
+
+
 def _executar_venda(erp, pl: dict) -> str:
     vid = pl["venda_id"]
     if pl["acao"] == "NADA":
@@ -456,13 +499,21 @@ def processar(page_id: str, notion, erp, recebeu: str, destino: str, aplicar: bo
         if not aplicar:
             pre = ("BLOQUEADO: gravar no Mais Controle está desligado neste ambiente (MC_VENDA_APLICAR) — " if bloqueado else "")
             return fim("PREVIA", pre + texto_previa(pl), "BLOQUEADO" if bloqueado else "PREVIA")
+        def aplicar_no_erp():
+            try:
+                return fim("APLICADO", executar(erp, pl), "APLICADO_" + pl["acao"])
+            except ErpErro as e:
+                if not recusa_por_boleto(e):
+                    raise
+                res["detalhe"] = str(e)[:400]   # o log leva só a frase do ERP; a lista vai para a coluna
+                return fim("ERRO", "DISTRATO ERRO: o Mais Controle recusou — " + texto_boletos(erp, vid), "ERP_RECUSOU")
         if direto:
-            return fim("APLICADO", executar(erp, pl), "APLICADO_" + pl["acao"])
+            return aplicar_no_erp()
         vista = assinatura_do_texto(_txt(props, COL_PREVIA_ACEITA))
         if not vista or vista != assinatura(pl):
             raise Recusa("PREVIA_DESATUALIZADA", "a venda no Mais Controle mudou depois da prévia (ou não há prévia aceita) — "
                          "nada foi feito; confira e faça o ajuste à mão, ou peça nova prévia")
-        return fim("APLICADO", executar(erp, pl), "APLICADO_" + pl["acao"])
+        return aplicar_no_erp()
     except Recusa as e:
         return fim("RECUSADO", "DISTRATO RECUSADO: " + e.texto, e.codigo)
 

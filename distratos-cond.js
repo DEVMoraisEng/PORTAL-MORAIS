@@ -308,6 +308,15 @@ async function redigirIA() {
 }
 /* 22/12 (dono): com venda no Mais Controle, o robô tira de lá as parcelas em aberto (fica só o recebido) ANTES de o
    portal limpar a venda; a tela chama de novo com a marca até ele terminar (pode levar alguns minutos) */
+/* 22/12: o ERP não mexe em venda com boleto não cancelado. Em vez do erro cru, o aviso e a lista que o robô leu. */
+const AVISO_BOLETOS = "Há boletos em aberto no Mais Controle";
+function textoBoletos(texto, rodape) {
+  const t = String(texto || "");
+  if (!/boletos (em aberto|n[aã]o cancelados)/i.test(t)) return "";
+  const lista = t.includes(AVISO_BOLETOS) ? t.slice(t.indexOf(AVISO_BOLETOS)).split(" | ").slice(1) : [];
+  return AVISO_BOLETOS + (lista.length ? ":\n" + lista.map((l) => "• " + l).join("\n") : ".") +
+    "\nCancele os boletos no Mais Controle e toque de novo. " + rodape;
+}
 async function concluirCond(marca, desde) {
   const bt = $("#cc-ok"); if (!bt) return;
   bt.disabled = true; bt.textContent = marca ? "Mais Controle: tirando as parcelas em aberto…" : "Fazendo o distrato…";
@@ -320,6 +329,14 @@ async function concluirCond(marca, desde) {
     if (!av.parentNode) bt.closest(".botoes").after(av);
     setTimeout(() => concluirCond(r.marca, t0), 10000);
     return;
+  }
+  const boletos = !r.ok && r.erro === "MC_PAROU" ? textoBoletos(r.texto, "Nada foi limpo no portal.") : "";
+  if (boletos) {
+    bt.disabled = false; bt.textContent = "Concluir o distrato";
+    const av = $("#cc-mc") || Object.assign(document.createElement("p"), { id: "cc-mc", className: "dica" });
+    av.style.whiteSpace = "pre-line"; av.textContent = boletos;
+    if (!av.parentNode) bt.closest(".botoes").after(av);
+    toast(AVISO_BOLETOS + ".", true); return;
   }
   if (!r.ok && r.erro === "MC_PAROU") { bt.disabled = false; bt.textContent = "Concluir o distrato"; toast("O Mais Controle não fez o distrato: " + String(r.texto || "").slice(0, 300) + " Nada foi limpo no portal.", true); return; }
   if (!r.ok) { bt.disabled = false; bt.textContent = ST.d.situacao === "ASSINADO" ? "Concluir o distrato" : "Arquivar sem documento"; toast(r.mensagem || (msgErro(r) + (r.detalhe ? ": " + r.detalhe : "")), true); return; }
@@ -358,6 +375,8 @@ async function tirarVenda(marca, desde, leu) {
     setTimeout(() => tirarVenda(r.marca, t0, leu), 10000);
     return;
   }
+  const lista = !r.ok && r.erro === "MC_PAROU" ? textoBoletos(r.texto, "Nada foi tirado do portal.") : "";
+  if (lista) { const b = $("#cc-tirar"), el = $("#cc-tirar-nota"); b.disabled = false; el.style.whiteSpace = "pre-line"; el.textContent = lista; toast(AVISO_BOLETOS + ".", true); return; }
   if (!r.ok && r.erro === "MC_PAROU") return parar("O Mais Controle não fez: " + String(r.texto || "").slice(0, 300) + " Nada foi tirado do portal.");
   if (!r.ok) return parar(r.mensagem || (msgErro(r) + (r.detalhe ? ": " + r.detalhe : "")));
   toast("Venda tirada. A unidade voltou para venda.");
