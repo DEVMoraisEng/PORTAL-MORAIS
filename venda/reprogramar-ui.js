@@ -245,7 +245,7 @@
   function mudou(ev) {
     var x = ev.target, k = x.dataset && x.dataset.rl; if (!k || !st.ed) return;
     var l = st.ed.linhas[Number(x.dataset.i)]; if (!l) return;
-    if (k === "sel") l.sel = x.checked; else { l[k] = x.value; st.sim = null; pintar(); }
+    if (k === "sel") l.sel = x.checked; else { l[k] = x.value; st.sim = null; if (k === "t") pintar(); }   // 22/12: data digitada não redesenha no meio (o ano "20" virava 0020)
   }
   function adiantar() {
     var c = caixa(), d = (c.querySelector("#rpg-adi-data") || {}).value || "";
