@@ -284,16 +284,19 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
     <button class="aba" role="tab" id="aba-camp" aria-selected="true" onclick="irPara('camp')">Campanhas</button>
     <button class="aba" role="tab" id="aba-red" aria-selected="false" onclick="irPara('red')">Redirecionamento de leads</button>
     <button class="aba" role="tab" id="aba-ipes" aria-selected="false" onclick="irPara('ipes')">Leads Ipês</button>
+    <button class="aba" role="tab" id="aba-fv" aria-selected="false" onclick="irPara('fv')">Ficha e visita (Ipês)</button>
   </div>
   <section id="sec-camp"><div class="carregando">Lendo as planilhas de campanha…</div></section>
   <section id="sec-red" class="hide"><div class="carregando">Lendo os leads…</div></section>
   <section id="sec-ipes" class="hide"></section>
+  <section id="sec-fv" class="hide"></section>
 </main>
 <footer id="rodape"></footer>
 <div class="tip hide" id="tip" role="tooltip"></div>
 
 <script src="app.js?v=62"></script>
 <script src="leads-ipes.js?v=4"></script>
+<script src="analise-ipes.js?v=1"></script>
 <script>
 "use strict";
 /* ===== ANÁLISE DE MARKETING (24/11/26) =======================================
@@ -314,7 +317,8 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
  * Servidor: apps-script/MarketingLeads.gs (PORTAL-LEITURA). Acesso:
  * "ANÁLISE DE MARKETING" na coluna ACESSOS do LOGINS (ADM/MASTER sempre).
  * ============================================================================ */
-const PAGINA_VERSAO = "v6.9";
+const PAGINA_VERSAO = "v6.10";
+/* v6.10 (22/12/26): aba "Ficha e visita (Ipês)" — de qual campanha vêm as fichas e visitas, em que horário e as transmissões (analise-ipes.js) */
 /* v6.9 (15/12/26): aba "Leads Ipês" — painel dos leads da Reserva dos Ipês direto do Supabase (leads-ipes.js) */
 /* v6.8 (09/12/26): ?link=<chave> abre a página SEM LOGIN, só com números (mk11 mkPublico) — link do ADM para terceiro */
 const LINK = (new URLSearchParams(location.search).get("link")||"").replace(/[^a-f0-9]/gi,"");
@@ -375,13 +379,19 @@ const ST = { sec:"camp", C:null, aba:"__dec", periodo:"tudo", L:null, fEnv:"nao"
 function irPara(s){
   if(PUB) s="camp";
   ST.sec=s;
-  ["camp","red","ipes"].forEach(x=>{ $("#aba-"+x).setAttribute("aria-selected", s===x); $("#sec-"+x).classList.toggle("hide", s!==x); });
+  ["camp","red","ipes","fv"].forEach(x=>{ $("#aba-"+x).setAttribute("aria-selected", s===x); $("#sec-"+x).classList.toggle("hide", s!==x); });
   try{ history.replaceState(null,"","#"+s); }catch(e){}
   if(s==="red" && !ST.L) carregarLeads();
   if(s==="camp" && !ST.C) carregarCampanhas();
   if(s==="ipes") abrirIpes();
+  if(s==="fv" && !FV_ABERTA){ FV_ABERTA=true; abrirFichaVisita(); }
 }
-
+/* 22/12/26 (Felipe): aba "Ficha e visita (Ipês)" — campanha, horário e transmissões dos leads com ficha/visita (analise-ipes.js) */
+let FV_ABERTA = false;
+function abrirFichaVisita(){
+  if(!window.AnaliseIpes){ $("#sec-fv").innerHTML='<div class="aviso erro">Não carregou a análise (analise-ipes.js). Atualize a página.</div>'; FV_ABERTA=false; return; }
+  AnaliseIpes.abrir($("#sec-fv"), { api, xTel, escA, chaveLink: IPES_CHAVE, aoPedirLink: ()=>{ FV_ABERTA=false; irPara("ipes"); } });
+}
 /* ===================== LEADS IPÊS (15/12/26) =====================
    Painel dos leads da Reserva dos Ipês, direto do Supabase (sem Apps Script): o mesmo leads-ipes.js do link das
    imobiliárias. Aqui entra o link da MORAIS (vê todas), colado uma vez por aparelho e guardado só neste aparelho.
