@@ -2824,6 +2824,16 @@ function condDistratoHtml(l){
   '</div>';
 }
 function condDistratoAbrir(abrir){
+  /* 22/12/26 (dono): com a chave dtCondominio ligada, o distrato do condomínio vai para a área Distratos (documento,
+     valores, Clicksign; contrato não assinado arquiva sem documento). Desligada, segue a caixa de sempre. */
+  if(abrir!==false && COND_ABERTA && !condDistratoAbrir._ja){
+    condDistratoAbrir._ja=true;
+    distCfg().then(j=>{ condDistratoAbrir._ja=false;
+      if(j&&j.cond&&j.grava) location.href="distratos.html?cond="+encodeURIComponent(COND_ABERTA);
+      else { const b=document.getElementById("cd-dist-box"); if(b){ b.style.display="block"; const t=document.getElementById("cd-dist-motivo"); if(t) setTimeout(()=>t.focus(),50); } }
+    });
+    return;
+  }
   const b=document.getElementById("cd-dist-box"); if(!b) return;
   b.style.display=(abrir===false)?"none":"block";
   const t=document.getElementById("cd-dist-motivo"); if(t&&abrir!==false) setTimeout(()=>t.focus(),50);
