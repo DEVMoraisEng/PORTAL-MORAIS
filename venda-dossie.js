@@ -509,6 +509,9 @@
     COLUNA_NAO_PERMITIDA: "Esse campo não pode ser gravado por aqui — recarregue a página e tente de novo.",
     CPF_INVALIDO: "CPF inválido — confira os números e salve de novo. Nada foi gravado.",
     EMAIL_INVALIDO: "E-mail inválido — confira e salve de novo. Nada foi gravado.",
+    CELULAR_INVALIDO: "Telefone inválido: DDD + número (ex.: 62 99999-0000). Nada foi gravado.",
+    SO_ADM_LIBERA: "Só um ADM ou o gestor comercial libera divergência ou documento não anexado.",
+    MOTIVO_LIBERACAO: "Escreva o motivo da liberação.",
     OPCAO_INVALIDA: "Escolha uma das opções da lista e salve de novo. Nada foi gravado.",
     NADA_PARA_GRAVAR: "Nada mudou — preencha ou corrija um campo antes de salvar.",
     FIADOR_1_NAO_CASADO: "O Fiador 1 não está como casado — escolha o estado civil dele, salve e tente de novo.",
@@ -2545,6 +2548,7 @@
     ".vb-blocos .vb-conf table.dz-tab td>div{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}" +
     ".vb-blocos .vb-conf table.dz-tab td>div.ass-data{display:block}" +
     ".vb-blocos .vb-conf table.dz-tab .bt{white-space:normal;max-width:100%;margin:0}" +
+    "@media (max-width:700px){.vb-blocos .vb-conf .bt{min-height:44px}}" +
     ".vb-blocos .vb-conf>div[style*=\"overflow-x\"]{overflow-x:visible!important}" +
     ".vb-blocos .dz-pr-pag{align-items:flex-end;gap:12px;flex-wrap:wrap}" +
     ".vb-blocos .dz-pr-pag label{display:flex;flex-direction:column;gap:3px;flex:0 0 auto;margin:0}" +
@@ -3437,6 +3441,12 @@
       '<button type="button" class="bt ghost bt-mini" data-acao="d-corr-cancelar">Cancelar</button></div>';
     return h;
   }
+  /* 22/12/2026 (dono): divergência ou documento não anexado trava o contrato; só ADM ou gestor comercial libera, com motivo */
+  function soAdm(l) { return l.situacao === "diverge" || (l.situacao === "ilegivel" && (l.semArquivo === true || l.motivo === "documento não anexado")); }
+  function perfilAdm() {
+    var s = (typeof sessao === "function") ? sessao() : null;
+    return !!(s && /^(ADM|MASTER)$/i.test(String(s.tipo || "")));
+  }
   function htmlConferencia(e, u) {
     /* dentro da função: o node (testes) não roda as atribuições desta parte do arquivo */
     var SIT_CONF = { ok: ["ass-ok", "✓ confere"], diverge: ["ass-recusou", "⚠ diverge"], ilegivel: ["ass-pend", "? ilegível"],
@@ -3461,11 +3471,14 @@
           var semDoc = l.situacao === "ilegivel" && (l.semArquivo || l.motivo === "documento não anexado");
           var s = semDoc ? SIT_SEM_ARQUIVO : (SIT_CONF[l.situacao] || SIT_CONF.ilegivel), conf = (e.confirmados || {})[i];
           var acao = "";
+          if (conf && soAdm(l) && !conf.motivo) conf = null;   /* liberação antiga sem motivo não vale mais */
           if (l.situacao !== "ok") {
-            acao = conf ? '<div class="ass-data">conferido' + (conf.por ? " por " + esc(conf.por) : "") + "</div>"
+            acao = conf ? '<div class="ass-data">conferido' + (conf.por ? " por " + esc(conf.por) : "") + (conf.motivo ? ": " + esc(conf.motivo) : "") + "</div>"
               : '<div><button type="button" class="bt bt-mini" data-acao="d-corr-' + i + '"' + dis + ">Corrigir aqui</button> " +
                 '<button type="button" class="bt ghost bt-mini" data-acao="d-abrir-' + i + '"' + dis + ">Abrir documento</button> " +
-                '<button type="button" class="bt bt-mini" data-acao="d-ok-' + i + '"' + dis + ">Conferi, está certo</button></div>";
+                (!soAdm(l) ? '<button type="button" class="bt bt-mini" data-acao="d-ok-' + i + '"' + dis + ">Conferi, está certo</button></div>"
+                  : (e.podeLiberar || u.adm) ? '<button type="button" class="bt ghost bt-mini" data-acao="d-ok-' + i + '"' + dis + ">Liberar com motivo</button></div>"
+                  : '</div><div class="ass-data">só ADM ou gestor comercial libera</div>');
           }
           /* data-rot: no celular (vendas.html, < 600 px) cada linha vira um bloco com o nome de cada campo */
           return '<tr><td data-rot="Pessoa · documento">' + esc(l.pessoa) + " · " + esc(l.documento) + '</td><td data-rot="Campo">' + esc(l.rotulo) +
@@ -3639,7 +3652,7 @@
     /* 27/10/2026: termo de pré-reserva (condomínio) */
     /* 28/10: soPR = só os blocos da pré-reserva (a janela do "Pagou preferência" na tela de propostas) */
     var soPR = !!(opts && opts.soPreReserva);
-    var estadoD = null, uiD = { ocupado: null, msg: "", testes: perfilTestes() };   /* 28/10: conferência dos documentos */
+    var estadoD = null, uiD = { ocupado: null, msg: "", testes: perfilTestes(), adm: perfilAdm() };   /* 28/10: conferência dos documentos */
     var comPR = soPR || !!(opts && opts.preReserva), estadoP = null, uiP = { msg: "", faltas: null, ocupado: null, testes: perfilTestes(), rapido: !!(opts && opts.rapido) };
     /* 24/11: Comissão do corretor — só no cartão do condomínio (comPR); ui.adm = perfil que pode lançar */
     uiM.condominio = !!comPR;
@@ -4181,7 +4194,7 @@
         var r = await chamarVenda({ action: "conferirDocumentos", pageId: pageId }, 150000);
         if (!vivo()) return;
         uiD.ocupado = null;
-        if (r.ok) { estadoD = { feito: true, linhas: r.linhas, confirmados: r.confirmados || {}, em: r.em, por: "", atual: true }; }
+        if (r.ok) { estadoD = { feito: true, linhas: r.linhas, confirmados: r.confirmados || {}, em: r.em, por: "", atual: true, podeLiberar: estadoD && estadoD.podeLiberar }; }
         else uiD.msg = r.erro === "FALTAM_DADOS" ? "Faltam dados: " + (r.faltas || []).join("; ") : mensagemContrato(r);
         pintarD();
         return;
@@ -4211,7 +4224,12 @@
       }
       if (!window.confirm("Você abriu o documento e confere que está certo (" + l.pessoa + " · " + l.rotulo + ")?")) return;
       uiD.ocupado = "ok"; pintarD();
-      var ro = await chamarVenda({ action: "confirmarConferencia", pageId: pageId, indice: i });
+      var motivo = "";
+      if (soAdm(l)) {
+        motivo = String(window.prompt("Motivo para liberar " + l.pessoa + " · " + l.rotulo + " (fica registrado):") || "").trim();
+        if (motivo.length < 5) { uiD.ocupado = null; uiD.msg = "Nada liberado: escreva o motivo."; pintarD(); return; }
+      }
+      var ro = await chamarVenda({ action: "confirmarConferencia", pageId: pageId, indice: i, motivo: motivo });
       if (!vivo()) return;
       uiD.ocupado = null;
       if (ro.ok) estadoD.confirmados = ro.confirmados; else uiD.msg = mensagemContrato(ro);

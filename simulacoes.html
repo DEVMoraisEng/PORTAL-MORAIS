@@ -865,10 +865,10 @@ html[data-tema="escuro"] .sim-tot td{background:var(--azul-esc)}
 <script src="venda/FluxoLivre.js?v=32" defer></script><!-- 29/10: Alterar fluxo -->
 <script src="venda/fluxo-personalizado.js?v=7" defer></script><!-- 14/11: fluxo personalizado sem proposta (só no portal) -->
 <script src="venda/fluxos-simulados.js?v=1" defer></script><!-- 18/12: fluxos simulados registrados na proposta (PORTAL-API 0143) -->
-<script src="venda-dossie.js?v=125" defer></script><!-- 28/10: termo de reserva pela proposta (VendaBlocos.montarPreReserva) -->
+<script src="venda-dossie.js?v=126" defer></script><!-- 28/10: termo de reserva pela proposta (VendaBlocos.montarPreReserva) -->
 <script src="venda/contrato-vendida.js?v=4" defer></script>
 <script src="venda/atualizar-venda.js?v=2"></script><!-- 07/11: Atualizar venda pela proposta -->
-<script src="venda/reserva-prazo-ui.js?v=1"></script><script src="venda/qrcode.js?v=1" defer></script><script src="venda/pix-sicoob-ui.js?v=6" defer></script><!-- 18/12: Pix dinâmico do Sicoob na proposta --><!-- 12/11: Adiar / Reabrir reserva e faixa "cai amanhã" -->
+<script src="venda/docs-reserva-ui.js?v=1"></script><script src="venda/reserva-prazo-ui.js?v=1"></script><script src="venda/qrcode.js?v=1" defer></script><script src="venda/pix-sicoob-ui.js?v=6" defer></script><!-- 18/12: Pix dinâmico do Sicoob na proposta --><!-- 12/11: Adiar / Reabrir reserva e faixa "cai amanhã" -->
 <script src="venda/aprovacao-caixa-ui.js?v=1"></script><!-- 22/12: aprovação da CAIXA a conferir -->
 <script src="venda/vgv-condominio.js?v=1"></script><!-- 03/11: VGV da Análise de vendas (período, tipo, rua) --><!-- 31/10: contrato enviado → proposta e unidade VENDIDA -->
 <script>
@@ -4348,6 +4348,7 @@ function propVer(id){
       ${window.ReservaPrazoUI?ReservaPrazoUI.botoesProposta(p):""}<!-- 12/11: Adiar reserva / Reabrir reserva que caiu (venda/reserva-prazo-ui.js) -->
       ${window.PixSicoobUI?PixSicoobUI.botoesProposta(p):""}<!-- 18/12: Gerar Pix para Reserva / Sinal pelo Sicoob, só com a proposta reservada (venda/pix-sicoob-ui.js) -->
       <div id="prop-detAviso" class="sim-aviso" style="margin-top:8px"></div>
+      ${window.DocsReservaUI?DocsReservaUI.bloco(p):""}<!-- 22/12: documentos lidos no Reservar (venda/docs-reserva-ui.js) -->
       <!-- 02/10 (item 10) -->
       <div style="margin-top:10px"><button class="bt" style="background:#B7791F;color:#fff" onclick="propAlerta('${p.id}')">📣 Enviar alerta de pendências ao corretor</button>
         <div id="prop-alertaInfo" class="sim-aviso" style="margin-top:6px"></div></div>
@@ -5475,7 +5476,7 @@ async function propStatus(id, status){
       av.className="sim-aviso ok";
       av.textContent="Demorou, mas gravou: a proposta está como "+status+".";
       propMarcarAtual(status); propSincronizarTudo();
-      if(status==="RESERVADA") propOferecerTermo(id, null);
+      if(status==="RESERVADA"){ if(window.DocsReservaUI) DocsReservaUI.iniciar(id); propOferecerTermo(id, null); }
       return;
     }
     av.className="sim-aviso err";
@@ -5497,6 +5498,7 @@ async function propStatus(id, status){
       (r.reservaCaiu ? (r.reservaCaiu.ok ? " A venda da reserva foi para DISTRATOS CONDOMÍNIO." : " ⚠ A venda da reserva não saiu do banco de vendas: "+esc(r.reservaCaiu.mensagem||r.reservaCaiu.erro||"")) : "")+"</span>";
     propMarcarAtual(status);
     propSincronizarTudo();
+    if(status==="RESERVADA" && window.DocsReservaUI) DocsReservaUI.iniciar(id);   /* 22/12: lê os documentos em paralelo ao termo e ao Pix */
     if(status==="RESERVADA") propOferecerTermo(id, r);
     if(status==="RESERVADA" && window.PixSicoobUI) PixSicoobUI.recarregar(id);   /* 18/12: aparece o Pix do Sicoob */
   }else{
