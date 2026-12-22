@@ -2069,7 +2069,7 @@ const ERROS_TEXTO = {
   /* conferência de ADM no sábado do pós obra (programa novo: senha do Cognito, PORTAL-API 0037) */
   SENHA_PRECISA_TROCAR: "esse ADM ainda está com a senha provisória — entre no portal novo e troque a senha antes",
   SEM_DADOS_PUBLICADOS: "os dados ainda não foram publicados — rode o workflow 'Publicar site' no GitHub",
-  ERRO_API: "não consegui falar com o servidor (confira se o Apps Script está publicado)",
+  ERRO_API: "o servidor não respondeu, toque em Atualizar e tente de novo",
   TEMPO_ESGOTADO: "o servidor demorou demais pra responder — tente de novo",
   NAO_AUTORIZADO: "sua sessão venceu — abrindo o login para você entrar de novo",
   /* devolvido quando o Apps Script não conseguiu ler as Propriedades do
