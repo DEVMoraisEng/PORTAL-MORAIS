@@ -18,7 +18,7 @@ function trecho(src, ini) {
 }
 function ctxNovo(extra) {
   const ctx = Object.assign({ SO_LEITURA: false, COND: { titulo: "UNIDADE", linhas: [] },
-    esc: (s) => String(s).replace(/</g, "&lt;"), console }, extra || {});
+    distratoTravaBanco: async () => "", esc: (s) => String(s).replace(/</g, "&lt;"), console }, extra || {});
   vm.createContext(ctx);
   vm.runInContext([
     vendas.match(/const cdNormK=.*;/)[0],
@@ -107,4 +107,29 @@ test("contrato do banco anexado: botão apagado, sem confirmação, e o pedido n
   assert.match(doc.els["cd-dist-aviso"].textContent, /segunda ordem/);
   assert.match(ctx.condDistratoHtml(linha({ "ID PROPOSTA": "abc", "CONTRATO DO BANCO": 0 })), /Confirmar distrato/);
   assert.match(ctx.condDistratoHtml(linha({ "ID PROPOSTA": "abc", "DATA DE ASSINATURA DO CONTRATO NO BANCO": "2026-12-18" })), /disabled>Distrato.*assinado no banco/);
+});
+
+test("a trava é conferida no servidor na hora do clique: bloqueado, o distrato não sai", async () => {
+  const chamadas = [], doc = domFalso("Cliente desistiu");
+  const ctx = ctxNovo({ document: doc, confirm: () => true, chamar: async (p) => { chamadas.push(p); return { ok: true }; },
+    distratoTravaBanco: async (pid) => (pid === "abc" ? "Distrato bloqueado até segunda ordem: x." : "") });
+  ctx.COND.linhas = [linha({ "ID PROPOSTA": "abc" })];
+  await ctx.condDistrato("L1");
+  assert.equal(chamadas.length, 0);
+  assert.match(doc.els["cd-dist-aviso"].textContent, /segunda ordem/);
+  assert.equal(doc.els["cd-dist-ok"].disabled, false);
+});
+test("distratoTravaBanco: livre, bloqueado e sem resposta (não deixa seguir)", async () => {
+  const app = fs.readFileSync(path.join(RAIZ, "app.js"), "utf8");
+  const rodar = async (host, resp) => {
+    const ctx = { location: { hostname: host }, HOST_PROGRAMA_NOVO: "novo", sessao: () => ({ token: "t" }), JSON,
+      fetch: async () => { if (!resp) throw new Error("rede"); return { json: async () => resp }; } };
+    vm.createContext(ctx); vm.runInContext(trecho(app, "async function distratoTravaBanco("), ctx);
+    return ctx.distratoTravaBanco("abc");
+  };
+  assert.equal(await rodar("novo", { ok: true, bloqueado: false }), "");
+  assert.equal(await rodar("novo", { ok: true, bloqueado: true, mensagem: "M" }), "M");
+  assert.match(await rodar("novo", null), /Não consegui conferir/);
+  assert.match(await rodar("novo", { ok: false, erro: "X" }), /Não consegui conferir/);
+  assert.equal(await rodar("velho", null), "");
 });

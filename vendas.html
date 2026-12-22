@@ -1542,7 +1542,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 
   <div class="toast" id="toast"></div>
 
-<script src="app.js?v=62"></script>
+<script src="app.js?v=63"></script>
 <script src="atv-contadores.js?v=1"></script>
 <script src="venda/painel-casa.js?v=15"></script>
 <script src="venda/FluxoLivre.js?v=32"></script><!-- 29/10: Alterar fluxo -->
@@ -2859,6 +2859,8 @@ async function condDistrato(id){
   if(!motivo){ av.style.color="var(--vermelho)"; av.textContent="Escreva o motivo do distrato."; return; }
   if(!confirm("Confirmar o DISTRATO da unidade "+un+"?\n\nA venda sai do BANCO DE DADOS VENDAS CONDOMÍNIO (fica guardada em DISTRATOS CONDOMÍNIO) e a unidade volta a DISPONÍVEL.")) return;
   const ok=document.getElementById("cd-dist-ok"); if(ok) ok.disabled=true;
+  const trava=await distratoTravaBanco(pid);
+  if(trava){ if(ok) ok.disabled=false; av.style.color="var(--vermelho)"; av.textContent=trava; return; }
   const t0=Date.now();
   const pintar=()=>{ av.style.color=""; av.innerHTML='<span class="load"></span> Copiando a venda e os arquivos para DISTRATOS CONDOMÍNIO, tirando a linha do banco de vendas e liberando a unidade… '+Math.round((Date.now()-t0)/1000)+' s'; };
   pintar(); const tm=setInterval(pintar,1000);

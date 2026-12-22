@@ -859,7 +859,7 @@ html[data-tema="escuro"] .sim-tot td{background:var(--azul-esc)}
     </div>
   </div>
 
-<script src="app.js?v=62"></script>
+<script src="app.js?v=63"></script>
 <script src="venda/ambiente-teste.js?v=1"></script><!-- 18/12: ambiente de teste da reserva (só com ?teste=1; sem ele não faz nada) -->
 <script src="venda/FluxoLivre.js?v=32" defer></script><!-- 29/10: Alterar fluxo -->
 <script src="venda/fluxo-personalizado.js?v=4" defer></script><!-- 14/11: fluxo personalizado sem proposta (só no portal) -->
@@ -5264,6 +5264,7 @@ async function propStatusInterno(id, nome){
     if(!confirm("Marcar PAGOU PREFERÊNCIA na unidade "+(p.unidade||"")+"?\n\nA linha da venda já é criada no BANCO DE DADOS VENDAS CONDOMÍNIO.")) return;
   }
   const av=document.getElementById("prop-siAviso");
+  if(k==="DISTRATO"){ const trava=await distratoTravaBanco(id); if(trava){ av.className="sim-aviso err"; av.textContent=trava; return; } }
   const etapas = k==="DISTRATO"
     ? ["Copiando a venda e os arquivos para DISTRATOS CONDOMÍNIO…","Tirando a linha do BANCO DE DADOS VENDAS CONDOMÍNIO…","Liberando a unidade e marcando a proposta…"]
     : (k==="VENDIDA"
