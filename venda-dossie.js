@@ -2393,6 +2393,7 @@
     if (testes) h += '<div class="dz-aviso">Perfil TESTES só consulta.</div>';
     if (!e) return h + '<div class="vazio">' + esc(u.msg || "carregando…") + "</div>";
     var dis = (ocupado || testes) ? " disabled" : "";
+    if (typeof VendaAcerto !== "undefined") h += VendaAcerto.html(e, u);   /* 22/12: acerto da casa (venda/acerto-ui.js) */
     (e.itens || []).forEach(function (it) { h += htmlItemRec(it, u, dis, e); });
     (e.outros || []).forEach(function (it) { h += htmlItemRec(it, u, dis); });
     if (e.outrosColuna) {
@@ -3601,7 +3602,7 @@
   function novoCtxA() { return { estado: null, ocupado: null, msg: "", faltas: null, testes: perfilTestes() }; }
 
   function novoUiR() { return { ocupado: null, msg: "", testes: perfilTestes(), rascunho: {}, arquivos: {}, valores: {}, esperados: {},
-                               editando: null, novo: {}, finMsg: "", voltas: 0 }; }
+                               editando: null, novo: {}, finMsg: "", voltas: 0, fav: {}, resumo: "", resumoMsg: "" }; }
   /* um PDF em base64 (vindo pela sessão do portal) vira um endereço blob: local para a janela aberta no clique */
   function urlDoPdf(base64) {
     var bin = atob(base64), bytes = new Uint8Array(bin.length);
@@ -3939,6 +3940,7 @@
       raiz.querySelectorAll("[data-rec-valor]").forEach(function (x) { uiR.valores[x.getAttribute("data-rec-valor")] = x.value; });
       raiz.querySelectorAll("[data-rec-esp]").forEach(function (x) { uiR.esperados[x.getAttribute("data-rec-esp")] = x.value; });
       raiz.querySelectorAll("[data-rec-novo]").forEach(function (x) { uiR.novo[x.getAttribute("data-rec-novo")] = x.value; });
+      raiz.querySelectorAll("[data-ac-fav]").forEach(function (x) { uiR.fav[x.getAttribute("data-ac-fav")] = x.value; });
     }
     function pintarR() { var w = dentro(".vb-rec"); if (w) { guardarRascunhoR(); w.innerHTML = htmlRecebimentos(estadoR, uiR); } }
     function itemR(id) {
@@ -3967,11 +3969,40 @@
       if (r.ok) {
         estadoR = { itens: r.itens || [], outros: r.outros || [], outrosColuna: !!r.outrosColuna, contratoFin: r.contratoFin || null,
                     vendaLancada: r.vendaLancada, sinalMC: r.sinalMC || "", filaLigada: !!r.filaLigada, mc: r.mc || null,
-                    emailConfigurado: !!r.emailConfigurado, pix: r.pix || [] };
+                    emailConfigurado: !!r.emailConfigurado, pix: r.pix || [], acerto: estadoR && estadoR.acerto };
         if (!uiR.ocupado && uiR.msg === "carregando…") uiR.msg = "";
       } else uiR.msg = mensagemRec(r);
       pintarR();
       acompanharR(null);
+      if (r.ok) carregarAcerto();
+    }
+    /* 22/12: acerto da casa (só no programa novo, com a chave ligada para a sessão); falhou, o bloco segue como era */
+    async function temAcerto() {
+      var s = typeof sessao === "function" ? sessao() : null;
+      return !!(s && s.token && typeof location !== "undefined" && location.hostname === HOST_VENDA_NOVO &&
+        (await vendaLigadas(s.token)).indexOf("recebimentoAcerto") >= 0);
+    }
+    async function carregarAcerto() {
+      if (!(await temAcerto())) return;
+      var r = await chamarVenda({ action: "recebimentoAcerto", pageId: pageId });
+      if (!vivo() || !r.ok || !estadoR) return;
+      estadoR.acerto = r.acerto; uiR.resumo = ""; uiR.resumoMsg = "";   /* a conta mudou: o texto copiado antes não vale */
+      pintarR();
+    }
+    async function copiarResumo() {
+      if (uiR.ocupado || !estadoR || !estadoR.acerto) return;
+      uiR.ocupado = "RESUMO"; uiR.resumoMsg = ""; pintarR();
+      var r = await chamarVenda({ action: "recebimentoResumo", pageId: pageId }, 90000);
+      if (!vivo()) return;
+      uiR.ocupado = null;
+      if (!r.ok) { uiR.resumoMsg = mensagemRec(r); return pintarR(); }
+      guardarRascunhoR();
+      uiR.resumo = VendaAcerto.texto(r, estadoR.acerto, estadoR.itens, uiR.fav);
+      var copiou = await copiarTextoAnt(uiR.resumo);
+      uiR.resumoMsg = (copiou ? "Resumo copiado." : "Selecione o texto abaixo e copie.") +
+        (r.doContrato ? "" : " Faltou dado do contrato: confira vendedor e endereço antes de enviar.");
+      pintarR();
+      if (!copiou) { var t = raiz && raiz.querySelector && raiz.querySelector("[data-ac-texto]"); if (t) { t.focus(); t.select(); } }
     }
     /* fim comum das ações que gravam: estado novo, mensagem, acompanha o robô */
     function depoisR(r, ok) {
@@ -4646,6 +4677,7 @@
       if (acao === "r-novo") return novoRec();
       if (acao === "r-fin") return finRec();
       if (acao === "r-mc") return mcRec();
+      if (acao === "r-resumo") return copiarResumo();
       if (uiC.ocupadoContrato) return;
       if (acao === "c-ver") {
         /* abre a janela AGORA, dentro do clique (antes de qualquer await), senão o

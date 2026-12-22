@@ -355,9 +355,9 @@ def storage_baixar():
     return None
 
 
-def storage_gravar(conteudo):
+def storage_gravar(conteudo, caminho=CAMINHO):
     corpo = json.dumps(conteudo, ensure_ascii=False, separators=(",", ":"), default=str).encode("utf-8")
-    r = requests.post(f"{SUPABASE_URL}/storage/v1/object/{BUCKET}/{CAMINHO}", timeout=180, data=corpo,
+    r = requests.post(f"{SUPABASE_URL}/storage/v1/object/{BUCKET}/{caminho}", timeout=180, data=corpo,
                       headers=_h({"Content-Type": "application/json", "x-upsert": "true", "Cache-Control": "no-cache"}))
     if r.status_code >= 300:
         raise RuntimeError(f"Storage HTTP {r.status_code}: {r.text[:300]} — o bucket 'analise' existe?")
@@ -653,6 +653,9 @@ def achados_pos_entrega(p, casas):
     return achados
 
 
+VENDAS_LIDAS = []        # casas da VENDAS lidas por cruzar_notion (o acerto_casas usa a mesma leitura)
+
+
 def cruzar_notion(p):
     if not os.environ.get("NOTION_TOKEN", "").strip() or ARQUIVO_LOCAL:
         return [], "sem NOTION_TOKEN" if not ARQUIVO_LOCAL else "teste local"
@@ -670,12 +673,48 @@ def cruzar_notion(p):
         # (11/11, regra do dono: até vendida e entregue é custo da casa; depois é pós-obra.
         #  Antes o custo de obra olhava a DATA DE TÉRMINO DE OBRA do DOCUMENTOS.)
         vendas = [fad.parse_venda(pg) for pg in fv.ler_banco(fv.DB_VENDAS, "VENDAS")]
+        VENDAS_LIDAS.extend(vendas)
         casas = casas_por_endereco(vendas, pad)
         achados.extend(achados_pos_entrega(p, casas))
         log(f"  Notion VENDAS: {sum(1 for c in casas.values() for e in c.values() if e)} casas entregues")
     except Exception as e:
         log(f"  ! cruzamento VENDAS falhou: {e}")
     return achados, "ok"
+
+
+# =============================================================================
+# ACERTO DAS CASAS (aba Recebimentos, 22/12/2026) — devoluções e recebimentos por obra, para o portal
+# =============================================================================
+def gravar_acerto(p, pagar, fat, rec):
+    """Grava o arquivo do acerto. Sem as casas da VENDAS (Notion fora) mantém o anterior. Erro aqui não derruba a auditoria."""
+    if not VENDAS_LIDAS or not sb_ok():
+        log("  acerto das casas: não gravado (sem VENDAS ou sem Supabase)")
+        return
+    try:
+        import acerto_casas
+        import fetch_analise_dados as fad
+        pagamentos = [{"c": r.c, "cc": r.cc, "vp": float(r.vp), "v": float(r.v), "dp": ds(r.dp), "f": r.f, "d": r.d,
+                       "id": int(r.id), "np": r.np} for r in p.itertuples()]
+
+        def linhas(df):
+            return [] if df is None or df.empty else [r for _, r in df.iterrows()]
+
+        def chave(r):
+            return (inteiro(r.get("id_faturamento")) if txt(r.get("id_faturamento")) else 0,
+                    inteiro(r.get("id_obra")) if txt(r.get("id_obra")) else 0,
+                    inteiro(r.get("numero_parcela")) if txt(r.get("numero_parcela")) else 0)
+
+        faturas = [{"id": k[0], "obra": k[1], "np": k[2], "cc": txt(r.get("centro_de_custo")), "desc": txt(r.get("descricao")),
+                    "cliente": txt(r.get("cliente")), "natureza": txt(r.get("natureza"))} for r in linhas(fat) for k in [chave(r)]]
+        recebidos = [{"id": k[0], "obra": k[1], "np": k[2], "v": num(r.get("valor_recebido")),
+                      "data": ds(dt(r.get("data_recebimento")))} for r in linhas(rec) for k in [chave(r)]]
+        conteudo = acerto_casas.montar(VENDAS_LIDAS, fad.padronizar_endereco, pagamentos, pagar, faturas, recebidos)
+        conteudo["gerado"] = datetime.now(TZ).strftime("%d/%m/%Y %H:%M")
+        storage_gravar(conteudo, acerto_casas.ARQUIVO)
+        log(f"  acerto das casas: {sum(map(len, conteudo['devolucoes'].values()))} linhas de devolução, "
+            f"{sum(map(len, conteudo['recebimentos'].values()))} recebimentos")
+    except Exception as e:
+        log(f"  ! acerto das casas não gravado: {type(e).__name__}")
 
 
 # =============================================================================
@@ -919,6 +958,7 @@ def main():
             conteudo["anexos"] = anterior["anexos"]
         tam = storage_gravar(conteudo)
         sb_insert("fin_coletas", {"ok": True, "origem": origem, "linhas": len(p), "resumo": resumo})
+        gravar_acerto(p, pagar, dados.get("faturamentos"), dados.get("recebimentos"))
         log(f"GRAVADO no Supabase: {BUCKET}/{CAMINHO} ({tam / 1e6:.1f} MB)")
     log(f"PRONTO em {time.time() - t0:.0f}s")
 
