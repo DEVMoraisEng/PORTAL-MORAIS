@@ -124,3 +124,37 @@ def test_fila_so_grava_com_a_trava_propria():
     assert "--aplicar" not in F.argumentos("mc-pix-baixa", pedido, False)[0]
     assert "--aplicar" in F.argumentos("mc-pix-baixa", pedido, True)[0]
     assert F.argumentos("mc-pix-baixa", {"pageId": "a" * 32, "pix": []}, True) is None
+
+
+class ErpListaMagra(Erp):
+    """Como o Mais Controle real: a lista não traz agência nem número, só o detalhe."""
+    def __init__(self, v, detalhes):
+        super().__init__(v, contas=[{"id": i, "name": d["name"]} for i, d in detalhes.items()])
+        self.detalhes, self.lidos = detalhes, []
+
+    def conta_bancaria(self, i):
+        self.lidos.append(i)
+        return self.detalhes[i]
+
+
+def test_conta_vem_do_detalhe(tmp_path):
+    erp = ErpListaMagra(venda(parcela("s1", 1000.0)), {
+        "a": {"name": "OUTRA", "agency": "1111", "account": "99999", "accountDigit": "0"},
+        "b": {"name": "OBRA SICOOB", "agency": "1111", "account": "22222", "accountDigit": "3"}})
+    assert um(rodar(erp, tmp_path, [pix()]))[0] == "BAIXADO"
+    assert erp.baixas[0][3] == "b"
+
+
+def test_conta_com_numero_no_nome_le_so_ela(tmp_path):
+    erp = ErpListaMagra(venda(parcela("s1", 1000.0)), {
+        "a": {"name": "OUTRA", "agency": None, "account": None},
+        "b": {"name": "OBRA SICOOB 22222-3", "agency": None, "account": None}})
+    assert um(rodar(erp, tmp_path, [pix()]))[0] == "BAIXADO"
+    assert erp.baixas[0][3] == "b"
+
+
+def test_nome_sem_sicoob_ou_agencia_diferente_nao_vale(tmp_path):
+    for nome, agencia in (("OBRA ITAU 22222-3", None), ("OBRA SICOOB 22222-3", "9999")):
+        erp = ErpListaMagra(venda(parcela("s1", 1000.0)), {"b": {"name": nome, "agency": agencia, "account": None}})
+        assert um(rodar(erp, tmp_path, [pix()]))[1] == "CONTA_DO_PIX_NAO_ACHADA"
+        assert erp.baixas == []

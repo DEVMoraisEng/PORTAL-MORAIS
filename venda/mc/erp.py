@@ -299,6 +299,10 @@ class Erp:
             return r.get("content") or r.get("data") or r.get("items") or []
         return []
 
+    def conta_bancaria(self, conta_id: str) -> dict:
+        """Detalhe de uma conta: só ele traz agency, account e bankCode (a lista /all não traz; medido 22/12)."""
+        return self.pedir_core("GET", "/financial/bank-accounts/%s" % conta_id) or {}
+
     def receber_parcela(self, parcela_id: str, valor: float, data: str, conta_id: str, responsavel_id: str = ""):
         """[a] Baixa (inteira ou parcial) de UMA parcela a receber da venda. Quem chama já decidiu gravar."""
         corpo = {"value": round(float(valor), 2), "receivedValue": round(float(valor), 2), "receivingDate": data[:10],
