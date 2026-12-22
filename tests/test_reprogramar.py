@@ -1,0 +1,91 @@
+# -*- coding: utf-8 -*-
+"""Novo fluxo do aditivo assinado no Mais Controle (venda/mc/reprogramar.py). Venda fictícia; nenhuma chamada de verdade."""
+import copy
+import json
+
+import pytest
+
+from venda.mc import reprogramar as RP
+from venda.mc import regras as R
+from venda.mc import retrato as RT
+
+TABS = {"INCC-M": "t-incc", "IPCA + 1% a.m.": "t-ipca"}
+
+
+def parc(i, data, tipo, raw, tab=None, recebido=0.0, quitada=False):
+    return {"id": i, "plannedDate": data, "plannedValue": raw, "received": quitada, "sumOfReceivedValues": recebido,
+            "pendingValue": 0 if quitada else round(raw - recebido, 2), "receipts": [{"value": recebido}] if recebido else [],
+            "readjustmentDetail": {"type": {"id": tipo}, "table": {"id": TABS[tab], "name": tab} if tab else None, "rawValue": raw}}
+
+
+def venda():
+    ps = [parc("s1", "2026-06-10", R.TIPO_SINAL, 10000, recebido=10000, quitada=True),
+          parc("p1", "2026-07-10", R.TIPO_PARCELA, 1000, "INCC-M", 1000, True),
+          parc("p3", "2026-09-10", R.TIPO_PARCELA, 1000, "INCC-M", recebido=300)]
+    ps += [parc("a%d" % k, "2027-%02d-10" % (k + 1), R.TIPO_PARCELA, 1000, "INCC-M") for k in range(10)]
+    ps += [parc("b1", "2027-12-10", R.TIPO_INTERMEDIARIA, 21000, "INCC-M"), parc("f1", "2028-11-30", R.TIPO_FGTS, 20000),
+           parc("f2", "2028-11-30", R.TIPO_FINANCIAMENTO, 37000)]
+    return {"id": "v-1", "readjustmentEnabled": True, "work": {"name": RT.OBRA}, "description": "CASA 01",
+            "tradeReceivable": {"installments": ps, "taxWithhold": 0, "grossValue": 100000, "value": 100000}}
+
+
+FICAM = ["s1", "p1", "p3", "f1", "f2"]
+LINHAS = [{"t": "pre", "v": 1500, "n": 12, "d": "2027-01-10", "i": 1, "u": 0}, {"t": "balao", "v": 13000, "n": 1, "d": "2027-12-10", "i": 1, "u": 0}]
+
+
+def test_hash_igual_ao_do_portal():
+    assert RP.hash_ids([]) == "811c9dc5"
+    assert RP.hash_ids(["b", "a"]) == "08876b46"   # o mesmo número está em worker/test/reprogramar.test.mjs do PORTAL-API
+
+
+def test_troca_so_as_abertas_e_mantem_o_valor():
+    pl = RP.plano(venda(), LINHAS, RP.hash_ids(FICAM), TABS)
+    assert pl["acao"] == "ALTERAR" and pl["ficam"] == 5 and pl["saem"] == 11 and pl["entram"] == 13
+    inst = pl["corpo"]["tradeReceivable"]["installments"]
+    assert {p.get("id") for p in inst if p.get("id")} == set(FICAM)
+    assert round(sum(p["readjustmentDetail"]["rawValue"] for p in inst), 2) == 100000
+    nova = [p for p in inst if not p.get("id") and p["readjustmentDetail"]["type"]["id"] == R.TIPO_PARCELA][0]
+    assert nova["readjustmentDetail"]["table"] == {"id": "t-incc", "name": "INCC-M"} and nova["readjustmentDetail"]["reference"] == 2
+    assert nova["comment"] == "Pré-chaves 1/12"
+    assert pl["corpo"]["tradeReceivable"]["numberOfInstallments"] == len(inst)
+    assert venda()["tradeReceivable"]["installments"][0]["id"] == "s1"   # a venda lida não muda
+
+
+def test_recusa_sem_gravar():
+    with pytest.raises(RP.Recusa) as e:
+        RP.plano(venda(), LINHAS, "deadbeef", TABS)
+    assert e.value.codigo == "MC_MUDOU"
+    menos = [dict(LINHAS[0]), dict(LINHAS[1], v=12999.99)]
+    with pytest.raises(RP.Recusa) as e:
+        RP.plano(venda(), menos, RP.hash_ids(FICAM), TABS)
+    assert e.value.codigo == "VALOR_DA_CASA"
+    v = venda(); v["readjustmentEnabled"] = False
+    with pytest.raises(RP.Recusa) as e:
+        RP.plano(v, LINHAS, RP.hash_ids(FICAM), TABS)
+    assert e.value.codigo == "VENDA_NAO_REAJUSTAVEL"
+    with pytest.raises(RP.Recusa) as e:
+        RP.plano(venda(), LINHAS, RP.hash_ids(FICAM), {"INCC-M": "t-incc"} if False else {})
+    assert e.value.codigo == "TABELA_DE_REAJUSTE"
+
+
+def test_pedido_repetido_nao_faz_nada_e_conferir():
+    pl = RP.plano(venda(), LINHAS, RP.hash_ids(FICAM), TABS)
+    depois = copy.deepcopy(pl["corpo"])
+    for k, p in enumerate(depois["tradeReceivable"]["installments"]):
+        p.setdefault("id", "n%d" % k)
+        p.setdefault("received", False)
+    RP.conferir(depois, pl)
+    assert RP.plano(depois, LINHAS, RP.hash_ids(FICAM), TABS)["acao"] == "NADA"
+    depois["tradeReceivable"]["installments"].pop()
+    with pytest.raises(Exception):
+        RP.conferir(depois, pl)
+
+
+def test_linhas_do_pedido():
+    assert RP.ler_linhas(json.dumps([["pre", 1500, 12, "2027-01-31", 1, 1400]]))[0]["u"] == 1400
+    ns = RP.parcelas_novas(RP.ler_linhas([["pre", 100, 3, "2027-01-31", 1, 50]]))
+    assert [p["data"] for p in ns] == ["2027-01-31", "2027-02-28", "2027-03-31"] and ns[-1]["valor"] == 50
+    for ruim in ("x", "[]", json.dumps([["fgts", 1, 1, "2027-01-10", 1, 0]]), json.dumps([["pre", -1, 1, "2027-01-10", 1, 0]]),
+                 json.dumps([["pre", 1, 1, "10/01/2027", 1, 0]]), json.dumps([["pre", 1, 1, "2027-01-10", 1]])):
+        with pytest.raises(RP.Recusa):
+            RP.ler_linhas(ruim)
