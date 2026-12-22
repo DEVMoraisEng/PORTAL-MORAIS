@@ -146,6 +146,21 @@ def conferir_publico(saida):
         raise SystemExit("dado que não pode ser público: " + "; ".join(sorted(set(ruins))[:10]))
 
 
+# 22/12/2026: "comCliente" do mapa (sim/não, a casa tem comprador) só serve às telas internas do portal. Nenhuma tela
+# pública usa: sai da cópia pública antes da conferência, que segue barrando qualquer outro campo de cliente.
+CAMPOS_SO_INTERNOS = {"PORTAL-MORAIS/dist/mapa_vendas.json": ("comCliente",)}
+
+
+def tirar_internos(saida):
+    for rel, campos in CAMPOS_SO_INTERNOS.items():
+        f = Path(saida) / rel
+        d = json.loads(f.read_text(encoding="utf-8"))
+        for linha in (d.get("rows") or []) if isinstance(d, dict) else []:
+            for c in campos:
+                linha.pop(c, None)
+        f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+
+
 def _temporaria(saida):
     saida = Path(saida)
     tmp = saida.parent / (saida.name + ".montando")
@@ -201,6 +216,7 @@ def montar_publico(portal, vendas, simulador, saida, minimos=None):
             if q < minimos.get(nome, 0):
                 raise SystemExit(f"{nome}: {q} arquivos, abaixo do mínimo de {minimos[nome]} (download incompleto?)")
             n += q
+        tirar_internos(tmp)
         conferir_publico(tmp)
     except BaseException:
         _descartar(saida, tmp)
