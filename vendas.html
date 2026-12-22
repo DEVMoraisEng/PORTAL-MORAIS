@@ -1542,7 +1542,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 <script src="venda/qrcode.js?v=1"></script><script src="venda/esteira-form.js?v=12"></script><script src="venda/esteira.js?v=17"></script><script src="venda/esteira-alerta.js?v=1" defer></script><!-- 15/12: esteira da venda (botão CASA VENDIDA, formulário, sirene e kanban) -->
 <script src="venda/reserva-prazo-ui.js?v=1"></script><!-- 12/11: faixa "a reserva cai amanhã" -->
 <script src="venda/pix-sicoob-ui.js?v=5" defer></script>
-<script src="venda/aditivos-ui.js?v=1" defer></script><!-- 19/12: aditivos ao contrato no cartão da venda do condomínio (PORTAL-API 0228) --><!-- 18/12: Pix do Sicoob da proposta no cartão da venda do condomínio -->
+<script src="venda/aditivos-ui.js?v=2" defer></script><script src="venda/reprogramar-ui.js?v=1" defer></script><!-- 22/12: novo fluxo depois do contrato, com aditivo (PORTAL-API 0240) --><!-- 19/12: aditivos ao contrato no cartão da venda do condomínio (PORTAL-API 0228) --><!-- 18/12: Pix do Sicoob da proposta no cartão da venda do condomínio -->
 <script>
 /* 17/12/26 (v610): as atividades de Vendas saem do programa novo (PORTAL-API 0185, ação "atividades");
    a chave no banco decide (antigo / teste / novo) — desligada, segue pelo Apps Script como antes. */
@@ -2359,7 +2359,7 @@ async function condSalvar(id,prop,valor){
 /* ---- card da unidade ---- */
 /* 23/11/2026 (financeiro): ↻ Atualizar no cartão — relê o banco de vendas e reabre a mesma unidade, na mesma aba */
 async function condAtualizar(){ const id=COND_ABERTA; if(!id) return; await condCarregar(true); if(COND&&COND.linhas.some(x=>x.id===id)) condAbrir(id); }
-function condFechar(){ COND_ABERTA=null; lugarGuardar({cond:""}); if(window.VendaBlocos) VendaBlocos.soltar(); if(window.AditivosUI) AditivosUI.soltar(); const c=document.getElementById("cd-card"); c.style.display="none"; c.innerHTML=""; }
+function condFechar(){ COND_ABERTA=null; lugarGuardar({cond:""}); if(window.VendaBlocos) VendaBlocos.soltar(); if(window.AditivosUI) AditivosUI.soltar(); if(window.ReprogramarUI) ReprogramarUI.soltar(); const c=document.getElementById("cd-card"); c.style.display="none"; c.innerHTML=""; }
 function condFluxo(l){
   /* 31/10/2026 (dono): venda com o fluxo alterado no portal (Alterar fluxo) — o quadro mostra a lista que vai para o
      contrato e para o Mais Controle (venda/quadro-fluxo.js), não as colunas do simulador */
@@ -2695,10 +2695,12 @@ function condAbrir(id){
     '</div>'+
     '<div data-sec="andamento">'+condAndamentoHtml(l)+'</div>'+
     condTelaVendaHtml()+
+    '<div data-sec="contrato" id="cd-reprog" hidden></div>'+   /* 22/12/2026: novo fluxo depois do contrato, com aditivo (venda/reprogramar-ui.js) */
     '<div data-sec="contrato" id="cd-aditivos" hidden></div>'+   /* 19/12/2026: aditivos ao contrato (venda/aditivos-ui.js) */
     '</div>';
   document.getElementById("cd-card").style.display="block";
   if(window.VendaBlocos){ VendaBlocos.montar(document.getElementById("cd-venda"),id); if(VendaBlocos.aba) VendaBlocos.aba(COND_ABA); }   /* entrega 7: contrato, assinatura e Mais Controle da linha */
+  if(window.ReprogramarUI) ReprogramarUI.montar(document.getElementById("cd-reprog"),id);
   if(window.AditivosUI) AditivosUI.montar(document.getElementById("cd-aditivos"),id,{unidade:String(cdVal(l,COND.titulo)||""),condominio:String(cdVal(l,"CONDOMÍNIO")||"")});
   condSinalLer(id);   /* 13/11/2026: cartão Sinal pago do Resumo */
   /* 07/11: a proposta mudou depois da reserva? (venda/atualizar-venda.js) */
