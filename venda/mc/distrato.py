@@ -482,8 +482,10 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
 
     def sair(res, cod):
-        print(json.dumps({"situacao": res.get("situacao"), "codigo": res.get("codigo"),
-                          "avisos": res.get("avisos") or []}, ensure_ascii=False))
+        fim = {"situacao": res.get("situacao"), "codigo": res.get("codigo"), "avisos": res.get("avisos") or []}
+        if res.get("detalhe"):   # 22/12: o motivo da recusa fica no resultado da fila (a coluna pode ser sobrescrita)
+            fim["detalhe"] = res["detalhe"]
+        print(json.dumps(fim, ensure_ascii=False))
         return cod
 
     notion = Notion(os.environ["NOTION_TOKEN"]) if os.environ.get("NOTION_TOKEN") else None
@@ -514,7 +516,7 @@ def main(argv=None) -> int:
                         direto=a.direto)
     except ErpErro as e:
         anotar("o Mais Controle recusou — " + str(e)[:250] + " — confira a venda no Mais Controle antes de repetir")
-        return sair({"situacao": "ERRO", "codigo": "ERP_RECUSOU"}, 1)
+        return sair({"situacao": "ERRO", "codigo": "ERP_RECUSOU", "detalhe": str(e)[:400]}, 1)
     except Exception as e:   # noqa: BLE001 — nunca deixar PROCESSANDO preso
         anotar("falha inesperada (%s) — confira a venda no Mais Controle antes de repetir" % type(e).__name__)
         return sair({"situacao": "ERRO", "codigo": type(e).__name__}, 1)
