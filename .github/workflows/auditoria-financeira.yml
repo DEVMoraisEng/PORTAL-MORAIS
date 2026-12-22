@@ -1,61 +1,26 @@
-name: Auditoria Financeira (madrugada)
-
-# Roda 1x por dia às 04:23 de Brasília (07:23 UTC). A API para relatórios do
-# Mais Controle atualiza os dados às 03:00 — rodar antes disso pegaria o dia
-# anterior. Minuto 23 de propósito: topo de hora é o horário mais disputado do
-# agendador do GitHub.
-#
-# Também roda:
-#   - à mão: Actions > Auditoria Financeira > Run workflow
-#   - pelo botão "Reprocessar agora" da aba Manual do portal (Apps Script manda
-#     o repository_dispatch "auditoria_update" — se este bloco sair daqui, o
-#     GitHub ignora o pedido sem dar erro nenhum).
-on:
-  schedule:
-    - cron: '23 7 * * *'     # 04:23 de Brasília
-    - cron: '41 9 * * *'     # 06:41 — RESERVA: só trabalha se a das 04:23 não rodou (o GitHub às vezes pula)
-  workflow_dispatch:
-  repository_dispatch:
-    types: [auditoria_update]
-
+name: Auditoria financeira
+# SÓ TESTE (nunca entra na main): compara o dist gerado pelo Notion com o gerado pelo banco.
+on: workflow_dispatch
 permissions:
   contents: read
-
-concurrency:
-  group: auditoria-financeira
-  cancel-in-progress: false
-
 jobs:
-  auditar:
+  comparar:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Configurar Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
-      - name: Instalar dependências
-        run: pip install pandas requests openpyxl
-
-      - name: Rodar a auditoria
+      - run: pip install requests
+      - name: comparar
+        run: python comparar_site.py
         env:
-          # sem os MC_API_*, testa o login MC_ROBO_* (MC_USUARIO/MC_SENHA deu 401); se a API recusar, cai nas planilhas
-          MC_API_USUARIO: ${{ secrets.MC_API_USUARIO || secrets.MC_ROBO_USUARIO }}
-          MC_API_SENHA: ${{ secrets.MC_API_SENHA || secrets.MC_ROBO_SENHA }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          # 22/12/2026: as casas da VENDAS vêm do Supabase, pelo portal (antes: Notion).
-          # Voltar atrás: trocar as 3 linhas abaixo por NOTION_TOKEN (secrets.NOTION_TOKEN)
-          ROBOS_FONTE: banco
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           PORTAL_ROBOS_ID: ${{ secrets.PORTAL_ROBOS_ID }}
           PORTAL_ROBOS_SEGREDO: ${{ secrets.PORTAL_ROBOS_SEGREDO }}
-          # se a API do MC falhar, usa as planilhas publicadas da Análise de Dados
+          ERP_CSV_PROPOSTAS: ${{ secrets.ERP_CSV_PROPOSTAS }}
           ERP_CSV_PAGAMENTOS: ${{ secrets.ERP_CSV_PAGAMENTOS }}
           ERP_CSV_OBRAS: ${{ secrets.ERP_CSV_OBRAS }}
           ERP_CSV_RECEBIMENTOS: ${{ secrets.ERP_CSV_RECEBIMENTOS }}
-          SO_SE_FALTOU: ${{ github.event.schedule == '41 9 * * *' && '1' || '' }}
-        run: python robo_auditoria_fin.py
+          DB_VENDAS_COND: bfdc5ab532d3833983fc0130cffb8bac
