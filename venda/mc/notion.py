@@ -10,20 +10,23 @@ import requests
 from . import regras as R
 
 
-def _portal(metodo, caminho, corpo=None):
+def _portal(metodo, caminho, corpo=None, sem_arquivos=False):
     """13/12: ROBOS_FONTE=banco = pedido de página às bases liberadas vai ao portal (notion_portal.py, na raiz do
     clone). None = segue para o Notion (desligado ou fora do escopo). Sem a variável, nada muda."""
     if not os.environ.get("ROBOS_FONTE"):
         return None
     import notion_portal
-    return notion_portal.atender(metodo, caminho, corpo, origem=os.path.basename(sys.argv[0] or "venda/mc"))
+    return notion_portal.atender(metodo, caminho, corpo, origem=os.path.basename(sys.argv[0] or "venda/mc"),
+                                 sem_arquivos=sem_arquivos)
 
 API = "https://api.notion.com/v1"
 VERSAO = "2022-06-28"
 
 
 class Notion:
-    def __init__(self, token: str, sessao=None):
+    def __init__(self, token: str, sessao=None, sem_arquivos: bool = False):
+        #: 22/12: True = este robô não baixa arquivo da página; no banco, lê a venda mesmo com anexo guardado no Notion
+        self.sem_arquivos = sem_arquivos
         self.token = token
         self.http = sessao or requests.Session()
 
@@ -32,7 +35,7 @@ class Notion:
                 "Content-Type": "application/json"}
 
     def pagina(self, page_id: str) -> dict:
-        p = _portal("GET", "/pages/" + page_id)
+        p = _portal("GET", "/pages/" + page_id, sem_arquivos=self.sem_arquivos)
         if p is not None:
             return p
         r = self.http.get(API + "/pages/" + page_id, headers=self._cab(), timeout=60)

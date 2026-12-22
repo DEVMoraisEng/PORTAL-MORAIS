@@ -27,6 +27,8 @@ import time
 
 from playwright.sync_api import sync_playwright
 
+import notion_portal
+
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -36,6 +38,25 @@ from fetch_obras import obras_no_mc, padronizar_endereco
 import robo_mc_contas as rc  # reaproveita _achar_filho_banco/txt/pega do banco de contas (sem playwright no topo dele)
 
 ID_OBRAS = "306c5ab532d3812fa14fe9a281510128"
+ID_CONTAS = "3e4c5ab532d380afbd3bf9f7af31d2a7"   # CONTAS BANCÁRIAS (só para o caminho pelo banco)
+#: folga entre gravar MC CONFERIDA e a "última edição" da obra. No banco a obra é copiada depois para o Notion (até
+#: 5 min) e a volta traz a hora da cópia: com 3 min o robô acharia que alguém editou e conferiria a mesma obra sem parar.
+FOLGA_EDICAO_S, FOLGA_EDICAO_BANCO_S = 3 * 60, 12 * 60
+
+
+def no_banco() -> bool:
+    """22/12: True = o robô lê e grava as obras no banco do portal (a fila do portal copia para o Notion)."""
+    return notion_portal.no_banco(ID_OBRAS)
+
+
+def ler_obra(pid):
+    """A linha da obra. No banco lê direto (anexo guardado no Notion não interessa aqui: o robô só lê texto)."""
+    if no_banco():
+        pg = notion_portal.portal().ler_pagina(ID_OBRAS, pid)
+        if pg is None:
+            raise RuntimeError("obra não está no portal")
+        return pg
+    return api("GET", f"/pages/{pid}")
 TIPOS = {1: "Casa", 2: "2 casas", 3: "3 casas", 4: "4 casas", 5: "5 casas"}
 TIPO_PADRAO = "Genérico"     # sem Nº DE CASAS ainda: entra como genérico
 
@@ -169,7 +190,7 @@ def mapa_contas_por_id():
     23/09/26: também indexa por "opcao:<nome da opção>" (coluna "Nome na
     obra"), que é como a coluna CONTA das obras aponta para a conta; e usa o
     id fixo CONTAS_DB_ID quando existir."""
-    db_id = rc.CONTAS_DB_ID
+    db_id = rc.CONTAS_DB_ID or (ID_CONTAS if no_banco() and notion_portal.no_banco(ID_CONTAS) else "")
     if not db_id:
         obras = api("GET", f"/databases/{ID_OBRAS}")
         pai = (obras.get("parent") or {}).get("page_id")
@@ -1845,6 +1866,8 @@ def limpar_erro(o):
 
 
 def garantir_coluna_erro():
+    if no_banco():
+        return                      # as colunas já existem; mudança de esquema não passa pelo banco
     esq = api("GET", f"/databases/{ID_OBRAS}").get("properties") or {}
     if any(N(k) == N(COL_MC_ERRO) for k in esq):
         return
@@ -1854,6 +1877,8 @@ def garantir_coluna_erro():
 
 
 def garantir_coluna_data():
+    if no_banco():
+        return                      # as colunas já existem; mudança de esquema não passa pelo banco
     esq = api("GET", f"/databases/{ID_OBRAS}").get("properties") or {}
     if any(N(k) == N(COL_MC_DATA) for k in esq):
         return
@@ -1894,7 +1919,7 @@ def renomeada_ok(o, como="renomeada"):
         return
     agora = datetime.now(timezone(timedelta(hours=-3))).strftime("%d/%m %H:%M")
     try:
-        pg = api("GET", f"/pages/{o['id']}")
+        pg = ler_obra(o['id'])
         pr = pg.get("properties") or {}
         alt = txt(pega(pr, COL_END_ALT)) or ""
         props = {COL_MC_ANT: {"rich_text": []}}
@@ -1918,7 +1943,7 @@ def anotar_correcao_mc(o, mudou):
         return
     agora = datetime.now(timezone(timedelta(hours=-3))).strftime("%d/%m %H:%M")
     try:
-        pg = api("GET", f"/pages/{o['id']}")
+        pg = ler_obra(o['id'])
         pr = pg.get("properties") or {}
         col = next((k for k in pr if N(k) == N(COL_END_ALT)), None)
         if not col:
@@ -1935,6 +1960,7 @@ def anotar_correcao_mc(o, mudou):
 def fila_atualizar(no_mc, mapa_contas=None):
     mapa_contas = mapa_contas or {}
     fila = []
+    folga = FOLGA_EDICAO_BANCO_S if no_banco() else FOLGA_EDICAO_S
     for pg in ler_banco(ID_OBRAS, "OBRAS"):
         pr = pg.get("properties") or {}
         titulo = padronizar_endereco(txt(pega(pr, "Projeto")))
@@ -1951,8 +1977,8 @@ def fila_atualizar(no_mc, mapa_contas=None):
         conf = (pega(pr, COL_MC_DATA) or {}).get("date") or {}
         conf = _dt(conf.get("start")) if conf else None
         editada = _dt(pg.get("last_edited_time"))
-        # gravar a própria data mexe na última edição: 3 min de folga
-        mudou_no_notion = not (conf and editada and (editada - conf).total_seconds() < 180)
+        # gravar a própria data mexe na última edição: há uma folga (FOLGA_EDICAO_*)
+        mudou_no_notion = not (conf and editada and (editada - conf).total_seconds() < folga)
         vencida = (not conf) or (datetime.now(timezone.utc) - conf).days >= REVER_DIAS
         if not mudou_no_notion and not vencida and not nome_mc:
             continue
