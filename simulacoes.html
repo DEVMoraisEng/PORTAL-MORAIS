@@ -3991,6 +3991,16 @@ function fpResumo_(o){
   var pre = fluxo.filter(function(x){ return x.grupo === 'obra' || x.grupo === 'balao' || x.grupo === 'outro'; });
   var pos = fluxo.filter(function(x){ return x.grupo === 'pos'; });
   var S = soma(sinais), P = soma(pre), Q = soma(pos);
+  /* 22/12 (diretor: nenhum fluxo com 1 centavo de diferença): o balão diluído arredonda a parcela para cima; a sobra
+     sai da última parcela pré-chaves, como no contrato e no Mais Controle. */
+  var sobra = Math.round((S + P + Q - (preco - fin - fgts - sub)) * 100), ult = null;
+  pre.forEach(function(x){ if(x.grupo === 'obra') ult = x; });
+  if(preco > 0 && ult && sobra >= -5 && sobra <= 100 && sobra !== 0){
+    var ajustada = {}; for(var k in ult) ajustada[k] = ult[k];
+    ajustada.ultima = fpR2_(Number(ult.valor) - sobra / 100);
+    pre[pre.indexOf(ult)] = ajustada;
+    P = fpR2_(P - sobra / 100);
+  }
   /* o valor de entrada paga o sinal primeiro; o que passa dele abate pré/pós */
   var cobertos = fpR2_(Math.min(inf, S)), falta = fpR2_(Math.max(0, S - cobertos));
   var exc = fpR2_(Math.max(0, inf - S));
@@ -4040,7 +4050,11 @@ function fpHtml_(c, opc){
   }
   function titulo(t){ return '<h3 style="color:#7A4A16;font-size:14px;margin:18px 0 6px">' + t + '</h3>'; }
   function selo(t, cor){ return ' <span style="display:inline-block;background:' + cor + ';color:#fff;border-radius:9px;padding:1px 7px;font-size:10px;font-weight:800">' + t + '</span>'; }
-  function valorLinha(x){ var q = fpQtd_(x.quando); return (q > 1 ? q + ' × ' : '') + B(Number(x.valor)); }
+  function valorLinha(x){
+    var q = fpQtd_(x.quando), u = x.ultima != null;
+    if(u && q === 1) return B(Number(x.ultima));
+    return (q > 1 ? (u ? q - 1 : q) + ' × ' : '') + B(Number(x.valor)) + (u ? '<br>+ 1 × ' + B(Number(x.ultima)) : '');
+  }
 
   /* 1) COMPOSIÇÃO DO FLUXO DE PAGAMENTO */
   var h = titulo('COMPOSIÇÃO DO FLUXO DE PAGAMENTO') + TAB +
@@ -4197,7 +4211,8 @@ function entQuadroHtml(c, opc){
   const tag=f=>f.grupo==="balao"?' <span class="prop-tag-obra" style="background:#A86018">BALÃO</span>':(f.grupo==="pos"?' <span class="prop-tag-obra" style="background:#5B4A8A">PÓS A OBRA</span>':' <span class="prop-tag-obra">DURANTE A OBRA</span>');
   const linhaP=f=>{
     const mud=opc.mudou&&opc.mudou.has(f.i), q=entQtd(f.quando);
-    return `<tr${mud?' class="prop-dil-mud"':""}><td>${esc(f.quando)} — ${esc(fpLimpa_(f.desc))}${tag(f)}${mud&&f.dilTxt?`<div class="prop-ab ok">↻ ${esc(f.dilTxt)}</div>`:""}</td><td>${q>1?q+" × ":""}${B(Number(f.valor))}</td></tr>`;
+    const u=f.ultima!=null, val=u&&q===1 ? B(Number(f.ultima)) : (q>1?(u?q-1:q)+" × ":"")+B(Number(f.valor))+(u?"<br>+ 1 × "+B(Number(f.ultima)):"");
+    return `<tr${mud?' class="prop-dil-mud"':""}><td>${esc(f.quando)} — ${esc(fpLimpa_(f.desc))}${tag(f)}${mud&&f.dilTxt?`<div class="prop-ab ok">↻ ${esc(f.dilTxt)}</div>`:""}</td><td>${val}</td></tr>`;
   };
   t+=G("2 · Pré-chaves — durante a obra",B(c.P),"pre")+(c.pre.length?c.pre.map(linhaP).join(""):L("Sem parcelas pré-chaves","—"));
   t+=G("3 · Pós-chaves — depois da entrega",B(c.Q),"pos")+(c.pos.length?c.pos.map(linhaP).join(""):L("Sem parcelas pós-chaves neste prazo","—"));
