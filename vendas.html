@@ -1548,7 +1548,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 <script src="venda/FluxoLivre.js?v=32"></script><!-- 29/10: Alterar fluxo -->
 <script src="venda/quadro-fluxo.js?v=1"></script><!-- 31/10: quadro do pro soluto segue o fluxo alterado -->
 <script src="venda/Antecipacao.js?v=1"></script><!-- 31/10: Antecipação — a conta roda no navegador -->
-<script src="venda-dossie.js?v=123"></script>
+<script src="venda-dossie.js?v=124"></script>
 <script src="venda/contrato-vendida.js?v=4"></script>
 <script src="venda/atualizar-venda.js?v=2"></script><!-- 07/11: Atualizar venda pela proposta -->
 <script src="venda/qrcode.js?v=1"></script><script src="venda/esteira-form.js?v=12"></script><script src="venda/esteira.js?v=17"></script><script src="venda/esteira-alerta.js?v=1" defer></script><!-- 15/12: esteira da venda (botão CASA VENDIDA, formulário, sirene e kanban) -->
@@ -2273,8 +2273,9 @@ function cdComissaoGerada(l){
   return /^LANÇADA \|/m.test(String(cdVal(l,"MC - COMISSÃO")||""))?"SIM (PAGAMENTO AINDA NÃO LIDO)":"NÃO";
 }
 function cdEhColComissao(nome){ return cdNorm(nome)==="COMISSAO"; }
+let CD_PINTANDO=false;
 function condRender(){
-  if(!COND) return;
+  if(!COND || CD_PINTANDO) return;
   const cols=condOrdemFrente(condColunas()), termo=cdNorm(document.getElementById("cd-busca").value), st=document.getElementById("cd-status").value;
   const tit=COND.titulo;
   const cf=(document.getElementById("cd-cond")||{}).value||"";
@@ -2305,7 +2306,9 @@ function condRender(){
     const sit=condSituacaoPartes(l);
     h+='<tr data-id="'+esc(l.id)+'">'+cols.map((c,i)=>cdCelula(l,c,i)+(i===posMc?sit[1]:'')).join("")+'</tr>';
   });
-  document.getElementById("cd-wrap").innerHTML=h+'</tbody></table>';
+  /* 22/12: célula em edição sai junto com a tabela e o "blur" dela pedia outro condRender no meio deste */
+  CD_PINTANDO=true;
+  try{ document.getElementById("cd-wrap").innerHTML=h+'</tbody></table>'; } finally{ CD_PINTANDO=false; }
   function cdCelula(l,c,i){
       const v=cdVal(l,c.nome), ed=cdEditavel(c)&&i>0;
       if(i===0) return '<td class="un" onclick="condAbrir(\''+esc(l.id)+'\')">'+esc(v||"(sem unidade)")+'</td>'+condSituacaoPartes(l)[0];
