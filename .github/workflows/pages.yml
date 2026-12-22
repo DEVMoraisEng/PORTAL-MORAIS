@@ -50,22 +50,8 @@ jobs:
         with:
           python-version: '3.11'
 
-      # 28/10/26 — a OBRA manda: setor, engenheiro, engenheiro RT, cidade,
-      # proprietário, CPF/CNPJ, nº de casas, cota, data do lote e implantação
-      # alterados na (EMP) Projeto 2.0 vão para DOCUMENTOS e VENDAS (sobrescreve),
-      # com alerta DE → PARA na aba Obras › Alertas; se mudou campo que o Mais
-      # Controle usa, dispara os Robôs do MC. Trava: mais de 120 linhas numa
-      # rodada não grava (rodar à mão com "forcar"). Falhar não derruba o site.
-      - name: Levar os dados da obra para Documentos e Vendas
-        continue-on-error: true
-        env:
-          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
-          APLICAR: "1"
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # 04/12 (nuvem): token de serviço do Access para ler dist/obras_sinc.json no endereço novo. Vazio = endereço antigo.
-          PORTAL_ACESSO_ID: ${{ secrets.PORTAL_ACESSO_ID }}
-          PORTAL_ACESSO_SEGREDO: ${{ secrets.PORTAL_ACESSO_SEGREDO }}
-        run: python sincronizar_obras.py
+      # 22/12: "a OBRA manda" (sincronizar_obras.py) passou para dentro do servidor, no banco: PORTAL-API #352
+      # (espelho/obras_sync.py, de 2 em 2 h). Rodar à mão ainda é possível em sincronizar-obras.yml.
 
       # 08/10/26 — VENDAS ligada a uma obra (OBRA-AUTO) com ENDEREÇO, CASA ou
       # SETOR vazios ganha o valor da obra (só o que está vazio, nunca
@@ -158,17 +144,7 @@ jobs:
           ERP_CSV_OBRAS: ${{ secrets.ERP_CSV_OBRAS }}
         run: pip install requests && python fetch_obras.py
 
-      # ESPELHO DOS ANEXOS DAS LIGAÇÕES (23/09/26). Copia NF MEDIDOR e demais
-      # anexos para o bucket PRIVADO "anexos" do Supabase — é o que faz o PDF
-      # abrir em 1-2 s pelo portal (ação ligArquivo do Melhorias.gs). Só sobe o
-      # que é novo; nada disso vai para o dist/. Falhar aqui não derruba o site.
-      - name: Espelhar anexos das Ligações
-        continue-on-error: true
-        env:
-          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-        run: pip install requests && python espelhar_anexos.py
+      # 22/12: o passo "Espelhar anexos das Ligações" saiu — o portal assina o anexo que já guarda (PORTAL-API #348).
 
       # ====================== NUVEM (Cloudflare) — convive com o GitHub Pages até a Tarefa 9 ======================
       # Sem os segredos da Cloudflare os passos são PULADOS com aviso (rodada verde). Com eles, falha de montagem ou de
