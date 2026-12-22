@@ -63,6 +63,23 @@ def test_publico_leva_so_a_lista(entradas):
         assert not (saida / "SIMULADOR-RESERVA-DO-IP-S" / n).exists(), n
 
 
+def test_com_cliente_sai_da_copia_publica(entradas):
+    portal, vendas, sim, saida = entradas
+    mapa = portal / "dist/mapa_vendas.json"
+    mapa.write_text(json.dumps({"rows": [{"id": "1", "vendida": True, "comCliente": True}]}), encoding="utf-8")
+    ms.montar_publico(portal, vendas, sim, saida)
+    assert json.loads((saida / "PORTAL-MORAIS/dist/mapa_vendas.json").read_text(encoding="utf-8")) == {"rows": [{"id": "1", "vendida": True}]}
+    assert "comCliente" in mapa.read_text(encoding="utf-8")      # o interno não muda
+
+
+def test_outro_campo_de_cliente_continua_barrado(entradas):
+    portal, vendas, sim, saida = entradas
+    (portal / "dist/mapa_vendas.json").write_text(json.dumps({"rows": [{"cliente": "FULANO"}]}), encoding="utf-8")
+    with pytest.raises(SystemExit, match="não pode ser público"):
+        ms.montar_publico(portal, vendas, sim, saida)
+    assert not saida.exists()
+
+
 def test_faltou_arquivo_da_lista_para_e_nao_deixa_pasta(entradas):
     portal, vendas, sim, saida = entradas
     (sim / "proposta.html").unlink()
