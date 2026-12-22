@@ -1,4 +1,4 @@
-/* metas-calc.js · PORTAL-MORAIS — 11/12/2026 (etapa 1) · 18/12/2026 (etapa 2: projetos)
+/* metas-calc.js · PORTAL-MORAIS — 11/12/2026 (etapa 1) · 18/12/2026 (etapa 2: projetos) · 22/12/2026 (etapa 3)
  * ---------------------------------------------------------------------------
  * As CONTAS do Book de Metas, iguais às fórmulas do Excel da consultoria
  * (abas PLANEJAMENTO, RESULTADOS, BOOK DE METAS e VISÃO GERAL), e a LEITURA do
@@ -230,9 +230,10 @@
   function statusAtividade(a, hoje) {
     const p = pctDe(a);
     if (p >= 1 && a.real_fim) return "CONCLUIDA";
-    if (!a.plano_fim) return "SEM_DATA";
-    if (a.plano_fim < hoje) return p > 0 ? "ATRASADA_ANDAMENTO" : "ATRASADA";
-    if (p > 0) return "ANDAMENTO";
+    const comecou = p > 0 || !!a.real_inicio;              // v3: quem preencheu o início real já está em andamento, mesmo com 0%
+    if (!a.plano_fim) return comecou ? "ANDAMENTO" : "SEM_DATA";
+    if (a.plano_fim < hoje) return comecou ? "ATRASADA_ANDAMENTO" : "ATRASADA";
+    if (comecou) return "ANDAMENTO";
     return a.plano_inicio && a.plano_inicio <= hoje ? "DEVIA_TER_INICIADO" : "A_INICIAR";
   }
   const ehAtrasada = s => s === "ATRASADA" || s === "ATRASADA_ANDAMENTO";
