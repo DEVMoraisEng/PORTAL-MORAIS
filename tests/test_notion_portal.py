@@ -112,7 +112,7 @@ def test_o_que_continua_no_notion(portal):
     assert p.atender("PATCH", f"/pages/{P1}", {"icon": {"emoji": "x"}}) is None
     assert p.atender("POST", "/pages", {"parent": {"database_id": B}, "properties": {}, "children": []}) is None
     assert p.atender("GET", f"/pages/{'9' * 32}") is None                       # página fora do portal
-    assert p.atender("GET", f"/pages/{P2}") is None                             # arquivo hospedado: só o Notion tem o link
+    assert p.atender("GET", f"/pages/{P2}")["properties"]["ARQ"]["files"][0]["file"]["url"] is None  # coluna que robô não baixa
     assert p.atender("GET", f"/pages/{P1}")["properties"]["Nome"]["title"][0]["plain_text"] == "A"
 
 

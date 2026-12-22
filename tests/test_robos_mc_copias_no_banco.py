@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""22/12/26: contas, clientes e bases do Mais Controle gravam no banco do portal; criar obra e distrato não mudam.
+"""22/12/26: contas, clientes, bases, criar obra e distrato do Mais Controle leem e gravam no banco do portal.
 Dados de teste inventados."""
 import json, os, pathlib, sys
 
@@ -35,11 +35,13 @@ def _rodar(tmp_path, monkeypatch, nome, fonte):
     return vistos
 
 
-def test_so_as_copias_vao_ao_banco(tmp_path, monkeypatch):
+def test_robos_vao_ao_banco(tmp_path, monkeypatch):
     v = _rodar(tmp_path, monkeypatch, "contas", {"fila": [FILA]})
     assert v["robo_mc_contas.py"] == "3e4c5ab532d380afbd3bf9f7af31d2a7"
     assert len(v["robo_mc_clientes.py"].split(",")) == 3
-    assert v["robo_mc_obras.py"] is None and v["robo_mc_distratos.py"] is None      # criar obra e distrato: como antes
+    assert len(v["robo_mc_obras.py"].split(",")) == 2 and len(v["robo_mc_distratos.py"].split(",")) == 2
+    assert _rodar(tmp_path, monkeypatch, "obras", {"fila": [FILA]})["robo_mc_obras.py"] == v["robo_mc_obras.py"]
+    assert _rodar(tmp_path, monkeypatch, "obras", {"fila": [FILA], "obras": []})["robo_mc_obras.py"] is None
     assert len(_rodar(tmp_path, monkeypatch, "bases", {"fila": [FILA]})["robo_mc_bases.py"].split(",")) == 2
 
 
@@ -57,8 +59,11 @@ class Banco:
         if metodo == "GET" and caminho.startswith("pagina/"):
             pid = caminho[7:]
             return {"base": next(b for b, d in self.dados.items() if any(p["id"] == pid for p in d["paginas"]))}
+        if metodo == "GET" and caminho.startswith("arquivos/"):
+            return {"arquivos": []}                   # o portal não tem o arquivo: o link fica com o Notion
         if metodo == "GET":
-            return dict(self.dados[caminho], base=caminho)
+            base = caminho.split("?")[0]              # ?pagina= devolve a base: o robô procura a linha nela
+            return dict(self.dados[base], base=base)
         self.feitos.append((caminho, corpo["operacao"], corpo.get("pagina"), corpo["props"]))
         return {"ok": True, "pagina_id": corpo.get("pagina") or "local-00000000-0000-0000-0000-00000000000%d" % len(self.feitos)}
 
@@ -139,3 +144,99 @@ def test_clientes_no_banco_troca_o_nome_nas_obras(monkeypatch):
     assert [(x[0], x[1], x[2]) for x in b.feitos] == [(C.ID_CADASTRO, "atualizar", a), (C.ID_CADASTRO, "criar", None), (C.ID_OBRAS, "atualizar", o)]
     assert set(b.feitos[0][3]) == {"NOME", "DATA DE NASCIMENTO", "E-MAIL"}
     assert b.feitos[2][3] == {"Proprietário": {"select": {"name": "FULANA DE TESTE"}}}
+
+
+def test_fila_de_venda_tambem_le_o_arquivo_dos_distratos(tmp_path, monkeypatch):
+    cfg = tmp_path / "robos-portal.json"
+    monkeypatch.setattr(RF, "CONFIG", cfg)
+    cfg.write_text(json.dumps({"fonte_banco": {"fila": [FILA]}}), encoding="utf-8")
+    assert RF.BASE_DISTRATOS in RF.fonte_banco("venda")
+    cfg.write_text(json.dumps({"fonte_banco": {"fila": [FILA], "venda": RF.VENDA_PADRAO}}), encoding="utf-8")
+    assert RF.BASE_DISTRATOS in RF.fonte_banco("venda")
+    cfg.write_text(json.dumps({"fonte_banco": {"fila": [FILA], "venda": []}}), encoding="utf-8")
+    assert RF.fonte_banco("venda") == []
+
+
+def test_distrato_le_venda_com_anexo_no_banco(monkeypatch):
+    from venda.mc.notion import Notion
+    base, pid = "b" * 32, "e" * 32
+    _ligar(monkeypatch, {base: {"esquema": {"CONTRATO": {"tipo": "files"}, "MC - VENDA ID": {"tipo": "rich_text"}},
+                                "paginas": [{"id": pid, "props": {"CONTRATO": [{"nome": "a.pdf", "url": None}], "MC - VENDA ID": "v1"}}]}})
+
+    class SemNotion:
+        def get(self, *a, **k):
+            raise AssertionError("foi ao Notion")
+
+    pg = Notion("x", sessao=SemNotion(), sem_arquivos=True).pagina(pid)
+    assert pg["properties"]["MC - VENDA ID"]["rich_text"][0]["plain_text"] == "v1"
+    with pytest.raises(AssertionError):                 # quem baixa anexo continua pegando o link no Notion
+        Notion("x", sessao=SemNotion()).pagina(pid)
+
+
+def test_robo_de_obras_pelo_banco_nao_toca_no_notion(monkeypatch):
+    import robo_mc_obras as RO
+    pid = "f" * 32
+    tipos = {"Projeto": "title", "MAIS CONTROLE": "select", "Proprietário": "select", "MC CONFERIDA": "date",
+             "MC ERRO": "rich_text", "ENDEREÇO ALTERADO": "rich_text", "MC NOME ANTERIOR": "rich_text", "MODELO": "files"}
+    b = _ligar(monkeypatch, {
+        RO.ID_OBRAS: {"esquema": {n: {"tipo": t} for n, t in tipos.items()}, "paginas": [
+            {"id": pid, "editado_em": "2026-12-22T10:05:00+00:00",
+             "props": {"Projeto": "RUA TESTE QD 1 LT 1", "MAIS CONTROLE": "Criar", "Proprietário": "TESTE SPE",
+                       "MODELO": [{"nome": "m.glb", "url": None}]}}]},
+        RO.ID_CONTAS: {"esquema": {"Conta": {"tipo": "title"}}, "paginas": []}})
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(AssertionError("foi ao Notion")))
+    monkeypatch.setattr(RO.rc, "CONTAS_DB_ID", "")
+    monkeypatch.setattr(RO, "APLICAR", True)
+    RO.garantir_coluna_data()
+    RO.garantir_coluna_erro()
+    assert RO.mapa_contas_por_id() == {}
+    assert [o["titulo"] for o in RO.fila_de_obras({})] == ["RUA TESTE QD 01 LT 01"]
+    RO.marcar_criada(pid)
+    RO.renomeada_ok({"id": pid, "titulo": "RUA TESTE QD 1 LT 1", "nome_mc": "ANTIGO"})
+    assert [f[0] for f in b.feitos] == [RO.ID_OBRAS, RO.ID_OBRAS]
+    assert b.feitos[0][3] == {"MAIS CONTROLE": {"select": {"name": "Criada"}}}
+
+
+# ---------------------------------------------------------------- 22/12: anexos e documentos sem o Notion (0276)
+class Anexos(NP.Portal):
+    def __init__(self, links, files):
+        super().__init__(env={"ROBOS_FONTE": "banco"})
+        self.links, self.files, self.pedidos = links, files, []
+
+    def base_da_pagina(self, pid):
+        return "b" * 32
+
+    def ler_pagina(self, base, pid):
+        return {"properties": {n: {"type": "files", "files": [{"name": f, "type": "file", "file": {"url": None}} for f in fs]}
+                               for n, fs in self.files.items()}}
+
+    def _pedir(self, metodo, caminho, corpo=None, bruto=None, mime="application/json"):
+        self.pedidos.append((metodo, caminho, bruto))
+        if metodo == "PUT":
+            return {"ok": True, "nome": "m.pdf"}
+        return {"arquivos": [{"coluna": c, "nome": n, "url": u} for (c, n), u in self.links.items()]}
+
+
+def test_contrato_e_comprovante_vem_do_portal_e_o_que_falta_volta_ao_notion():
+    files = {"CONTRATO ASSINADO": ["c.pdf"], "IMÓVEL - ART": ["a.pdf"]}
+    p = Anexos({("CONTRATO ASSINADO", "c.pdf"): "https://st/c"}, files)
+    pg = p.atender("GET", "/pages/" + "a" * 32)
+    assert pg["properties"]["CONTRATO ASSINADO"]["files"][0]["file"]["url"] == "https://st/c"
+    assert Anexos({}, files).atender("GET", "/pages/" + "a" * 32) is None              # falta: Notion
+    so_dossie = Anexos({}, {"IMÓVEL - ART": ["a.pdf"]})
+    assert so_dossie.atender("GET", "/pages/" + "a" * 32) and not so_dossie.pedidos    # nada a baixar
+
+
+def test_robo_de_documentos_envia_o_arquivo_novo_pelo_portal():
+    from venda.mc import documentos_obra as D
+    p = Anexos({}, {})
+    gravado = []
+    p.atender = lambda metodo, caminho, corpo=None, **k: gravado.append((metodo, caminho, corpo)) or {}
+    n = D.NotionArquivos("t", portal=p, base="b" * 32)
+    fid = n.subir("m.pdf", "application/pdf", b"PDF")
+    n.gravar("a" * 32, {"IMÓVEL - ART": {"files": [{"type": "file", "name": "velho.pdf", "file": {"url": None}},
+                                                   {"type": "file_upload", "name": "m.pdf", "file_upload": {"id": fid}}]},
+                        "OBS": {"rich_text": []}})
+    assert [(m, c.split("?")[0], b) for m, c, b in p.pedidos] == [("PUT", "arquivo/%s/%s" % ("b" * 32, "a" * 32), b"PDF")]
+    assert gravado == [("PATCH", "/pages/" + "a" * 32, {"properties": {"OBS": {"rich_text": []}}})]

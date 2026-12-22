@@ -14,7 +14,7 @@ O robô não roda daqui. Quem roda é a tarefa do servidor (a cada 2 min), que c
 
 Nada grava no MC sem `C:\AUTOMAÇÕES MAIS CONTROLE\_central\ORCAMENTO_APLICAR.txt`. Sem ele, o robô só simula e diz o que faria.
 
-O alerta de "cliente vazio" vai para a coluna MC ERRO da obra no Notion, e só se o ambiente da tarefa tiver `NOTION_TOKEN`.
+O alerta de "cliente vazio" vai para a coluna MC ERRO da obra pelo portal (banco), quando o robô de obras já está no banco; senão, para o Notion. Nos dois casos só com `NOTION_TOKEN` no ambiente da tarefa.
 
 ## 01/12/2026 — modos do envio do orçamento
 

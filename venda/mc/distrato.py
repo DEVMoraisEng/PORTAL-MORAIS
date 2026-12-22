@@ -539,7 +539,7 @@ def main(argv=None) -> int:
         print(json.dumps(fim, ensure_ascii=False))
         return cod
 
-    notion = Notion(os.environ["NOTION_TOKEN"]) if os.environ.get("NOTION_TOKEN") else None
+    notion = Notion(os.environ["NOTION_TOKEN"], sem_arquivos=True) if os.environ.get("NOTION_TOKEN") else None
 
     def anotar(texto, so_se_processando=False):
         if not notion:

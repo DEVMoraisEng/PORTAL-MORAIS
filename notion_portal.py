@@ -10,8 +10,12 @@ ao Worker do portal, com o token de serviço da Cloudflare Access:
   PATCH /pages/<id>            -> POST /api/servico/base/<base> {operacao: atualizar | arquivar}
   POST /pages (parent = base)  -> POST /api/servico/base/<base> {operacao: criar}  (id local-<uuid> até a fila copiar)
 
-O portal grava no banco (aparece na hora) e a fila copia para o Notion. Mudança de ESQUEMA (/databases, /blocks),
-página com "children" e arquivo hospedado no Notion continuam indo ao Notion (atender devolve None).
+O portal grava no banco (aparece na hora) e a fila copia para o Notion. Mudança de ESQUEMA (/databases, /blocks) e
+página com "children" continuam indo ao Notion (atender devolve None).
+
+22/12 (PORTAL-API 0276): os anexos que os robôs baixam (contratos e comprovantes) vêm do Storage do portal, com link
+assinado. Se o portal ainda não tiver algum deles (cópia atrasada), a página vem do Notion, como antes. O robô também
+ENVIA arquivo pelo portal (enviar_arquivo).
 
 DESLIGADO por padrão. Liga por robô: ROBOS_FONTE=banco no ambiente da tarefa. ROBOS_BANCO_BASES (ids separados por
 vírgula) limita as bases; sem ela, valem todas as que o token lê no portal (portal_api.servico_leitura/escrita).
@@ -26,7 +30,9 @@ import json
 import os
 import re
 import time
+import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import acesso_portal
@@ -52,6 +58,12 @@ def _limpo(i) -> str:
 def _hifens(i) -> str:
     i = _limpo(i)
     return f"{i[:8]}-{i[8:12]}-{i[12:16]}-{i[16:20]}-{i[20:]}" if ID_RE.match(i) else i
+
+
+def _baixavel(coluna) -> bool:
+    """Colunas de arquivo que os robôs BAIXAM (a mesma regra da portal_servico_arquivos)."""
+    n = "".join(c for c in unicodedata.normalize("NFD", str(coluna or "")) if not unicodedata.combining(c)).upper().strip()
+    return n.startswith("CONTRATO") or "COMPROVANTE" in n
 
 
 def bases_liberadas(env=os.environ):
@@ -284,17 +296,17 @@ class Portal:
             self._cred = c
         return self._cred
 
-    def _pedir(self, metodo, caminho, corpo=None):
+    def _pedir(self, metodo, caminho, corpo=None, bruto=None, mime="application/json"):
         url = self.url + caminho
         if not url.startswith("https://") and not acesso_portal._loopback(url):
             raise ErroPortal("endereço com token precisa ser https")
         cid, seg = self.cred()
-        dados = json.dumps(corpo).encode("utf-8") if corpo is not None else None
+        dados = bruto if bruto is not None else (json.dumps(corpo).encode("utf-8") if corpo is not None else None)
         req = urllib.request.Request(url, data=dados, method=metodo, headers={
             "CF-Access-Client-Id": cid, "CF-Access-Client-Secret": seg, "Accept": "application/json",
-            "Content-Type": "application/json", "User-Agent": "Mozilla/5.0 (robos Morais pelo portal)"})
+            "Content-Type": mime, "User-Agent": "Mozilla/5.0 (robos Morais pelo portal)"})
         try:
-            with self.abrir(req, timeout=120) as r:
+            with self.abrir(req, timeout=300 if bruto is not None else 120) as r:
                 txt = r.read().decode("utf-8")
         except urllib.error.HTTPError as e:
             try:
@@ -398,8 +410,37 @@ class Portal:
         self._base_da_pagina[_limpo(pid)] = _limpo(base)
         return pid
 
+    # ---- arquivos (0276)
+    def _links_dos_arquivos(self, pid, pg) -> bool:
+        """Põe o link do portal nos arquivos que os robôs baixam. False = falta algum: quem tem o link é o Notion."""
+        faltam = [(nome, f) for nome, pr in pg["properties"].items() if pr.get("type") == "files" and _baixavel(nome)
+                  for f in pr.get("files") or [] if f.get("type") == "file" and not (f.get("file") or {}).get("url")]
+        if not faltam:
+            return True
+        try:
+            r = self._pedir("GET", "arquivos/" + _limpo(pid))
+        except ErroPortal as e:
+            if " 404 " in str(e) + " ":          # Worker antigo ou base sem leitura
+                return False
+            raise
+        links = {(a.get("coluna"), a.get("nome")): a.get("url") for a in r.get("arquivos") or []}
+        for nome, f in faltam:
+            url = links.get((nome, f.get("name")))
+            if not url:
+                return False
+            f["file"] = {"url": url}
+        return True
+
+    def enviar_arquivo(self, base, pid, coluna, nome, mime, conteudo: bytes, origem="robo") -> str:
+        """Guarda o arquivo na coluna "IMÓVEL - ..." da venda, pelo portal. Devolve o nome com que ficou."""
+        q = urllib.parse.urlencode({"coluna": coluna, "nome": nome, "origem": origem[:100]})
+        r = self._pedir("PUT", "arquivo/%s/%s?%s" % (_limpo(base), _limpo(pid), q), bruto=conteudo, mime=mime)
+        if not r.get("ok"):
+            raise ErroPortal("portal recusou o arquivo")
+        return r.get("nome") or nome
+
     # ---- a fachada "parece Notion": devolve a resposta, ou None = este pedido continua no Notion
-    def atender(self, metodo, caminho, corpo=None, origem="robo"):
+    def atender(self, metodo, caminho, corpo=None, origem="robo", sem_arquivos=False):
         metodo = metodo.upper()
         c = "/" + caminho.lstrip("/")
         c = c[3:] if c.startswith("/v1/") else c
@@ -421,9 +462,8 @@ class Portal:
                 pg = self.ler_pagina(base, pid)
                 if pg is None:
                     raise ErroPortal("página não está no portal")
-                if any(f.get("type") == "file" for pr in pg["properties"].values() if pr.get("type") == "files"
-                       for f in pr.get("files") or []):
-                    return None            # arquivo hospedado no Notion: o link só o Notion dá
+                if not sem_arquivos and not self._links_dos_arquivos(pid, pg):
+                    return None            # arquivo que o portal ainda não tem: o link só o Notion dá
                 return pg
             if metodo == "PATCH":
                 corpo = corpo or {}
@@ -463,8 +503,8 @@ def no_banco(*bases) -> bool:
     return ativo() and all(portal().liberada(b) for b in bases)
 
 
-def atender(metodo, caminho, corpo=None, origem="robo"):
+def atender(metodo, caminho, corpo=None, origem="robo", sem_arquivos=False):
     """Atalho para os clientes do Notion dos robôs: None = siga para o Notion (desligado ou pedido fora do escopo)."""
     if not ativo():
         return None
-    return portal().atender(metodo, caminho, corpo, origem=origem)
+    return portal().atender(metodo, caminho, corpo, origem=origem, sem_arquivos=sem_arquivos)
