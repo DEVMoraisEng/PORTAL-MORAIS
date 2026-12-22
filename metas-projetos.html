@@ -73,6 +73,12 @@ main>*{min-width:0}
 /* cores por área, projeto e seção */
 .k0{--cor:var(--c-azul)}.k1{--cor:var(--c-laranja)}.k2{--cor:var(--c-teal)}.k3{--cor:var(--c-roxo)}.k4{--cor:var(--c-rosa)}.k5{--cor:var(--c-ouro)}.k6{--cor:var(--c-verde)}.k7{--cor:var(--c-verm)}
 
+/* cor de cada projeto: --pf no fundo (letra branca), --pl nas letras */
+.p1{--pf:#9a3412;--pl:#9a3412;--cor:#9a3412}.p2{--pf:#0f5fa8;--pl:#0f5fa8;--cor:#0f5fa8}.p3{--pf:#6b2fb3;--pl:#6b2fb3;--cor:#6b2fb3}.p4{--pf:#0b6b4f;--pl:#0b6b4f;--cor:#0b6b4f}.p5{--pf:#a81e63;--pl:#a81e63;--cor:#a81e63}.p6{--pf:#0a6570;--pl:#0a6570;--cor:#0a6570}.p7{--pf:#7a4b00;--pl:#7a4b00;--cor:#7a4b00}.p8{--pf:#3b3fb0;--pl:#3b3fb0;--cor:#3b3fb0}.p9{--pf:#b3231f;--pl:#b3231f;--cor:#b3231f}.p10{--pf:#4d6600;--pl:#4d6600;--cor:#4d6600}.p11{--pf:#8a1f9c;--pl:#8a1f9c;--cor:#8a1f9c}.p0{--pf:#4a4f57;--pl:#4a4f57;--cor:#4a4f57}
+html[data-tema="escuro"] .p1{--pl:#ffb28a}html[data-tema="escuro"] .p2{--pl:#8cc8ff}html[data-tema="escuro"] .p3{--pl:#cdb4ff}html[data-tema="escuro"] .p4{--pl:#7fe0b0}html[data-tema="escuro"] .p5{--pl:#ff9fcb}html[data-tema="escuro"] .p6{--pl:#6fe3ea}html[data-tema="escuro"] .p7{--pl:#f5c95c}html[data-tema="escuro"] .p8{--pl:#b0b9ff}html[data-tema="escuro"] .p9{--pl:#ff9a90}html[data-tema="escuro"] .p10{--pl:#c9e265}html[data-tema="escuro"] .p11{--pl:#f0a2ff}html[data-tema="escuro"] .p0{--pl:#dfe6ea}
+.cp,.ev.cp.cp{color:var(--pl)}
+.pcod{display:inline-block;font-style:normal;font-weight:800;font-size:11px;line-height:16px;border-radius:4px;padding:0 5px;background:var(--pf);color:#fff}
+
 /* ---------- caminho (Anos › 2027 › Gustavo) ---------- */
 .trilha{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .trilha button{font:inherit;font-weight:700;font-size:13.5px;color:var(--in);background:none;border:0;min-height:44px;padding:0 6px;cursor:pointer;border-radius:8px}
@@ -112,7 +118,8 @@ html[data-tema="escuro"] .heroi{background:linear-gradient(115deg,#142b3b,#1f466
 .scab p{margin:3px 0 0;font-size:12.5px;color:var(--text3)}
 .scab .dir{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .scorpo{padding:18px 20px}
-@media(max-width:600px){.scab{padding:11px 13px}.scorpo{padding:13px}.scab .dir{margin-left:0;width:100%}}
+.scab .dir select{width:auto;max-width:100%;font-size:14px}
+@media(max-width:600px){.scab .dir select{width:100%;font-size:16px}.scab{padding:11px 13px}.scorpo{padding:13px}.scab .dir{margin-left:0;width:100%}}
 
 /* ---------- navegação ---------- */
 .nav{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:2px}
@@ -171,15 +178,17 @@ textarea{padding:10px;min-height:84px;resize:vertical;line-height:1.45}
 .ev{--b:var(--c-azul);position:relative;z-index:1;min-width:0;margin:0 5px;font-size:11.5px;font-weight:600;line-height:19px;border:1px solid var(--b);border-left-width:4px;border-radius:6px;padding:0 6px;background:var(--in-bg);color:var(--in);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .ev:hover{filter:brightness(1.08);box-shadow:0 2px 8px var(--sombra)}
 .ev.ok{--b:var(--c-verde);background:var(--ok-bg);color:var(--ok)}.ev.div{--b:var(--c-verm);background:var(--div-bg);color:var(--div)}.ev.at{--b:#e0a400;background:var(--at-bg);color:var(--at)}
+.ev.nova{--b:var(--verde);background:var(--verde-f);color:#fff;border-style:dashed;border-width:1px;border-left-width:4px;border-color:#fff}
 .ev.vem{margin-left:0;border-left:0;border-top-left-radius:0;border-bottom-left-radius:0}.ev.vai{margin-right:0;border-right:0;border-top-right-radius:0;border-bottom-right-radius:0}
 @container (max-width:480px){
   .cal,.sem{column-gap:3px}.cal{gap:4px}.sem{grid-template-rows:24px repeat(var(--fx,2),6px) 16px}.sem.cab{grid-template-rows:auto}
   .cal .dia{padding:3px 4px}.cal .mais{font-size:10px}
-  .ev{font-size:0;line-height:0;padding:0;border:0;background:var(--b);margin:0 3px;border-radius:3px;pointer-events:none}.ev.ok,.ev.div,.ev.at{background:var(--b)}
+  .ev{font-size:0;line-height:0;padding:0;border:0;background:var(--b);margin:0 3px;border-radius:3px;pointer-events:none}.ev.ok,.ev.div,.ev.at,.ev.nova{background:var(--b)}.ev .pcod{display:none}
 }
 .legenda{display:flex;gap:7px 14px;flex-wrap:wrap;font-size:12px;color:var(--text3);margin-top:10px;align-items:center}
 .legenda span{display:inline-flex;align-items:center;gap:6px}
-.legenda i{width:12px;height:12px;border-radius:4px;background:var(--c-azul)}
+.legenda i:not(.pcod){width:12px;height:12px;border-radius:4px;background:var(--c-azul)}
+.lproj{font-weight:600}
 .legenda i.ok{background:var(--c-verde)}.legenda i.div{background:var(--c-verm)}.legenda i.at{background:#e0a400}
 .agenda{border-left:2px solid var(--border2);padding-left:20px;min-width:0}
 @container (max-width:1000px){.agenda{border-left:0;padding-left:0;border-top:2px solid var(--border2);padding-top:14px}.agenda .itens{max-height:420px}}
@@ -189,6 +198,7 @@ textarea{padding:10px;min-height:84px;resize:vertical;line-height:1.45}
 .item{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border2);border-left:5px solid var(--c-azul);border-radius:10px;padding:9px 12px;background:var(--sup);min-width:0;font:inherit;color:inherit;text-align:left;width:100%}
 button.item{cursor:pointer;min-height:44px}button.item:hover{background:var(--bg2);border-color:var(--c-azul)}
 .item.div{border-left-color:var(--c-verm)}.item.at{border-left-color:#e0a400}.item.ok{border-left-color:var(--c-verde)}.item.na{border-left-color:var(--text4)}
+.item.nova{border-color:var(--verde);background:var(--ok-bg)}
 .item .tx{flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere}
 .item .tx small{display:block;color:var(--text3);font-size:12px}
 .item .btn{flex:0 0 auto;padding:0 12px;font-size:12.5px}
@@ -252,7 +262,7 @@ tr.inat td{opacity:.55}
 
 /* ---------- projetos ---------- */
 .projs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:16px}
-.proj{background:var(--sup);border:1px solid var(--border2);border-radius:14px;padding:0;display:flex;flex-direction:column;min-width:0;text-align:left;font:inherit;color:inherit;cursor:pointer;overflow:hidden;box-shadow:0 2px 10px var(--sombra)}
+.proj{background:var(--sup);border:2px solid var(--verde);border-radius:14px;padding:0;display:flex;flex-direction:column;min-width:0;text-align:left;font:inherit;color:inherit;cursor:pointer;overflow:hidden;box-shadow:0 2px 10px var(--sombra)}
 .proj:hover{border-color:var(--cor);box-shadow:0 8px 20px var(--sombra)}
 .proj .pt{background:var(--cor);color:#fff;padding:11px 16px;display:flex;gap:13px;align-items:center;min-height:66px}
 .proj .cod{font-family:'Barlow Condensed',Inter,sans-serif;font-weight:800;font-size:33px;line-height:1}
@@ -270,15 +280,25 @@ tr.inat td{opacity:.55}
 @media(max-width:1000px){.grade2{grid-template-columns:minmax(0,1fr)}}
 
 /* lista geral de atividades: as datas são preenchidas aqui */
-.ent{border:1px solid var(--border2);border-radius:12px;overflow:hidden;margin-bottom:14px}
-.ent>.ecab{background:var(--bg3);border-left:6px solid var(--cor,var(--c-roxo));padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14.5px}
-.ent>.ecab b{flex:1;min-width:0;overflow-wrap:anywhere}
+.ent{border:2px solid var(--verde);border-radius:13px;overflow:hidden;margin-bottom:16px}
+.etop{display:flex;justify-content:flex-end;margin-bottom:12px}
+.ent>.ecab{font:inherit;color:inherit;text-align:left;width:100%;min-height:52px;cursor:pointer;border:0;background:var(--bg3);border-left:6px solid var(--cor,var(--c-roxo));padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14.5px}
+.ent>.ecab:hover{filter:brightness(1.06)}.ent>.ecab:focus-visible{outline-offset:-3px}
+.ent>.ecab b{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}.ent>.ecab b small{display:block;font-size:12px;font-weight:500;color:var(--text3)}
+.seti{width:10px;height:10px;border-right:3px solid var(--verde);border-bottom:3px solid var(--verde);transform:rotate(-45deg);transition:transform .15s;margin:0 5px 0 2px;flex:0 0 auto}
+.ecab[aria-expanded="true"] .seti{transform:rotate(45deg)}
+.ebody{display:flex;flex-direction:column;gap:12px;padding:12px;border-top:2px solid var(--verde);background:var(--bg2)}.ebody[hidden]{display:none}
 .at-l,.at-cab{display:grid;grid-template-columns:minmax(0,1fr) 136px 136px 142px 142px 170px 188px;gap:12px;align-items:center;padding:10px 14px}
-.at-cab{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--text3);background:var(--bg2);border-top:1px solid var(--border2);padding-top:6px;padding-bottom:6px}
-.at-l{border-top:1px solid var(--border2);font-size:13.5px;background:var(--sup)}
+.at-cab{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--text3);padding-top:0;padding-bottom:0}
+.at-l{border:1.5px solid var(--verde);border-radius:11px;font-size:13.5px;background:var(--sup)}
 .at-l:hover{background:var(--bg2)}
 .at-l .nm{min-width:0;overflow-wrap:anywhere;font-weight:600}
 .at-l .nm small{display:block;color:var(--text3);font-size:12px;font-weight:500}
+.resp{font:inherit;font-size:12.5px;font-weight:600;color:var(--in);background:none;border:0;border-bottom:1px dashed currentColor;padding:2px 0;margin-top:3px;min-height:28px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-align:left;max-width:100%}
+.resp svg{width:13px;height:13px;display:block}.resp:hover{color:var(--text)}
+.at-l .resp{display:flex;width:fit-content}.jan .campo:has(>#tr-o){flex:none}
+.heroi .resp{color:#fff;font-size:13px;margin:0;min-height:24px}
+@media(max-width:768px),(pointer:coarse){.resp,.heroi .resp{min-height:44px}}
 .at-l .dt .rt{display:none}
 .at-l .dt b{font-weight:600}
 .at-l input[type=date],.at-l select{font-size:13.5px;padding:0 7px}
@@ -298,7 +318,9 @@ tr.inat td{opacity:.55}
 @container (max-width:720px){.at-l{grid-template-columns:repeat(2,minmax(0,1fr))}.at-l .nm{grid-column:1/-1}.at-l .sit,.at-l .acoes{grid-column:1/-1;grid-row:auto;justify-content:flex-start;align-items:flex-start;text-align:left}}
 .jan .at-cab{display:none}
 .jan .at-l{grid-template-columns:repeat(2,minmax(0,1fr));border:0;padding:0;gap:12px}
-.jan .at-l:hover{background:none}
+.jan .at-l:hover{background:none}.jan .at-l [data-ativ]{display:none}.jan .at-l.salvo{box-shadow:none}
+@media(min-width:760px){.jan.larga .at-l{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.ag-jan{border-top:2px solid var(--verde);padding-top:14px;min-width:0}.ag-jan .subt{margin-bottom:4px}.ag-jan .calw{margin-top:12px}.ag-jan .agenda .itens{max-height:260px}
 .jan .at-l .nm,.jan .at-l .sit,.jan .at-l .acoes{grid-column:1/-1;justify-content:flex-start}
 .jan .at-l .dt .rt{display:block;font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;margin-bottom:3px}
 .nome-l{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--border2);border-radius:10px;padding:6px 10px;background:var(--sup);margin-bottom:6px}
@@ -384,7 +406,7 @@ footer{max-width:1760px;margin:0 auto;padding:0 24px 24px;color:var(--text4);fon
  * As contas estão no metas-calc.js (iguais às fórmulas do Excel). Quem decide o que cada
  * um vê é o servidor (PORTAL-API, worker/src/metas.js).
  * ============================================================================ */
-const PAGINA_VERSAO = "v6";
+const PAGINA_VERSAO = "v8";
 const SESS = exigirSessao();
 const MC = window.MetasCalc;
 const $ = s => document.querySelector(s);
@@ -494,7 +516,7 @@ const ST = {
   vals:{}, lanc:{}, projMeta:{}, pedAberto:{},
   cal:{ mes:null, dia:null, pessoa:"" },
   fArea:"", fResp:"", fBusca:"", fSit:"", aberta:null, fCad:"",
-  soMinhas:{}, abertos:{}, imp:null, notas:{},
+  soMinhas:{}, etapas:{}, calDe:{}, abertos:{}, imp:null, notas:{},
   salvando:0, sujo:false
 };
 function lerRota(){
@@ -536,7 +558,7 @@ function montar(C, ano, hoje){
     const alvo = m.so_minhas ? at.filter(a=>(a.pessoas||[]).indexOf(idDe[m.responsavel])>=0) : at;
     const s = MC.serieMetaProjeto(m, alvo, ano, hoje);
     vals[m.id] = { plano:s.plano, real:s.real };
-    projMeta[m.id] = { det:s.det, codigo:m.projeto, n:alvo.length };
+    projMeta[m.id] = { det:s.det, codigo:m.projeto, n:alvo.length, prim:alvo.map(a=>a.plano_fim).filter(Boolean).sort()[0]||null };
   });
   Object.keys(C.auto||{}).forEach(id=>{ const o=vals[id]||(vals[id]={ plano:Array(12).fill(null), real:null }); o.real=C.auto[id].real; });
   (C.pedidos||[]).forEach(p=>{ if(p.situacao==="aguardando"){ const k=p.projeto+"|"+p.atividade_id+"|"+p.tipo; if(!pedAberto[k]) pedAberto[k]=p; } });
@@ -572,7 +594,7 @@ async function carregarAno(ano, quieto){
   if(outro){
     const a=+ST.hoje.slice(0,4);
     ST.cal={ mes: ano===a?ST.hoje.slice(0,7):ano>a?ano+"-01":ano+"-12", dia:null, pessoa:"" };
-    ST.fArea=ST.fResp=ST.fBusca=ST.fSit=ST.fCad=""; ST.soMinhas={}; ST.abertos={}; ST.notas={};
+    ST.fArea=ST.fResp=ST.fBusca=ST.fSit=ST.fCad=""; ST.soMinhas={}; ST.etapas={}; ST.calDe={}; ST.abertos={}; ST.notas={};
   }
   ST.edita=!!r.eu.edita; ST.versaoGs=r.versao||ST.versaoGs; ST.sujo=false;
   recalcular();
@@ -595,7 +617,7 @@ function projetoNome(cod){
   const p=ST.C.projetos.find(x=>x.codigo===cod); if(p&&p.nome) return p.nome.replace(/^P\d{2}\s*[–-]\s*/,"");
   const m=ST.C.metas.find(x=>x.projeto===cod), t=m&&m.indicador.match(new RegExp(cod+"\\s*[–-]\\s*([^,.;]+)")); return t?t[1].trim():"";
 }
-const corProj = cod => "k"+((+String(cod).slice(1)||0)%8);
+const corProj = cod => "p"+((+String(cod).slice(1)||0)%12);   // cor própria de cada projeto
 const corArea = area => "k"+(Math.max(0, ST.C.areas.findIndex(a=>a.area===area))%8);
 function corPessoa(pid){ return "k"+(Math.max(0, ST.C.responsaveis.findIndex(r=>r.id===pid))%8); }
 const iniciais = n => String(n||"?").trim().split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase();
@@ -691,6 +713,45 @@ async function baixarModelo(tipo, bt){
   if(!r.ok){ toast(msgErro(r.erro), true); return; }
   const a=document.createElement("a"); a.href=r.url; a.download=r.nome; a.rel="noopener"; document.body.appendChild(a); a.click(); a.remove(); toast("Baixando: "+r.nome);
 }
+/* ---------- exportar: o Excel original, preenchido com o que está no portal agora ---------- */
+let _expPromessa=null;
+function carregarExporta(){
+  if(!_expPromessa) _expPromessa=new Promise((ok,falha)=>{ const s=document.createElement("script"); s.src="metas-exporta.js?v=1"; s.onload=()=>ok(window.MetasExporta); s.onerror=()=>{ _expPromessa=null; s.remove(); falha(new Error("REDE")); }; document.head.appendChild(s); });
+  return _expPromessa;
+}
+const ERRO_EXP={ NAVEGADOR_ANTIGO:"Este navegador é antigo para montar o Excel. Atualize o navegador ou use o computador.", NAO_COUBE:"Tem mais linhas no portal do que cabem na planilha da consultoria.", ABA_FALTA:"O arquivo guardado no portal não tem todas as abas da planilha da consultoria.", ARQUIVO_INVALIDO:"Não consegui abrir o arquivo guardado no portal." };
+async function montarExcel(cod){                       // cod: P01…P11, ou null para o Book
+  const C=ST.C, ano=ST.ano, X=await carregarExporta(), r=await api({ action:"mpModelo", tipo:cod?"projeto":"book", ano, codigo:cod||undefined, original:true });
+  if(!r.ok) throw new Error(r.erro);
+  const f=await fetch(r.url); if(!f.ok) throw new Error("REDE");
+  const buf=await f.arrayBuffer(), dia=dataBr(hojeLocal()).replace(/\//g,"-");
+  if(!cod) return { nome:"Book de Metas "+ano+" - "+dia+".xlsm", blob:await X.book(buf, { ciclo:C.ciclo, areas:C.areas, responsaveis:C.responsaveis, metas:C.metas, vals:ST.vals }) };
+  return { nome:(cod+(projetoNome(cod)?" - "+projetoNome(cod):"")).replace(/[\/:*?"<>|]+/g," ").slice(0,110)+" - "+dia+".xlsm", blob:await X.projeto(buf, { projeto:C.projetos.find(x=>x.codigo===cod), atividades:C.atividades.filter(a=>a.projeto===cod), hoje:hojeLocal() }) };
+}
+function baixarBlob(nome, blob){ const u=URL.createObjectURL(blob), a=document.createElement("a"); a.href=u; a.download=nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u), 60000); }
+async function exportar(quais, andamento){             // um arquivo desce direto; vários vão juntos num .zip
+  const ano=ST.ano; let qual="";
+  try{
+    const l=await api({ action:"mpCiclo", ano }); if(!l.ok) throw new Error(l.erro);      // o que está gravado agora, não o que a tela tinha
+    if(ST.ano!==ano) return false;
+    ST.C=arrumar(l); recalcular(); const pr=[];
+    for(let i=0;i<quais.length;i++){ qual=quais[i]||"Book de Metas"; if(andamento) andamento(i+1, quais.length); pr.push(await montarExcel(quais[i])); }
+    if(pr.length===1) baixarBlob(pr[0].nome, pr[0].blob);
+    else baixarBlob("Metas e projetos "+ano+" - "+dataBr(hojeLocal()).replace(/\//g,"-")+".zip", await (await carregarExporta()).juntar(pr));
+    toast("Pronto: "+(pr.length===1?pr[0].nome:pr.length+" arquivos num .zip")); return true;
+  }catch(e){
+    const m=String(e&&e.message||e), k=m.split(" ")[0]; toast((qual?qual+": ":"")+(ERRO_EXP[k]||(k==="REDE"||/fetch|network/i.test(m)?"Não consegui baixar o arquivo. Confira a internet e tente de novo.":/^FORMULA_NO_CAMPO/.test(m)?"A célula "+m.split(" ")[1]+" da planilha tem uma fórmula num campo de digitar.":msgErro(m))), true); return false;
+  }
+}
+function janelaExportar(){
+  const cods=ST.C.projetos.map(p=>p.codigo).sort(), roda=(quais)=>async b=>{
+    const sp=b.querySelector("span"), era=sp.textContent, bs=[...b.parentNode.children]; bs.forEach(x=>{ x.disabled=true; }); sp.textContent="Preparando…";
+    const ok=await exportar(quais,(i,n)=>{ if(n>1) sp.textContent="Preparando "+i+" de "+n+"…"; }); bs.forEach(x=>{ x.disabled=false; }); sp.textContent=era; if(ok&&b.isConnected) fecharJanela();
+  };
+  const ops=[["Book de Metas "+ST.ano,"O Excel da consultoria com pessoas, metas, planejado e realizado como estão no portal.",roda([null])]];
+  if(cods.length){ ops.push(["Todos os projetos","Um .zip com "+plural(cods.length,"planilha","planilhas")+": "+cods.join(", ")+".",roda(cods)]); ops.push(["Book e projetos juntos","Tudo num .zip só.",roda([null].concat(cods))]); }
+  janelaEscolha("Exportar Excel", ops);
+}
 /* dados do Book: criar o ano ou editar */
 const CAMPOS_BOOK=[["versao","Versão"],["status_ciclo","Status do ciclo"],["data_criacao","Criado em","date"],["data_atualizacao","Última atualização","date"],["elaborado_por","Elaborado por"],
   ["responsavel_interno","Responsável interno"],["cargo_responsavel","Cargo do responsável"],["email_responsavel","E-mail do responsável"],["empresa","Empresa"],["razao_social","Razão social"],["cnpj","CNPJ"]];
@@ -736,11 +797,12 @@ function telaAno(){
       '<div><h1>Metas e projetos '+c.ano+'</h1><p class="sub">'+esc(c.empresa||"")+(c.versao?' · '+esc(c.versao):'')+'</p>'+
         '<dl><dt>Criado em</dt><dd>'+dataBr(c.data_criacao)+' · atualizado em '+dataBr(c.data_atualizacao)+'</dd><dt>Elaborado por</dt><dd>'+esc(c.elaborado_por||"—")+'</dd>'+
         '<dt>Resp. interno</dt><dd>'+esc(c.responsavel_interno||"—")+'</dd><dt>Status</dt><dd>'+esc(c.status_ciclo||"—")+'</dd></dl>'+
-        (ST.edita?'<div class="acts"><button class="hbtn" id="bt-book">Editar dados do Book</button><button class="hbtn" id="bt-reimp">Atualizar pelo Excel</button></div>':'')+'</div>'+
+        (ST.edita?'<div class="acts"><button class="hbtn" id="bt-book">Editar dados do Book</button><button class="hbtn" id="bt-reimp">Atualizar pelo Excel</button><button class="hbtn" id="bt-exp">Exportar Excel</button></div>':'')+'</div>'+
       '<div class="nums">'+num(K.ok+'<em> / '+K.total+'</em>','metas atingidas até '+MESES_NOME[ST.mes-1],"k6")+num(MC.pct(media),'atingimento médio'+(eu.veTudo?' das pessoas':''),"k2")+
         num(A.atrasadas,'atividades atrasadas',"k7")+num(A.semData,'atividades ainda sem data',"k5")+'</div></section>'+
     navegacao(abas.map(a=>[a[0],a[1],a[2],a[3],a[4],a[5]||{ ano:ST.ano, aba:a[0]==="geral"?undefined:a[0] },a[0]===aba]))+
     '<div id="conteudo" style="display:flex;flex-direction:column;gap:20px;min-width:0"></div>';
+  const be=$("#bt-exp"); if(be) be.onclick=()=>janelaExportar();
   const bb=$("#bt-book"); if(bb) bb.onclick=()=>janelaBook(c);
   const br=$("#bt-reimp"); if(br) br.onclick=()=>abrirImportar(c.ano);
   ({ geral:desenharGeral, projetos:desenharProjetos, pessoa:desenharPorPessoa, validar:desenharValidar, cadastro:desenharCadastro, pessoas:desenharPessoas }[aba])(pessoas);
@@ -770,8 +832,9 @@ function lembreteDoMes(nome, rota){
   const f=l.filter(x=>faltaNoMes(x,m)).length, dia=MC.fimDoMes(ST.ano,m), d=diasEntre(ST.hoje,dia);
   return [{ i:dia, f:dia, lembrete:true, rota, cor:!f?"ok":d<0?"div":d<=7?"at":"", txt:"Preencher metas de "+MESES_NOME[m-1], st:f?(f===1?"falta ":"faltam ")+f+" de "+plural(l.length,"meta","metas"):"todas preenchidas" }];
 }
-function calendario(ativs, tarefas, lembretes){
-  const mes=ST.cal.mes, ano=+mes.slice(0,4), m=+mes.slice(5,7), ini=mes+"-01", fim=MC.fimDoMes(ano,m), n=+fim.slice(8), its=[];
+function calendario(ativs, tarefas, lembretes, K){
+  K=K||ST.cal;
+  const mes=K.mes, ano=+mes.slice(0,4), m=+mes.slice(5,7), ini=mes+"-01", fim=MC.fimDoMes(ano,m), n=+fim.slice(8), its=[];
   const ymdDe=d=>mes+"-"+String(d).padStart(2,"0"), varios=new Set(ativs.map(a=>a.projeto)).size>1;
   ativs.forEach(a=>{
     const i=a.plano_inicio||a.plano_fim; let f=a.plano_fim||i; if(!i) return; if(f<i) f=i; if(f<ini||i>fim) return;
@@ -789,30 +852,38 @@ function calendario(ativs, tarefas, lembretes){
       while(l<FAIXAS && (faixas[l]||[]).some(r=>r[0]<=q&&r[1]>=p)) l++;
       if(l===FAIXAS){ for(let d=p;d<=q;d++) sobra[d]=(sobra[d]||0)+1; return; }
       (faixas[l]=faixas[l]||[]).push([p,q]);
-      barras+='<span class="ev '+e.cor+(e.i<a?' vem':'')+(e.f>b?' vai':'')+'" style="grid-column:'+(p-seg+1)+' / '+(q-seg+2)+';grid-row:'+(l+2)+'"'+(e.a?' data-ativ="'+esc(chaveDe(e.a))+'"':e.rota?' data-rota=\''+esc(JSON.stringify(e.rota))+'\'':' data-dia="'+ymdDe(p)+'"')+
-        ' title="'+esc(e.txt+" · "+dCurta(e.i)+(e.f>e.i?" a "+dCurta(e.f):"")+" · "+e.st)+'">'+esc((varios&&e.a?e.a.projeto+" · ":"")+e.txt)+'</span>';
+      barras+='<span class="ev '+e.cor+(e.a?' cp '+corProj(e.a.projeto):'')+(e.i<a?' vem':'')+(e.f>b?' vai':'')+'" style="grid-column:'+(p-seg+1)+' / '+(q-seg+2)+';grid-row:'+(l+2)+'"'+(e.a?' data-ativ="'+esc(chaveDe(e.a))+'"':e.rota?' data-rota=\''+esc(JSON.stringify(e.rota))+'\'':' data-dia="'+ymdDe(p)+'"')+
+        ' title="'+esc(e.txt+" · "+dCurta(e.i)+(e.f>e.i?" a "+dCurta(e.f):"")+" · "+e.st)+'">'+(varios&&e.a?'<i class="pcod">'+esc(e.a.projeto)+'</i> ':'')+esc(e.txt)+'</span>';
     });
     h+='<div class="sem" style="--fx:'+Math.max(2,faixas.length)+'">';
     for(let w=0;w<7;w++){
       const d=seg+w; if(d<1||d>n){ h+='<span class="dia fora" style="grid-column:'+(w+1)+'"></span>'; continue; }
       const ymd=ymdDe(d), q=noDia(ymd).length;
-      h+='<button class="dia'+(w>4?' fds':'')+(ymd===ST.hoje?' hoje':'')+'" style="grid-column:'+(w+1)+'" data-dia="'+ymd+'" aria-pressed="'+(ST.cal.dia===ymd)+'" aria-label="'+d+' de '+MESES_NOME[m-1]+(q?': '+plural(q,"item","itens"):'')+'"><b>'+d+'</b>'+(sobra[d]?'<span class="mais">+ '+sobra[d]+'</span>':'')+'</button>';
+      h+='<button class="dia'+(w>4?' fds':'')+(ymd===ST.hoje?' hoje':'')+'" style="grid-column:'+(w+1)+'" data-dia="'+ymd+'" aria-pressed="'+(K.dia===ymd)+'" aria-label="'+d+' de '+MESES_NOME[m-1]+(q?': '+plural(q,"item","itens"):'')+'"><b>'+d+'</b>'+(sobra[d]?'<span class="mais">+ '+sobra[d]+'</span>':'')+'</button>';
     }
     h+=barras+'</div>';
   }
   h+='</div>';
-  const dia=ST.cal.dia && ST.cal.dia.slice(0,7)===mes?ST.cal.dia:null, lista=(dia?noDia(dia):its.slice()).sort((x,y)=>(x.cor==="div"?0:1)-(y.cor==="div"?0:1)||(x.f<y.f?-1:x.f>y.f?1:0)||(x.i<y.i?-1:1));
+  const dia=K.dia && K.dia.slice(0,7)===mes?K.dia:null, lista=(dia?noDia(dia):its.slice()).sort((x,y)=>(x.cor==="div"?0:1)-(y.cor==="div"?0:1)||(x.f<y.f?-1:x.f>y.f?1:0)||(x.i<y.i?-1:1));
   return '<div class="calw"><div class="calbox"><div>'+
     '<div class="calnav"><button class="btn" data-cal="-1" aria-label="Mês anterior">‹</button><h3>'+MESES_NOME[m-1]+' '+ano+'</h3><button class="btn" data-cal="1" aria-label="Próximo mês">›</button><button class="btn txt" data-cal="0">Hoje</button></div>'+h+
-    '<div class="legenda"><span><i></i>A iniciar</span><span><i class="at"></i>Em andamento ou já devia ter começado</span><span><i class="div"></i>Atrasada</span><span><i class="ok"></i>Concluída</span><span>A barra vai do início ao término previstos. Toque no dia para ver tudo dele.</span></div></div>'+
+    '<div class="legenda"><span><i></i>A iniciar</span><span><i class="at"></i>Em andamento ou já devia ter começado</span><span><i class="div"></i>Atrasada</span><span><i class="ok"></i>Concluída</span><span>A barra vai do início ao término previstos. Toque no dia para ver tudo dele.</span></div>'+
+    (varios?'<div class="legenda lproj">'+[...new Set(its.filter(e=>e.a).map(e=>e.a.projeto))].sort().map(p=>'<span class="cp '+corProj(p)+'"><i class="pcod">'+esc(p)+'</i>'+esc(projetoNome(p))+'</span>').join("")+'</div>':'')+'</div>'+
     '<div class="agenda"><h3>'+(dia?'Dia '+dataBr(dia):'No mês')+' <span class="chip">'+lista.length+'</span></h3>'+(dia?'<p class="cont"><a href="#" data-cal="mes">ver o mês todo</a></p>':'')+
-      (lista.length?'<div class="itens">'+lista.slice(0,80).map(e=>'<'+(e.a?'button data-ativ="'+esc(chaveDe(e.a))+'"':e.rota?'button data-rota=\''+esc(JSON.stringify(e.rota))+'\'':'div')+' class="item '+e.cor+'"><span class="tx"><b>'+dCurta(e.i)+(e.f>e.i?' a '+dCurta(e.f):'')+'</b><br>'+esc(e.txt)+
-        '<small>'+(e.a?esc(e.a.projeto+" · "+respTexto(e.a.resp_texto))+' · ':'')+e.st+'</small></span></'+(e.a||e.rota?'button':'div')+'>').join("")+'</div>'+(lista.length>80?'<p class="cont">Mostrando 80 de '+lista.length+'. Toque num dia para ver só ele.</p>':'')
+      (lista.length?'<div class="itens">'+lista.slice(0,80).map(e=>'<'+(e.a?'button data-ativ="'+esc(chaveDe(e.a))+'"':e.rota?'button data-rota=\''+esc(JSON.stringify(e.rota))+'\'':'div')+' class="item '+e.cor+'"><span class="tx"><b>'+dCurta(e.i)+(e.f>e.i?' a '+dCurta(e.f):'')+'</b><br>'+(e.a?'<span class="cp '+corProj(e.a.projeto)+'">'+esc(e.txt)+'</span>':esc(e.txt))+
+        '<small>'+(e.a?'<i class="pcod '+corProj(e.a.projeto)+'">'+esc(e.a.projeto)+'</i> '+esc(respTexto(e.a.resp_texto))+' · ':'')+e.st+'</small></span></'+(e.a||e.rota?'button':'div')+'>').join("")+'</div>'+(lista.length>80?'<p class="cont">Mostrando 80 de '+lista.length+'. Toque num dia para ver só ele.</p>':'')
         :'<div class="vazio">Nada marcado.</div>')+'</div></div></div>';
 }
 
 /* ---------- avanço ---------- */
-const SIT={ ATINGIDA:['ok','Atingida'], ABAIXO:['div','Abaixo da meta'], PENDENTE:['at','Falta preencher'], SEM_PLANO:['na','Sem meta mensal'] };
+const SIT={ ATINGIDA:['ok','Atingida'], ABAIXO:['div','Abaixo da meta'], PENDENTE:['at','Falta preencher'], AGUARDA:['na','Nada a preencher'], SEM_PLANO:['na','Sem meta mensal'] };
+/* "Falta preencher" só quando alguém tem mesmo de digitar: meta de projeto e meta do portal andam sozinhas, e ano que não começou não deve nada */
+function sitTela(l){ return l.situacao==="PENDENTE"&&(l.meta.projeto||autoDe(l.meta)||ST.ano>+ST.hoje.slice(0,4))?"AGUARDA":l.situacao; }
+function textoAguarda(m){
+  const pm=ST.projMeta[m.id];
+  if(m.projeto) return 'Anda sozinha pelo '+esc(m.projeto)+(pm&&pm.prim?' · primeiro prazo em '+dCurta(pm.prim):'');
+  return autoDe(m)?'Vem sozinha dos dados do portal':'O ano ainda não começou';
+}
 /* sem meta mensal: compara o realizado com a META DO ANO. Só para a barra; as contas do Book não mudam. */
 function avancoDoAno(l){
   if(l.situacao!=="SEM_PLANO"||l.realAcum===null) return null;
@@ -824,8 +895,8 @@ function celulaAvanco(l){
   const a=avancoDoAno(l), m=l.meta;
   if(a) return '<span class="av"><span class="l1"><span class="barra"><i class="'+(a.cor==="div"?'abaixo':'')+'" style="width:'+(Math.max(0,Math.min(1,a.at))*100).toFixed(1)+'%"></i></span><b>'+MC.pct(a.at)+'</b></span>'+
     '<span class="l2"><span class="chip '+a.cor+'">'+a.txt+'</span><span>'+esc(MC.fmt(l.realAcum,m.unidade))+' · meta do ano: '+esc(MC.fmt(m.meta_anual,m.unidade))+'</span></span></span>';
-  const s=SIT[l.situacao], w=l.atAcum===null?0:Math.max(0,Math.min(1,l.atAcum))*100;
-  const l2=l.situacao==="SEM_PLANO"?'meta do ano: '+esc(MC.fmt(m.meta_anual,m.unidade)):esc(MC.fmt(l.realAcum,m.unidade))+' de '+esc(MC.fmt(l.metaAcum,m.unidade))+' no acumulado';
+  const st=sitTela(l), s=SIT[st], w=l.atAcum===null?0:Math.max(0,Math.min(1,l.atAcum))*100;
+  const l2=st==="AGUARDA"?textoAguarda(m):l.situacao==="SEM_PLANO"?'meta do ano: '+esc(MC.fmt(m.meta_anual,m.unidade)):esc(MC.fmt(l.realAcum,m.unidade))+' de '+esc(MC.fmt(l.metaAcum,m.unidade))+' no acumulado';
   return '<span class="av"><span class="l1"><span class="barra"><i class="'+(l.situacao==="ABAIXO"?'abaixo':'')+'" style="width:'+w.toFixed(1)+'%"></i></span><b>'+MC.pct(l.atAcum)+'</b></span>'+
     '<span class="l2"><span class="chip '+s[0]+'">'+s[1]+'</span><span>'+l2+'</span></span></span>';
 }
@@ -840,7 +911,7 @@ function desenharAvanco(pessoas){
   const resps=pessoas.filter(p=>p.metas.some(m=>!ST.fArea||m.area===ST.fArea)).map(p=>p.cad.nome);
   if(ST.fResp && resps.indexOf(ST.fResp)<0) ST.fResp="";
   const todas=pessoas.flatMap(p=>p.res.linhas), b=nz(ST.fBusca);
-  const vis=todas.filter(l=>(!ST.fArea||l.meta.area===ST.fArea)&&(!ST.fResp||l.meta.responsavel===ST.fResp)&&(!ST.fSit||l.situacao===ST.fSit)&&(!b||nz(l.meta.indicador+" "+l.meta.id+" "+(l.meta.projeto||"")).indexOf(b)>=0));
+  const vis=todas.filter(l=>(!ST.fArea||l.meta.area===ST.fArea)&&(!ST.fResp||l.meta.responsavel===ST.fResp)&&(!ST.fSit||sitTela(l)===ST.fSit)&&(!b||nz(l.meta.indicador+" "+l.meta.id+" "+(l.meta.projeto||"")).indexOf(b)>=0));
   const opt=(v,sel,t)=>'<option value="'+esc(v)+'"'+(v===sel?' selected':'')+'>'+esc(t||v)+'</option>';
   alvo.innerHTML='<div class="filtros">'+
       '<label class="campo"><span>Área</span><select id="f-area">'+opt("",ST.fArea,"Todas")+areas.map(a=>opt(a,ST.fArea)).join("")+'</select></label>'+
@@ -1047,36 +1118,47 @@ function telaProjeto(){
   if(!p){ APP.innerHTML=trilha(volta)+'<div class="aviso at">Este projeto não está no portal, ou você não participa dele.</div>'; return; }
   const todas=C.atividades.filter(a=>a.projeto===cod), r=MC.resumoProjeto(todas,ST.hoje), A=contarAtivs(todas), nomes=C.nomes[cod]||[], falta=nomes.filter(n=>n.como==="falta").length;
   const alvo=pid?[pid]:(eu.pessoas||[]), minhas=todas.filter(a=>(a.pessoas||[]).some(x=>alvo.indexOf(x)>=0)), so=!!ST.soMinhas[cod]&&minhas.length>0, vis=so?minhas:todas;
+  const gente=eu.veTudo?C.responsaveis.map(r=>r.id).filter(id=>alvo.indexOf(id)>=0||todas.some(a=>(a.pessoas||[]).indexOf(id)>=0)):alvo.slice();
+  gente.sort((x,y)=>ehMinhaPessoa(y)-ehMinhaPessoa(x)); const de=gente.indexOf(ST.calDe[cod])>=0?ST.calDe[cod]:"";
+  const calSel=gente.length?'<select id="pj-cal" aria-label="O que mostrar no calendário"><option value="">Só o '+esc(cod)+'</option>'+gente.map(id=>'<option value="'+esc(id)+'"'+(id===de?' selected':'')+'>'+(ehMinhaPessoa(id)?'Todos os meus projetos':'Todos os projetos de '+esc(nomeDe(id)))+'</option>').join("")+'</select>':'';
   const metas=C.metas.filter(m=>m.projeto===cod), linhas=pessoasDoCiclo().flatMap(x=>x.res.linhas).filter(l=>l.meta.projeto===cod);
   const info=[["Objetivo",p.objetivo],["Missão",p.missao],["Visão",p.visao],["Situação atual",p.situacao_atual],["Situação desejada",p.situacao_desejada]].filter(x=>x[1]);
   APP.innerHTML =
     trilha(volta.concat([[cod,null]]))+
-    '<section class="heroi">'+anel(r.evolucao,"concluído")+'<div><h1>'+esc(cod)+(projetoNome(cod)?' · '+esc(projetoNome(cod)):'')+'</h1><dl><dt>Responsável</dt><dd>'+esc(p.gerente||"—")+'</dd><dt>Período</dt><dd>'+(r.inicio||r.fim?dataBr(r.inicio)+' a '+dataBr(r.fim):'sem datas ainda')+'</dd></dl>'+
-        (ST.edita?'<div class="acts"><button class="hbtn" id="pj-edita">Editar projeto</button><button class="hbtn" id="pj-reimp">Atualizar pelo Excel</button></div>':'')+'</div>'+
+    '<section class="heroi">'+anel(r.evolucao,"concluído")+'<div><h1>'+esc(cod)+(projetoNome(cod)?' · '+esc(projetoNome(cod)):'')+'</h1><dl><dt>Responsável</dt><dd>'+(ST.edita?'<button class="resp" id="pj-resp" title="Trocar o responsável">'+esc(p.gerente||"Escolher")+'<span aria-hidden="true">'+ico("lapis")+'</span></button>':esc(p.gerente||"—"))+'</dd><dt>Período</dt><dd>'+(r.inicio||r.fim?dataBr(r.inicio)+' a '+dataBr(r.fim):'sem datas ainda')+'</dd></dl>'+
+        (ST.edita?'<div class="acts"><button class="hbtn" id="pj-edita">Editar projeto</button><button class="hbtn" id="pj-reimp">Atualizar pelo Excel</button><button class="hbtn" id="pj-exp">Exportar Excel</button></div>':'')+'</div>'+
       '<div class="nums">'+num(MC.pct(r.previsto),'previsto até hoje',"k0")+num(A.ok+'<em> / '+A.total+'</em>','atividades concluídas',"k6")+num(A.atrasadas,'atrasadas',"k7")+num(A.semData,'sem data',"k5")+'</div></section>'+
     (falta&&ST.edita?'<div class="aviso at">'+plural(falta,"nome do cronograma ainda não está ligado","nomes do cronograma ainda não estão ligados")+' a uma pessoa: '+nomes.filter(n=>n.como==="falta").map(n=>esc(n.texto)).join(", ")+'. Ligue na seção <b>Quem é quem</b>.</div>':'')+
     '<div class="lado proj-l"><div class="col">'+secao("k3","lista","Todas as atividades","As datas são preenchidas aqui e gravam sozinhas. Campo tracejado = falta a primeira data.",
       (minhas.length&&minhas.length<todas.length?'<label class="ck"><input type="checkbox" id="pj-so"'+(so?' checked':'')+'> '+(pid&&!ehMinhaPessoa(pid)?'Só as de '+esc(nomeDe(pid)):'Só as minhas')+' ('+minhas.length+')</label>':'')+(ST.edita?'<button class="btn pri" id="pj-nova">+ Atividade</button>':''),
       vis.length?listaAtividades(vis):'<div class="vazio">Nenhuma atividade ainda.'+(ST.edita?' Use <b>+ Atividade</b> para incluir a primeira.':'')+'</div>')+
-    '</div><div class="col">'+secao("k0","cal","Calendário do projeto","","",calendario(vis,[]))+
+    '</div><div class="col">'+secao("k0","cal","Calendário do projeto","",calSel,calendario(de?minhasAtivs(de):vis,[]))+
     (metas.length?secao("k6","alvo","Metas ligadas ao projeto",plural(metas.length,"meta anda","metas andam")+" sozinhas por este cronograma.".replace("sozinhas",metas.length===1?"sozinha":"sozinhas"),"",linhas.length?'<div class="lista" id="pj-metas">'+linhas.map(l=>linhaMeta(l,true)).join("")+'</div>':'<div class="vazio">Nenhuma meta ativa.</div>'):'')+
     (info.length?secao("k2","livro","Sobre o projeto","","",'<div class="grade2">'+info.map(x=>'<div><h3 class="subt">'+x[0]+'</h3><div class="crit">'+esc(x[1])+'</div></div>').join("")+'</div>'):'')+
     (nomes.length&&eu.veTudo?secao("k4","gente","Quem é quem","Os apelidos do cronograma e as pessoas que respondem por eles. É isso que leva a atividade para a página de cada um.","",
       nomes.map((n,i)=>'<div class="nome-l"><b>'+esc(n.texto)+'</b><span class="ps">'+(n.pessoas.length?n.pessoas.map(id=>'<span class="chip ok">'+esc(nomeDe(id))+'</span>').join(""):'<span class="chip '+(n.como==="falta"?'at':'')+'">'+(n.como==="falta"?(n.candidatos&&n.candidatos.length>1?'mais de uma pessoa possível, escolha':'falta ligar'):'ninguém')+'</span>')+
         '<span class="chip">'+(n.como==="auto"?'pelo nome':n.como==="manual"?'ligado à mão'+(n.onde==="*"?', em todos os projetos':''):'não achei no Book')+'</span><span class="dica">'+plural(n.atividades,"atividade","atividades")+'</span></span>'+(ST.edita?'<button class="btn" data-nome="'+i+'">Ligar</button>':'')+'</div>').join("")):'')+'</div></div>';
   const liga=(id,fn)=>{ const e=$(id); if(e) e.onclick=fn; };
-  liga("#pj-edita",()=>janelaProjeto(cod,false)); liga("#pj-reimp",()=>abrirImportar(null,"projeto",cod)); liga("#pj-nova",()=>janelaAtivEdita(cod,null));
+  liga("#pj-resp",()=>janelaRespProjeto(cod)); liga("#pj-exp",async()=>{ const b=$("#pj-exp"); b.disabled=true; b.textContent="Preparando…"; await exportar([cod]); b.disabled=false; b.textContent="Exportar Excel"; }); liga("#pj-edita",()=>janelaProjeto(cod,false)); liga("#pj-reimp",()=>abrirImportar(null,"projeto",cod)); liga("#pj-nova",()=>janelaAtivEdita(cod,null));
+  const sc=$("#pj-cal"); if(sc) sc.onchange=()=>{ ST.calDe[cod]=sc.value; ST.cal.dia=null; sc.blur(); desenhar(); };
   const s=$("#pj-so"); if(s) s.onchange=()=>{ ST.soMinhas[cod]=s.checked; desenhar(); };
   APP.querySelectorAll("#pj-metas .linha").forEach(el=>el.onclick=()=>{ ST.aberta=ST.aberta===el.dataset.id?null:el.dataset.id; desenhar(); });
   APP.querySelectorAll("[data-nome]").forEach(b=>b.onclick=()=>janelaNome(cod,nomes[+b.dataset.nome]));
 }
 
 /* ---------- lista geral de atividades: datas direto na linha ---------- */
-function listaAtividades(ativs){
-  const grupos=[]; ativs.forEach(a=>{ const k=a.entrega||"(sem entrega)"; let g=grupos.find(x=>x.k===k); if(!g){ g={ k, at:[] }; grupos.push(g); } g.at.push(a); });
-  return '<div class="ativs">'+grupos.map((g,i)=>{ const A=contarAtivs(g.at);
-    return '<div class="ent k'+(i%8)+'"><div class="ecab"><b>'+esc(g.k)+'</b>'+(A.atrasadas?'<span class="chip div">'+plural(A.atrasadas,"atrasada","atrasadas")+'</span>':'')+(A.semData?'<span class="chip at">'+A.semData+' sem data</span>':'')+'<span class="chip ok">'+A.ok+' de '+A.total+' concluídas</span></div>'+
-      '<div class="at-cab"><span>Atividade</span><span>Início previsto</span><span>Término previsto</span><span>Começou em</span><span>Terminou em</span><span>Situação</span><span></span></div>'+g.at.map(a=>linhaAtiv(a)).join("")+'</div>'; }).join("")+'</div>';
+const chaveEtapa = a => a.projeto+"|"+(a.entrega||"(sem entrega)");
+function listaAtividades(ativs){            // as etapas vêm fechadas; ST.etapas guarda as que a pessoa abriu
+  const grupos=[]; ativs.forEach(a=>{ const k=chaveEtapa(a); let g=grupos.find(x=>x.k===k); if(!g){ g={ k, nome:a.entrega||"(sem entrega)", at:[] }; grupos.push(g); } g.at.push(a); });
+  const todas=grupos.every(g=>ST.etapas[g.k]);
+  return '<div class="ativs">'+(grupos.length>1?'<div class="etop"><button class="btn" data-etapas="1">'+(todas?'Fechar todas as etapas':'Abrir todas as etapas')+'</button></div>':'')+grupos.map((g,i)=>{
+    const A=contarAtivs(g.at), ab=!!ST.etapas[g.k], di=g.at.map(a=>a.plano_inicio).filter(Boolean).sort()[0], df=g.at.map(a=>a.plano_fim).filter(Boolean).sort().pop();
+    return '<div class="ent k'+(i%8)+'"><button class="ecab" data-etapa="'+esc(g.k)+'" aria-expanded="'+ab+'"><span class="seti" aria-hidden="true"></span><b>'+esc(g.nome)+(di&&df?'<small>'+dCurta(di)+' a '+dCurta(df)+'</small>':'')+'</b>'+(A.atrasadas?'<span class="chip div">'+plural(A.atrasadas,"atrasada","atrasadas")+'</span>':'')+(A.semData?'<span class="chip at">'+A.semData+' sem data</span>':'')+'<span class="chip ok">'+A.ok+' de '+A.total+' concluídas</span></button>'+
+      '<div class="ebody"'+(ab?'':' hidden')+'><div class="at-cab"><span>Atividade</span><span>Início previsto</span><span>Término previsto</span><span>Começou em</span><span>Terminou em</span><span>Situação</span><span></span></div>'+g.at.map(a=>linhaAtiv(a)).join("")+'</div></div>'; }).join("")+'</div>';
+}
+function abrirEtapas(cabs, ab){
+  cabs.forEach(c=>{ if(ab) ST.etapas[c.dataset.etapa]=true; else delete ST.etapas[c.dataset.etapa]; c.setAttribute("aria-expanded",String(ab)); c.nextElementSibling.hidden=!ab; });
+  const l=cabs[0].closest(".ativs"), b=l.querySelector("[data-etapas]"); if(b) b.textContent=[...l.querySelectorAll(".ecab")].every(c=>ST.etapas[c.dataset.etapa])?"Fechar todas as etapas":"Abrir todas as etapas";
 }
 function sitAtiv(a){
   const s=ST_ATIV[statusDe(a)], pd=ST.pedAberto[chaveDe(a)+"|data"], pct=Math.round((Number(a.pct)||0)*100), anda=a.real_inicio&&!a.real_fim;
@@ -1087,9 +1169,9 @@ function sitAtiv(a){
 function linhaAtiv(a){
   const mexe=podeMexerAtiv(a), prim=podePrimeiraData(a), k=esc(chaveDe(a));
   const cel=(c,rot,v,ed,vazia)=>'<div class="dt'+(ed&&vazia?' vazia':'')+'"><span class="rt">'+rot+'</span>'+(ed?'<input type="date" data-c="'+c+'" value="'+esc(v||"")+'" min="2020-01-01" max="2100-12-31" aria-label="'+rot+' de '+esc(a.atividade)+'">':'<b>'+(v?dataBr(v):'—')+'</b>')+'</div>';
-  return '<div class="at-l" data-k="'+k+'"><div class="nm">'+esc(a.atividade)+'<small>'+esc(respTexto(a.resp_texto))+(a.plano_fim&&a.plano_fim.slice(0,4)>String(ST.ano)?' · passa do ano':'')+'</small></div>'+
+  return '<div class="at-l" data-k="'+k+'"><div class="nm">'+esc(a.atividade)+(ST.edita?'<button class="resp" data-troca="'+k+'" title="Trocar o responsável">'+esc(respTexto(a.resp_texto))+'<span aria-hidden="true">'+ico("lapis")+'</span></button>':'')+'<small>'+(ST.edita?'':esc(respTexto(a.resp_texto)))+(a.plano_fim&&a.plano_fim.slice(0,4)>String(ST.ano)?(ST.edita?'':' · ')+'passa do ano':'')+'</small></div>'+
     cel("pi","Início previsto",a.plano_inicio,prim,!a.plano_inicio)+cel("pf","Término previsto",a.plano_fim,prim,!a.plano_fim)+cel("ri","Começou em",a.real_inicio,mexe)+cel("rf","Terminou em",a.real_fim,mexe)+
-    '<div class="sit">'+sitAtiv(a)+'</div><div class="acoes">'+(mexe&&a.plano_inicio&&a.plano_fim&&statusDe(a)!=="CONCLUIDA"?'<button class="btn" data-replan="'+k+'">Replanejar</button>':'')+(ST.edita?'<button class="btn" data-edita="'+k+'">Editar</button>':'')+'</div></div>';
+    '<div class="sit">'+sitAtiv(a)+'</div><div class="acoes">'+(mexe&&a.plano_inicio&&a.plano_fim&&statusDe(a)!=="CONCLUIDA"?'<button class="btn" data-replan="'+k+'">Replanejar</button>':prim?'<button class="btn" data-ativ="'+k+'" title="Colocar as datas vendo a agenda de quem faz">Ver agenda</button>':'')+(ST.edita?'<button class="btn" data-edita="'+k+'">Editar</button>':'')+'</div></div>';
 }
 /* refaz a linha célula por célula, sem tocar onde está o cursor nem no que ainda não foi gravado */
 function trocarCelulas(l, a){
@@ -1137,14 +1219,40 @@ document.addEventListener("input", e=>{ const t=e.target; if(t.dataset&&t.datase
 document.addEventListener("focusout", e=>{ const t=e.target; if(!t.dataset) return; if(t.dataset.c&&t.closest(".at-l")){ const row=t.closest(".at-l"); if(pendentes.has(row)) despachar(row); } else if(t.dataset.mes&&t.closest(".mcard")) despachar(t); });
 document.addEventListener("keydown", e=>{ if(e.key==="Enter"&&e.target.dataset&&e.target.dataset.mes&&e.target.closest(".mcard")) e.target.blur(); });
 
+/* a agenda de quem faz a atividade, em todos os projetos, dentro da janela onde se põe a data */
+const CX_AGENDA='<div class="ag-jan"></div>';
+function ligarAgenda(f, a, ler){
+  const cx=f.querySelector(".ag-jan"), quem=a.pessoas||[], eu=ST.C.eu, meu=quem.length===1&&ehMinhaPessoa(quem[0]);
+  const outras=ST.C.atividades.filter(x=>x!==a&&chaveDe(x)!==chaveDe(a)&&statusDe(x)!=="CONCLUIDA"&&(quem.length?(x.pessoas||[]).some(p=>quem.indexOf(p)>=0):x.projeto===a.projeto));
+  const K={ mes:(ler()[0]||ler()[1]||ST.cal.mes).slice(0,7), dia:null }; let era="";
+  const pinta=()=>{
+    let [i,t]=ler().map(v=>v&&anoOk(v)?v:""); if(!i) i=t; if(!t||t<i) t=i; const marca=i+t;
+    if(marca!==era){ if(i&&era) K.mes=i.slice(0,7), K.dia=null; era=marca||"-"; }
+    const junto=i?outras.filter(x=>{ const p=x.plano_inicio||x.plano_fim, q=x.plano_fim||p; return p&&p<=t&&q>=i; }).length:0;
+    cx.innerHTML='<h3 class="subt">'+(meu?'Sua agenda':quem.length?'Agenda de '+(quem.every(p=>nomeDe(p)!==p)?quem.map(p=>esc(nomeDe(p))).join(" e "):esc(respTexto(a.resp_texto))):'Agenda do '+esc(a.projeto))+'</h3><p class="dica">'+(quem.length?(eu.veTudo||meu?'Tudo o que está em aberto, em todos os projetos.':'O que está em aberto nos projetos que você acompanha.'):'Esta atividade ainda não está ligada a uma pessoa.')+
+      (i?' <b>De '+dCurta(i)+' a '+dCurta(t)+': '+(junto?plural(junto,"outra atividade","outras atividades")+' no mesmo período.':'período livre.')+'</b>':'')+'</p>'+
+      calendario(outras,[],i?[{ i, f:t, lembrete:true, cor:"nova", txt:"ESTA: "+a.atividade, st:"as datas desta atividade" }]:[],K);
+  };
+  cx.addEventListener("click", e=>{
+    const t=e.target.closest("[data-cal],[data-dia],[data-ativ]"); if(!t) return; e.preventDefault(); e.stopPropagation(); const d=t.dataset; let foco="";
+    if(d.cal!==undefined){ if(d.cal==="0") K.mes=ST.hoje.slice(0,7); else if(d.cal!=="mes"){ const x=new Date(K.mes+"-01T00:00:00Z"); x.setUTCMonth(x.getUTCMonth()+(+d.cal)); K.mes=x.toISOString().slice(0,7); } K.dia=null; if(d.cal!=="mes") foco='[data-cal="'+d.cal+'"]'; }
+    else if(d.dia){ K.dia=K.dia===d.dia?null:d.dia; foco='button[data-dia="'+d.dia+'"]'; } else return;      // a barra aqui só informa: não troca de janela no meio
+    pinta(); const el=foco&&cx.querySelector(foco); if(el) el.focus({ preventScroll:true });
+  });
+  f.addEventListener("change", e=>{ if(e.target.type==="date") pinta(); });
+  pinta();
+}
 function janelaAtiv(a){
   if(!a) return;
-  janela(esc(a.projeto)+(a.entrega?" · "+esc(a.entrega):""), linhaAtiv(a)+(podeMexerAtiv(a)||podePrimeiraData(a)?'<p class="dica">As datas gravam sozinhas.</p>':'<p class="dica">Só quem responde pela atividade preenche as datas.</p>'), [{ txt:"Abrir o projeto", cls:"", fn:()=>{ fecharJanela(); ir({ ano:ST.ano, proj:a.projeto }); return true; } }]).querySelector('[data-b="cancelar"]').textContent="Fechar";
+  const mexe=podeMexerAtiv(a)||podePrimeiraData(a), ag=mexe&&statusDe(a)!=="CONCLUIDA";
+  const f=janela(esc(a.projeto)+(a.entrega?" · "+esc(a.entrega):""), linhaAtiv(a)+(mexe?'<p class="dica">As datas gravam sozinhas.</p>':'<p class="dica">Só quem responde pela atividade preenche as datas.</p>')+(ag?CX_AGENDA:''), [{ txt:"Abrir o projeto", cls:"", fn:()=>{ ST.etapas[chaveEtapa(a)]=true; fecharJanela(); ir({ ano:ST.ano, proj:a.projeto }); return true; } }], ag);
+  f.querySelector('[data-b="cancelar"]').textContent="Fechar";
+  if(ag) ligarAgenda(f, a, ()=>["pi","pf"].map((c,i)=>{ const e=f.querySelector('.at-l [data-c="'+c+'"]'); return (e?e.value:"")||a[i?"plano_fim":"plano_inicio"]||""; }));
 }
 function janelaReplanejar(a, ini, fim){
   const direto=!!ST.C.eu.valida, pd=ST.pedAberto[chaveDe(a)+"|data"];
-  janela("Replanejar", '<div><b>'+esc(a.atividade)+'</b><p class="dica">Previsto hoje: '+dataBr(a.plano_inicio)+' a '+dataBr(a.plano_fim)+'</p></div>'+(pd?'<div class="aviso at">Já existe um pedido com a Paula ('+dataBr(pd.dados.plano_inicio)+' a '+dataBr(pd.dados.plano_fim)+'). O novo substitui esse.</div>':'')+
-    '<div class="fgrid">'+campo("rp-i","Novo início",ini||a.plano_inicio||"","date")+campo("rp-f","Novo término",fim||a.plano_fim||"","date")+'</div>'+campo("rp-m","Por que mudou?","","area")+'<p class="dica">'+(direto?"Você grava direto.":"A data só muda depois que a Paula aprovar.")+'</p>',
+  const f=janela("Replanejar", '<div><b>'+esc(a.atividade)+'</b><p class="dica">Previsto hoje: '+dataBr(a.plano_inicio)+' a '+dataBr(a.plano_fim)+'</p></div>'+(pd?'<div class="aviso at">Já existe um pedido com a Paula ('+dataBr(pd.dados.plano_inicio)+' a '+dataBr(pd.dados.plano_fim)+'). O novo substitui esse.</div>':'')+
+    '<div class="fgrid">'+campo("rp-i","Novo início",ini||a.plano_inicio||"","date")+campo("rp-f","Novo término",fim||a.plano_fim||"","date")+'</div>'+campo("rp-m","Por que mudou?","","area")+'<p class="dica">'+(direto?"Você grava direto.":"A data só muda depois que a Paula aprovar.")+'</p>'+CX_AGENDA,
     [{ txt:direto?"Gravar nova data":"Enviar para a Paula", fn:async()=>{
       const i=$("#rp-i").value, f=$("#rp-f").value, m=$("#rp-m").value.trim();
       if(!i||!f||!anoOk(i)||!anoOk(f)){ toast(ERROS.DATA_INVALIDA, true); return false; } if(f<i){ toast(ERROS.DATAS_INVERTIDAS, true); return false; }
@@ -1152,22 +1260,48 @@ function janelaReplanejar(a, ini, fim){
       if(!m&&!direto){ toast(ERROS.FALTA_MOTIVO, true); return false; }
       const r=await api({ action:"mpAtividade", ano:ST.ano, projeto:a.projeto, id:a.id, tipo:"data", dados:{ plano_inicio:i, plano_fim:f }, motivo:m }); if(!r.ok){ toast(msgErro(r.erro), true); return false; }
       fecharJanela(); toast(r.direto?"Nova data gravada.":"Enviado para a Paula aprovar."); recarregar(); return true;
+    } }], true);
+  ligarAgenda(f, a, ()=>[$("#rp-i").value,$("#rp-f").value]);
+}
+/* nomes do cronograma que ainda não são de ninguém ("CADA ÁREA"): continuam escritos quando se troca a pessoa */
+function nomesSoltos(a){
+  return String(a.resp_texto||"").replace(/[^\[\]\/,;]*\[RP\d+\]/g,"").split(/\s*(?:\/|,|;|\+|&|\bE\b|\be\b)\s*/).map(x=>x.trim()).filter(Boolean).filter(x=>{ const n=(ST.C.nomes[a.projeto]||[]).find(q=>q.texto===nz(x)); return !n||!(n.pessoas||[]).length; }).join(" / ");
+}
+function listaPessoas(marcadas){ return '<div class="ckl">'+ST.C.responsaveis.filter(r=>r.status!=="Inativo"||marcadas.indexOf(r.id)>=0).map(r=>'<label class="ck"><input type="checkbox" value="'+esc(r.id)+'"'+(marcadas.indexOf(r.id)>=0?' checked':'')+'> '+esc(r.nome)+'</label>').join("")+'</div>'; }
+function janelaResp(a){
+  if(!a) return;
+  const solto=nomesSoltos(a);
+  janela("Trocar o responsável", '<div><b>'+esc(a.atividade)+'</b><p class="dica">'+esc(a.projeto)+' · hoje: '+esc(respTexto(a.resp_texto))+'</p></div>'+listaPessoas(a.pessoas||[])+campo("tr-o","Outro nome (opcional)",solto,"text",'placeholder="ex.: CADA ÁREA"')+
+    (solto?'<p class="dica">'+esc(solto)+' ainda não está ligado a uma pessoa. Apague se for trocar pelas marcadas.</p>':'')+'<p class="dica">A atividade, com as datas e o avanço, passa para a página de quem ficar marcado.</p>',
+    [{ txt:"Salvar", fn:async f=>{
+      const pessoas=[...f.querySelectorAll(".ckl input:checked")].map(i=>i.value), outros=$("#tr-o").value.trim();
+      if(!pessoas.length&&!outros){ toast("Marque pelo menos uma pessoa.", true); return false; }
+      if(String(pessoas.slice().sort())===String((a.pessoas||[]).slice().sort())&&outros===solto){ fecharJanela(); return true; }
+      const r=await api({ action:"mpAtivSalvar", ano:ST.ano, projeto:a.projeto, id:a.id, dados:{ pessoas, outros } }); if(!r.ok){ toast(msgErro(r.erro), true); return false; }
+      fecharJanela(); toast("Responsável trocado."); recarregar(); return true;
     } }]);
+}
+function janelaRespProjeto(cod){
+  const p=ST.C.projetos.find(x=>x.codigo===cod)||{}, at=p.gerente||"", l=ST.C.responsaveis.filter(r=>r.status!=="Inativo").map(r=>r.nome); if(at&&l.indexOf(at)<0) l.unshift(at);
+  janela("Responsável pelo "+esc(cod), '<label class="campo"><span>Responsável</span><select id="rj-g"><option value="">Ninguém ainda</option>'+l.map(n=>'<option'+(n===at?' selected':'')+'>'+esc(n)+'</option>').join("")+'</select></label>', [{ txt:"Salvar", fn:async()=>{
+    const r=await api({ action:"mpProjetoSalvar", ano:ST.ano, codigo:cod, dados:{ gerente:$("#rj-g").value } }); if(!r.ok){ toast(msgErro(r.erro), true); return false; }
+    fecharJanela(); toast("Responsável salvo."); recarregar(); return true;
+  } }]);
 }
 /* criar ou editar uma atividade (ADM/MASTER) */
 function janelaAtivEdita(cod, a){
-  const C=ST.C, ents=[...new Set(C.atividades.filter(x=>x.projeto===cod).map(x=>x.entrega).filter(Boolean))], txt=a?String(a.resp_texto||""):"";
-  const comCod=[...txt.matchAll(/\[(RP\d+)\]/g)].map(m=>m[1]), solto=txt.replace(/[^\[\]\/,;]*\[RP\d+\]/g,"").split(/[\/,;]/).map(s=>s.trim()).filter(Boolean).join(" / ");
+  const C=ST.C, ents=[...new Set(C.atividades.filter(x=>x.projeto===cod).map(x=>x.entrega).filter(Boolean))];
+  const comCod=a?a.pessoas||[]:[], solto=a?nomesSoltos(a):"";
   const f=janela(a?"Editar atividade":"Nova atividade · "+esc(cod), '<div class="fgrid">'+campo("ae-t","Atividade",a?a.atividade:"","area")+'<label class="campo cheio"><span>Entrega (o grupo da atividade)</span><input type="text" id="ae-e" list="l-ent" value="'+esc(a?a.entrega||"":ents[ents.length-1]||"")+'"></label></div><datalist id="l-ent">'+ents.map(e=>'<option>'+esc(e)+'</option>').join("")+'</datalist>'+
-    '<div><h3 class="subt">Responsáveis</h3><div class="ckl">'+C.responsaveis.filter(r=>r.status!=="Inativo"||comCod.indexOf(r.id)>=0).map(r=>'<label class="ck"><input type="checkbox" value="'+esc(r.id)+'"'+(comCod.indexOf(r.id)>=0?' checked':'')+'> '+esc(r.nome)+'</label>').join("")+'</div></div>'+
-    campo("ae-o","Outro nome (opcional)",solto,"text",'placeholder="ex.: CADA ÁREA"')+(solto&&a?'<p class="dica">'+esc(solto)+' veio do cronograma'+((a.pessoas||[]).length?' e hoje vale '+a.pessoas.map(x=>esc(nomeDe(x))).join(", "):'')+'. Apague se for trocar pelas pessoas marcadas.</p>':'')+
+    '<div><h3 class="subt">Responsáveis</h3>'+listaPessoas(comCod)+'</div>'+
+    campo("ae-o","Outro nome (opcional)",solto,"text",'placeholder="ex.: CADA ÁREA"')+(solto&&a?'<p class="dica">'+esc(solto)+' ainda não está ligado a uma pessoa. Apague se for trocar pelas marcadas.</p>':'')+
     (a?'<p class="dica">As datas mudam na lista de atividades.</p>':'<div class="fgrid">'+campo("ae-i","Início previsto (pode ficar vazio)","","date")+campo("ae-f","Término previsto (pode ficar vazio)","","date")+'</div>'),
     (a?[{ txt:"Excluir", cls:"perigo", fn:async()=>{ if(!confirm('Excluir a atividade "'+a.atividade+'"? Não dá para desfazer.')) return false; const r=await api({ action:"mpAtivSalvar", ano:ST.ano, projeto:cod, id:a.id, excluir:true }); if(!r.ok){ toast(msgErro(r.erro), true); return false; } fecharJanela(); toast("Atividade excluída."); recarregar(); return true; } }]:[]).concat([{ txt:a?"Salvar":"Incluir atividade", fn:async()=>{
       const dados={ atividade:$("#ae-t").value, entrega:$("#ae-e").value }, pes=[...f.querySelectorAll(".ckl input:checked")].map(i=>i.value), outros=$("#ae-o").value.trim();
       if(!a||outros!==solto||String(pes)!==String(C.responsaveis.map(r=>r.id).filter(x=>comCod.indexOf(x)>=0))){ dados.pessoas=pes; dados.outros=outros; }
       if(!a){ dados.plano_inicio=$("#ae-i").value||null; dados.plano_fim=$("#ae-f").value||null; }
       const r=await api({ action:"mpAtivSalvar", ano:ST.ano, projeto:cod, id:a?a.id:undefined, dados }); if(!r.ok){ toast(msgErro(r.erro), true); return false; }
-      fecharJanela(); toast(a?"Atividade salva.":"Atividade incluída."); recarregar(); return true;
+      ST.etapas[chaveEtapa({ projeto:cod, entrega:dados.entrega.trim() })]=true; fecharJanela(); toast(a?"Atividade salva.":"Atividade incluída."); recarregar(); return true;
     } }]), true);
 }
 function janelaNome(cod, n){
@@ -1348,16 +1482,20 @@ async function gravarImportacao(){
   ir({ ano });
 }
 
-function resumoProjetoImportado(res, file, buf){
+function resumoProjetoImportado(res0, file, buf, falha){   // v7
+  const res={ ...res0, avisos:[...res0.avisos] };
   const corpo=$("#jcorpo"), ok=$("#j-ok"), d=res.dados, I=ST.imp;
   if(I.codigo && d.codigo!==I.codigo) res.avisos.unshift("Atenção: este arquivo é do "+d.codigo+", não do "+I.codigo+".");
   const existe = (ST.C.projetos||[]).some(p=>p.codigo===d.codigo);
+  const vazio = existe && !(ST.C.atividades||[]).some(a=>a.projeto===d.codigo);
   const metasLig = (ST.C.metas||[]).filter(m=>m.projeto===d.codigo);
   const entregas = [...new Set(d.atividades.map(a=>a.entrega||"(sem entrega)"))];
   I.dados=d; I.arquivo=file; I.buf=buf;
   const ch=a=>nz(a.entrega)+"|"+nz(a.atividade), noArq=new Set(d.atividades.map(ch)), saem=(ST.C.atividades||[]).filter(a=>a.projeto===d.codigo && !noArq.has(ch(a)));
   if(saem.length) res.avisos.unshift(plural(saem.length,"atividade está","atividades estão")+" no portal e não neste arquivo. Ao substituir, "+(saem.length===1?"ela sai":"elas saem")+": "+saem.slice(0,8).map(a=>a.atividade).join("; ")+(saem.length>8?"…":"")+".");
   corpo.innerHTML =
+    (falha ? '<div class="aviso erro" id="j-falha"><b>Não gravou.</b> '+esc(falha)+'</div>' : '')+
+    (vazio ? '<div class="aviso">O '+esc(d.codigo)+' já está no portal, mas sem nenhuma atividade. Este arquivo completa o projeto.</div>' : '')+
     '<div><b style="font-size:16px">'+esc(d.nome||file.name)+'</b><p class="dica">'+esc(file.name)+'</p></div>'+
     '<div class="resumo-imp">'+
       '<div><b>'+esc(d.codigo)+'</b><small>projeto</small></div>'+
@@ -1369,13 +1507,16 @@ function resumoProjetoImportado(res, file, buf){
     '<div><b>Responsáveis no cronograma</b><p class="dica" style="margin-top:4px">'+res.nomes.map(esc).join(" · ")+'</p>'+
     '<p class="dica">Depois de gravar, confira na tela do projeto quem é cada nome (ex.: CADA ÁREA, AUDITORIA, nomes que não estão no Book).</p></div>'+
     (res.avisos.length ? '<div class="aviso at">O que encontrei no arquivo:<ul>'+res.avisos.map(a=>'<li>'+esc(a)+'</li>').join("")+'</ul></div>' : '<div class="aviso ok">Arquivo sem problemas.</div>')+
-    (existe ? '<label class="ck" style="white-space:normal"><input type="checkbox" id="j-subst"> Substituir o '+esc(d.codigo)+' por este arquivo. O plano vem do arquivo; o avanço e as datas preenchidos ou replanejados no portal são mantidos.</label>' : '');
-  ok.disabled = existe;
+    (existe && !vazio ? '<label class="ck" style="white-space:normal"><input type="checkbox" id="j-subst"> Substituir o '+esc(d.codigo)+' por este arquivo. O plano vem do arquivo; o avanço e as datas preenchidos ou replanejados no portal são mantidos.</label>' : '');
+  ok.disabled = existe && !vazio; ok.textContent="Gravar no portal"; if(falha) corpo.scrollTop=0;
   const sub=$("#j-subst"); if(sub) sub.onchange=()=>{ ok.disabled=!sub.checked; };
   ok.onclick=async ()=>{
     ok.disabled=true; ok.textContent="Gravando…";
-    const r = await api({ action:"mpImportarProjeto", ano:ST.ano, dados:d, substituir:!!(sub&&sub.checked), arquivo_nome:file.name, arquivo_b64:b64DeBuffer(buf) }, 180000);
-    if(!r.ok){ ok.disabled=false; ok.textContent="Gravar no portal"; toast(msgErro(r.erro), true); return; }
+    const r = await api({ action:"mpImportarProjeto", ano:ST.ano, dados:d, substituir:vazio||!!(sub&&sub.checked), arquivo_nome:file.name, arquivo_b64:b64DeBuffer(buf) }, 180000);
+    if(!r.ok){                                          // confere no servidor como ficou e deixa pronto para tentar de novo
+      const engasgo=/^SUPABASE_5|timeout|Sem conex/i.test(String(r.erro||"")); await recarregar(); if(ST.imp!==I || !$("#jcorpo")) return;
+      return resumoProjetoImportado(res0, file, buf, engasgo ? "O banco de dados demorou para responder. Espere um minuto e toque em Gravar de novo." : msgErro(r.erro));
+    }
     fecharJanela();
     toast(r.codigo+" gravado: "+r.atividades+" atividades"+(r.avanco_mantido?" · "+r.avanco_mantido+" avanços do portal mantidos":"")+(r.sairam&&r.sairam.length?" · "+r.sairam.length+" atividades saíram":""));
     await recarregar(); ir({ ano:ST.ano, proj:r.codigo });
@@ -1520,8 +1661,11 @@ function desenharValidar(){
 
 /* ===================== CLIQUES GERAIS, RODAPÉ E INÍCIO ===================== */
 document.addEventListener("click", e=>{
-  const t=e.target.closest&&e.target.closest("[data-rota],[data-ir],[data-cal],[data-dia],[data-ativ],[data-replan],[data-edita],[data-meta],[data-cad],[data-falta]"); if(!t) return;
+  const t=e.target.closest&&e.target.closest("[data-etapa],[data-etapas],[data-troca],[data-rota],[data-ir],[data-cal],[data-dia],[data-ativ],[data-replan],[data-edita],[data-meta],[data-cad],[data-falta]"); if(!t) return;
   const d=t.dataset;
+  if(d.troca) return janelaResp(ativDe(d.troca));
+  if(d.etapa) return abrirEtapas([t], !ST.etapas[d.etapa]);
+  if(d.etapas){ const cs=[...t.closest(".ativs").querySelectorAll(".ecab")]; return abrirEtapas(cs, !cs.every(c=>ST.etapas[c.dataset.etapa])); }
   if(d.rota) return ir(JSON.parse(d.rota));
   if(d.ir==="anos") return ir({});
   if(d.cal!==undefined){
