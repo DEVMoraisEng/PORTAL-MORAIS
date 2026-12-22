@@ -170,6 +170,7 @@ function pintarDistratoCond() {
   if (edita && d.valorRecebido == null && ST.pagoAuto !== d.id) { ST.pagoAuto = d.id; puxarPago(false); }
   const co = $("#com-ok"); if (co) co.onclick = comentar;
   const qs = $("#qa-salvar"); if (qs) qs.onclick = salvarQuemAssina;
+  ligarTroca();
   const ce = $("#cs-enviar"); if (ce) ce.onclick = enviarCs;
   const ca2 = $("#cs-atualizar"); if (ca2) ca2.onclick = atualizarCs;
   const ck = $("#cc-ciente"); if (ck) ck.onchange = () => { $("#cc-ok").disabled = !ck.checked; };

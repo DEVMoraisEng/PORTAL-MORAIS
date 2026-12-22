@@ -187,7 +187,7 @@ async function abrir(id, sem) {
   APP.innerHTML = '<div class="carregando">Abrindo o distrato…</div>';
   const r = await api("abrir", { id });
   if (!r.ok) { APP.innerHTML = '<div class="aviso erro">' + h(msgErro(r)) + '</div><button type="button" class="btn" onclick="listar()">← Distratos</button>'; return; }
-  ST.d = r.distrato; ST.mcEstado = r.mc || null; ST.plano = null; pintarDistrato();
+  ST.d = r.distrato; ST.mcEstado = r.mc || null; ST.plano = null; ST.trocando = null; pintarDistrato();
 }
 const CAMPOS = [
   ["motivoTipo", "Motivo", "sel", MOTIVOS], ["motivo", "Detalhe do motivo / unidade nova", "txt"],
@@ -275,6 +275,7 @@ function pintarDistrato() {
   APP.querySelectorAll("#campos input,#campos select,#campos textarea").forEach((el) => el.addEventListener("input", () => el.classList.add("alterado")));
   const co = $("#com-ok"); if (co) co.onclick = comentar;
   const qs = $("#qa-salvar"); if (qs) qs.onclick = salvarQuemAssina;
+  ligarTroca();
   const ce = $("#cs-enviar"); if (ce) ce.onclick = enviarCs;
   const ca2 = $("#cs-atualizar"); if (ca2) ca2.onclick = atualizarCs;
   const mp = $("#mc-previa"); if (mp) mp.onclick = pedirPreviaMc;
@@ -358,13 +359,42 @@ function quemAssinaHtml(d, edita) {
   const l = d.signatarios || [];
   if (!l.length && !d.temDocumento) return "";
   const ed = edita && ST.grava;
+  const troca = ST.clicksign && ST.grava && d.situacao === "ENVIADO";   // 22/12: trocar o e-mail depois do envio, sem cancelar
   return `<section class="painel grupo"><h3>Quem assina</h3>
     ${l.length ? `<div class="evs">${l.map((s, i) => `<div class="ev"><span class="q">${h(s.papel)}</span>${h(s.nome)}
-      ${ed ? `<label class="f" style="margin-top:6px">E-mail<input type="email" data-qa="${i}" value="${h(s.email || "")}" autocomplete="off"></label>` : `<br><span class="resumo">${h(s.email || "sem e-mail")}</span>`}</div>`).join("")}</div>`
+      ${ed ? `<label class="f" style="margin-top:6px">E-mail<input type="email" data-qa="${i}" value="${h(s.email || "")}" autocomplete="off"></label>` : `<br><span class="resumo">${h(s.email || "sem e-mail")}</span>`}${troca && s.email ? (ST.trocando === i
+        ? `<label class="f" style="margin-top:6px">E-mail novo<input type="email" id="tr-email" autocomplete="off"></label><div class="botoes"><button type="button" class="btn pri" id="tr-ok" data-tr="${i}">Trocar e enviar</button><button type="button" class="btn" data-tr="-1">Voltar</button></div>`
+        : `<div class="botoes"><button type="button" class="btn" data-tr="${i}">Trocar e-mail</button></div>`) : ""}</div>`).join("")}</div>`
       : '<p class="dica">A lista sai do cadastro do contrato quando o documento é gerado.</p>'}
     ${ed && l.length ? '<div class="botoes"><button type="button" class="btn" id="qa-salvar">Salvar e-mails</button></div>' : ""}
-    <p class="dica">São os mesmos do contrato (compradores, vendedor e testemunhas), sem corretor. Corrigir aqui vale só para este distrato.</p></section>`;
+    <p class="dica">São os mesmos do contrato (compradores, vendedor e testemunhas), sem corretor. Corrigir aqui vale só para este distrato.</p>${troca ? '<p class="dica">Trocar o e-mail não cancela o envio: quem já assinou continua assinado e só o e-mail novo recebe o link.</p>' : ""}</section>`;
 }
+function ligarTroca() {   // usado pelas duas telas (casa de rua e condomínio); no envio não há campo para preservar
+  APP.querySelectorAll("[data-tr]").forEach((b) => b.onclick = () => {
+    const n = Number(b.dataset.tr);
+    if (b.id === "tr-ok") return trocarEmail(n);
+    ST.trocando = n < 0 ? null : n;
+    pintarDistrato();
+  });
+}
+async function trocarEmail(i) {
+  const s = (ST.d.signatarios || [])[i], el = $("#tr-email"), para = el ? el.value.trim() : "";
+  if (!s || !para) { toast("Digite o e-mail novo.", true); return; }
+  const bt = $("#tr-ok"); bt.disabled = true; bt.textContent = "Trocando…";
+  const r = await api("trocarEmail", { id: ST.d.id, de: s.email, para });
+  if (!r.ok) { bt.disabled = false; bt.textContent = "Trocar e enviar"; toast(TROCA_ERROS[r.erro] || msgErro(r), true); return; }
+  ST.trocando = null;
+  toast(r.aviso === "NOTIFICACAO_FALHOU" ? "E-mail trocado, mas o aviso da Clicksign falhou." : r.aviso === "LISTA_NAO_GRAVADA" ? "Trocado na Clicksign, mas a lista daqui não atualizou." : "E-mail trocado. O link foi para o e-mail novo.");
+  abrir(ST.d.id, true);
+}
+const TROCA_ERROS = {
+  SIGNATARIO_JA_ASSINOU: "Essa pessoa já assinou: o e-mail não muda mais.",
+  SIGNATARIO_NAO_ACHADO: "Não achei essa pessoa no envio da Clicksign. Toque em Atualizar situação.",
+  ENVELOPE_NAO_ATIVO: "O envio não está mais aguardando assinaturas. Toque em Atualizar situação.",
+  EMAIL_INVALIDO: "E-mail inválido.", EMAIL_IGUAL: "É o mesmo e-mail de antes.", EMAIL_REPETIDO: "Esse e-mail já é de outro assinante.",
+  TROCA_INCOMPLETA: "A troca ficou pela metade na Clicksign. Não tente de novo: confira o envelope lá.",
+  DISTRATO_OCUPADO: "Já tem uma troca em andamento. Aguarde um instante.",
+};
 async function salvarQuemAssina() {
   const l = (ST.d.signatarios || []).map((s, i) => { const el = APP.querySelector(`[data-qa="${i}"]`); return Object.assign({}, s, { email: el ? el.value.trim() : s.email }); });
   const bt = $("#qa-salvar"); bt.disabled = true;
