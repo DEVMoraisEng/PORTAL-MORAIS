@@ -159,6 +159,14 @@ def argumentos(tipo: str, p: dict, pode_gravar: bool) -> tuple[list, dict] | Non
         if len(texto) > 1800:
             return None
         return (["-m", "venda.mc.pix_baixa", "--page", pagina, "--pix", texto] + (["--aplicar"] if pode_gravar else []), {})
+    if tipo == "mc-pix-venda":   # cria a venda só com o sinal do Pix; pode_gravar = a mesma trava da venda
+        pagina, dados = str(p.get("pageId") or ""), p.get("dados")
+        if not RE_ID.match(pagina) or not isinstance(dados, dict):
+            return None
+        texto = json.dumps(dados, separators=(",", ":"), ensure_ascii=False)
+        if len(texto) > 600:
+            return None
+        return (["-m", "venda.mc.pix_venda", "--page", pagina, "--dados", texto] + (["--aplicar"] if pode_gravar else []), {})
     if tipo not in ("mc-venda", "mc-anexos"):
         return None
     pagina = str(p.get("pageId") or "")
@@ -943,6 +951,7 @@ COPIAS_PADRAO = {
                          "3e4c5ab532d380afbd3bf9f7af31d2a7"],                        # CONTAS BANCÁRIAS (só lê)
     "robo_mc_distratos.py": [BASE_DISTRATOS,                                         # arquivo dos distratos
                              "33cc5ab532d38047ae3aee8b87ac1f4d"],                    # venda (comprador atual, só lê)
+    "boletos_portal.py": ["bfdc5ab532d3833983fc0130cffb8bac"],                       # financeiro do condomínio (só lê)
     "robo_mc_documentos.py": ["33cc5ab532d38047ae3aee8b87ac1f4d"],                   # venda (dossiê do imóvel)
     "robo_mc_bases.py": ["3fac5ab532d38135863fdd75137987c8",                         # MC - OBRAS ATIVAS
                          "3fac5ab532d3812abe76f8f788311e5b"],                        # MC - FORNECEDORES

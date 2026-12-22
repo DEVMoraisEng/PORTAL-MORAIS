@@ -74,8 +74,12 @@ jobs:
       - name: Completar Vendas pela obra
         continue-on-error: true
         env:
-          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}      # só o esquema da VENDAS; linhas e gravação são pelo banco
           APLICAR: "1"
+          # 22/12: lê e grava no banco (PORTAL-API 0279). Voltar atrás: apagar as 3 linhas abaixo.
+          ROBOS_FONTE: banco
+          PORTAL_ROBOS_ID: ${{ secrets.PORTAL_ROBOS_ID }}
+          PORTAL_ROBOS_SEGREDO: ${{ secrets.PORTAL_ROBOS_SEGREDO }}
         run: python completar_vendas.py
 
       # Gera dist/*.json lendo o Notion. É isto que deixa o site rápido:
