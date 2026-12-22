@@ -53,6 +53,9 @@ TESTE_PODE_GRAVAR = CENTRAL / "TESTE_PODE_GRAVAR.txt"
 #: grava só com "pode_gravar_recebimento": true na fila E este arquivo (só o dono cria). Vale também na fila "teste" —
 #: o dono pediu o 1º processo inteiro no portal de teste gravando de verdade no Mais Controle.
 APLICAR_RECEBIMENTO = CENTRAL / "RECEBIMENTO_APLICAR.txt"
+#: RASCUNHO (baixa do Pix pago, venda/mc/pix_baixa.py). Trava PRÓPRIA: grava só com "pode_gravar_pix_baixa": true na fila
+#: E este arquivo (só o dono cria). Sem isso é sempre prévia.
+APLICAR_PIX_BAIXA = CENTRAL / "PIX_BAIXA_APLICAR.txt"
 LOGS = CENTRAL / "logs"
 PRAZO_PEGO_S = 15 * 60          # pedido PEGO há mais que isto (robô morreu no meio) volta a ser atendido
 PRAZO_ROBO_S = 600              # mesmo teto do GitHub (timeout-minutes: 10)
@@ -148,6 +151,14 @@ def argumentos(tipo: str, p: dict, pode_gravar: bool) -> tuple[list, dict] | Non
         pediu = p.get("aplicar") is True or str(p.get("aplicar")).lower() == "true"
         return (["-m", "venda.mc.recebimentos", "--page", pagina] +
                 ((["--aplicar"] if pode_gravar else ["--bloqueado"]) if pediu else []), {})
+    if tipo == "mc-pix-baixa":   # pode_gravar aqui é a trava PRÓPRIA (Fila.pode_gravar_pix_baixa)
+        pagina, pix = str(p.get("pageId") or ""), p.get("pix")
+        if not RE_ID.match(pagina) or not isinstance(pix, list) or not 1 <= len(pix) <= 6:
+            return None
+        texto = json.dumps(pix, separators=(",", ":"))
+        if len(texto) > 1800:
+            return None
+        return (["-m", "venda.mc.pix_baixa", "--page", pagina, "--pix", texto] + (["--aplicar"] if pode_gravar else []), {})
     if tipo not in ("mc-venda", "mc-anexos"):
         return None
     pagina = str(p.get("pageId") or "")
@@ -203,7 +214,7 @@ def argumentos(tipo: str, p: dict, pode_gravar: bool) -> tuple[list, dict] | Non
 def marcar_erro_argv(argv: list) -> list | None:
     """O 'Avisar no Notion que falhou' do workflow: anota ERRO na página da venda."""
     # o retrato não tem --marcar-erro; o anexos (03/11) já escreve o motivo nas linhas dele, sem apagar o resto
-    if len(argv) >= 4 and argv[2] == "--page" and argv[1] not in ("venda.mc.retrato", "venda.mc.anexos"):
+    if len(argv) >= 4 and argv[2] == "--page" and argv[1] not in ("venda.mc.retrato", "venda.mc.anexos", "venda.mc.pix_baixa"):
         return argv[:4] + ["--marcar-erro", "o robô do servidor falhou — veja o log do servidor"]
     return None
 
@@ -255,6 +266,7 @@ class Fila:
         self.pode_gravar = (bool(cfg.get("pode_gravar")) and APLICAR.exists()
                             and (self.nome != "teste" or TESTE_PODE_GRAVAR.exists()))
         self.pode_gravar_recebimento = bool(cfg.get("pode_gravar_recebimento")) and APLICAR_RECEBIMENTO.exists()
+        self.pode_gravar_pix_baixa = bool(cfg.get("pode_gravar_pix_baixa")) and APLICAR_PIX_BAIXA.exists()
 
     def pendentes_de_segurar(self) -> list:
         try:
@@ -333,7 +345,13 @@ class Fila:
             return self.rodar_de_novo(linha, payload)
         if tipo == "boleto-segurar":
             return self.segurar_boleto(linha, payload)
-        montado = argumentos(tipo, payload, self.pode_gravar_recebimento if tipo == "mc-recebimento" else self.pode_gravar)
+        if tipo == "mc-recebimento":
+            trava = self.pode_gravar_recebimento
+        elif tipo == "mc-pix-baixa":
+            trava = self.pode_gravar_pix_baixa
+        else:
+            trava = self.pode_gravar
+        montado = argumentos(tipo, payload, trava)
         if not montado:
             self.marcar(linha["id"], "ERRO", "pedido inválido (%s)" % tipo)
             log("[%s] %s %s: pedido inválido" % (self.nome, tipo, alvo))

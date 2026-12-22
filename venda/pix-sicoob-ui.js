@@ -36,6 +36,20 @@
     if (c.expira_em && new Date(c.expira_em).getTime() < Date.now()) return '<span class="pxd-st fim">Venceu</span>';
     return '<span class="pxd-st ab">Aguardando pagamento</span>';
   }
+  // baixa no Mais Controle (PORTAL-API 0259): x.mc só vem quando o portal já pediu a baixa ao robô
+  var MOTIVOS = { PARECE_BAIXADO_A_MAO: "parece que já foi baixado à mão", HA_BAIXA_A_MAO: "a parcela de sinal já tem baixa feita à mão",
+    VALOR_MAIOR_QUE_A_PARCELA: "o valor é maior que o que falta na parcela", SEM_PARCELA_DE_SINAL: "a venda não tem parcela de sinal",
+    SINAL_JA_QUITADO: "o sinal já está quitado", CONTA_DO_PIX_NAO_ACHADA: "não achei a conta do Pix no Mais Controle",
+    TENTATIVA_ANTERIOR: "uma tentativa anterior não confirmou", NAO_CONFIRMOU: "o Mais Controle não confirmou", ERP_RECUSOU: "o Mais Controle recusou",
+    RECEBIDO_SEM_RECIBO: "a parcela tem valor recebido sem recibo", ROBO_FALHOU: "o robô falhou" };
+  function baixaMc(x) {
+    var m = x && x.mc; if (!m) return "";
+    var t = m.situacao === "BAIXADO" || m.situacao === "JA_BAIXADO" ? "✓ baixa dada"
+      : m.situacao === "AGUARDANDO" ? "baixa pedida ao robô, aguardando"
+      : m.situacao === "PREVIA" ? "só conferido (a baixa está desligada no servidor): dê a baixa à mão"
+      : "confira e dê a baixa à mão" + (MOTIVOS[m.codigo] ? " (" + MOTIVOS[m.codigo] + ")" : "");
+    return '<br><small class="pxd-mc">Mais Controle: ' + e(t) + "</small>";
+  }
   function aberta(c) { return c.status === "ATIVA" && !(c.expira_em && new Date(c.expira_em).getTime() < Date.now()); }
 
   // validade do QR: o padrão vem da conta (Ajustes › Contas); dá para trocar na hora
@@ -77,7 +91,7 @@
       (lista.length ? '<div class="pxd-lista">' + lista.map(function (x) {
         return '<div class="pxd-it"><div><b>' + (x.tipo === "SINAL" ? "Sinal" : "Reserva") + " · R$ " + e(brl(x.valor)) + "</b><br><small>gerado " + e(quando(x.criado_em)) + " por " + e(x.criado_por) +
           (x.status === "CONCLUIDA" && x.pago_em ? " · pago " + e(quando(x.pago_em)) + (x.pagador_nome ? " por " + e(x.pagador_nome) : "") : "") +
-          '<br><small style="word-break:break-all">Identificador no extrato: ' + e(x.txid) + "</small></small></div>" +
+          '<br><small style="word-break:break-all">Identificador no extrato: ' + e(x.txid) + "</small></small>" + baixaMc(x) + "</div>" +
           '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' + situacao(x) +
           (aberta(x) ? '<button type="button" class="bt ghost" data-pxd-ver="' + e(x.txid) + '">Ver QR</button>' + (x.ambiente === "sandbox"
             ? '<button type="button" class="bt ghost" data-pxd-simpag="' + e(x.txid) + '">Simular pagamento</button>'
