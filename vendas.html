@@ -453,6 +453,18 @@ html[data-tema="escuro"] #cd-wrap tbody tr:nth-child(even) td.un{background:#121
 .cd-and label{display:block;font-size:11px;font-weight:700;color:var(--text3,#5b6b78);margin-bottom:3px;text-transform:uppercase}
 .cd-and select,.cd-and input{width:100%;box-sizing:border-box;height:36px}   /* 31/10: data e select na mesma altura */
 .cd-and .st{font-size:11px;margin-top:2px;min-height:14px;overflow-wrap:anywhere}
+/* 22/12/2026: contrato do banco (venda/contrato-banco-ui.js) */
+.cb-dica{font-size:12.5px;color:#7A4A16;margin-top:6px}.cb-dica:empty,.cb-msg:empty,.cb-mc:empty{display:none}
+html[data-tema="escuro"] .cb-dica{color:#EFC36B}
+#cb-arq{margin-top:10px;border-top:1px solid var(--border2);padding-top:10px}
+.cb-lin{font-size:13px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.cb-lin b{color:#1D7A46}
+#cb-nomes{display:flex;flex-direction:column;align-items:flex-start;min-width:0;overflow-wrap:anywhere}
+.cb-ver{border:0;background:none;padding:4px 0;font:inherit;color:var(--azul);text-decoration:underline;cursor:pointer;text-align:left}
+.cb-quem{font-size:12.5px;color:var(--text3)}.cb-lin{align-items:flex-start!important;flex-direction:column}
+.cb-mc,.cb-nota,.cb-msg{font-size:12.5px;color:var(--text3);margin-top:6px;overflow-wrap:anywhere}.cb-msg{color:var(--text)}.cb-msg.err{color:var(--vermelho)}
+.cb-bts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.cd-bt:disabled{opacity:.5;cursor:not-allowed}
+@media (max-width:640px){.cd-and select,.cd-and input{height:44px;font-size:16px}.cb-bts .cd-bt{flex:1 1 100%;min-height:44px}.cb-ver{min-height:44px}.cd-dist .cd-bt{min-height:44px}.cd-dist textarea{font-size:16px!important}}
 .cd-prog{margin-top:8px;font-size:12.5px;color:var(--azul,#2B5A7A)}
 .cd-prog .barra{height:6px;border-radius:4px;background:rgba(43,90,122,.15);overflow:hidden;margin-top:4px}
 .cd-prog .barra i{display:block;height:100%;width:0;background:var(--verde-btn,#4CD964);transition:width .4s}
@@ -1542,6 +1554,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 <script src="venda/qrcode.js?v=1"></script><script src="venda/esteira-form.js?v=12"></script><script src="venda/esteira.js?v=17"></script><script src="venda/esteira-alerta.js?v=1" defer></script><!-- 15/12: esteira da venda (botão CASA VENDIDA, formulário, sirene e kanban) -->
 <script src="venda/reserva-prazo-ui.js?v=1"></script><!-- 12/11: faixa "a reserva cai amanhã" -->
 <script src="venda/pix-sicoob-ui.js?v=5" defer></script>
+<script src="venda/contrato-banco-ui.js?v=1" defer></script><!-- 22/12: contrato do banco na aba Andamento do condomínio (PORTAL-API 0245) -->
 <script src="venda/aditivos-ui.js?v=1" defer></script><!-- 19/12: aditivos ao contrato no cartão da venda do condomínio (PORTAL-API 0228) --><!-- 18/12: Pix do Sicoob da proposta no cartão da venda do condomínio -->
 <script>
 /* 17/12/26 (v610): as atividades de Vendas saem do programa novo (PORTAL-API 0185, ação "atividades");
@@ -2807,9 +2820,16 @@ function condPodeAtualizarVenda(l){
 function condPodeDistrato(l){
   return !!l && !SO_LEITURA && !!String(cdVal(l,"ID PROPOSTA")||"").trim();
 }
+/* 22/12/2026 (Morais): contrato do banco anexado OU data da assinatura no banco preenchida = sem distrato até segunda
+   ordem. A mesma regra do servidor, que recusa também (PORTAL-API, bloqueioBanco). Devolve o motivo ou "". */
+function condDistratoBanco(l){
+  const m=cdTemArq(cdVal(l,"CONTRATO DO BANCO"))?"o contrato do banco já foi anexado":(cdVal(l,"DATA DE ASSINATURA DO CONTRATO NO BANCO")?"o contrato já foi assinado no banco":"");
+  return m?"Distrato bloqueado até segunda ordem: "+m+" (aba Andamento).":"";
+}
 function condDistratoHtml(l){
   if(!l || SO_LEITURA) return "";
   if(!condPodeDistrato(l)) return '<div class="cd-dica" style="margin-top:10px">Distrato: esta venda não tem proposta ligada (ID PROPOSTA) — faça pela proposta em Simulações.</div>';
+  if(condDistratoBanco(l)) return '<div class="cd-dist" style="margin-top:14px"><button type="button" class="cd-bt" disabled>Distrato</button><div class="cd-dica" style="margin-top:6px">'+condDistratoBanco(l)+'</div></div>';
   const un=esc(String(cdVal(l,COND&&COND.titulo||"UNIDADE")||cdVal(l,"UNIDADE")||""));
   return '<div class="cd-dist" style="margin-top:14px">'+
     '<button type="button" class="cd-bt" style="background:#6B5A45;border-color:#6B5A45;color:#fff" onclick="condDistratoAbrir()">Distrato</button>'+
@@ -2835,6 +2855,7 @@ async function condDistrato(id){
   const un=String(cdVal(l,COND.titulo)||cdVal(l,"UNIDADE")||"");
   const motivo=((document.getElementById("cd-dist-motivo")||{}).value||"").trim();
   if(!pid){ av.style.color="var(--vermelho)"; av.textContent="Esta venda não tem proposta ligada (ID PROPOSTA)."; return; }
+  if(condDistratoBanco(l)){ av.style.color="var(--vermelho)"; av.textContent=condDistratoBanco(l); return; }
   if(!motivo){ av.style.color="var(--vermelho)"; av.textContent="Escreva o motivo do distrato."; return; }
   if(!confirm("Confirmar o DISTRATO da unidade "+un+"?\n\nA venda sai do BANCO DE DADOS VENDAS CONDOMÍNIO (fica guardada em DISTRATOS CONDOMÍNIO) e a unidade volta a DISPONÍVEL.")) return;
   const ok=document.getElementById("cd-dist-ok"); if(ok) ok.disabled=true;
@@ -2924,6 +2945,7 @@ function condAndamentoCols(){
   if(!COND) return [];
   const ordem=condColunasTodas();
   return ordem.filter(c=>{
+    if(c.tipo==="date"&&cdNorm(c.nome)==="DATA DE ASSINATURA DO CONTRATO NO BANCO") return true;   /* 22/12/2026: lida do contrato do banco */
     if(CD_AND_FORA.test(c.nome)) return false;
     if(c.tipo==="date") return true;
     if(c.tipo==="checkbox") return true;
@@ -2957,6 +2979,7 @@ const ROTULOS_COND={[normNome("DATA DE ASSINATURA DO CONTRATO")]:ROTULO_DATA_CV,
 function cdRotuloTela(n){ if(ROTULOS_COND[normNome(n)]) return ROTULOS_COND[normNome(n)]; return String(n||"").replace(/CORESSPONDENTE/g,"CORRESPONDENTE").replace(/\bENTEGOU\b/g,"ENTREGOU"); }
 function condAndamentoHtml(l){
   const cols=condAndamentoCols(); if(!cols.length) return "";
+  const CB=window.ContratoBancoUI||null;   /* 22/12/2026: contrato do banco, dentro de BANCO E CORRESPONDENTE */
   const campos=cols.map((c,k)=>{
     const v=cdVal(l,c.nome), idc="cd-and-"+k, ak=' data-and-key="'+esc(l.id+"|"+c.nome)+'"';
     let ctl;
@@ -2972,8 +2995,9 @@ function condAndamentoHtml(l){
   setTimeout(()=>{
     cols.forEach((c,k)=>{
       const el=document.getElementById("cd-and-"+k); if(!el) return;
-      el.addEventListener("change",()=>condAndSalvar(l.id,c.nome,el.value,"cd-and-"+k+"-st"));
+      el.addEventListener("change",()=>{ condAndSalvar(l.id,c.nome,el.value,"cd-and-"+k+"-st"); if(CB) CB.atualizarDica(l.id); });
     });
+    if(CB) CB.montar(l);
   },0);
   /* 31/10/2026 (dono): os campos separados por quem cuida, cada grupo numa caixa; coluna nova cai em OUTROS */
   const grupos=CD_AND_GRUPOS.map(g=>({nome:g[0],itens:[]})).concat([{nome:"OUTROS",itens:[]}]);
@@ -2982,7 +3006,7 @@ function condAndamentoHtml(l){
     grupos[i<0?grupos.length-1:i].itens.push(campos[k]);
   });
   return '<div class="cd-dica">Cada mudança salva sozinha no Notion.</div>'+grupos.filter(g=>g.itens.length).map(g=>
-    '<div class="cd-and"><h4>'+esc(g.nome)+'</h4><div class="grid">'+g.itens.join("")+'</div></div>').join("");
+    '<div class="cd-and"><h4>'+esc(g.nome)+'</h4><div class="grid">'+g.itens.join("")+'</div>'+(CB&&g.nome===CD_AND_GRUPOS[0][0]?CB.html(l):"")+'</div>').join("");
 }
 /* 01/11/2026 (H7): o Andamento salva em segundo plano. A célula já mostra o valor novo; o envio não trava a tela e,
    no sucesso, o cartão NÃO é redesenhado (só o estado local). Por célula só um envio de cada vez: mudanças enquanto ele
