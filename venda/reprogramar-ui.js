@@ -57,7 +57,7 @@
   }
   function hoje() { return new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); }
   function estilo() { if (document.getElementById("rpg-css")) return; var s = document.createElement("style"); s.id = "rpg-css"; s.textContent = ESTILO; document.head.appendChild(s); }
-  function erroTxt(r) { var cd = (r && r.erro) || "REDE"; return ERROS[cd] || cd; }
+  function erroTxt(r) { var cd = (r && r.erro) || "REDE"; if (cd === "FALHA" && r.detalhe) return "falha no servidor: " + r.detalhe; return ERROS[cd] || cd; }
   function sessao() { try { return (typeof S !== "undefined" && S && S.token) || ""; } catch (x) { return ""; } }
   async function api(acao, corpo, metodo, ms) {
     var ctl = typeof AbortController === "function" ? new AbortController() : null, tm = ctl ? setTimeout(function () { ctl.abort(); }, ms || 45000) : null;

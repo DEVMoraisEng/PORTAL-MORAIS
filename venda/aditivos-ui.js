@@ -47,6 +47,7 @@
     if (r && r.faltam && r.faltam.length) t += ": " + r.faltam.join(", ");
     if (r && r.passo) t += " no passo " + r.passo + (r.detalhe ? " (" + r.detalhe + ")" : "");
     if (r && r.nome) t += " (" + r.nome + ")";
+    if (r && r.erro === "FALHA" && r.detalhe) t = "falha no servidor: " + r.detalhe;   // 22/12: sem o detalhe não dá para saber o que houve
     return t;
   }
   function sessao() { try { return (typeof S !== "undefined" && S && S.token) || ""; } catch (x) { return ""; } }
