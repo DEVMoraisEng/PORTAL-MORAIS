@@ -153,3 +153,12 @@ test("sinal: a 5ª tem de ser em 120 dias e a 6ª não entra", () => {
   fl.linhas.splice(5, 0, { t: "sinal", v: 100, n: 1, d: "2027-04-13", i: 1, x: "" });
   assert.ok(P.validar(fl, r.padrao).erros.some((e) => /no máximo 5 parcelas/.test(e)));
 });
+
+test("fluxo salvo em outro dia: atualizar as datas leva o sinal para hoje/+30… e continua fechando", () => {
+  const r = gerar({ nSinal: 5 });
+  const a = P.atualizarDatas(r.padrao, "2027-01-20");
+  assert.equal(a.erro, undefined);
+  assert.deepEqual(a.fluxo.linhas.filter((l) => l.t === "sinal").map((l) => l.d), ["2027-01-20", "2027-02-19", "2027-03-21", "2027-04-20", "2027-05-20"]);
+  assert.equal(F.soma(a.fluxo.linhas), F.soma(r.padrao.linhas));
+  assert.deepEqual(P.validar(a.fluxo, { ...r.padrao, assinatura: "2027-01-20", hoje: "2027-01-20" }).erros, []);
+});

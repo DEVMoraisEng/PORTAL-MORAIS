@@ -62,6 +62,24 @@ var FluxoPersonalizado = (function () {
     v.ok = !v.erros.length;
     return v;
   }
+  /* 22/12/2026: fluxo salvo em outro dia — "Atualizar as datas": o sinal volta a contar de hoje (ato, +30, +60…) e
+     pré-chaves, balões e pós-chaves vencidos andam pela regra do "Corrigir datas" do Alterar fluxo. Valores não mudam. */
+  function atualizarDatas(fluxo, hoje) {
+    var P = parcelasSinal(fluxo.linhas), ordem = {}, linhas = [];
+    P.forEach(function (p, i) { (ordem[p.k] = ordem[p.k] || []).push(i); });
+    fluxo.linhas.forEach(function (l, k) {
+      if (l.t !== "sinal" || !ordem[k]) { linhas.push(l); return; }
+      ordem[k].forEach(function (i, j) {
+        linhas.push({ t: "sinal", v: (j && j === ordem[k].length - 1 && l.u > 0) ? l.u : l.v, n: 1, d: somaDias(hoje, 30 * i), i: 1, x: l.x });
+      });
+    });
+    var f = { valor: fluxo.valor, entrega: fluxo.entrega, assinatura: hoje, hoje: hoje, linhas: linhas };
+    if (fluxo.fgtsNoSinal) f.fgtsNoSinal = true;
+    var r = FL().corrigirDatas(f, null);
+    if (r.erro) return r;
+    f.linhas = r.linhas;
+    return { fluxo: f };
+  }
   /* "5x": o ato fica o do simulador (que só conhece até 4x) e o resto do sinal vai em 4 partes iguais, 30 a 120 dias */
   function sinalEm5(L, assinatura) {
     var S = L.filter(function (l) { return l.t === "sinal"; });
@@ -189,6 +207,8 @@ var FluxoPersonalizado = (function () {
     ".fxp-n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.fxp-v{width:8.5em;text-align:right}.fxp-q{width:4.5em}.fxp-x{width:9em}.fxp-min{font-size:11px;color:var(--text3);white-space:nowrap}" +
     ".fxp-fixo td{color:var(--text3);background:var(--bg3)}.fxp-ic{border:1px solid transparent;background:none;cursor:pointer;font-size:15px;padding:3px 6px;border-radius:6px;color:inherit}.fxp-ic:hover{background:var(--bg3)}.fxp-ic.on{border-color:var(--border)}" +
     ".fxp-mudou td{animation:fxp-pisca 1.5s ease-out}@keyframes fxp-pisca{0%{background:rgba(236,195,43,.45)}100%{background:transparent}}.fxp-erro td:first-child{box-shadow:inset 4px 0 0 var(--vermelho)}" +
+    ".fxp-bt{min-height:44px}.fxp-salvo{border:1px solid var(--border2);border-radius:8px;padding:10px 12px;margin:0 0 8px;background:var(--sup)}.fxp-salvo.on{border-color:var(--verde,#2f9e6e)}" +
+    ".fxp-rasc{display:inline-block;font-size:11px;font-weight:800;border-radius:6px;padding:2px 7px;background:#C0392B;color:#fff}" +
     ".fxp-chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}.fxp-chip{border:1px solid var(--border);border-radius:8px;padding:6px 11px;font-size:11.5px;color:var(--text3);background:var(--sup)}.fxp-chip b{display:block;font-size:14.5px;color:inherit;font-variant-numeric:tabular-nums}" +
     ".fxp-chip.bom{border-color:#9dd3b4}.fxp-chip.ruim{border-color:#e2a493}.fxp-barra{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 8px;align-items:center}.fxp-rol{overflow-x:auto}.fxp-sub{font-weight:800;font-size:13px;margin:16px 0 6px}" +
     ".fxp-lista{margin:4px 0 0;padding-left:18px}.fxp-folha{border:1px solid var(--border);border-radius:10px;padding:14px 16px;background:var(--sup);margin-top:8px;overflow-x:auto;min-width:0}" +
@@ -211,6 +231,7 @@ var FluxoPersonalizado = (function () {
     var F = FL(), UN = (cfg.unidades || []).slice().sort(function (a, b) { return (parseInt(a.unidade, 10) || 0) - (parseInt(b.unidade, 10) || 0); });
     var ini0 = cfg.inicial || {};
     var sel = null, res = null, fluxo = null, travas = {}, editado = false, mudou = [], msgGuia = "", texto = "";
+    var salvos = null, salvoId = null, baseEm = null, base = "", ocupado = false, montando = false;
     if (typeof document !== "undefined" && !document.getElementById("fxp-css")) {
       var st = document.createElement("style"); st.id = "fxp-css"; st.textContent = CSS; document.head.appendChild(st);
     }
@@ -226,6 +247,7 @@ var FluxoPersonalizado = (function () {
       '<div class="alt-aj" style="margin-bottom:10px">Só no portal (o corretor não tem). A proposta não muda e nada é enviado: sai um quadro para imprimir ou copiar.' +
       (cfg.aoExportar ? " Cada PDF fica registrado nos <b>Fluxos simulados</b> da proposta." : "") +
       (cfg.origem ? " <b>" + esc(cfg.origem) + "</b>" : "") + "</div>" +
+      '<div data-z="rasc"></div><div data-z="salvos"></div>' +
       '<div class="alt-grade">' +
       '<div class="fcampo"><label>Unidade</label><select data-f="un">' + opUn() + "</select></div>" +
       '<div class="fcampo"><label>Valor de venda (R$)</label><input data-f="preco" inputmode="decimal"><span class="alt-aj" data-h="preco"></span></div>' +
@@ -249,6 +271,8 @@ var FluxoPersonalizado = (function () {
       '<button type="button" class="bt ghost" data-b="solta">Destravar tudo</button><button type="button" class="bt ghost" data-b="padrao">Voltar ao fluxo padrão</button></div>' +
       '<div class="fxp-rol"><table class="fxp-tab"><thead><tr><th></th><th>Tipo</th><th>Valor de cada (R$)</th><th>Qtde</th><th>1ª data</th><th>Última</th><th style="text-align:right">Total</th><th>Descrição</th><th></th></tr></thead><tbody data-z="linhas"></tbody></table></div>' +
       '<div class="fxp-chips" data-z="somas"></div><div data-z="msgFluxo" style="margin-top:10px"></div>' +
+      (cfg.salvos && cfg.salvos.salvar ? '<div class="fxp-barra"><button type="button" class="bt verde fxp-bt" data-b="salvar">💾 Salvar na proposta</button>' +
+        '<button type="button" class="bt ghost fxp-bt" data-b="salvarNovo" style="display:none">Salvar como outro</button></div><div data-z="msgSalvar"></div>' : "") +
       '<div class="fxp-barra"><button type="button" class="bt verde" data-b="pdf">🖨 Imprimir / salvar em PDF</button><button type="button" class="bt az" data-b="copiar">Copiar como texto</button><span class="alt-aj" data-z="msgSaida"></span></div>' +
       '<div class="fxp-folha" data-z="folha"></div></div>' +
       '<div class="fxp-barra"><button type="button" class="bt ghost" data-b="fechar">Fechar</button></div></div>';
@@ -343,6 +367,106 @@ var FluxoPersonalizado = (function () {
       z("msgFluxo").innerHTML = h;
       mudou = [];
       saida(v);
+      guardarRascunho();
+    }
+    /* ---- 22/12/2026 (Morais: "fica perdendo toda hora"): salvar na proposta, reabrir e rascunho automático ---- */
+    var CAMPOS = ["preco", "fin", "fgts", "sub", "sinal", "ns", "prazo", "ass", "dia", "pri", "d1", "d2"];
+    function estado() {
+      var cp = {}; CAMPOS.forEach(function (n) { cp[n] = f(n).value; }); cp.fgtsSinal = f("fgtsSinal").checked;
+      return { v: 1, unidade: sel ? String(sel.unidade) : "", hoje: fluxo.hoje, campos: cp, fluxo: JSON.parse(JSON.stringify(fluxo)), travas: Object.keys(travas).map(Number) };
+    }
+    function marca(e) { return JSON.stringify([e.unidade, e.campos, e.fluxo.linhas]); }
+    function temMudanca() { return !!fluxo && marca(estado()) !== base; }
+    el.fxpPendente = function () { return !!el.querySelector(".alt-box") && temMudanca(); };
+    function guardarRascunho() {
+      if (!cfg.chave || !fluxo || montando) return;
+      try {
+        if (temMudanca()) localStorage.setItem(PREFIXO + cfg.chave, JSON.stringify({ estado: estado(), salvoId: salvoId, baseEm: baseEm, em: Date.now() }));
+        else localStorage.removeItem(PREFIXO + cfg.chave);
+      } catch (e) { /* sem espaço ou navegação privada: fica só o Salvar */ }
+    }
+    function largarRascunho() { try { localStorage.removeItem(PREFIXO + cfg.chave); } catch (e) {} z("rasc").innerHTML = ""; }
+    /* repõe o editor como foi guardado; a conta padrão sai das mesmas condições, na data de quando foi guardado */
+    function restaurar(e) {
+      montando = true;
+      var ok = repor(e);
+      montando = false; guardarRascunho();
+      return ok;
+    }
+    function repor(e) {
+      var u = UN.filter(function (x) { return String(x.unidade) === String(e && e.unidade); })[0];
+      if (!u || !e.campos || !e.fluxo || !Array.isArray(e.fluxo.linhas)) return false;
+      sel = u; f("un").value = String(u.unidade);
+      f("ass").value = e.campos.ass || ""; f("dia").value = e.campos.dia || "10"; opcoesPri();
+      CAMPOS.forEach(function (n) { if (n !== "pri" && e.campos[n] !== undefined) f(n).value = e.campos[n]; });
+      if (e.campos.pri) f("pri").value = e.campos.pri;
+      f("fgtsSinal").checked = !!e.campos.fgtsSinal;
+      var hoje = hojeIso(), antes = e.hoje || hoje;
+      var r = gerar(condicoes(), antes < hoje ? antes : hoje);
+      editado = false; recalcular(true);
+      if (!r.erro) { res = r; res.padrao.hoje = hoje; }
+      else if (!res || res.erro) return false;
+      fluxo = JSON.parse(JSON.stringify(e.fluxo)); fluxo.hoje = hoje;
+      travas = {}; (e.travas || []).forEach(function (k) { travas[k] = true; });
+      editado = true; mudou = []; msgGuia = ""; z("editor").style.display = ""; desenhar();
+      return true;
+    }
+    function quandoBR(s) {
+      var d = new Date(s); if (isNaN(d)) return "";
+      var p = function (n) { return pad(n); };
+      return p(d.getDate()) + "/" + p(d.getMonth() + 1) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+    }
+    function pintarSalvos() {
+      var alvo = z("salvos"); if (!alvo || !cfg.salvos) return;
+      var bn = $('[data-b="salvarNovo"]'); if (bn) bn.style.display = salvoId ? "" : "none";
+      if (salvos === null) { alvo.innerHTML = '<div class="alt-aj" style="margin-bottom:8px">Procurando fluxos salvos…</div>'; return; }
+      if (!salvos.length) { alvo.innerHTML = ""; return; }
+      alvo.innerHTML = '<div class="fxp-sub" style="margin-top:0">Salvos nesta proposta (' + salvos.length + ")</div>" + salvos.map(function (x) {
+        var r = x.resumo || {};
+        return '<div class="fxp-salvo' + (x.id === salvoId ? " on" : "") + '"><div><b>Unidade ' + esc(x.unidade) + " · entrada " + brl(r.entrada) + "</b>" +
+          (x.fecha ? "" : ' <span class="fxp-rasc">RASCUNHO — não fecha</span>') + (x.id === salvoId ? " · aberto" : "") +
+          '<div class="alt-aj">' + esc(r.texto || "") + "</div>" +
+          '<div class="alt-aj">' + esc(x.atualizado_por || "") + " · " + esc(quandoBR(x.atualizado_em)) + "</div></div>" +
+          '<div class="fxp-barra" style="margin:6px 0 0"><button type="button" class="bt ghost fxp-bt" data-b="abrir" data-id="' + esc(x.id) + '">Abrir</button>' +
+          (cfg.salvos.apagar ? '<button type="button" class="bt ghost fxp-bt" data-b="apagar" data-id="' + esc(x.id) + '">Excluir</button>' : "") + "</div></div>";
+      }).join("");
+    }
+    function avisoSalvar(cls, t) { var m = z("msgSalvar"); if (m) m.innerHTML = t ? aviso(cls, esc(t)) : ""; }
+    async function falar(fn) {
+      if (ocupado) return null;
+      ocupado = true;
+      try { var r = await fn(); if (r && r.ok && Array.isArray(r.salvos)) salvos = r.salvos; return r || { ok: false }; }
+      catch (e) { return { ok: false }; }
+      finally { ocupado = false; pintarSalvos(); }
+    }
+    async function salvar(comoOutro) {
+      var e = estado(), v = validar(fluxo, res.padrao), r0 = resumo(fluxo, rotuloUn(), F.dataBR(hojeIso())), enviada = marca(e);
+      var sinal = fluxo.linhas.reduce(function (s, l) { return s + (l.t === "sinal" ? c(F.totalLinha(l)) : 0); }, 0) / 100;
+      avisoSalvar("ok", "Salvando…");
+      var r = await falar(function () {
+        return cfg.salvos.salvar({ id: comoOutro ? null : salvoId, base_em: comoOutro ? null : baseEm, estado: e, fecha: v.ok,
+          resumo: { valor: fluxo.valor, entrada: r0.pago, sinal: sinal, linhas: fluxo.linhas.length, texto: "sinal " + brl(sinal) + " em " + parcelasSinal(fluxo.linhas).length + "x" } });
+      });
+      if (!r) return;
+      if (!r.ok) {
+        avisoSalvar("err", r.erro === "CONFLITO" ? "Outra pessoa salvou este fluxo depois que você abriu. Use “Salvar como outro” para não apagar o dela."
+          : r.erro === "FLUXO_NAO_ACHADO" ? "Este fluxo salvo foi excluído. Use “Salvar como outro”."
+          : "Não consegui salvar agora" + (r.erro ? " (" + r.erro + ")" : "") + ". O que você fez continua na tela e neste aparelho.");
+        return;
+      }
+      salvoId = r.id; baseEm = r.atualizado_em; base = enviada; guardarRascunho(); z("rasc").innerHTML = ""; pintarSalvos();
+      avisoSalvar(v.ok ? "ok" : "err", v.ok ? "Salvo na proposta." : "Salvo como RASCUNHO: ainda não fecha com o valor da casa.");
+    }
+    function avisoDatas() {
+      return f("ass").value && f("ass").value < hojeIso() ? ' <button type="button" class="bt ghost fxp-bt" data-b="datas">Atualizar as datas para hoje</button>' : "";
+    }
+    function abrirSalvo(id) {
+      var x = (salvos || []).filter(function (s) { return s.id === id; })[0];
+      if (!x) return;
+      if (temMudanca() && !confirm("O que está na tela não foi salvo e será trocado pelo fluxo salvo. Continuar?")) return;
+      if (!restaurar(x.estado)) { avisoSalvar("err", "Não consegui abrir este fluxo (a unidade não está mais na lista)."); return; }
+      salvoId = x.id; baseEm = x.atualizado_em; base = marca(estado()); largarRascunho(); pintarSalvos();
+      z("rasc").innerHTML = avisoDatas() ? aviso("err", "Este fluxo é de outro dia: confira as datas." + avisoDatas()) : "";
     }
     function rotuloUn() { return "Unidade " + sel.unidade + " · Tipo " + (sel.tipo || "—"); }
     function folhaHtml() {
@@ -454,9 +578,32 @@ var FluxoPersonalizado = (function () {
     el.addEventListener("click", function (e) {
       var b = e.target.closest("button"); if (!b || !el.contains(b)) return;
       var bb = b.getAttribute("data-b"), a = b.getAttribute("data-a");
-      if (bb === "fechar") { if (!editado || confirm("Fechar apaga o fluxo montado (nada foi gravado). Fechar?")) { el.innerHTML = ""; if (cfg.aoFechar) cfg.aoFechar(); } return; }
+      if (bb === "fechar") {
+        if (!temMudanca() || confirm(cfg.chave ? "O fluxo não foi salvo (fica um rascunho neste aparelho). Fechar mesmo assim?" : "Fechar apaga o fluxo montado (nada foi gravado). Fechar?")) { el.innerHTML = ""; if (cfg.aoFechar) cfg.aoFechar(); }
+        return;
+      }
+      if (bb === "abrir") { abrirSalvo(b.getAttribute("data-id")); return; }
+      if (bb === "apagar") {
+        var id = b.getAttribute("data-id");
+        if (confirm("Excluir este fluxo salvo?")) falar(function () { return cfg.salvos.apagar(id); }).then(function (r) {
+          if (r && r.ok && id === salvoId) { salvoId = baseEm = null; base = ""; guardarRascunho(); pintarSalvos(); }
+          else if (r && !r.ok) avisoSalvar("err", "Não consegui excluir agora.");
+        });
+        return;
+      }
+      if (bb === "descartar") {
+        if (confirm("Descartar o rascunho e voltar ao fluxo padrão?")) { largarRascunho(); salvoId = baseEm = null; inicio(); pintarSalvos(); }
+        return;
+      }
       if (bb === "finmax") { f("fin").value = din(res.finMax); recalcular(true); return; }
       if (!fluxo) return;
+      if (bb === "salvar" || bb === "salvarNovo") { salvar(bb === "salvarNovo"); return; }
+      if (bb === "datas") {
+        var at = atualizarDatas(fluxo, hojeIso());
+        if (at.erro) { msgGuia = at.erro; desenhar(); return; }
+        f("ass").value = hojeIso(); opcoesPri();
+        res.padrao.assinatura = res.padrao.hoje = hojeIso(); fluxo = at.fluxo; editado = true; z("rasc").innerHTML = ""; desenhar(); return;
+      }
       if (bb === "pdf") { imprimir(); return; }
       if (bb === "copiar") {
         var fim = function (ok) { z("msgSaida").textContent = ok ? "Texto copiado." : "Não consegui copiar — selecione o quadro e copie à mão."; };
@@ -489,23 +636,53 @@ var FluxoPersonalizado = (function () {
       editado = true; desenhar();
     }, so);
 
-    f("ass").value = hojeIso(); f("ass").min = hojeIso();
-    if (ini0.nSinal) f("ns").value = String(ini0.nSinal);
-    if (ini0.prazo) f("prazo").value = String(ini0.prazo);
-    if (ini0.diluir) { f("d1").value = String(ini0.diluir[0] || 0); f("d2").value = String(ini0.diluir[1] || 0); }
-    opcoesPri();
-    if (ini0.primeira) f("pri").value = String(ini0.primeira).slice(0, 7);
-    if (ini0.unidade != null && ini0.unidade !== "") {
-      f("un").value = String(ini0.unidade);
-      if (ini0.fin) f("fin").value = din(ini0.fin);
-      if (ini0.fgts) f("fgts").value = din(ini0.fgts);
-      if (ini0.sub) f("sub").value = din(ini0.sub);
-      if (ini0.fgtsNoSinal) f("fgtsSinal").checked = true;
-      if (ini0.sinal) f("sinal").value = din(ini0.sinal);
-      escolher(ini0.unidade, !!ini0.fin);
+    f("ass").min = hojeIso();
+    /* o ponto de partida: os valores da proposta (ou em branco) */
+    function inicio() {
+      montando = true;
+      sel = null; fluxo = null; editado = false; travas = {}; base = "";
+      el.querySelectorAll(".alt-grade input, .alt-grade select").forEach(function (x) {
+        if (x.type === "checkbox") x.checked = false;
+        else if (x.tagName === "SELECT") { var i = 0; Array.prototype.forEach.call(x.options, function (o, k) { if (o.defaultSelected) i = k; }); x.selectedIndex = i; }
+        else x.value = x.defaultValue;
+      });
+      z("editor").style.display = "none"; z("chips").innerHTML = ""; z("msgCond").innerHTML = ""; z("rasc").innerHTML = "";
+      f("ass").value = hojeIso();
+      if (ini0.nSinal) f("ns").value = String(ini0.nSinal);
+      if (ini0.prazo) f("prazo").value = String(ini0.prazo);
+      if (ini0.diluir) { f("d1").value = String(ini0.diluir[0] || 0); f("d2").value = String(ini0.diluir[1] || 0); }
+      opcoesPri();
+      if (ini0.primeira) f("pri").value = String(ini0.primeira).slice(0, 7);
+      if (ini0.unidade != null && ini0.unidade !== "") {
+        f("un").value = String(ini0.unidade);
+        if (ini0.fin) f("fin").value = din(ini0.fin);
+        if (ini0.fgts) f("fgts").value = din(ini0.fgts);
+        if (ini0.sub) f("sub").value = din(ini0.sub);
+        if (ini0.fgtsNoSinal) f("fgtsSinal").checked = true;
+        if (ini0.sinal) f("sinal").value = din(ini0.sinal);
+        escolher(ini0.unidade, !!ini0.fin);
+      }
+      base = fluxo ? marca(estado()) : "";
+      montando = false;
     }
+    var rasc = cfg.chave ? lerRascunho(cfg.chave) : null;
+    inicio();
+    if (rasc) {
+      if (restaurar(rasc.estado)) {
+        salvoId = rasc.salvoId || null; baseEm = rasc.baseEm || null;
+        z("rasc").innerHTML = aviso("ok", "Retomado o que não tinha sido salvo (" + esc(quandoBR(rasc.em)) + "). " +
+          '<button type="button" class="bt ghost fxp-bt" data-b="descartar">Descartar</button>' + avisoDatas());
+      } else largarRascunho();
+    }
+    if (cfg.salvos) { pintarSalvos(); falar(cfg.salvos.listar).then(function (r) { if (r && !r.ok) { salvos = []; pintarSalvos(); avisoSalvar("err", "Não consegui ler os fluxos salvos agora."); } }); }
   }
 
-  return { gerar: gerar, opcoesPrimeira: opcoesPrimeira, ultimaData: ultimaData, travasIniciais: travasIniciais, validar: validar, resumo: resumo, abrir: abrir, brl: brl };
+  /* rascunho neste aparelho (some ao salvar ou descartar) e o aviso de mudança não salva */
+  var PREFIXO = "fxpRasc:";
+  function lerRascunho(chave) { try { var r = JSON.parse(localStorage.getItem(PREFIXO + chave)); return r && r.estado ? r : null; } catch (e) { return null; } }
+  function temRascunho(chave) { return !!lerRascunho(chave); }
+  function pendente(el) { return !!(el && el.fxpPendente && el.fxpPendente()); }
+
+  return { temRascunho: temRascunho, pendente: pendente, gerar: gerar, opcoesPrimeira: opcoesPrimeira, ultimaData: ultimaData, travasIniciais: travasIniciais, validar: validar, atualizarDatas: atualizarDatas, resumo: resumo, abrir: abrir, brl: brl };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = FluxoPersonalizado;
