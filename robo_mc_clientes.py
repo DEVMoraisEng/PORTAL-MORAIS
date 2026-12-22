@@ -132,8 +132,12 @@ def ler_cadastro(page, nome):
     # item 12 (23/09/26): investidor PJ não tem aniversário — grava "PJ"
     if eh_pj(doc, tipo):
         nasc = "PJ"
+    # 22/12/26 (Morais): o cadastro do portal também recebe e-mail e telefone do MC (a Angela estava "100% cadastrada" lá)
+    email = (valor_por_rotulo(page, ["E-mail", "Email", "E-Mail"]) or "").strip()
+    tel = (valor_por_rotulo(page, ["Telefone", "Celular", "Telefone 1"]) or "").strip()
     voltar_lista(page)
-    return {"nome": nome_limpo(nome_mc), "doc": doc.strip(), "tipo": tipo, "nasc": nasc.strip()}
+    return {"nome": nome_limpo(nome_mc), "doc": doc.strip(), "tipo": tipo, "nasc": nasc.strip(),
+            "email": email if "@" in email else "", "tel": tel if len(so_digitos(tel)) >= 10 else ""}
 
 
 # ---------------------------------------------------------------- Notion
@@ -150,6 +154,8 @@ def texto_de(p):
         return "".join(x.get("plain_text", "") for x in p.get("rich_text") or [])
     if t == "select":
         return ((p.get("select") or {}).get("name")) or ""
+    if t in ("email", "phone_number"):
+        return p.get(t) or ""
     return ""
 
 
@@ -158,6 +164,13 @@ def col_real(props, nome):
         if N(k) == N(nome):
             return k
     return None
+
+
+def valor_de(tipo, v):
+    """Valor para gravar no Notion conforme o tipo da coluna (E-MAIL é do tipo e-mail; o resto, texto)."""
+    if tipo in ("email", "phone_number", "url"):
+        return {tipo: v}
+    return {"rich_text": [{"text": {"content": v}}]}
 
 
 def patch(pid, props):
@@ -215,12 +228,18 @@ def sincronizar(clientes):
         if APLICAR:
             api("PATCH", f"/databases/{ID_CADASTRO}", {"properties": {"DATA DE NASCIMENTO": {"rich_text": {}}}})
         col_nasc = "DATA DE NASCIMENTO"
+    # e-mail e telefone: só preenchem o que está vazio no cadastro (o que alguém digitou no portal manda)
+    col_email = col_real(p0, "E-MAIL") if cad else None
+    col_tel = col_real(p0, "TELEFONE") if cad else None
+    tipos = {k: (v or {}).get("type") for k, v in p0.items()} if cad else {}
     por_doc, por_nome = {}, {}
     for r in cad:
         pr = r.get("properties") or {}
         nome, doc = titulo_de(pr), texto_de(pr.get(col_cpf)) if col_cpf else ""
         item = {"id": r["id"], "nome": nome, "doc": doc, "casou": False,
-                "nasc": texto_de(pr.get(col_nasc)) if col_nasc and pr.get(col_nasc) else ""}
+                "nasc": texto_de(pr.get(col_nasc)) if col_nasc and pr.get(col_nasc) else "",
+                "email": texto_de(pr.get(col_email)) if col_email and pr.get(col_email) else "",
+                "tel": texto_de(pr.get(col_tel)) if col_tel and pr.get(col_tel) else ""}
         if so_digitos(doc):
             por_doc[so_digitos(doc)] = item
         por_nome[N(nome)] = item
@@ -238,6 +257,10 @@ def sincronizar(clientes):
                     props[col_cpf] = {"rich_text": [{"text": {"content": c["doc"]}}]}
                 if col_nasc and c.get("nasc"):
                     props[col_nasc] = {"rich_text": [{"text": {"content": c["nasc"]}}]}
+                if col_email and c.get("email"):
+                    props[col_email] = valor_de(tipos.get(col_email), c["email"])
+                if col_tel and c.get("tel"):
+                    props[col_tel] = valor_de(tipos.get(col_tel), c["tel"])
                 api("POST", "/pages", {"parent": {"database_id": ID_CADASTRO}, "properties": props})
             continue
         alvo["casou"] = True
@@ -252,6 +275,10 @@ def sincronizar(clientes):
         if col_nasc and c.get("nasc") and c["nasc"] != alvo.get("nasc"):
             props[col_nasc] = {"rich_text": [{"text": {"content": c["nasc"]}}]}
             log.append(f"NASCIMENTO/ABERTURA: {c['nome']} preenchida")
+        for col, k, rot in ((col_email, "email", "E-MAIL"), (col_tel, "tel", "TELEFONE")):
+            if col and c.get(k) and not alvo.get(k):
+                props[col] = valor_de(tipos.get(col), c[k])
+                log.append(f"{rot}: {c['nome']} preenchido")
         if props and APLICAR:
             patch(alvo["id"], props)
 
@@ -352,6 +379,24 @@ def sincronizar(clientes):
             print("  - " + n, flush=True)
 
 
+def nomes_do_portal():
+    """Nomes do cadastro de proprietários e dos Proprietários das obras (normalizados)."""
+    nomes = set()
+    try:
+        for r in ler_banco(ID_CADASTRO, "CADASTRO"):
+            n = titulo_de(r.get("properties") or {})
+            if n:
+                nomes.add(N(n))
+        for r in ler_banco(ID_OBRAS, "OBRAS"):
+            pr = r.get("properties") or {}
+            k = col_real(pr, "Proprietário") or col_real(pr, "PROPRIETÁRIO")
+            if k and texto_de(pr.get(k)):
+                nomes.add(N(texto_de(pr.get(k))))
+    except Exception as e:  # sem a lista, fica a regra antiga (setor diferente de Casa)
+        print(f"  ! não li os proprietários do portal ({str(e)[:100]})", flush=True)
+    return nomes
+
+
 def main():
     with sync_playwright() as p:
         b, page = abrir(p)
@@ -359,8 +404,11 @@ def main():
             login(page)
             lista = ler_clientes_mc(page)
             fora = {N(x) for x in NAO_SAO_PROPRIETARIOS}
-            props = [x for x in lista if N(x["setor"]) != "CASA" and N(x["nome"]) not in fora]
-            print(f"MC: {len(props)} clientes com setor diferente de Casa", flush=True)
+            # 22/12/26: dono de obra criado pelo portal pode estar com setor "Casa" no MC (caso da Angela) — quem já está
+            # no cadastro de proprietários ou é Proprietário de uma obra entra também, qualquer que seja o setor
+            conhecidos = nomes_do_portal()
+            props = [x for x in lista if N(x["nome"]) not in fora and (N(x["setor"]) != "CASA" or N(x["nome"]) in conhecidos)]
+            print(f"MC: {len(props)} clientes (setor diferente de Casa ou já proprietários no portal)", flush=True)
             clientes = []
             for x in props:
                 try:
