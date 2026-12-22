@@ -926,15 +926,23 @@ PRAZO_ROBO_ANTIGO_S = 40 * 60
 #: 16/12: os robôs de venda (filhos da fila) leem e gravam a venda pelo banco quando a FILA já está no banco, sem
 #: esperar alguém mexer no robos-portal.json do servidor. "venda": [] no arquivo desliga (volta ao Notion).
 VENDA_PADRAO = ["bfdc5ab532d3833983fc0130cffb8bac", "33cc5ab532d38047ae3aee8b87ac1f4d"]
+#: 22/12 (dono: "bora tirar isso do notion"): o distrato que a fila APLICA na linha do arquivo (base DISTRATOS) também
+#: vai pelo banco. Entra junto sempre que os robôs de venda já leem a venda da casa de rua pelo banco.
+BASE_DISTRATOS = "3f3c5ab532d38100b62fdcfc2e380b3c"
 #: 22/12 (Felipe: "somente o Supabase"; "Pode passar"): os robôs que só COPIAM do Mais Controle gravam no banco (PORTAL-API
-#: 0264) e a fila do portal copia para o Notion. Vale quando a FILA já está no banco. É por SCRIPT porque a tarefa
-#: "contas" também roda o robô que CRIA obras no MC (robo_mc_obras.py) e o dos distratos: esses dois não mudam.
-#: Destroca: "contas": [] ou "bases": [] no fonte_banco do robos-portal.json (volta ao Notion na rodada seguinte).
+#: 0264) e a fila do portal copia para o Notion. Vale quando a FILA já está no banco. É por SCRIPT: cada um só enxerga
+#: as bases dele. 22/12 (0273): o robô que CRIA obras no MC e o dos distratos de venda manual também leem e gravam no banco.
+#: Destroca: "contas": [], "obras": [] ou "bases": [] no fonte_banco do robos-portal.json (volta ao Notion na rodada
+#: seguinte). A tarefa da noite do robô de obras chama "obras"; a das 06:23, "contas".
 COPIAS_PADRAO = {
     "robo_mc_contas.py": ["3e4c5ab532d380afbd3bf9f7af31d2a7"],                       # CONTAS BANCÁRIAS
     "robo_mc_clientes.py": ["3e2c5ab532d38055a241db35f74e7bbc",                      # cadastro de proprietários
                             "306c5ab532d3812fa14fe9a281510128",                      # obras (troca do nome)
                             "32fc5ab532d380a0900dd7f4bfc619bd"],                     # documentos (troca do nome)
+    "robo_mc_obras.py": ["306c5ab532d3812fa14fe9a281510128",                         # obras ("Criar", MC ERRO, conferida)
+                         "3e4c5ab532d380afbd3bf9f7af31d2a7"],                        # CONTAS BANCÁRIAS (só lê)
+    "robo_mc_distratos.py": [BASE_DISTRATOS,                                         # arquivo dos distratos
+                             "33cc5ab532d38047ae3aee8b87ac1f4d"],                    # venda (comprador atual, só lê)
     "robo_mc_bases.py": ["3fac5ab532d38135863fdd75137987c8",                         # MC - OBRAS ATIVAS
                          "3fac5ab532d3812abe76f8f788311e5b"],                        # MC - FORNECEDORES
 }
@@ -946,6 +954,8 @@ def fonte_banco(quem):
         v = fb.get(quem)
         if quem == "venda" and "venda" not in fb and fb.get("fila"):
             v = VENDA_PADRAO
+        if quem == "venda" and v and VENDA_PADRAO[1] in [str(b).replace("-", "").lower() for b in v]:
+            v = list(v) + [BASE_DISTRATOS]
     except Exception:  # noqa: BLE001
         return []
     return [str(b).replace("-", "").strip().lower() for b in (v or []) if re.match(r"^[0-9a-fA-F-]{32,36}$", str(b).strip())]
@@ -1115,8 +1125,8 @@ def robo_antigo(nome: str) -> int:
         script = item if isinstance(item, str) else item[0]       # 06/11: item = texto ou [script, argumento...]
         argv = [sys.executable] + ([item] if isinstance(item, str) else list(item))
         env_item = dict(env, **env_do_robo_de_obras(nome, script))
-        if aplicar_copia(env_item, nome, script):
-            log("[%s] %s: lendo e gravando pelo banco" % (nome, script))
+        # 22/12: sem linha própria no log (o relatório da rodada contava como falha); vai no fim da linha do resultado
+        pelo_banco = " (pelo banco)" if aplicar_copia(env_item, nome, script) else ""
         try:
             r = rodar_com_prazo(argv, PRAZO_ROBO_ANTIGO_S, cwd=RAIZ, env=env_item)
             codigo, fim = r.returncode, ((r.stdout or "").strip().splitlines() or [""])[-1]
@@ -1132,7 +1142,7 @@ def robo_antigo(nome: str) -> int:
                     encoding="utf-8")
             except Exception:
                 pass
-        log("[%s] %s código %s %s" % (nome, script, codigo, str(fim)[:200]))
+        log("[%s] %s código %s %s%s" % (nome, script, codigo, str(fim)[:200], pelo_banco))
         try:                    # 04/11: a saída inteira da última rodada de cada robô (o log só guarda a última linha)
             if "r" in locals():
                 (LOGS / ("saida-%s.txt" % nome)).write_text(

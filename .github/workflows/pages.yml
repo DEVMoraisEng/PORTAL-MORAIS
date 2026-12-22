@@ -80,11 +80,13 @@ jobs:
 
       # Gera dist/*.json lendo o Notion. É isto que deixa o site rápido:
       # o navegador baixa JSON pronto em vez de esperar o Apps Script.
-      - name: Buscar dados do Notion
+      - name: Buscar dados do portal (Supabase)
         env:
-          # Único secret necessário. Os IDs das bases ficam fixos no
-          # fetch_vendas.py — ID do Notion não é credencial.
-          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          # 22/12/2026: lê do Supabase pelo portal, só leitura (notion_portal.so_leitura). Nada vai ao Notion.
+          ROBOS_FONTE: banco
+          ROBOS_SO_LEITURA: "1"
+          PORTAL_ROBOS_ID: ${{ secrets.PORTAL_ROBOS_ID }}
+          PORTAL_ROBOS_SEGREDO: ${{ secrets.PORTAL_ROBOS_SEGREDO }}
         run: python fetch_vendas.py
 
       # Gera dist/pos_obra.json (obras, calendário e schema do Pós Obra).
@@ -94,7 +96,10 @@ jobs:
       # antigo (Apps Script) até a próxima rodada.
       - name: Buscar dados do Pós Obra
         env:
-          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          ROBOS_FONTE: banco
+          ROBOS_SO_LEITURA: "1"
+          PORTAL_ROBOS_ID: ${{ secrets.PORTAL_ROBOS_ID }}
+          PORTAL_ROBOS_SEGREDO: ${{ secrets.PORTAL_ROBOS_SEGREDO }}
         run: python fetch_pos_obra.py
 
       # 05/11/26 — dist/medidores_mc.json NÃO é mais gerado aqui: vem do robô do
@@ -109,7 +114,10 @@ jobs:
       # anterior.
       - name: Buscar dados de Documentos
         env:
-          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          ROBOS_FONTE: banco
+          ROBOS_SO_LEITURA: "1"
+          PORTAL_ROBOS_ID: ${{ secrets.PORTAL_ROBOS_ID }}
+          PORTAL_ROBOS_SEGREDO: ${{ secrets.PORTAL_ROBOS_SEGREDO }}
         run: python fetch_documentos.py
 
       # ANÁLISE DE DADOS (veio do repositório CONTROLES-INTERNOS). NÃO gera
@@ -120,14 +128,17 @@ jobs:
       - name: Buscar dados da Análise de Dados
         continue-on-error: true
         env:
-          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          ROBOS_FONTE: banco
+          ROBOS_SO_LEITURA: "1"
+          PORTAL_ROBOS_ID: ${{ secrets.PORTAL_ROBOS_ID }}
+          PORTAL_ROBOS_SEGREDO: ${{ secrets.PORTAL_ROBOS_SEGREDO }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           ERP_CSV_PROPOSTAS: ${{ secrets.ERP_CSV_PROPOSTAS }}
           ERP_CSV_PAGAMENTOS: ${{ secrets.ERP_CSV_PAGAMENTOS }}
           ERP_CSV_OBRAS: ${{ secrets.ERP_CSV_OBRAS }}
           ERP_CSV_RECEBIMENTOS: ${{ secrets.ERP_CSV_RECEBIMENTOS }}
-          DB_VENDAS_COND: ${{ vars.DB_VENDAS_COND }}
+          DB_VENDAS_COND: ${{ vars.DB_VENDAS_COND || 'bfdc5ab532d3833983fc0130cffb8bac' }}
         run: pip install requests && python fetch_analise_dados.py
 
       # ABA DE OBRAS — gera dist/obras.json (obras + atividades de projetos,
@@ -136,7 +147,10 @@ jobs:
       - name: Buscar dados das Obras
         continue-on-error: true
         env:
-          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          ROBOS_FONTE: banco
+          ROBOS_SO_LEITURA: "1"
+          PORTAL_ROBOS_ID: ${{ secrets.PORTAL_ROBOS_ID }}
+          PORTAL_ROBOS_SEGREDO: ${{ secrets.PORTAL_ROBOS_SEGREDO }}
           ERP_CSV_OBRAS: ${{ secrets.ERP_CSV_OBRAS }}
         run: pip install requests && python fetch_obras.py
 

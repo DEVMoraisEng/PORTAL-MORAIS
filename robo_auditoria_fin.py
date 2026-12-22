@@ -657,8 +657,12 @@ VENDAS_LIDAS = []        # casas da VENDAS lidas por cruzar_notion (o acerto_cas
 
 
 def cruzar_notion(p):
-    if not os.environ.get("NOTION_TOKEN", "").strip() or ARQUIVO_LOCAL:
-        return [], "sem NOTION_TOKEN" if not ARQUIVO_LOCAL else "teste local"
+    # 22/12/2026: com ROBOS_FONTE=banco (é como o workflow roda) a VENDAS vem do Supabase, pelo portal, e não do Notion
+    pelo_banco = os.environ.get("ROBOS_FONTE", "").strip().lower() == "banco"
+    if ARQUIVO_LOCAL:
+        return [], "teste local"
+    if not pelo_banco and not os.environ.get("NOTION_TOKEN", "").strip():
+        return [], "sem NOTION_TOKEN"
     try:
         import fetch_vendas as fv
         import fetch_analise_dados as fad
@@ -673,10 +677,12 @@ def cruzar_notion(p):
         # (11/11, regra do dono: até vendida e entregue é custo da casa; depois é pós-obra.
         #  Antes o custo de obra olhava a DATA DE TÉRMINO DE OBRA do DOCUMENTOS.)
         vendas = [fad.parse_venda(pg) for pg in fv.ler_banco(fv.DB_VENDAS, "VENDAS")]
+        if pelo_banco and not vendas:
+            raise RuntimeError("VENDAS veio vazia do portal")
         VENDAS_LIDAS.extend(vendas)
         casas = casas_por_endereco(vendas, pad)
         achados.extend(achados_pos_entrega(p, casas))
-        log(f"  Notion VENDAS: {sum(1 for c in casas.values() for e in c.values() if e)} casas entregues")
+        log(f"  VENDAS ({'portal' if pelo_banco else 'Notion'}): {sum(1 for c in casas.values() for e in c.values() if e)} casas entregues")
     except Exception as e:
         log(f"  ! cruzamento VENDAS falhou: {e}")
     return achados, "ok"
