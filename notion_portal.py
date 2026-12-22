@@ -399,7 +399,7 @@ class Portal:
         return pid
 
     # ---- a fachada "parece Notion": devolve a resposta, ou None = este pedido continua no Notion
-    def atender(self, metodo, caminho, corpo=None, origem="robo"):
+    def atender(self, metodo, caminho, corpo=None, origem="robo", sem_arquivos=False):
         metodo = metodo.upper()
         c = "/" + caminho.lstrip("/")
         c = c[3:] if c.startswith("/v1/") else c
@@ -421,7 +421,7 @@ class Portal:
                 pg = self.ler_pagina(base, pid)
                 if pg is None:
                     raise ErroPortal("página não está no portal")
-                if any(f.get("type") == "file" for pr in pg["properties"].values() if pr.get("type") == "files"
+                if not sem_arquivos and any(f.get("type") == "file" for pr in pg["properties"].values() if pr.get("type") == "files"
                        for f in pr.get("files") or []):
                     return None            # arquivo hospedado no Notion: o link só o Notion dá
                 return pg
@@ -463,8 +463,8 @@ def no_banco(*bases) -> bool:
     return ativo() and all(portal().liberada(b) for b in bases)
 
 
-def atender(metodo, caminho, corpo=None, origem="robo"):
+def atender(metodo, caminho, corpo=None, origem="robo", sem_arquivos=False):
     """Atalho para os clientes do Notion dos robôs: None = siga para o Notion (desligado ou pedido fora do escopo)."""
     if not ativo():
         return None
-    return portal().atender(metodo, caminho, corpo, origem=origem)
+    return portal().atender(metodo, caminho, corpo, origem=origem, sem_arquivos=sem_arquivos)
