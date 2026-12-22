@@ -153,7 +153,7 @@ def main(argv=None) -> int:
         print(json.dumps({"situacao": "ERRO", "codigo": "SEM_SEGREDOS"}))
         return 2
     try:
-        c = processar(Notion(os.environ["NOTION_TOKEN"]), do_ambiente(), aplicar=a.aplicar)
+        c = processar(Notion(os.environ["NOTION_TOKEN"], sem_arquivos=True), do_ambiente(), aplicar=a.aplicar)
     except Exception as e:   # noqa: BLE001
         print(json.dumps({"situacao": "ERRO", "codigo": type(e).__name__}))
         return 1
