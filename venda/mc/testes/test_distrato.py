@@ -424,3 +424,70 @@ def test_recusa_por_boleto_grava_a_lista_na_coluna():
     estado = n.estado()
     assert estado.startswith("DISTRATO ERRO: o Mais Controle recusou — " + D.AVISO_BOLETOS)
     assert estado.count(" | parcela ") == 2
+
+
+class ErpBoleto(ErpFake):
+    """O boleto registrado vira cancelado quando o robô pede."""
+    def __init__(self, v, cancela=True):
+        super().__init__(v)
+        self.cancela, self.pedidos = cancela, []
+
+    def pedir_core(self, metodo, caminho, corpo=None, params=None):
+        self.pedidos.append(caminho)
+        bid = caminho.split("/")[2]
+        for p in self.v["tradeReceivable"]["installments"]:
+            for b in p.get("billings") or []:
+                if b["id"] == bid:
+                    b["status"] = "WRITTEN_OFF" if self.cancela else "PENDING_WRITE_OFF"
+
+    def pedir(self, metodo, caminho, corpo=None, params=None):
+        if metodo == "PUT" and any(b["status"] in D.EM_ANDAMENTO for p in self.v["tradeReceivable"]["installments"]
+                                   if not D.tem_recebimento(p) for b in p.get("billings") or []):
+            raise ErpErro("PUT readjustment-sales -> HTTP 400: Existem boletos não cancelados")
+        return super().pedir(metodo, caminho, corpo, params)
+
+
+def _com_boletos(banco="756"):
+    abertas = [dict(p, billings=[{"id": "b" + p["id"], "status": "REGISTERED", "account": {"bankCode": banco}}]) for p in ABERTAS]
+    v = venda([dict(SINAL, billings=[{"id": "bp1", "status": "REGISTERED"}])] + abertas)
+    v["work"] = {"name": D.OBRA_BOLETO}
+    return v
+
+
+def _rodar(erp, props=None, monkeypatch=None):
+    n = NotionFake(dict({D.COL_VENDA_ID: txt("v-1")}, **(props or {})))
+    return D.processar("pg", n, erp, "sim", "RETIDO", aplicar=True, direto=True), n
+
+
+def test_cancela_so_os_boletos_das_parcelas_que_saem():
+    erp = ErpBoleto(_com_boletos())
+    res, n = _rodar(erp)
+    assert res["codigo"] == "APLICADO_ALTERAR" and "2 boleto(s) cancelado(s)" in n.estado()
+    assert sorted(erp.pedidos) == ["/billings/bp2/cancellation", "/billings/bp3/cancellation"]   # o recebido fica
+
+
+def test_boleto_da_caixa_nao_e_cancelado(monkeypatch):
+    monkeypatch.setattr(D.time, "sleep", lambda s: None)
+    erp = ErpBoleto(_com_boletos("104"))
+    res, n = _rodar(erp)
+    assert res["codigo"] == "ERP_RECUSOU" and erp.pedidos == []
+
+
+def test_cancelamento_demorado_avisa_que_tenta_de_novo(monkeypatch):
+    monkeypatch.setattr(D.time, "sleep", lambda s: None)
+    res, n = _rodar(ErpBoleto(_com_boletos(), cancela=False))
+    assert res["codigo"] == "ERP_RECUSOU" and D.CANCELAMENTO_PEDIDO in n.estado()
+
+
+def test_assinado_no_banco_nao_mexe_em_nada():
+    erp = ErpBoleto(_com_boletos())
+    res, n = _rodar(erp, {"DATA DE ASSINATURA DO CONTRATO NO BANCO": {"type": "date", "date": {"start": "2026-12-01"}}})
+    assert res["codigo"] == "BANCO" and erp.pedidos == [] and erp.gravou() == []
+
+
+def test_boleto_de_outra_obra_nao_e_cancelado():
+    v = _com_boletos()
+    v["work"] = {"name": "RUA TESTE"}
+    erp = ErpBoleto(v)
+    _rodar(erp)
+    assert erp.pedidos == []

@@ -248,3 +248,15 @@ def test_montar_passa_os_indices(tmp_path):
     ind.write_text('{"lido":"2026-11-11 08:01","tabelas":{"INCC-M":{"2026-09":0.42}}}', encoding="utf-8")
     d = BP.montar(tmp_path, "2026-11-11", lambda: [], tmp_path / "fin.json", indices=ind)
     assert d["financeiro"]["indices"]["lido"] == "2026-11-11 08:01"
+
+
+def test_financeiro_do_condominio_vem_do_banco_quando_a_fila_esta_nele(monkeypatch, tmp_path):
+    import notion_portal, robo_fila
+    (tmp_path / "robos-portal.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(robo_fila, "CONFIG", tmp_path / "robos-portal.json")
+    monkeypatch.setattr(BP, "_cfg", lambda: {"vars": {"DB_VENDAS_COND": "bfdc5ab532d3833983fc0130cffb8bac"}})
+    monkeypatch.setattr(robo_fila, "fonte_banco", lambda q: ["x" * 32] if q == "fila" else [])
+    lidas = []
+    monkeypatch.setattr(notion_portal.Portal, "ler", lambda self, b: lidas.append((b, self.bases)) or [])
+    assert BP._leitor_do_condominio()() == []
+    assert lidas == [("bfdc5ab532d3833983fc0130cffb8bac", {"bfdc5ab532d3833983fc0130cffb8bac"})]
