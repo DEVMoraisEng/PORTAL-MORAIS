@@ -8,3 +8,6 @@ nuvem/site/
 nuvem/.wrangler/
 nuvem/publico/site/
 nuvem/entrada/
+
+# Endereço antigo (GitHub Pages): pasta montada na hora do deploy
+_antigo/
