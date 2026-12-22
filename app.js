@@ -1316,6 +1316,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "mpVersao","mpCiclos","mpCiclo","mpImportarBook","mpPessoa",                      // Metas e Projetos Anuais, Supabase ORÇADO/REALIZADO (0039)
   "mpImportarProjeto","mpApelido","mpAtividade","mpLancar","mpPlano","mpValidar","mpNotas","mpNota", // 18/12: Metas etapa 2 (PORTAL-API 0224; só no programa novo)
   "mpCicloSalvar","mpCadastro","mpMetaSalvar","mpProjetoSalvar","mpAtivSalvar",  // 22/12: Metas etapa 3, criar e editar pelo portal (PORTAL-API 0230)
+  "mpModelo",                                                                       // 22/12: Metas, modelos de Excel em branco (PORTAL-API 0233)
   "bfVersao","bfBoot","bfSegurar","bfAtualizar",                                    // Boletos e Financeiro (0040)
   "afVersao","afBoot","afHistorico","afValidar","afExcecao","afManualSalvar","afManualDesativar","afReprocessar","adCfgLer","adCfgSalvar", // Auditoria Financeira e config. da Análise de Dados (0040)
   "simsLista","simsUnidades","simsPropostas","simsContato","simsPropostaObsNova","simsPropostaFluxo","simsPropostasSetup", // aba Simulações, Notion ao vivo (0041)
