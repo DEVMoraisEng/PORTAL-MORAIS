@@ -35,7 +35,7 @@
   var AVISOS = { CONTRATO_SEM_ENVELOPE: "O contrato desta unidade não tem envelope na Clicksign: inclua os signatários à mão.",
     SIGNATARIOS_NAO_LIDOS: "Não consegui ler os signatários do contrato na Clicksign: inclua à mão.", NOTIFICACAO_FALHOU: "Enviado, mas o aviso por e-mail falhou: reenvie pela Clicksign.",
     ASSINADO_SEM_PDF: "Assinado, mas não consegui baixar o PDF assinado: clique em Atualizar de novo." };
-  var PAPEIS = [["buyer", "Comprador(a)"], ["seller", "Vendedora"], ["witness", "Testemunha"], ["party", "Parte"], ["intervening", "Interveniente"]];
+  var PAPEIS = [["buyer", "Comprador(a)"], ["seller", "Vendedora"], ["witness", "Testemunha"], ["party", "Parte"], ["intervening", "Interveniente"], ["guarantor", "Fiador(a)"], ["real_estate_broker", "Corretor(a)"]];
   var SIT = { RASCUNHO: "Rascunho", GERADO: "PDF gerado", ENVIADO: "Aguardando assinaturas", ASSINADO: "Assinado", CANCELADO: "Cancelado" };
   var st = { pid: "", el: null, info: {}, lista: [], doc: null, novo: false, ocupado: "", aviso: "", tipoAviso: "", grava: false, ligada: null, conf: false, prev: "" };
 
@@ -162,7 +162,7 @@
     var c = caixa(), d = st.doc; if (!c || !d) return null;
     var sigs = (d.dados.signatarios || []).map(function (s, i) {
       var v = function (k) { var x = c.querySelector('[data-sig="' + k + '"][data-i="' + i + '"]'); return x ? x.value.trim() : s[k] || ""; };
-      var role = v("role"); return { nome: v("nome"), email: v("email"), cpf: v("cpf").replace(/\D/g, ""), role: role, papel: (PAPEIS.find(function (p) { return p[0] === role; }) || [0, s.papel])[1] };
+      var role = v("role"); return { nome: v("nome"), email: v("email"), cpf: v("cpf").replace(/\D/g, ""), role: role, papel: role === s.role && s.papel ? s.papel : (PAPEIS.find(function (p) { return p[0] === role; }) || [0, s.papel])[1] };
     });
     var t = c.querySelector("#adt-texto"), ti = c.querySelector("#adt-titulo");
     return { id: d.id, titulo: ti ? ti.value : d.titulo, texto: t ? t.value : undefined, signatarios: sigs };
