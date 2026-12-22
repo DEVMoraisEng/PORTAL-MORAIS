@@ -26,6 +26,7 @@ import json
 import os
 import sys
 
+from . import completar as K
 from . import condominio as C
 from . import regras as R
 from .erp import Erp, ErpErro, do_ambiente, faltam_segredos
@@ -87,7 +88,11 @@ def processar(page_id: str, notion, erp, aplicar: bool = False, dias: int = R.DI
 
     def fim(situacao, texto_notion=None, venda_id=None, codigo=None, obrigatorio=False):
         res["situacao"], res["codigo"] = situacao, codigo or situacao
-        valores = {R.COL["situacao"]: texto_notion or situacao}
+        texto = texto_notion or situacao
+        if completar and situacao != "CRIADA" and K.COMPLETAR not in texto.split("\n")[0]:
+            primeira, _, resto = texto.partition("\n")   # a marca fica: a venda continua só com o sinal
+            texto = primeira + " | " + K.COMPLETAR + ("\n" + resto if resto else "")
+        valores = {R.COL["situacao"]: texto}
         if venda_id:
             valores[R.COL["venda_id"]] = venda_id
         try:
@@ -104,7 +109,8 @@ def processar(page_id: str, notion, erp, aplicar: bool = False, dias: int = R.DI
             res["avisos"].append("NOTION_NAO_ANOTADO")
         return res
 
-    if d.get("venda_id_atual"):
+    completar = bool(d.get("venda_id_atual")) and K.pedido(d)   # venda criada só com o sinal do Pix
+    if d.get("venda_id_atual") and not completar:
         res["venda"] = {"id": d["venda_id_atual"]}
         if anexar and aplicar:   # venda já lançada pelo robô: só anexa o contrato
             nota = anexar_contrato(d, notion, erp, d["venda_id_atual"], res)
@@ -155,7 +161,7 @@ def processar(page_id: str, notion, erp, aplicar: bool = False, dias: int = R.DI
         res["motivos"] = [m]
         return fim("RECUSADA", "RECUSADA: " + m, codigo="OBRA_SEM_CONTA")
 
-    mesma, sem_casa = R.venda_da_casa(erp.recebimentos(obra_id=obra.get("id")), obra["name"], d["casa"])
+    mesma, sem_casa = ([], []) if completar else R.venda_da_casa(erp.recebimentos(obra_id=obra.get("id")), obra["name"], d["casa"])
     if mesma:
         v = mesma[0]
         res["venda"] = {"id": v["id"], "todas": [x["id"] for x in mesma]}
@@ -242,6 +248,9 @@ def processar(page_id: str, notion, erp, aplicar: bool = False, dias: int = R.DI
             vendedor_novo = None if vs else R.corpo_corretor(d)
     res["sem_vendedor"] = sem_vendedor
 
+    if completar:
+        return _completar(d, notion, erp, aplicar, bloqueado, res, fim, vendedor_id, vendedor_novo)
+
     corpo = R.corpo_venda(d, obra, res["cliente"]["id"] or "(CLIENTE NOVO)", conta,
                           responsavel_id=getattr(erp, "user_id", None), vendedor_id=vendedor_id,
                           dias_financiamento=dias)
@@ -312,6 +321,51 @@ def processar(page_id: str, notion, erp, aplicar: bool = False, dias: int = R.DI
                        "Total: " + R.total_parcelas(ps),
                        "Contrato: " + nota])
     return fim("CRIADA", texto, venda["id"], obrigatorio=True)
+
+
+def _completar(d: dict, notion, erp, aplicar: bool, bloqueado: bool, res: dict, fim, vendedor_id=None,
+               vendedor_novo=None) -> dict:
+    """Acrescenta à venda do Pix (só o sinal) as demais parcelas do fluxo."""
+    vid = d["venda_id_atual"]
+    venda = erp.ler_venda(vid)
+    novas = [dict(p, tabela_id=(d.get("tabelas") or {}).get(p.get("tabela"))) for p in d.get("parcelas_prontas") or []]
+    pl = K.plano(venda, novas, [c["id"] for c in erp.cliente_por_cpf(d["comprador"]["cpf"])]) if novas else \
+        {"codigo": "SEM_FLUXO", "erro": "a venda não tem o fluxo do condomínio"}
+    if pl.get("erro"):
+        res["motivos"] = [pl["erro"]]
+        return fim("RECUSADA", "RECUSADA: " + pl["erro"], codigo=pl["codigo"])
+    corpo = pl["corpo"]
+    corpo["date"] = corpo["tradeReceivable"]["referenceDate"] = d["data_venda"]   # data da venda = assinatura
+    corpo["comment"] = R.observacao(d)
+    if vendedor_id:
+        corpo["seller"] = {"id": vendedor_id}
+    assin = K.assinatura(vid, pl["entram"], d["comprador"]["cpf"])
+    res["venda"], res["corpo_venda"] = {"id": vid}, pl["corpo"]
+    res["parcelas"] = [{"rotulo": p["rotulo"], "valor": p["valor"], "data": p["data"]} for p in pl["entram"]]
+    if not aplicar:
+        linhas = [("BLOQUEADO: gravar no Mais Controle está desligado neste ambiente (MC_VENDA_APLICAR) — "
+                   if bloqueado else "") + "PRÉVIA OK [#%s] | %s a venda que já tem o sinal" % (assin, K.COMPLETAR),
+                  "Parcelas que entram: " + R.contagem_parcelas(res["parcelas"])]
+        linhas += ["- " + x for x in R.linhas_parcelas(res["parcelas"])]
+        linhas.append("Total da venda: " + R.total_parcelas(novas))
+        return fim("PREVIA", "\n".join(linhas), codigo="BLOQUEADO" if bloqueado else "PREVIA")
+    if R.assinatura_da_situacao(d.get("situacao_atual")) != assin:
+        res["motivos"] = ["Os dados mudaram depois da prévia"]
+        return fim("RECUSADA", "RECUSADA: os dados da venda mudaram depois da prévia — peça a prévia de novo e confira.",
+                   codigo="PREVIA_DESATUALIZADA")
+    if vendedor_novo:
+        cv = erp.criar_cliente(vendedor_novo) or {}
+        if cv.get("id"):
+            corpo["seller"] = {"id": cv["id"]}
+    try:
+        K.gravar(erp, vid, venda, pl)
+    except ErpErro as e:
+        res["motivos"] = [str(e)[:200]]
+        return fim("ERRO", "ERRO: %s" % str(e)[:200], codigo="NAO_CONFIRMOU")
+    nota = anexar_contrato(d, notion, erp, vid, res)
+    texto = "\n".join(["CRIADA | venda %s" % vid, "Parcelas acrescentadas: " + R.contagem_parcelas(res["parcelas"]),
+                       "Total: " + R.total_parcelas(novas), "Contrato: " + nota])
+    return fim("CRIADA", texto, vid, obrigatorio=True)
 
 
 def anexar_contrato(d: dict, notion, erp, venda_id: str, res: dict) -> str:

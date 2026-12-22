@@ -159,6 +159,14 @@ def argumentos(tipo: str, p: dict, pode_gravar: bool) -> tuple[list, dict] | Non
         if len(texto) > 1800:
             return None
         return (["-m", "venda.mc.pix_baixa", "--page", pagina, "--pix", texto] + (["--aplicar"] if pode_gravar else []), {})
+    if tipo == "mc-pix-venda":   # cria a venda só com o sinal do Pix; pode_gravar = a mesma trava da venda
+        pagina, dados = str(p.get("pageId") or ""), p.get("dados")
+        if not RE_ID.match(pagina) or not isinstance(dados, dict):
+            return None
+        texto = json.dumps(dados, separators=(",", ":"), ensure_ascii=False)
+        if len(texto) > 600:
+            return None
+        return (["-m", "venda.mc.pix_venda", "--page", pagina, "--dados", texto] + (["--aplicar"] if pode_gravar else []), {})
     if tipo not in ("mc-venda", "mc-anexos"):
         return None
     pagina = str(p.get("pageId") or "")
