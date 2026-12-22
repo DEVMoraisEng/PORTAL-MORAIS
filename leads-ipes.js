@@ -225,6 +225,9 @@
     this.d = null; this.skew = 0; this.filtro = "abertos"; this.busca = ""; this.fAt = ""; this.fImob = "";
     this.hist = {}; this.vivo = false; this.timer = null; this.debounce = null; this.canal = null;
     this.chaveQuem = "ipes_quem_" + codigo.slice(-10);
+    /* 22/12/2026 (Felipe): ordem da lista. Padrão = mais recentes primeiro; dá para trocar (fica guardado no aparelho). */
+    var o = ""; try { o = localStorage.getItem("ipes_ordem") || ""; } catch (e) {}
+    this.ordem = (o === "antigos" || o === "atrasados") ? o : "recentes";
   }
   Painel.prototype.agora = function () { return Date.now() + this.skew; };
   Painel.prototype.pessoa = function (id) {
@@ -299,13 +302,19 @@
     if (!veTudo && (this.filtro === "semcontato" || this.filtro === "semresp")) this.filtro = "abertos";
     var mostra = this.filtro === "atrasados" ? atr : this.filtro === "pedidos" ? peds : this.filtro === "finalizados" ? fins : this.filtro === "todos" ? base :
       this.filtro === "semcontato" ? semCont : this.filtro === "semresp" ? semResp : abertos;
+    var ord = this.ordem;
     mostra = mostra.slice().sort(function (a, b) {
       if (a.finalizado !== b.finalizado) return a.finalizado ? 1 : -1;
-      if (a.finalizado) return Date.parse(b.finalizado_em || 0) - Date.parse(a.finalizado_em || 0);
-      var ha_ = !a.pedido_fim && self.horas(a) > 24, hb = !b.pedido_fim && self.horas(b) > 24;
-      if (ha_ !== hb) return ha_ ? -1 : 1;
-      if (ha_) return self.horas(b) - self.horas(a);
-      return Date.parse(b.criado_em) - Date.parse(a.criado_em);
+      if (a.finalizado) {
+        var fa = Date.parse(a.finalizado_em || a.criado_em || 0), fb = Date.parse(b.finalizado_em || b.criado_em || 0);
+        return ord === "antigos" ? fa - fb : fb - fa;
+      }
+      if (ord === "atrasados") {   /* jeito antigo: quem está sem retorno há +24 h vem primeiro, o mais atrasado no topo */
+        var ha_ = !a.pedido_fim && self.horas(a) > 24, hb = !b.pedido_fim && self.horas(b) > 24;
+        if (ha_ !== hb) return ha_ ? -1 : 1;
+        if (ha_) return self.horas(b) - self.horas(a);
+      }
+      return ord === "antigos" ? Date.parse(a.criado_em) - Date.parse(b.criado_em) : Date.parse(b.criado_em) - Date.parse(a.criado_em);
     });
 
     var atendentes = d.equipe.filter(function (p) { return d.leads.some(function (l) { return l.atendente_id === p.id; }); })
@@ -330,6 +339,9 @@
         d.imobiliarias.map(function (m) { return '<option value="' + m.id + '"' + (String(m.id) === self.fImob ? " selected" : "") + ">" + esc(m.nome) + "</option>"; }).join("") + "</select>" : "") +
       '<select id="ipl-fat" aria-label="Atendente"><option value="">Todos os atendentes</option>' +
       atendentes.map(function (p) { return '<option value="' + p.id + '"' + (String(p.id) === self.fAt ? " selected" : "") + ">" + esc(p.nome) + "</option>"; }).join("") + "</select>" +
+      '<select id="ipl-ord" aria-label="Ordem da lista">' +
+      [["recentes", "Mais recentes primeiro"], ["antigos", "Mais antigos primeiro"], ["atrasados", "Mais atrasados primeiro"]].map(function (o) {
+        return '<option value="' + o[0] + '"' + (o[0] === self.ordem ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>" +
       '<button type="button" class="ipl-btn" data-a="equipe">👥 Equipe</button>' +
       '<button type="button" class="ipl-btn pri" data-a="cadastrar">＋ Cadastrar corretor</button></div>' +
       '<div class="ipl-lista">' + (mostra.length ? mostra.map(function (l) { return self.cartao(l); }).join("") :
@@ -605,6 +617,10 @@
     this.el.addEventListener("change", function (e) {
       if (e.target.id === "ipl-fat") { self.fAt = e.target.value; self.desenhar(); }
       if (e.target.id === "ipl-fimob") { self.fImob = e.target.value; self.desenhar(); }
+      if (e.target.id === "ipl-ord") {
+        self.ordem = e.target.value; try { localStorage.setItem("ipes_ordem", self.ordem); } catch (x) {}
+        self.desenhar();
+      }
     });
     /* sem aviso ao vivo: relê a cada 60 s; e o "há X h" anda sozinho */
     this.timer = setInterval(function () {
