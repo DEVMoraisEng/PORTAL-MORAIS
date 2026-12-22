@@ -115,3 +115,16 @@ def test_portal_sem_token_e_erro_comum(monkeypatch):
     else:
         raise AssertionError("devia levantar SemToken")
     assert issubclass(U.SemToken, Exception)
+
+
+def test_usa_o_token_dos_robos_quando_nao_ha_portal_acesso(monkeypatch):
+    import acesso_portal
+    vistos = []
+
+    def cred(var_id="PORTAL_ACESSO_ID", var_seg="PORTAL_ACESSO_SEGREDO", cofre="portal-acesso"):
+        vistos.append(cofre)
+        return ("id", "seg") if cofre == "agua-energia-portal" else None
+    monkeypatch.delenv("ROBOS_PORTAL_COFRE", raising=False)
+    monkeypatch.setattr(acesso_portal, "credenciais", cred)
+    assert U.credencial() == ("id", "seg")
+    assert vistos == ["portal-acesso", "agua-energia-portal"]
