@@ -797,3 +797,18 @@ def test_distrato_direto_16_12_so_com_aplicar_e_poder_gravar():
     assert "--direto" not in R.argumentos("mc-venda", {**base, "aplicar": True}, False)[0]   # bloqueado
     assert "--direto" not in R.argumentos("mc-venda", {**base, "aplicar": False}, True)[0]   # prévia
     assert "--direto" not in R.argumentos("mc-venda", {**base, "aplicar": True, "direto": "true"}, True)[0]
+
+
+# ---------------------------------------------------------------- 22/12: novo fluxo do aditivo assinado
+def test_reprogramar_monta_argv_e_recusa_lixo():
+    ok = {"pageId": PG, "acao": "reprogramar", "plano": "0b6f6f7e", "h": "08876b46", "aplicar": True,
+          "l": [["pre", 1500, 12, "2027-01-10", 1, 0], ["balao", 12000, 1, "2027-12-10", 1, 0]]}
+    argv, env = R.argumentos("mc-venda", ok, True)
+    assert argv[:9] == ["-m", "venda.mc.reprogramar", "--page", PG, "--plano", "0b6f6f7e", "--hash", "08876b46", "--linhas"]
+    assert json.loads(argv[9]) == ok["l"] and argv[-1] == "--aplicar" and env == {}
+    assert R.argumentos("mc-venda", ok, False)[0][-1] == "--bloqueado"
+    for ruim in ({"plano": "x"}, {"h": "zz"}, {"l": []}, {"l": "pre"}, {"l": [["pre;rm", 1, 1, "2027-01-10", 1, 0]]},
+                 {"l": [["pre", 1, 1, "2027-01-10", 1, 0]] * 13}):
+        assert R.argumentos("mc-venda", dict(ok, **ruim), True) is None
+    assert R.marcar_erro_argv(argv)[:5] == ["-m", "venda.mc.reprogramar", "--page", PG, "--marcar-erro"]
+    assert R.apos_gravar(argv) is None

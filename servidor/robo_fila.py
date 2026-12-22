@@ -179,6 +179,16 @@ def argumentos(tipo: str, p: dict, pode_gravar: bool) -> tuple[list, dict] | Non
             return None
         return (["-m", "venda.mc.comissao", "--page", pagina, "--parcelas", parcelas] +
                 (["--favorecido", fav] if fav else []) + flag, {})
+    if str(p.get("acao") or "lancar") == "reprogramar":   # 22/12: novo fluxo do aditivo assinado (venda/mc/reprogramar.py)
+        plano, h, linhas = str(p.get("plano") or ""), str(p.get("h") or ""), p.get("l")
+        if not re.fullmatch(r"[0-9a-f]{8}", plano) or not re.fullmatch(r"[0-9a-f]{8}", h):
+            return None
+        if not isinstance(linhas, list) or not 1 <= len(linhas) <= 12:
+            return None
+        texto = json.dumps(linhas, separators=(",", ":"))
+        if len(texto) > 1500 or not re.fullmatch(r"[\[\],\"a-z0-9.\-]*", texto):
+            return None
+        return (["-m", "venda.mc.reprogramar", "--page", pagina, "--plano", plano, "--hash", h, "--linhas", texto] + flag, {})
     if str(p.get("acao") or "lancar") != "lancar":
         return None
     if p.get("anexar") is True and flag == ["--aplicar"]:
