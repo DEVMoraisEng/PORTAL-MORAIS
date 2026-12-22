@@ -23,7 +23,7 @@ def venda():
           parc("p1", "2026-07-10", R.TIPO_PARCELA, 1000, "INCC-M", 1000, True),
           parc("p3", "2026-09-10", R.TIPO_PARCELA, 1000, "INCC-M", recebido=300)]
     ps += [parc("a%d" % k, "2027-%02d-10" % (k + 1), R.TIPO_PARCELA, 1000, "INCC-M") for k in range(10)]
-    ps += [parc("b1", "2027-12-10", R.TIPO_INTERMEDIARIA, 21000, "INCC-M"), parc("f1", "2028-11-30", R.TIPO_FGTS, 20000),
+    ps += [parc("b1", "2027-12-10", R.TIPO_INTERMEDIARIA, 21000, "INCC-M"), parc("f1", "2028-11-30", "subsidio", 20000),
            parc("f2", "2028-11-30", R.TIPO_FINANCIAMENTO, 37000)]
     return {"id": "v-1", "readjustmentEnabled": True, "work": {"name": RT.OBRA}, "description": "CASA 01",
             "tradeReceivable": {"installments": ps, "taxWithhold": 0, "grossValue": 100000, "value": 100000}}
@@ -86,7 +86,7 @@ def test_linhas_do_pedido():
     assert RP.ler_linhas(json.dumps([["pre", 1500, 12, "2027-01-31", 1, 1400]]))[0]["u"] == 1400
     ns = RP.parcelas_novas(RP.ler_linhas([["pre", 100, 3, "2027-01-31", 1, 50]]))
     assert [p["data"] for p in ns] == ["2027-01-31", "2027-02-28", "2027-03-31"] and ns[-1]["valor"] == 50
-    for ruim in ("x", "[]", json.dumps([["fgts", 1, 1, "2027-01-10", 1, 0]]), json.dumps([["pre", -1, 1, "2027-01-10", 1, 0]]),
+    for ruim in ("x", "[]", json.dumps([["permuta", 1, 1, "2027-01-10", 1, 0]]), json.dumps([["pre", -1, 1, "2027-01-10", 1, 0]]),
                  json.dumps([["pre", 1, 1, "10/01/2027", 1, 0]]), json.dumps([["pre", 1, 1, "2027-01-10", 1]])):
         with pytest.raises(RP.Recusa):
             RP.ler_linhas(ruim)
@@ -113,3 +113,24 @@ def test_financiamento_so_baixa_e_vencida_fica():
     with pytest.raises(RP.Recusa) as e:
         RP.plano(v, sobe, RP.hash_ids(["s1", "p1", "p3", "f1", "a0"]), TABS, corte)
     assert e.value.codigo == "FINANCIAMENTO"
+
+
+def test_fgts_muda_com_o_contrato_da_caixa():
+    v = venda()
+    for p in v["tradeReceivable"]["installments"]:
+        if p["id"] == "f1":
+            p["readjustmentDetail"]["type"]["id"] = R.TIPO_FGTS
+    ficam = RP.hash_ids(["s1", "p1", "p3"])
+    fgts = {"t": "fgts", "v": 20493.63, "n": 1, "d": "2028-11-30", "i": 1, "u": 0}
+    mais = [LINHAS[0], dict(LINHAS[1], v=12506.37), LINHAS[2], fgts]
+    pl = RP.plano(v, mais, ficam, TABS)
+    assert pl["acao"] == "ALTERAR" and pl["fgts"] == 20493.63
+    depois = copy.deepcopy(pl["corpo"])
+    for k, p in enumerate(depois["tradeReceivable"]["installments"]):
+        p.setdefault("id", "n%d" % k)
+        p.setdefault("receipts", [])
+    RP.conferir(depois, pl)
+    assert RP.plano(depois, mais, ficam, TABS)["acao"] == "NADA"   # pedido repetido
+    with pytest.raises(RP.Recusa) as e:
+        RP.plano(v, LINHAS, ficam, TABS)                            # o FGTS sumiu
+    assert e.value.codigo == "FGTS"
