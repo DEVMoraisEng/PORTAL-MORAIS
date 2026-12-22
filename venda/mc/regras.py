@@ -63,7 +63,9 @@ COL = {
 
 REFERENCIA_REAJUSTE = 2   # índice de 2 meses antes (dono, 06/10/2026)
 DIAS_FINANCIAMENTO = 30   # vencimento previsto do financiamento/FGTS: data da venda + 30
-TOLERANCIA = 0.01
+# 22/12 (diretor): nenhum centavo de diferença. A conta é feita em centavos para o float não inventar sobra.
+def difere(a: float, b: float) -> bool:
+    return round((a - b) * 100) != 0
 
 
 def chave(s) -> str:
@@ -410,7 +412,7 @@ def faltas(dados: dict, dias_financiamento: int = DIAS_FINANCIAMENTO) -> list[st
         f.append("Falta COMISSÃO PAGA POR (comprador ou vendedor)")
     elif (pp == "COMPRADOR" and dados.get("valor_na_mao") and dados.get("comissao") is not None
           and dados.get("total") is not None
-          and abs(dados["valor_na_mao"] + dados["comissao"] - dados["total"]) > TOLERANCIA):
+          and difere(dados["valor_na_mao"] + dados["comissao"], dados["total"])):
         f.append("Valor na mão + comissão diferente do valor do contrato")
     # corretor é opcional desde 08/10/2026: sem ele a venda vai sem Vendedor (ver lancar.py)
     c = dados["comprador"]
@@ -431,7 +433,7 @@ def faltas(dados: dict, dias_financiamento: int = DIAS_FINANCIAMENTO) -> list[st
     elif dados.get("aquisicao"):
         soma = round(sum(p["valor"] for p in ps), 2)
         dif = round(dados["aquisicao"] - soma, 2)
-        if abs(dif) > TOLERANCIA:
+        if difere(dados["aquisicao"], soma):
             f.append("Soma das parcelas (R$ %.2f) diferente do valor que a SPE recebe (R$ %.2f): diferença R$ %.2f"
                      % (soma, dados["aquisicao"], dif))
     return f
