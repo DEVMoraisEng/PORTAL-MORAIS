@@ -43,6 +43,8 @@ function faltasCondTela(d) {
   if (saldo && !/^\d{4}-\d{2}-\d{2}$/.test(String(c.saldoVencimento || ""))) f.push("Vencimento do saldo a pagar pelo comprador");
   if (saldo && String(c.saldoForma || "").trim().length < 3) f.push("Forma de pagamento do saldo (boleto, Pix…)");
   if (saldo && d.tratamento === "DEVOLVER") f.push("Escolha devolução OU saldo a pagar");
+  const sobra = (n(d.valorRecebido) || 0) - (n(d.valorRetido) || 0) - (c.retemCorretagem === true ? n(c.valorCorretagem) || 0 : 0);
+  if (d.tratamento === "RETER" && !saldo && n(d.valorRecebido) !== null && n(d.valorRetido) !== null && sobra > 0.005) f.push("O retido é menor que o valor pago e não há devolução: devolva a diferença ou retenha o valor todo");
   return f;
 }
 
