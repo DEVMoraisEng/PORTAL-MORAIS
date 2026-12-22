@@ -943,6 +943,7 @@ COPIAS_PADRAO = {
                          "3e4c5ab532d380afbd3bf9f7af31d2a7"],                        # CONTAS BANCÁRIAS (só lê)
     "robo_mc_distratos.py": [BASE_DISTRATOS,                                         # arquivo dos distratos
                              "33cc5ab532d38047ae3aee8b87ac1f4d"],                    # venda (comprador atual, só lê)
+    "robo_mc_documentos.py": ["33cc5ab532d38047ae3aee8b87ac1f4d"],                   # venda (dossiê do imóvel)
     "robo_mc_bases.py": ["3fac5ab532d38135863fdd75137987c8",                         # MC - OBRAS ATIVAS
                          "3fac5ab532d3812abe76f8f788311e5b"],                        # MC - FORNECEDORES
 }
