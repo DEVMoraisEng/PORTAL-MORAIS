@@ -163,3 +163,24 @@ def test_ler_pagina_pede_so_uma(portal):
     assert p.atender("GET", f"/pages/{P1}")["properties"]["N"]["number"] == 2
     gets = [u for (m, u, _, _) in w.pedidos if m == "GET" and not u.split("/api/servico/base/")[1].startswith("pagina/")]
     assert gets == [NP.URL + B + "?pagina=" + P1]
+
+
+def test_nomes_do_registro_e_colunas_que_baixam():
+    assert NP._nomes_do_registro([{"name": "a.pdf"}, {"name": "a.pdf"}, {"name": "b"}, {"name": "b"}]) == [
+        "a.pdf", "a (2).pdf", "b", "b (2)"]
+    assert NP._baixavel("CONTRATO ASSINADO") and NP._baixavel("RECEBIMENTO - SINAL COMPROVANTE")
+    assert NP._baixavel("COMPROVANTE CARTÓRIO")
+    assert not NP._baixavel("COMPRADOR 1 - COMPROVANTE DE ENDEREÇO")
+    assert not NP._baixavel("COMPROVANTES DE RENDA COMPRADOR 1")
+
+
+def test_arquivo_sem_copia_no_portal_falha_sem_buscar_no_notion():
+    p = NP.Portal.__new__(NP.Portal)
+    p._pedir = lambda *a, **k: {"arquivos": [{"coluna": "CONTRATO ASSINADO", "nome": "a.pdf", "url": "u1"}]}
+    pid = "a" * 32
+    ok = {"properties": {"CONTRATO ASSINADO": {"type": "files", "files": [{"type": "file", "name": "a.pdf", "file": {}}]}}}
+    p._links_dos_arquivos(pid, ok)
+    assert ok["properties"]["CONTRATO ASSINADO"]["files"][0]["file"]["url"] == "u1"
+    falta = {"properties": {"CONTRATO ASSINADO": {"type": "files", "files": [{"type": "file", "name": "x.pdf", "file": {}}]}}}
+    with pytest.raises(NP.ErroPortal):
+        p._links_dos_arquivos(pid, falta)

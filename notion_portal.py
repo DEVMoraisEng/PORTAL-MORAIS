@@ -14,7 +14,7 @@ O portal grava no banco (aparece na hora) e a fila copia para o Notion. Mudança
 página com "children" continuam indo ao Notion (atender devolve None).
 
 22/12 (PORTAL-API 0276): os anexos que os robôs baixam (contratos e comprovantes) vêm do Storage do portal, com link
-assinado. Se o portal ainda não tiver algum deles (cópia atrasada), a página vem do Notion, como antes. O robô também
+assinado. 23/12: se o portal ainda não tiver a cópia de algum, o pedido falha (nada de buscar no Notion). O robô também
 ENVIA arquivo pelo portal (enviar_arquivo).
 
 DESLIGADO por padrão. Liga por robô: ROBOS_FONTE=banco no ambiente da tarefa. ROBOS_BANCO_BASES (ids separados por
@@ -60,10 +60,29 @@ def _hifens(i) -> str:
     return f"{i[:8]}-{i[8:12]}-{i[12:16]}-{i[16:20]}-{i[20:]}" if ID_RE.match(i) else i
 
 
+# a mesma regra da portal_api.coluna_sensivel (documento pessoal do comprador: o portal não entrega e nenhum robô baixa)
+_SENSIVEL = re.compile(r"(^|[^A-Z0-9_])(SENHA|CLIENTE|COMPRADOR|NOME DO CLIENTE|NOME DO COMPRADOR|CPF|CNPJ|RG|IDENTIDADE"
+                       r"|TELEFONE|CELULAR|WHATSAPP|CONTATO|E-MAIL|EMAIL|AGENCIA|CONTA CORRENTE|PIX"
+                       r"|NASCIMENTO|ESTADO CIVIL|PROFISSAO|ENDERECO DO CLIENTE|ENDERECO RESIDENCIAL)S?([^A-Z0-9_]|$)")
 def _baixavel(coluna) -> bool:
     """Colunas de arquivo que os robôs BAIXAM (a mesma regra da portal_servico_arquivos)."""
     n = "".join(c for c in unicodedata.normalize("NFD", str(coluna or "")) if not unicodedata.combining(c)).upper().strip()
-    return n.startswith("CONTRATO") or "COMPROVANTE" in n
+    return (n.startswith("CONTRATO") or "COMPROVANTE" in n) and not _SENSIVEL.search(n)
+
+
+def _nomes_do_registro(arqs):
+    """Nome de cada arquivo de UMA coluna como o portal registra: repetido ganha " (2)" (espelho/arquivos.py)."""
+    usados, out = set(), []
+    for f in arqs:
+        nome = final = str(f.get("name") or "arquivo")
+        base, ponto, ext = nome.rpartition(".")
+        k = 1
+        while final in usados:
+            k += 1
+            final = "%s (%d).%s" % (base, k, ext) if ponto and base else "%s (%d)" % (nome, k)
+        usados.add(final)
+        out.append(final)
+    return out
 
 
 def bases_liberadas(env=os.environ):
@@ -411,25 +430,26 @@ class Portal:
         return pid
 
     # ---- arquivos (0276)
-    def _links_dos_arquivos(self, pid, pg) -> bool:
-        """Põe o link do portal nos arquivos que os robôs baixam. False = falta algum: quem tem o link é o Notion."""
-        faltam = [(nome, f) for nome, pr in pg["properties"].items() if pr.get("type") == "files" and _baixavel(nome)
-                  for f in pr.get("files") or [] if f.get("type") == "file" and not (f.get("file") or {}).get("url")]
-        if not faltam:
-            return True
-        try:
-            r = self._pedir("GET", "arquivos/" + _limpo(pid))
-        except ErroPortal as e:
-            if " 404 " in str(e) + " ":          # Worker antigo ou base sem leitura
-                return False
-            raise
+    def _links_dos_arquivos(self, pid, pg) -> None:
+        """Põe o link do portal nos arquivos que os robôs baixam. Falta a cópia de algum = o pedido falha e a próxima
+        tentativa pega: o robô não busca no Notion e não segue sem o documento."""
+        colunas = [(nome, pr.get("files") or []) for nome, pr in pg["properties"].items()
+                   if pr.get("type") == "files" and _baixavel(nome)]
+        def falta(f):
+            return f.get("type") == "file" and not (f.get("file") or {}).get("url")
+        if not any(falta(f) for _, arqs in colunas for f in arqs):
+            return
+        r = self._pedir("GET", "arquivos/" + _limpo(pid))
         links = {(a.get("coluna"), a.get("nome")): a.get("url") for a in r.get("arquivos") or []}
-        for nome, f in faltam:
-            url = links.get((nome, f.get("name")))
-            if not url:
-                return False
-            f["file"] = {"url": url}
-        return True
+        for coluna, arqs in colunas:
+            for f, registro in zip(arqs, _nomes_do_registro(arqs)):
+                if not falta(f):
+                    continue
+                url = links.get((coluna, registro))
+                if not url:
+                    raise ErroPortal("o portal ainda não tem a cópia de um arquivo da coluna %s — tente de novo em "
+                                     "alguns minutos" % coluna)
+                f["file"] = {"url": url}
 
     def enviar_arquivo(self, base, pid, coluna, nome, mime, conteudo: bytes, origem="robo") -> str:
         """Guarda o arquivo na coluna "IMÓVEL - ..." da venda, pelo portal. Devolve o nome com que ficou."""
@@ -462,8 +482,8 @@ class Portal:
                 pg = self.ler_pagina(base, pid)
                 if pg is None:
                     raise ErroPortal("página não está no portal")
-                if not sem_arquivos and not self._links_dos_arquivos(pid, pg):
-                    return None            # arquivo que o portal ainda não tem: o link só o Notion dá
+                if not sem_arquivos:
+                    self._links_dos_arquivos(pid, pg)
                 return pg
             if metodo == "PATCH":
                 corpo = corpo or {}
