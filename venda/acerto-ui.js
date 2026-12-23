@@ -92,8 +92,12 @@
       L.push("VENDEDOR " + moeda(a.naMao) + " + " + moeda(a.taxa).replace("R$ ", "") + " (Taxa da avaliação) = " + moeda(a.vendedorRecebe));
       L.push("CORRETOR/CLIENTE " + moeda(devolver), "");
     }
-    L.push("Titular: " + (fav.titular || ""), "CPF/CNPJ: " + (fav.doc || ""), "Banco: " + (fav.banco || ""), "Chave PIX: " + (fav.pix || ""));
-    return L.join("\n");
+    /* 23/12 (Morais): campo do favorecido em branco não vira linha */
+    [["Titular", fav.titular], ["CPF/CNPJ", fav.doc], ["Banco", fav.banco], ["Chave PIX", fav.pix]].forEach(function (c) {
+      var t = String(c[1] || "").trim();
+      if (t) L.push(c[0] + ": " + t);
+    });
+    return L.join("\n").replace(/\n+$/, "");
   }
 
   if (raiz.document) {
