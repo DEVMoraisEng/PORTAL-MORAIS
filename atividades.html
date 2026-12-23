@@ -2009,7 +2009,7 @@ let _recarga=null;
 window.addEventListener("portal-ao-vivo",ev=>{
   const d=ev.detail||{}; if(!/^atv|^bloco|^obraAtv/.test(d.acao||"")) return;
   const did=SID(d.id);
-  if(ABERTA&&did===ABERTA&&/ComentarioNovo$/.test(d.acao)){ lerComentarios(false); return; }
+  if(ABERTA&&did===ABERTA&&/Comentario(Novo|Excluir)$/.test(d.acao)){ lerComentarios(false); return; }
   const me=(S||{}).nome||""; if(d.quem&&d.quem===me) return;
   /* 15/12/26: checklist/conteúdo da atividade aberta muda na hora (antes esperava a releitura de 2 min),
      inclusive na TV parada (sem o "ocioso"); o editor-blocos não troca o bloco que a pessoa está editando */
