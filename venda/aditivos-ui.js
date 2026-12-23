@@ -358,7 +358,7 @@
     var ordem = { ENVIADO: 0, RASCUNHO: 1, GERADO: 1, ASSINADO: 2 };
     var d = l.slice().sort(function (a, b) { return ordem[a.situacao] - ordem[b.situacao]; })[0];
     var h, dica;
-    if (d.situacao === "ASSINADO") { h = '<span class="cd-etapa ass">✓ ADITIVO ASSINADO</span>'; dica = "Aditivo assinado por todos"; }
+    if (d.situacao === "ASSINADO") { h = '<span class="cd-etapa ass">✓ ADITIVO</span>'; dica = "Aditivo assinado por todos"; }
     else if (d.situacao !== "ENVIADO") { h = '<span class="cd-etapa">⚠ ADITIVO NÃO ENVIADO</span>'; dica = "Aditivo escrito, ainda não enviado para assinatura"; }
     else {
       var a = col.ass[d.id];
