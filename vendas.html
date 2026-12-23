@@ -2525,6 +2525,10 @@ function condEtapas(l){
   ];
   it[1].sub=it[1].feito?"preenchidas":"faltam datas"; it[2].sub=it[2].sub||(it[2].feito?"gerado":"");
   if(it[3].feito) it[3].sub="assinado"; if(it[4].feito) it[4].sub="lançada";
+  /* 23/12: venda criada no Mais Controle só com o sinal do Pix (marca COMPLETAR na 1ª linha): a tela diz isso. Só o
+     texto muda; "feito" (e a regra VENDIDA do mapa) continua como estava */
+  const soSinal=it[4].feito&&/\bCOMPLETAR\b/.test(mcSit.split("\n")[0]);
+  if(soSinal) it[4].sub="só o sinal";
   /* 31/10/2026 (dono): contrato gerado, assinando ou assinado sobrepõe a pré-reserva — a etapa da linha passa a ser
      a do contrato em diante, mesmo com o termo de reserva pendente */
   /* 03/11/2026 (dono): sem pré-reserva em andamento, a etapa some da faixa (conta como feita e sai da lista) */
@@ -2532,7 +2536,7 @@ function condEtapas(l){
   const ini=it[2].feito?2:0;
   let atual=it.findIndex((x,i)=>i>=ini&&!x.feito);
   if(semPR){ it.shift(); if(atual>0) atual--; }
-  return {itens:it, atual:atual};   /* atual = -1: tudo feito */
+  return {itens:it, atual:atual, soSinal:soSinal};   /* atual = -1: tudo feito */
 }
 /* 08/12/2026 (Gustavo): as três células de situação da linha. A regra do mapa (VENDIDA só com condEtapas(l).atual<0,
    venda/contrato-vendida.js) não muda: aqui só se mostra. Tudo em CAIXA ALTA. */
@@ -2553,6 +2557,7 @@ function condContratoSelo(e,ass){
 }
 function condMcMarca(e,ass){
   const mc=e.itens[e.itens.length-1];
+  if(mc.feito&&e.soSinal) return '<span class="cd-mk lan" title="No Mais Controle está só o sinal" aria-label="No Mais Controle está só o sinal">…</span>';
   if(mc.feito) return '<span class="cd-mk ok" title="Venda lançada no Mais Controle" aria-label="Venda lançada no Mais Controle">✓</span>';
   if(mc.sub==="processando") return '<span class="cd-mk lan" title="Lançando no Mais Controle" aria-label="Lançando no Mais Controle">…</span>';
   if(!ass) return '<span class="cd-mk nd" title="Só depois do contrato assinado">—</span>';
@@ -2622,7 +2627,8 @@ function condEtapasHtml(l){
     return '<div class="cd-et '+cl+'" onclick="condIrEtapa(\''+x.alvo+'\')" title="Ir para o bloco"><div class="bol">'+(x.feito?"✓":(i+1))+'</div><b>'+esc(x.nome)+'</b><small>'+esc(x.sub||"—")+'</small></div>';
   }).join("")+'</div>';
   const prox=e.atual<0
-    ?'<div class="cd-prox ok"><span><b>Venda concluída.</b> Termo e contrato assinados e venda lançada no Mais Controle.</span></div>'
+    ?(e.soSinal?'<div class="cd-prox"><span><b>Falta completar no Mais Controle.</b> Termo e contrato assinados; lá está só o sinal.</span></div>'
+      :'<div class="cd-prox ok"><span><b>Venda concluída.</b> Termo e contrato assinados e venda lançada no Mais Controle.</span></div>')
     :'<div class="cd-prox"><span><b>Próximo passo:</b> '+esc(e.itens[e.atual].prox)+'.</span><button class="cd-bt pri" onclick="condIrEtapa(\''+e.itens[e.atual].alvo+'\')">Ir para lá ↓</button></div>';
   return faixa+prox;
 }
