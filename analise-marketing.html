@@ -317,7 +317,9 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
  * Servidor: apps-script/MarketingLeads.gs (PORTAL-LEITURA). Acesso:
  * "ANÁLISE DE MARKETING" na coluna ACESSOS do LOGINS (ADM/MASTER sempre).
  * ============================================================================ */
-const PAGINA_VERSAO = "v6.10";
+const PAGINA_VERSAO = "v6.11";
+/* v6.11 (23/12/26): o link para terceiro (?link=) tenta antes o programa novo; volta ao Apps Script se ele ainda não atender */
+const MK_PUBLICO_NOVO = "https://gwzljvb5a2feafqdxyqo5kav5e0skhvr.lambda-url.sa-east-1.on.aws/api/publico/marketing/link";
 /* v6.10 (22/12/26): aba "Ficha e visita (Ipês)" — de qual campanha vêm as fichas e visitas, em que horário e as transmissões (analise-ipes.js) */
 /* v6.9 (15/12/26): aba "Leads Ipês" — painel dos leads da Reserva dos Ipês direto do Supabase (leads-ipes.js) */
 /* v6.8 (09/12/26): ?link=<chave> abre a página SEM LOGIN, só com números (mk11 mkPublico) — link do ADM para terceiro */
@@ -350,6 +352,15 @@ async function api(payload){
   if(PUB){   /* modo link: só a leitura das campanhas e os totais do cruzamento, pela chave do link */
     const op = payload.action==="mkCampanhas"? "campanhas" : payload.action==="mkCruzPub"? "cruz" : "";
     if(!op) return { ok:false, erro:"PUBLICO" };
+    /* v6.11: tenta antes o programa novo (endereço público, sem login). Só leitura: se ele disser "ainda no antigo"
+       (404 enquanto a chave mkPublico não for ligada) ou não responder, segue para o Apps Script como sempre. */
+    try{
+      const ctl = new AbortController(); const tm = setTimeout(()=>ctl.abort(), 60000);
+      const rn = await fetch(MK_PUBLICO_NOVO, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" },
+        body: JSON.stringify({ op, link:LINK }), credentials:"omit", cache:"no-store", signal: ctl.signal });
+      clearTimeout(tm);
+      if(rn.ok){ const j = await rn.json(); if(j && typeof j==="object" && j.erro!=="USAR_ANTIGO") return j; }
+    }catch(e){}
     payload = { action:"mkPublico", link:LINK, op };
   }
   let r;
