@@ -200,6 +200,7 @@ CATEGORIAS_PADRAO = [
     ("P3-B", "Registro de lote", _REG, "Outros", "OBRA", "ok", "Registro de imóveis dos lotes/unidades."),
     ("P3-B", "Certidão", _TXG, "Outros", "ANY", "ok", "Certidões avulsas de imóveis/pessoas em transações."),
     ("P3-C", "Aporte Capital", "Investimento", "", "SOC", "ok", "Aportes dos sócios/investidores nas SPEs. CC: CONTROLE DE APORTES E DISTRIBUIÇÕES."),
+    ("P3-C", "Adiantamento a Empresa do Grupo", "Pagamento de Empréstimo (Somente Fluxo de Caixa)", "", "SOC", "ok", "Gasto pago pela Morais em obra de outra empresa do grupo, que vai reembolsar. CC: CONTROLE DE APORTES E DISTRIBUIÇÕES."),
     ("P3-C", "Distribuição de Lucros", "Distribuição de Lucros (Somente Fluxo de Caixa)", "", "SOC", "ok", "Distribuições aos sócios. Mesmo CC de aportes."),
     ("P3-C", "Cota Capital", "Integralização de Capital", "", "ANY", "ok", "Cotas de capital (ex.: Sicoob)."),
     ("P3-C", "Devolução sinal / entrada /  vlr a mais creditado", "Ajustes financeiros - Devolução de saldo a maior", "Outros", "ANY", "ok", "Devoluções a clientes: sinal, entrada ou valores creditados a maior."),
@@ -691,6 +692,11 @@ class Motor:
             else:
                 hits.insert(0, (["Energia de obra / unidade"] if util == "E" else ["Água de obra / unidade"], "UTIL_OBRA", "descrição"))
 
+        # 23/12/2026 (dono): gasto pago pela Morais em obra de outra empresa do grupo — a descrição
+        # fala do serviço (limpeza, terra...), então não se julga por palavras; CC e plano seguem valendo
+        if catg == "Adiantamento a Empresa do Grupo":
+            hits = []
+
         suggestion = None
         motivo = ""
         status = None
@@ -800,6 +806,9 @@ class Motor:
             elif any(fl[0] == "PLANO" for fl in flags):
                 status = "CADASTRO"
                 motivo = [fl[1] for fl in flags if fl[0] == "PLANO"][0]
+            elif catg == "Adiantamento a Empresa do Grupo":
+                status = "OK"
+                motivo = "Adiantamento a empresa do grupo — conferidos o centro de custo e o plano."
             elif hits:
                 status = "OK"
                 motivo = "Descrição compatível com a categoria."
