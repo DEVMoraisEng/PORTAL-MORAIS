@@ -52,3 +52,28 @@ def test_nao_completa_quando_ha_duvida():
 def test_marca_so_na_primeira_linha():
     assert K.pedido({"situacao_atual": "SINAL NO MAIS CONTROLE | COMPLETAR | venda x\nabc"})
     assert not K.pedido({"situacao_atual": "CRIADA | venda x\nCOMPLETAR"})
+
+
+class ErpCadastro:
+    def __init__(self):
+        self.det = {"id": "c1", "cpf": "52998224725", "name": "MARA SLVA", "email": "a@b.co", "phones": [{"number": "62900000000"}],
+                    "address": {"street": "x"}}
+        self.puts = []
+
+    def pedir(self, metodo, caminho, corpo=None):
+        if metodo == "PUT":
+            self.puts.append(corpo)
+            self.det = corpo
+        return dict(self.det)
+
+
+def test_completar_atualiza_o_nome_no_cadastro_sem_mexer_no_resto():
+    from venda.mc import completar as K
+    erp = ErpCadastro()
+    comprador = {"nome": "Mara Silva", "cpf": "52998224725", "email": "", "telefone": "62900000000"}
+    venda = {"customer": {"id": "c1"}}
+    assert K.cadastro(erp, venda, comprador, False) == "Cadastro do cliente: vai atualizar nome" and not erp.puts
+    assert K.cadastro(erp, venda, comprador, True) == "Cadastro do cliente: atualizado nome"
+    assert erp.det["name"] == "MARA SILVA" and erp.det["email"] == "a@b.co" and erp.det["address"] == {"street": "x"}
+    assert K.cadastro(erp, venda, comprador, True).endswith("sem mudança")
+    assert "NÃO conferido" in K.cadastro(erp, venda, dict(comprador, cpf="11144477735"), True)
