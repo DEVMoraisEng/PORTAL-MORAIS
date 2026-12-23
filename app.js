@@ -1323,6 +1323,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "orcCatalogo","orcPreviaLer","orcPreviaSalvar",                                  // orçamento da obra (obras.html), Supabase ORÇADO/REALIZADO (0046)
   "orcEnviarMC","orcPendenciaResolver","orcEnvioDesbloquear",                     // 18/12: envio ao Mais Controle; desbloqueio pela senha no Cognito (PORTAL-API 0225)
   "diarioVersao","diarioLer","diarioEquipe","diarioEnviar","diarioExcluir","diarioCheck","diarioConfig", // Diário do curso, Supabase ORÇADO/REALIZADO (0047)
+  "posPrestadoresLer","posPrestadoresSalvar",                                      // 23/12: prestadores do Pós Obra com WhatsApp (0293; só no programa novo)
   "posFeriasLer","posFeriasSalvar",                                                // férias dos empreiteiros do pós obra (0048)
   "analiseInsumoObras","analiseDetalheObra","analiseDados",                         // Análises e Análise de Dados, Supabase ORÇADO/REALIZADO (0049)
   "escritorioVersao","escritorioBoot","escritorioRodar","escritorioPdf","escritorioResolver","escritorioReabrir", // Escritório de Robôs (0050)
