@@ -2586,11 +2586,9 @@ async function gravarObra(i,el,idLinha){
   repintarFundoObras();
   if(idLinha&&OBRA===o.id) pintarObraPainel();                   // painel aberto da mesma obra acompanha
 
-  /* 2) POR TRÁS: grava. Liberar sai pela LEITURA (é lá que o ObrasSync cria
-     a Compatibilização na hora); conta bancária tem ação própria; o resto
-     vai pela ESCRITA */
+  /* 2) POR TRÁS: grava. Conta bancária tem ação própria; o resto, inclusive Liberar, é obraUpdate no programa novo (23/12, v708); a Compatibilização e o Formulário nascem pela rotina do portal */
   const payload=tipo==="conta"?{action:"obraConta",pageId:o.id,conta:valor}
-    :{action:N(col)===N("Liberar Obra Para Processo Interno")?"obraLiberar":"obraUpdate",pageId:o.id,prop:col,valor:valor};
+    :{action:"obraUpdate",pageId:o.id,prop:col,valor:valor};
   const r=await gravarNaFila(payload,"Obra: "+(o.titulo||""));
   _SALV_OB.delete(chave);
   const celula=()=>document.querySelector(`.tabela-wrap [data-ce="${chave}"]`);

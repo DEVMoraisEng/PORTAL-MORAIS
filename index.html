@@ -918,7 +918,7 @@ function muralImgFalhou(img){
  * Agora cada marcação fica guardada no navegador como "pendente" até o
  * servidor devolver o mesmo valor; enquanto isso, ela vence o que vier da
  * leitura. Ao sair da página com marcação ainda não confirmada, ela é
- * enviada de novo em segundo plano (sendBeacon) — gravar o mesmo valor duas
+ * enviada de novo em segundo plano (keepalive) — gravar o mesmo valor duas
  * vezes não faz mal. */
 const MURAL_PEND="mural_pend_v1", MURAL_PEND_MAX=10*60*1000;
 function muralPend(){ try{ return JSON.parse(localStorage.getItem(MURAL_PEND)||"{}")||{}; }catch(e){ return {}; } }
@@ -936,9 +936,9 @@ function muralAplicarPend(r){
   return r;
 }
 window.addEventListener("pagehide",()=>{
-  const pend=muralPend(), s=sessao(); if(!s||!s.token||typeof API_ESCRITA==="undefined"||!navigator.sendBeacon) return;
+  const pend=muralPend(), s=sessao(); if(!s||!s.token) return;   // 23/12 (v708): vai ao programa novo (antes, Apps Script)
   Object.keys(pend).forEach(bid=>{ const p=pend[bid]; if(p.ok) return;
-    try{ navigator.sendBeacon(API_ESCRITA,new Blob([JSON.stringify({action:"atvMuralCheck",token:s.token,pageId:p.a,blockId:bid,f:!!p.f})],{type:"text/plain;charset=utf-8"})); }catch(e){} });
+    try{ fetch("/api/acao/atvMuralCheck",{method:"POST",keepalive:true,credentials:"same-origin",headers:{"Content-Type":"application/json","X-Sessao":s.token},body:JSON.stringify({pageId:p.a,blockId:bid,f:!!p.f})}); }catch(e){} });
 });
 function pintarMural(r){
   const bloco=document.getElementById("bloco-portal"), box=document.getElementById("portal-lista");
