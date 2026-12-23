@@ -177,7 +177,8 @@ def argumentos(tipo: str, p: dict, pode_gravar: bool) -> tuple[list, dict] | Non
     if pediu:
         flag = ["--aplicar"] if pode_gravar else ["--bloqueado"]
     if tipo == "mc-anexos":   # 03/11: contrato no recebimento e ZIP no Orçamento (venda/mc/anexos.py)
-        return (["-m", "venda.mc.anexos", "--page", pagina] + flag, {})
+        so = ["--assinados"] if p.get("acao") == "assinados" else []   # 23/12: termo, aditivo e distrato assinados
+        return (["-m", "venda.mc.anexos", "--page", pagina] + flag + so, {})
     if str(p.get("acao") or "lancar") == "distrato":
         recebeu, destino = str(p.get("recebeu") or ""), str(p.get("destino") or "")
         valor, data = str(p.get("valor") or ""), str(p.get("data") or "")
