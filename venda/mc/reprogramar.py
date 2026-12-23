@@ -200,6 +200,11 @@ def processar(page_id: str, notion, erp, linhas, hash_esperado: str, aplicar: bo
     return {"situacao": "APLICADO", "codigo": "ALTERAR"}
 
 
+def _motivo_erp(e) -> str:
+    """Só o que o Mais Controle respondeu: o "PUT /readjustment-sales/<id> -> " da frente ocupava o espaço do motivo."""
+    return re.sub(r"^(GET|PUT|POST|DELETE) \S+ -> ", "", str(e))[:280]
+
+
 def _anotar_erro(notion, page_id: str, texto: str) -> None:
     """' | ERRO <hora>: reprogramação: ...' em MC - RETRATO EM, depois da hora do último retrato bom (como o retrato faz)."""
     try:
@@ -209,7 +214,7 @@ def _anotar_erro(notion, page_id: str, texto: str) -> None:
         if not re.match(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}", ultimo):
             ultimo = ""
         agora = _dt.datetime.now().strftime("%Y-%m-%d %H:%M")
-        notion.gravar_textos(page_id, props, {RT.COL_RETRATO_EM: "%s | ERRO %s: reprogramação: %s" % (ultimo, agora, texto[:200])})
+        notion.gravar_textos(page_id, props, {RT.COL_RETRATO_EM: "%s | ERRO %s: reprogramação: %s" % (ultimo, agora, texto[:400])})
     except Exception:   # noqa: BLE001 — anotar não derruba o robô
         traceback.print_exc(file=sys.stderr)
 
@@ -252,7 +257,7 @@ def main(argv=None) -> int:
         _anotar_erro(notion, a.page, str(e))
         return sair({"situacao": "RECUSADA", "codigo": e.codigo}, 1)
     except ErpErro as e:
-        _anotar_erro(notion, a.page, "o Mais Controle recusou — " + str(e)[:180] + " — confira no Mais Controle antes de repetir")
+        _anotar_erro(notion, a.page, "o Mais Controle recusou — " + _motivo_erp(e) + " — confira no Mais Controle antes de repetir")
         return sair({"situacao": "ERRO", "codigo": "ERP_RECUSOU"}, 1)
     except Exception as e:   # noqa: BLE001
         traceback.print_exc(file=sys.stderr)
