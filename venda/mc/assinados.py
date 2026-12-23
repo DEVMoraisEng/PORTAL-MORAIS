@@ -2,7 +2,7 @@
 """Termo de reserva, aditivo e distrato ASSINADOS no Mais Controle (23/12/2026, Morais: o robô "pode e deve" anexar).
 
 Faz parte do "mc-anexos" (venda/mc/anexos.py --assinados). O portal diz quais são os documentos assinados da página e dá
-o link de cada um (GET /api/servico/base/assinados/<página>, PORTAL-API 0290); o robô põe em Obras > Orçamento > Arquivos
+o link de cada um (GET /api/servico/base/assinados/<página>, PORTAL-API 0291); o robô põe em Obras > Orçamento > Arquivos
 da obra: condomínio na pasta "Contratos Venda"; casa de rua na pasta que guarda os contratos da Caixa ou na de
 documentos da obra. A pasta NÃO é criada. Arquivo com o MESMO TAMANHO em qualquer pasta do Orçamento da obra é o mesmo
 documento (inclusive anexado à mão com outro nome): não sobe de novo. Nada é apagado nem trocado.

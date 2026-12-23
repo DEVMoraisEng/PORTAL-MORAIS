@@ -341,7 +341,7 @@ class Portal:
             raise ErroPortal("resposta do portal não é JSON (login da Access?)") from None
 
     def assinados(self, pagina) -> list:
-        """23/12 (PORTAL-API 0290): termo, aditivo e distrato assinados da página, com link de 15 min."""
+        """23/12 (PORTAL-API 0291): termo, aditivo e distrato assinados da página, com link de 15 min."""
         r = self._pedir_de_novo("assinados/" + _limpo(pagina))
         if not isinstance(r.get("docs"), list):
             raise ErroPortal("resposta do portal em formato inesperado")
