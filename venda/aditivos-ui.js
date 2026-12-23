@@ -91,7 +91,7 @@
   async function carregar() {
     var r = await api("listar", { pageId: st.pid }, "POST", 30000);
     if (!caixa()) return;
-    if (r && r.ok) st.lista = r.aditivos || []; else avisar(erroTxt(r));
+    if (r && r.ok) { st.lista = r.aditivos || []; anotar(st.pid, st.lista); } else avisar(erroTxt(r));
     pintar();
   }
   async function abrir(id) {
@@ -230,7 +230,7 @@
   async function trocar(r, okTxt) {
     if (r && r.ok && r.doc) { st.sujo = false; st.ass = null; st.doc = Object.assign({}, st.doc || {}, r.doc); avisar(r.aviso ? AVISOS[r.aviso] || r.aviso : okTxt || "", r.aviso ? "at" : "ok"); }
     else avisar(erroTxt(r));
-    var l = await api("listar", { pageId: st.pid }, "POST", 30000); if (l && l.ok) st.lista = l.aditivos || [];
+    var l = await api("listar", { pageId: st.pid }, "POST", 30000); if (l && l.ok) { st.lista = l.aditivos || []; anotar(st.pid, st.lista); }
     pintar();
   }
   async function linkPdf(id, assinado) {
@@ -310,5 +310,69 @@
     return r;
   }
   function avisarReprog() { if (raiz.ReprogramarUI) ReprogramarUI.recarregar(); }
-  raiz.AditivosUI = { montar: montar, doPlano: doPlano, soltar: function () { st.pid = ""; st.el = null; st.doc = null; st.novo = false; } };
+  // ---------- aditivo na coluna CONTRATO da lista de vendas do condomínio (23/12): quem tem aditivo e se já está todo assinado ----------
+  var col = { mapa: null, ass: {}, lido: 0, lendo: false, pintar: null };
+  function chave(x) { return String(x || "").replace(/-/g, "").toLowerCase(); }
+  function redesenhar() { if (col.pintar) col.pintar(); }
+  // o cartão da venda já leu a lista daquela unidade: a coluna acompanha sem pedir de novo
+  function anotar(pid, lista) {
+    if (!col.mapa) return;
+    col.mapa[chave(pid)] = lista.filter(function (d) { return d.situacao !== "CANCELADO"; });
+    lista.forEach(function (d) { delete col.ass[d.id]; });
+    lerAssinaturas().then(redesenhar);
+  }
+  // quantos já assinaram cada aditivo enviado (um pedido por vez à Clicksign; vale 5 min)
+  async function lerAssinaturas() {
+    var enviados = [];
+    Object.keys(col.mapa || {}).forEach(function (k) { col.mapa[k].forEach(function (d) { if (d.situacao === "ENVIADO") enviados.push(d.id); }); });
+    for (var i = 0; i < enviados.length; i++) {
+      var id = enviados[i], x = col.ass[id];
+      if (x && Date.now() - x.em < 300000) continue;
+      col.ass[id] = { em: Date.now(), ok: x ? x.ok : 0, total: x ? x.total : 0 };
+      var r = await api("assinaturas", { id: id }, "POST", 60000);
+      if (r && r.ok) {
+        var l = r.signatarios || [];
+        col.ass[id] = { em: Date.now(), total: l.length, ok: l.filter(function (s) { return s.situacao === "assinou"; }).length, recusou: l.some(function (s) { return s.situacao === "recusou"; }) };
+        redesenhar();
+      }
+    }
+  }
+  async function carregarColuna(pintarLista, forcar) {
+    col.pintar = pintarLista;
+    if (col.lendo || (!forcar && col.mapa && Date.now() - col.lido < 60000)) return;
+    col.lendo = true;
+    try {
+      var r = await api("resumo", {}, "POST", 30000);   // AREA_DESLIGADA: a coluna não aparece
+      if (!r || !r.ok) return;
+      var m = {};
+      (r.aditivos || []).forEach(function (d) { (m[chave(d.vendaPagina)] = m[chave(d.vendaPagina)] || []).push(d); });
+      col.mapa = m; col.lido = Date.now(); estilo(); redesenhar();
+      await lerAssinaturas();
+    } finally { col.lendo = false; }
+  }
+  // 23/12 (dono): o aditivo fica na MESMA coluna do contrato, separado por uma divisória; sem aditivo não aparece nada.
+  // Com mais de um, o que pede ação vem primeiro: aguardando assinatura, depois o não enviado, por último o assinado
+  function selo(pid) {
+    var l = (col.mapa && col.mapa[chave(pid)]) || [];
+    if (!l.length) return "";
+    var ordem = { ENVIADO: 0, RASCUNHO: 1, GERADO: 1, ASSINADO: 2 };
+    var d = l.slice().sort(function (a, b) { return ordem[a.situacao] - ordem[b.situacao]; })[0];
+    var h, dica;
+    if (d.situacao === "ASSINADO") { h = '<span class="cd-etapa ass">✓ ADITIVO</span>'; dica = "Aditivo assinado por todos"; }
+    else if (d.situacao !== "ENVIADO") { h = '<span class="cd-etapa">⚠ ADITIVO NÃO ENVIADO</span>'; dica = "Aditivo escrito, ainda não enviado para assinatura"; }
+    else {
+      var a = col.ass[d.id];
+      if (a && a.recusou) { h = '<span class="cd-etapa erro">✗ ADITIVO RECUSADO</span>'; dica = "Alguém recusou a assinatura"; }
+      else if (a && a.total && a.ok < a.total) {
+        var falta = a.total - a.ok;
+        h = '<span class="cd-etapa">⚠ ADITIVO: FALTA' + (falta > 1 ? "M " : " ") + falta + " DE " + a.total + '<span class="prog">' +
+          Array.from({ length: Math.min(a.total, 12) }, function (_, k) { return '<i class="' + (k < a.ok ? "f" : "") + '"></i>'; }).join("") + "</span></span>";
+        dica = a.ok + " de " + a.total + " assinaturas feitas";
+      } else { h = '<span class="cd-etapa">⚠ ADITIVO AGUARDANDO ASSINATURA</span>'; dica = "Enviado para assinatura"; }
+    }
+    if (l.length > 1) { h += ' <small>+' + (l.length - 1) + "</small>"; dica += " · " + l.length + " aditivos nesta unidade"; }
+    return '<span class="cd-adt" data-adt-un="' + e(pid) + '" title="' + e(dica + " (toque para abrir)") + '">' + h + "</span>";
+  }
+
+  raiz.AditivosUI = { coluna: { carregar: carregarColuna, selo: selo }, montar: montar, doPlano: doPlano, soltar: function () { st.pid = ""; st.el = null; st.doc = null; st.novo = false; } };
 })(window);

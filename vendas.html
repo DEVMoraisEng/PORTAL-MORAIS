@@ -415,6 +415,9 @@ tr.setor-detalhe td{background:var(--bg2);padding:12px 16px}
 #cd-wrap td{padding:7px 10px;border-bottom:1px solid var(--border2);white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
 /* 08/12/2026 (Gustavo: "padronizar as linhas"): célula editável sem fundo próprio — a linha inteira segue a mesma
    faixa clara/escura; só ao passar o mouse a célula editável fica azulada */
+#cd-wrap td:has(.cd-adt){max-width:none}
+#cd-wrap .cd-adt{display:inline-flex;align-items:center;gap:4px;margin-left:10px;padding-left:10px;border-left:2px solid var(--border);cursor:pointer;vertical-align:middle}
+@media (max-width:700px){#cd-wrap .cd-adt{display:flex;margin:4px 0 0;padding:0;border-left:0;border-top:1px solid var(--border);min-height:44px}}
 #cd-wrap td.ed{cursor:cell}
 #cd-wrap td.ed:hover{background:rgba(41,87,120,.16)}
 #cd-wrap td.un{position:sticky;left:0;background:var(--sup);font-weight:800;color:var(--azul);cursor:pointer;z-index:1}
@@ -1572,7 +1575,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 <script src="venda/pix-sicoob-ui.js?v=6" defer></script>
 <script src="venda/contrato-caixa-ui.js?v=2" defer></script><!-- 22/12: contrato da Caixa no Andamento da casa de rua (PORTAL-API 0273) -->
 <script src="venda/contrato-banco-ui.js?v=2" defer></script><!-- 22/12: contrato do banco na aba Andamento do condomínio (PORTAL-API 0245) -->
-<script src="venda/aditivos-ui.js?v=7" defer></script><script src="venda/reprogramar-ui.js?v=6" defer></script><!-- 22/12: novo fluxo depois do contrato, com aditivo (PORTAL-API 0240) --><!-- 19/12: aditivos ao contrato no cartão da venda do condomínio (PORTAL-API 0228) --><!-- 18/12: Pix do Sicoob da proposta no cartão da venda do condomínio -->
+<script src="venda/aditivos-ui.js?v=8" defer></script><script src="venda/reprogramar-ui.js?v=6" defer></script><!-- 22/12: novo fluxo depois do contrato, com aditivo (PORTAL-API 0240) --><!-- 19/12: aditivos ao contrato no cartão da venda do condomínio (PORTAL-API 0228) --><!-- 18/12: Pix do Sicoob da proposta no cartão da venda do condomínio -->
 <script>
 /* 17/12/26 (v610): as atividades de Vendas saem do programa novo (PORTAL-API 0185, ação "atividades");
    a chave no banco decide (antigo / teste / novo) — desligada, segue pelo Apps Script como antes. */
@@ -2228,6 +2231,7 @@ async function condCarregar(forcar, aoVivo){
   /* 16/12/2026: na releitura ao vivo mantém a rolagem da tabela e não refaz a varredura dos contratos (ela grava) */
   const cw=aoVivo?document.getElementById("cd-wrap"):null, rol=cw?[cw.scrollLeft,cw.scrollTop]:null;
   COND=r; condOpcoesCond(); condRender();
+  if(window.AditivosUI) AditivosUI.coluna.carregar(condAditivosPintar, forcar&&!aoVivo);
   if(cw&&rol){ cw.scrollLeft=rol[0]; cw.scrollTop=rol[1]; }
   if(!aoVivo) setTimeout(condVarrerContratosEnviados, 1500);   /* 31/10: contrato enviado → proposta e unidade VENDIDA */
 }
@@ -2328,7 +2332,7 @@ function condRender(){
   try{ document.getElementById("cd-wrap").innerHTML=h+'</tbody></table>'; } finally{ CD_PINTANDO=false; }
   function cdCelula(l,c,i){
       const v=cdVal(l,c.nome), ed=cdEditavel(c)&&i>0;
-      if(i===0) return '<td class="un" onclick="condAbrir(\''+esc(l.id)+'\')">'+esc(v||"(sem unidade)")+'</td>'+condSituacaoPartes(l)[0];
+      if(i===0) return '<td class="un" onclick="condAbrir(\''+esc(l.id)+'\')">'+esc(v||"(sem unidade)")+'</td>'+condSituacaoPartes(l)[0].replace(/<\/td>$/,(window.AditivosUI?AditivosUI.coluna.selo(l.id):'')+'</td>');
       let txt="";
       if(v==null||v==="") txt="";
       else if(c.tipo==="date") txt=cdDia(v);
@@ -2340,6 +2344,19 @@ function condRender(){
       return '<td class="'+cls.trim()+'"'+(ed?' data-col="'+esc(c.nome)+'" data-tipo="'+c.tipo+'" onclick="condEditar(this)"':'')+' title="'+esc(txt)+'">'+esc(txt)+'</td>';
   }
 }
+
+/* 23/12/2026 (dono): situação do aditivo na coluna CONTRATO (venda/aditivos-ui.js). Chega depois da lista, então redesenha sem perder a
+   rolagem e sem derrubar uma célula em edição; tocar no selo abre a unidade na aba Contrato */
+function condAditivosPintar(){
+  const w=document.getElementById("cd-wrap");
+  if(!COND||!w||w.querySelector("td input,td select")) return;
+  const x=w.scrollLeft, y=w.scrollTop;
+  condRender(); w.scrollLeft=x; w.scrollTop=y;
+}
+document.addEventListener("click",ev=>{
+  const td=ev.target.closest&&ev.target.closest("[data-adt-un]"); if(!td) return;
+  condAbrir(td.dataset.adtUn); condTrocarAba("contrato");
+});
 
 /* ---- edição de célula ---- */
 function condEditar(td){
