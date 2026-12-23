@@ -337,6 +337,8 @@ def _completar(d: dict, notion, erp, aplicar: bool, bloqueado: bool, res: dict, 
     corpo = pl["corpo"]
     corpo["date"] = corpo["tradeReceivable"]["referenceDate"] = d["data_venda"]   # data da venda = assinatura
     corpo["comment"] = R.observacao(d)
+    if corpo.get("description"):
+        corpo["description"] = R.descricao(d)   # o nome pode ter sido corrigido no portal
     if vendedor_id:
         corpo["seller"] = {"id": vendedor_id}
     assin = K.assinatura(vid, pl["entram"], d["comprador"]["cpf"])
@@ -348,6 +350,7 @@ def _completar(d: dict, notion, erp, aplicar: bool, bloqueado: bool, res: dict, 
                   "Parcelas que entram: " + R.contagem_parcelas(res["parcelas"])]
         linhas += ["- " + x for x in R.linhas_parcelas(res["parcelas"])]
         linhas.append("Total da venda: " + R.total_parcelas(novas))
+        linhas.append(K.cadastro(erp, venda, d["comprador"], False))
         return fim("PREVIA", "\n".join(linhas), codigo="BLOQUEADO" if bloqueado else "PREVIA")
     if R.assinatura_da_situacao(d.get("situacao_atual")) != assin:
         res["motivos"] = ["Os dados mudaram depois da prévia"]
@@ -362,8 +365,9 @@ def _completar(d: dict, notion, erp, aplicar: bool, bloqueado: bool, res: dict, 
     except ErpErro as e:
         res["motivos"] = [str(e)[:200]]
         return fim("ERRO", "ERRO: %s" % str(e)[:200], codigo="NAO_CONFIRMOU")
+    cliente = K.cadastro(erp, venda, d["comprador"], True)
     nota = anexar_contrato(d, notion, erp, vid, res)
-    texto = "\n".join(["CRIADA | venda %s" % vid, "Parcelas acrescentadas: " + R.contagem_parcelas(res["parcelas"]),
+    texto = "\n".join(["CRIADA | venda %s" % vid, cliente, "Parcelas acrescentadas: " + R.contagem_parcelas(res["parcelas"]),
                        "Total: " + R.total_parcelas(novas), "Contrato: " + nota])
     return fim("CRIADA", texto, vid, obrigatorio=True)
 
