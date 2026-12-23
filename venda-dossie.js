@@ -3989,6 +3989,7 @@
       if (r.contratoFinEstado) estadoR.contratoFin = r.contratoFinEstado;
     }
     /* 23/11: o robô do sinal trabalha enquanto MC - SITUAÇÃO diz "SINAL: PROCESSANDO" */
+    var esperaMC = null, voltasMC = 0;
     function sinalProcessando(e) { return !!(e && /^SINAL: PROCESSANDO/.test(String(e.sinalMC || ""))); }
     /* o robô do servidor devolve o resultado em MC - RECEBIMENTOS: a tela relê a cada 20 s enquanto ele trabalha (até 10 min) */
     function acompanharR(r) {
@@ -4004,6 +4005,8 @@
         estadoR = { itens: r.itens || [], outros: r.outros || [], outrosColuna: !!r.outrosColuna, contratoFin: r.contratoFin || null,
                     vendaLancada: r.vendaLancada, sinalMC: r.sinalMC || "", filaLigada: !!r.filaLigada, mc: r.mc || null,
                     emailConfigurado: !!r.emailConfigurado, pix: r.pix || [], mcRecebidos: r.mcRecebidos || {}, acerto: estadoR && estadoR.acerto };
+        /* 23/12: o robô está lendo a venda no Mais Controle agora: relê sozinho (até 4 vezes) */
+        if (r.lendoMC && !esperaMC && voltasMC < 4) esperaMC = setTimeout(function () { esperaMC = null; voltasMC++; if (vivo() && !uiR.ocupado) carregarRec(); }, 30000);
         if (!uiR.ocupado && uiR.msg === "carregando…") uiR.msg = "";
       } else uiR.msg = mensagemRec(r);
       pintarR();

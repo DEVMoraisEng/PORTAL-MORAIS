@@ -148,6 +148,8 @@ def argumentos(tipo: str, p: dict, pode_gravar: bool) -> tuple[list, dict] | Non
         pagina = str(p.get("pageId") or "")
         if not RE_ID.match(pagina):
             return None
+        if p.get("ler") is True:   # 23/12: só lê a venda e anota o que já foi recebido (nunca grava no ERP)
+            return (["-m", "venda.mc.recebimentos", "--page", pagina, "--ler"], {})
         pediu = p.get("aplicar") is True or str(p.get("aplicar")).lower() == "true"
         return (["-m", "venda.mc.recebimentos", "--page", pagina] +
                 ((["--aplicar"] if pode_gravar else ["--bloqueado"]) if pediu else []), {})

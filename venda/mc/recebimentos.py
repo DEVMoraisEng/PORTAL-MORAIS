@@ -739,12 +739,37 @@ def processar(page_id: str, notion, erp, aplicar: bool = False, bloqueado: bool 
         return fim("RECUSADO", e.texto, e.codigo)
 
 
+def ler(page: str, notion, erp) -> dict:
+    """23/12/2026 (Morais: "assim que eu colocar como recebido no mais controle"): só LÊ a venda e anota os recebimentos
+    (valor e data) em MC - RECEBIMENTOS, sem mexer no resto do resultado. O portal marca e trava o que bater."""
+    props = notion.pagina(page).get("properties") or {}
+    venda_id = str(_valor(_por_chave(props), COL_VENDA_ID) or "").strip()
+    if not venda_id:
+        return {"situacao": "SEM_VENDA"}
+    venda = erp.ler_venda(venda_id)
+    inst = (venda.get("tradeReceivable") or {}).get("installments")
+    if not isinstance(inst, list):
+        return {"situacao": "ERRO", "codigo": "SEM_PARCELAS"}
+    achados = [{"valor": r["valor"], "data": r["data"]} for p in inst for r in recibos(p)]
+    try:
+        j = json.loads(str(_valor(_por_chave(props), COL_RESULTADO) or "{}"))
+    except ValueError:
+        j = {}
+    if not isinstance(j, dict):
+        j = {}
+    j.setdefault("v", 1)
+    j["recibos"], j["lidoEm"] = achados, _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    notion.gravar_texto_longo(page, props, COL_RESULTADO, json.dumps(j, ensure_ascii=False))
+    return {"situacao": "LIDO"}
+
+
 def main(argv=None) -> int:
     from .notion import Notion
     ap = argparse.ArgumentParser()
     ap.add_argument("--page", required=True)
     ap.add_argument("--aplicar", action="store_true")
     ap.add_argument("--bloqueado", action="store_true")
+    ap.add_argument("--ler", action="store_true")
     ap.add_argument("--marcar-erro", default=None)
     a = ap.parse_args(argv)
 
@@ -776,6 +801,12 @@ def main(argv=None) -> int:
         anotar("o robô está sem configuração")
         return sair({"situacao": "ERRO", "codigo": "SEM_SEGREDOS"}, 2)
     erp = do_ambiente()
+    if a.ler:   # leitura avulsa: falha não vira recado na tela (a da madrugada continua valendo)
+        try:
+            r = ler(a.page, notion, erp)
+        except Exception as e:   # noqa: BLE001
+            r = {"situacao": "ERRO", "codigo": type(e).__name__}
+        return sair(r, 1 if r.get("situacao") == "ERRO" else 0)
     try:
         r = processar(a.page, notion, erp, aplicar=a.aplicar and not a.bloqueado, bloqueado=a.bloqueado)
     except ErpErro as e:
