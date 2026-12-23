@@ -2424,7 +2424,9 @@
         '<label class="dz-campo">Valor esperado <input type="text" inputmode="decimal" data-rec-novo="valor" value="' + esc(nv.valor || "") + '"' + dis + "></label> " +
         '<button type="button" class="bt ghost bt-mini" data-acao="r-novo"' + dis + ">Acrescentar</button>" + (u.ocupado === "NOVO" ? " <b>salvando…</b>" : "") + "</div></div>";
     }
-    if (e.contratoFin && e.contratoFin.coluna) {
+    /* 23/12 (Morais: "é a mesma que aparece em andamento"): quem já tem a caixa do Andamento não vê um segundo envio aqui */
+    if (e.caixaNoAndamento) h += '<div class="dz-msg dz-nota">O contrato da Caixa é enviado na aba Andamento, etapa 3.</div>';
+    else if (e.contratoFin && e.contratoFin.coluna) {
       var af = (u.arquivos || {}).FIN, n = e.contratoFin.arquivos || 0;
       h += '<div class="dz-card rec-card rec-card-fin"><div class="dz-linha rec-item"><span class="dz-rot"><b>Contrato de financiamento</b> — ' +
         (n ? n + (n === 1 ? " arquivo guardado" : " arquivos guardados") : "nenhum arquivo") + "</span></div>" +
@@ -2444,6 +2446,9 @@
       (mc.avisos || []).forEach(function (a) { h += '<div class="dz-msg dz-nota">' + esc(a) + "</div>"; });
       h += "</div>";
     } else if (e.vendaLancada === false) {
+      /* 23/12: a casa já tem recebimento no Mais Controle, mas o portal não sabe qual é a venda: o aviso de "não lançada" enganava */
+      if (Object.keys(e.mcRecebidos || {}).length) h += '<div class="dz-msg dz-nota">Esta casa já tem recebimentos no Mais Controle, mas o portal não está ligado à venda de lá.</div>';
+      else
       h += '<div class="dz-msg dz-nota">A venda ainda não foi lançada no Mais Controle: ao confirmar o sinal, o robô cadastra o cliente e lança a venda só com o sinal.</div>';
       /* 23/11: o que o robô do sinal escreveu (prévia, lançado, recusado), uma linha por tópico */
       if (e.sinalMC) h += '<div class="dz-msg rec-sinal-mc" style="font-weight:400;overflow-wrap:anywhere">' + String(e.sinalMC).split(/\r?\n/).map(esc).join("<br>") + "</div>";
@@ -4004,7 +4009,7 @@
       if (r.ok) {
         estadoR = { itens: r.itens || [], outros: r.outros || [], outrosColuna: !!r.outrosColuna, contratoFin: r.contratoFin || null,
                     vendaLancada: r.vendaLancada, sinalMC: r.sinalMC || "", filaLigada: !!r.filaLigada, mc: r.mc || null,
-                    emailConfigurado: !!r.emailConfigurado, pix: r.pix || [], mcRecebidos: r.mcRecebidos || {}, acerto: estadoR && estadoR.acerto };
+                    emailConfigurado: !!r.emailConfigurado, pix: r.pix || [], mcRecebidos: r.mcRecebidos || {}, acerto: estadoR && estadoR.acerto, caixaNoAndamento: estadoR && estadoR.caixaNoAndamento };
         /* 23/12: o robô está lendo a venda no Mais Controle agora: relê sozinho (até 4 vezes) */
         if (r.lendoMC && !esperaMC && voltasMC < 4) esperaMC = setTimeout(function () { esperaMC = null; voltasMC++; if (vivo() && !uiR.ocupado) carregarRec(); }, 30000);
         if (!uiR.ocupado && uiR.msg === "carregando…") uiR.msg = "";
@@ -4020,6 +4025,9 @@
         (await vendaLigadas(s.token)).indexOf("recebimentoAcerto") >= 0);
     }
     async function carregarAcerto() {
+      var s = typeof sessao === "function" ? sessao() : null;
+      if (s && s.token && typeof location !== "undefined" && location.hostname === HOST_VENDA_NOVO &&
+          (await vendaLigadas(s.token)).indexOf("contratoCaixa") >= 0 && vivo() && estadoR) { estadoR.caixaNoAndamento = true; pintarR(); }
       if (!(await temAcerto())) return;
       var r = await chamarVenda({ action: "recebimentoAcerto", pageId: pageId });
       if (!vivo() || !r.ok || !estadoR) return;

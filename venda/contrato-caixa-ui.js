@@ -185,15 +185,21 @@
   async function preencher(pageId, lido) {
     if (ocupado) return;
     ocupado = true; dizer(pageId, "Preenchendo…");
-    var faltou = [], linhas = comparar(pageId, lido);
+    var faltou = [], linhas = comparar(pageId, lido), mudouValor = false, robo = "";
     for (var i = 0; i < linhas.length; i++) {
       var l = linhas[i];
       if (l.lido == null || l.ok) continue;
       if (!l.campo) { faltou.push(l.rotulo); continue; }
       await editar(pageId, l.campo.nome, l.campo.tipo, l.lido);
+      if (/^VALOR (FINANCIADO|DO FGTS|DO SUBSÍDIO)$/.test(l.nome)) mudouValor = true;
+    }
+    /* 23/12: o que o envio da aba Recebimentos fazia — o robô acerta as parcelas no Mais Controle com os valores novos */
+    if (mudouValor) {
+      var m = await pedir("/api/venda/recebimentoMC", { action: "recebimentoMC", pageId: pageId });
+      if (m && m.ok) robo = " Pedi ao robô para conferir as parcelas no Mais Controle.";
     }
     ocupado = false;
-    dizer(pageId, faltou.length ? "Preenchido, menos: " + faltou.join(", ") + "." : "Campos preenchidos.", faltou.length > 0);
+    dizer(pageId, (faltou.length ? "Preenchido, menos: " + faltou.join(", ") + "." : "Campos preenchidos.") + robo, faltou.length > 0);
     await recarregarCamposCasa(pageId);
     pnRedesenhar();
   }
