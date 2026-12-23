@@ -369,3 +369,26 @@ def test_servicos_preliminares_no_cc_do_escritorio_aponta_cc():
     st, *_ = Motor(manual_com_servicos_preliminares()).classificar(
         "Terra aterro", "", SERV_PRELIM, PLANO_MO, CC_ADM)
     assert st == "CC"
+
+
+# ---------------------------------------------------------------- adiantamento a empresa do grupo
+NOVA = "Adiantamento a Empresa do Grupo"
+PLANO_EMP = "Pagamento de Empréstimo (Somente Fluxo de Caixa)"
+
+
+@pytest.mark.parametrize("descricao", [
+    "Limpeza de lotes QD 99 LT 01 e LT 02",
+    "Viagens de terra QD 99 LT 01",
+    "Conta de energia QD 99 LT 01",
+    "Serviço QD 99 LT 01 + material",
+])
+def test_adiantamento_a_empresa_do_grupo_nao_julga_pelo_servico(descricao):
+    motor = Motor(manual_padrao_linhas()[1])
+    status = motor.classificar(descricao, "", NOVA, PLANO_EMP, "CONTROLE DE APORTES E DISTRIBUIÇÕES")[0]
+    assert status == "OK"
+
+
+def test_adiantamento_a_empresa_do_grupo_exige_cc_de_aportes():
+    motor = Motor(manual_padrao_linhas()[1])
+    status = motor.classificar("Limpeza de lotes QD 99 LT 01", "", NOVA, PLANO_EMP, CC_OBRA)[0]
+    assert status == "CC"
