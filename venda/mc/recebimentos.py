@@ -739,18 +739,44 @@ def processar(page_id: str, notion, erp, aplicar: bool = False, bloqueado: bool 
         return fim("RECUSADO", e.texto, e.codigo)
 
 
+def _mesmo_cliente(comprador: str, cliente: str) -> bool:
+    """Primeiro e último nome do comprador (o 1º, se forem dois) aparecem no cliente da venda."""
+    primeiro = re.split(r"\s+E\s+|\s*[&,/]\s*", R.chave(comprador), maxsplit=1)[0].split()
+    nomes = set(R.chave(cliente).split())
+    return len(primeiro) >= 2 and primeiro[0] in nomes and primeiro[-1] in nomes
+
+
+def venda_desta_casa(props: dict, erp) -> str:
+    """Casa sem "MC - VENDA ID" (venda lançada à mão): acha a venda pela obra, número da casa e cliente, ignorando a
+    distratada. Só devolve quando há exatamente uma. O id NÃO é gravado: o robô não passa a alterar essa venda."""
+    d = R.dados_da_pagina(props)
+    if d.get("condominio_id") or d.get("casa_ambigua") or not d.get("casa"):
+        return ""
+    obras = [o for o in erp.obras() if R.chave(o.get("name")) == R.chave(d["endereco"])]
+    if len(obras) != 1:
+        return ""
+    mesma, _ = R.venda_da_casa(erp.recebimentos(obra_id=obras[0].get("id")), obras[0]["name"], d["casa"])
+    comprador = str(_valor(_por_chave(props), "CLIENTES") or "")
+    certas = [v for v in mesma if "(DISTRATO)" not in R.chave(v.get("descricao")) and _mesmo_cliente(comprador, v.get("cliente"))]
+    return str(certas[0]["id"]) if len(certas) == 1 else ""
+
+
 def ler(page: str, notion, erp) -> dict:
     """23/12/2026 (Morais: "assim que eu colocar como recebido no mais controle"): só LÊ a venda e anota os recebimentos
-    (valor e data) em MC - RECEBIMENTOS, sem mexer no resto do resultado. O portal marca e trava o que bater."""
+    (valor, data e o item da parcela) em MC - RECEBIMENTOS, sem mexer no resto do resultado. O portal marca e trava."""
     props = notion.pagina(page).get("properties") or {}
     venda_id = str(_valor(_por_chave(props), COL_VENDA_ID) or "").strip()
-    if not venda_id:
-        return {"situacao": "SEM_VENDA"}
-    venda = erp.ler_venda(venda_id)
-    inst = (venda.get("tradeReceivable") or {}).get("installments")
-    if not isinstance(inst, list):
-        return {"situacao": "ERRO", "codigo": "SEM_PARCELAS"}
-    achados = [{"valor": r["valor"], "data": r["data"]} for p in inst for r in recibos(p)]
+    achada = not venda_id
+    if achada:
+        venda_id = venda_desta_casa(props, erp)
+    inst = []
+    if venda_id:
+        inst = (erp.ler_venda(venda_id).get("tradeReceivable") or {}).get("installments")
+        if not isinstance(inst, list):
+            return {"situacao": "ERRO", "codigo": "SEM_PARCELAS"}
+    item_do_tipo = {v["tipo"]: k for k, v in ITENS.items()}
+    achados = [{"valor": r["valor"], "data": r["data"], "item": item_do_tipo.get(tipo_da_parcela(p), "")}
+               for p in inst for r in recibos(p)]
     try:
         j = json.loads(str(_valor(_por_chave(props), COL_RESULTADO) or "{}"))
     except ValueError:
@@ -760,7 +786,7 @@ def ler(page: str, notion, erp) -> dict:
     j.setdefault("v", 1)
     j["recibos"], j["lidoEm"] = achados, _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     notion.gravar_texto_longo(page, props, COL_RESULTADO, json.dumps(j, ensure_ascii=False))
-    return {"situacao": "LIDO"}
+    return {"situacao": "SEM_VENDA" if achada and not venda_id else "LIDO"}
 
 
 def main(argv=None) -> int:
