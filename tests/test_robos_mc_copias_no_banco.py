@@ -60,7 +60,7 @@ class Banco:
             pid = caminho[7:]
             return {"base": next(b for b, d in self.dados.items() if any(p["id"] == pid for p in d["paginas"]))}
         if metodo == "GET" and caminho.startswith("arquivos/"):
-            return {"arquivos": []}                   # o portal não tem o arquivo: o link fica com o Notion
+            return {"arquivos": []}                   # o portal não tem o arquivo
         if metodo == "GET":
             base = caminho.split("?")[0]              # ?pagina= devolve a base: o robô procura a linha nela
             return dict(self.dados[base], base=base)
@@ -169,7 +169,7 @@ def test_distrato_le_venda_com_anexo_no_banco(monkeypatch):
 
     pg = Notion("x", sessao=SemNotion(), sem_arquivos=True).pagina(pid)
     assert pg["properties"]["MC - VENDA ID"]["rich_text"][0]["plain_text"] == "v1"
-    with pytest.raises(AssertionError):                 # quem baixa anexo continua pegando o link no Notion
+    with pytest.raises(NP.ErroPortal):                  # sem cópia no portal: falha, não busca no Notion
         Notion("x", sessao=SemNotion()).pagina(pid)
 
 
@@ -218,12 +218,13 @@ class Anexos(NP.Portal):
         return {"arquivos": [{"coluna": c, "nome": n, "url": u} for (c, n), u in self.links.items()]}
 
 
-def test_contrato_e_comprovante_vem_do_portal_e_o_que_falta_volta_ao_notion():
+def test_contrato_e_comprovante_vem_do_portal_e_o_que_falta_nao_vai_ao_notion():
     files = {"CONTRATO ASSINADO": ["c.pdf"], "IMÓVEL - ART": ["a.pdf"]}
     p = Anexos({("CONTRATO ASSINADO", "c.pdf"): "https://st/c"}, files)
     pg = p.atender("GET", "/pages/" + "a" * 32)
     assert pg["properties"]["CONTRATO ASSINADO"]["files"][0]["file"]["url"] == "https://st/c"
-    assert Anexos({}, files).atender("GET", "/pages/" + "a" * 32) is None              # falta: Notion
+    with pytest.raises(NP.ErroPortal):                                                 # falta: tenta depois
+        Anexos({}, files).atender("GET", "/pages/" + "a" * 32)
     so_dossie = Anexos({}, {"IMÓVEL - ART": ["a.pdf"]})
     assert so_dossie.atender("GET", "/pages/" + "a" * 32) and not so_dossie.pedidos    # nada a baixar
 
