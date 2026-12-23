@@ -107,8 +107,9 @@ def test_patch_arquivar_e_criar(portal):
 
 def test_o_que_continua_no_notion(portal):
     p, _ = portal
-    assert p.atender("GET", f"/databases/{B}") is None                         # esquema
     assert p.atender("PATCH", f"/databases/{B}", {"properties": {}}) is None
+    assert p.atender("PATCH", f"/databases/{B}", {"properties": {"X": {"rich_text": {}}}}) is None       # coluna nova
+    assert p.atender("PATCH", f"/databases/{B}", {"properties": {"X": {"name": "Y"}}}) is None
     assert p.atender("PATCH", f"/pages/{P1}", {"icon": {"emoji": "x"}}) is None
     assert p.atender("POST", "/pages", {"parent": {"database_id": B}, "properties": {}, "children": []}) is None
     assert p.atender("GET", f"/pages/{'9' * 32}") is None                       # página fora do portal
@@ -184,3 +185,15 @@ def test_arquivo_sem_copia_no_portal_falha_sem_buscar_no_notion():
     falta = {"properties": {"CONTRATO ASSINADO": {"type": "files", "files": [{"type": "file", "name": "x.pdf", "file": {}}]}}}
     with pytest.raises(NP.ErroPortal):
         p._links_dos_arquivos(pid, falta)
+
+
+def test_estrutura_e_listas_de_opcoes_pelo_portal(portal):
+    p, w = portal
+    props = p.atender("GET", f"/databases/{B}")["properties"]
+    assert props["Nome"]["type"] == "title" and w.pedidos[-1][1].endswith("?desde=2999-01-01")
+    p.atender("PATCH", f"/databases/{B}", {"properties": {"SITUAÇÃO": {"select": {"options": [{"id": "x", "name": "A"}, {"name": "B"}]}}}})
+    metodo, url, corpo, _ = w.pedidos[-1]
+    assert metodo == "POST" and url.endswith("/api/servico/base/opcoes/" + B)
+    assert corpo == {"coluna": "SITUAÇÃO", "opcoes": ["A", "B"]}
+    fora = NP.Portal(env={"ROBOS_FONTE": "banco", "ROBOS_BANCO_BASES": "c" * 32}, abrir=w)
+    assert fora.atender("GET", f"/databases/{B}") is None
