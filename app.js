@@ -1347,6 +1347,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "atvDetalhe","atvObsProjeto",                                                    // detalhe da atividade e observações de projeto (0066)
   "obraLigacoes",                                                                  // 15/12: "Gerar ligações" da obra (0065; a chave já estava em novo, a tela não mandava)
   "modelo3d","modelo3dInfo","modelo3dLayout","modelo3dExcluir","modelo3dSo","modelo3dFontes", // 15/12: Visualizador 3D (0085); modelo3dParte fica no Apps Script
+  "mkVersao","mkCampanhas","mkLeads","mkContatos",                               // 23/12: Análise de Marketing, só as leituras (PORTAL-API 0263/0285; em teste = ADM/MASTER)
 ]);
 /* Página criada pelo programa novo volta com id provisório (local-<uuid>) até a fila copiar para o Notion.
    O Apps Script não conhece esse id: um pedido que iria para lá com ele é barrado aqui, sem gravar nada. */
