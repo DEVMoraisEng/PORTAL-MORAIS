@@ -1365,6 +1365,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
         <div class="cd-dica">Clique no número da <b>unidade</b> para abrir o card com o fluxo de pagamento. Para editar, clique na célula: a que pode ser editada fica azulada ao passar o mouse.
           Ao preencher a <b>data de assinatura</b>, o <b>dia de pagamento</b> ou a <b>data da entrega</b>, as datas, o nº de parcelas e os valores do fluxo são recalculados.</div>
         <div id="rp-faixa-cond" style="display:none"></div><!-- 12/11: reservas que caem em 24 h (venda/reserva-prazo-ui.js) -->
+        <div id="cd-sinc"></div>
         <div class="tabela-wrap" id="cd-wrap"><div class="vazio">Carregando…</div></div>
       </div>
       <div id="cd-card" class="cd-ov" style="display:none" onclick="if(event.target===this)condFechar()"></div>
@@ -1575,7 +1576,7 @@ html[data-tema="escuro"] .tarja-teste{background:#2a2113;border-color:#57431f;co
 <script src="venda/pix-sicoob-ui.js?v=6" defer></script>
 <script src="venda/contrato-caixa-ui.js?v=2" defer></script><!-- 22/12: contrato da Caixa no Andamento da casa de rua (PORTAL-API 0273) -->
 <script src="venda/contrato-banco-ui.js?v=2" defer></script><!-- 22/12: contrato do banco na aba Andamento do condomínio (PORTAL-API 0245) -->
-<script src="venda/aditivos-ui.js?v=8" defer></script><script src="venda/reprogramar-ui.js?v=6" defer></script><!-- 22/12: novo fluxo depois do contrato, com aditivo (PORTAL-API 0240) --><!-- 19/12: aditivos ao contrato no cartão da venda do condomínio (PORTAL-API 0228) --><!-- 18/12: Pix do Sicoob da proposta no cartão da venda do condomínio -->
+<script src="venda/sincronia-ui.js?v=1" defer></script><script src="venda/aditivos-ui.js?v=8" defer></script><script src="venda/reprogramar-ui.js?v=6" defer></script><!-- 22/12: novo fluxo depois do contrato, com aditivo (PORTAL-API 0240) --><!-- 19/12: aditivos ao contrato no cartão da venda do condomínio (PORTAL-API 0228) --><!-- 18/12: Pix do Sicoob da proposta no cartão da venda do condomínio -->
 <script>
 /* 17/12/26 (v610): as atividades de Vendas saem do programa novo (PORTAL-API 0185, ação "atividades");
    a chave no banco decide (antigo / teste / novo) — desligada, segue pelo Apps Script como antes. */
@@ -2232,6 +2233,7 @@ async function condCarregar(forcar, aoVivo){
   const cw=aoVivo?document.getElementById("cd-wrap"):null, rol=cw?[cw.scrollLeft,cw.scrollTop]:null;
   COND=r; condOpcoesCond(); condRender();
   if(window.AditivosUI) AditivosUI.coluna.carregar(condAditivosPintar, forcar&&!aoVivo);
+  if(window.SincroniaUI) SincroniaUI.carregar(condSincroniaPintar, !!forcar);
   if(cw&&rol){ cw.scrollLeft=rol[0]; cw.scrollTop=rol[1]; }
   if(!aoVivo) setTimeout(condVarrerContratosEnviados, 1500);   /* 31/10: contrato enviado → proposta e unidade VENDIDA */
 }
@@ -2356,6 +2358,19 @@ function condAditivosPintar(){
 document.addEventListener("click",ev=>{
   const td=ev.target.closest&&ev.target.closest("[data-adt-un]"); if(!td) return;
   condAbrir(td.dataset.adtUn); condTrocarAba("contrato");
+});
+
+/* 23/12/2026 (dono): Mais Controle fora de sincronia com o portal = alerta para não gerar boleto errado (venda/sincronia-ui.js) */
+function condSincroniaFaixa(){
+  if(window.SincroniaUI&&COND) SincroniaUI.faixa(document.getElementById("cd-sinc"), COND.linhas, l=>String(cdVal(l,COND.titulo)||"?"));
+}
+function condSincroniaPintar(){
+  condSincroniaFaixa(); condAditivosPintar();
+  if(COND_ABERTA) SincroniaUI.cartao(document.getElementById("cd-sinc-card"), COND_ABERTA);
+}
+document.addEventListener("click",ev=>{
+  const b=ev.target.closest&&ev.target.closest("[data-sinc]"); if(!b) return;
+  ev.stopPropagation(); condAbrir(b.dataset.sinc); condTrocarAba("contrato");
 });
 
 /* ---- edição de célula ---- */
@@ -2523,7 +2538,7 @@ function condEtapas(l){
    venda/contrato-vendida.js) não muda: aqui só se mostra. Tudo em CAIXA ALTA. */
 function condSituacaoPartes(l){
   const e=condEtapas(l), iAss=e.itens.findIndex(x=>x.nome==="Assinaturas"), ass=e.atual<0||e.atual>iAss;
-  return ['<td>'+condContratoSelo(e,ass)+'</td>', '<td class="c">'+condMcMarca(e,ass)+'</td><td>'+condComissaoCelula(l,ass)+'</td>'];
+  return ['<td>'+condContratoSelo(e,ass)+'</td>', '<td class="c">'+((window.SincroniaUI&&SincroniaUI.selo(l.id))||condMcMarca(e,ass))+'</td><td>'+condComissaoCelula(l,ass)+'</td>'];
 }
 function condSituacaoTds(l){ return condSituacaoPartes(l).join(""); }
 function condContratoSelo(e,ass){
@@ -2720,6 +2735,7 @@ function condAbrir(id){
     '<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div>'+
     '<h3>Unidade '+esc(g(tit)||"")+(g("CONDOMÍNIO")?' · '+esc(g("CONDOMÍNIO")):'')+'</h3><div class="sub"><span id="cd-proponente">'+esc(g("PROPONENTE")||"—")+'</span> · Proposta '+esc(g("PROPOSTA")||"—")+' · Corretor: '+esc(g("CORRETOR")||"—")+(g("CPF CORRETOR")?' · CPF '+esc(g("CPF CORRETOR")):'')+'</div></div>'+
     '<div class="cd-card-bts"><button class="cd-bt" onclick="condAtualizar()" aria-label="Atualizar" title="Relê a venda (faltas, fluxo, contrato) sem fechar a unidade">↻<span class="cd-bt-txt"> Atualizar</span></button><button class="cd-bt" onclick="condFechar()" aria-label="Fechar">✕<span class="cd-bt-txt"> Fechar</span></button></div></div>'+
+    '<div id="cd-sinc-card"></div>'+
     condEtapasHtml(l)+
     condAbasHtml(l)+
     /* aba Resumo: valores, link para completar a venda e pendências */
@@ -2750,6 +2766,7 @@ function condAbrir(id){
     '<div data-sec="contrato" id="cd-aditivos" hidden></div>'+   /* 19/12/2026: aditivos ao contrato (venda/aditivos-ui.js) */
     '</div>';
   document.getElementById("cd-card").style.display="block";
+  if(window.SincroniaUI){ SincroniaUI.cartao(document.getElementById("cd-sinc-card"),id); SincroniaUI.carregar(condSincroniaPintar); }
   if(window.VendaBlocos){ VendaBlocos.montar(document.getElementById("cd-venda"),id); if(VendaBlocos.aba) VendaBlocos.aba(COND_ABA); }   /* entrega 7: contrato, assinatura e Mais Controle da linha */
   if(window.ReprogramarUI) ReprogramarUI.montar(document.getElementById("cd-reprog"),id);
   if(window.AditivosUI) AditivosUI.montar(document.getElementById("cd-aditivos"),id,{unidade:String(cdVal(l,COND.titulo)||""),condominio:String(cdVal(l,"CONDOMÍNIO")||"")});
