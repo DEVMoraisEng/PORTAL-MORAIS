@@ -116,7 +116,7 @@ th.ord.on .seta{opacity:1}
 .cfg-abas button{font:inherit;font-size:13px;font-weight:700;color:var(--text3);background:none;border:0;border-bottom:2px solid transparent;padding:10px 14px;margin-bottom:-1px;cursor:pointer}
 .cfg-abas button.on{color:var(--azul);border-bottom-color:var(--azul)}
 html[data-tema="escuro"] .cfg-abas button.on{color:#8FD6E8;border-bottom-color:#8FD6E8}
-.cfg-tab.prest table{min-width:720px}.cfg-tab.prest input[type=checkbox]{width:18px;height:18px;padding:0}
+.cfg-tab.prest table{min-width:820px}.cfg-tab.prest input[type=checkbox],.cfg-tab.prest input[type=radio]{width:18px;height:18px;padding:0}
 .cfg-st.ok{background:#E3F4E8;color:#1B6B3A}
 .cfg-acoes{display:flex;align-items:center;gap:10px;margin-top:12px}.cfg-sujo{color:#B45309;font-weight:700;font-size:12px}
 .bt-x{background:none;border:0;color:var(--text4);cursor:pointer;font-size:14px;padding:2px 8px;border-radius:6px}.bt-x:hover{background:#FDECEA;color:#B42318}
@@ -2793,7 +2793,7 @@ async function carregarPrest(){
   usarPrest(r); renderPrest();
 }
 function usarPrest(r){
-  PREST = (r.prestadores || []).map(x => ({ nome: x.nome || "", funcao: x.funcao || "", whatsapp: fmtTel(telSem55(x.whatsapp)) || "", ativo: x.ativo !== false }));
+  PREST = (r.prestadores || []).map(x => ({ nome: x.nome || "", funcao: x.funcao || "", whatsapp: fmtTel(telSem55(x.whatsapp)) || "", ativo: x.ativo !== false, responsavel: x.responsavel === true }));
   PREST_EM = r.em || ""; PREST_SUJO = false;
   const tem = {}; PREST.forEach(x => tem[normN(x.nome)] = 1);
   const m = responsaveisDoCampo();
@@ -2811,13 +2811,18 @@ function prestResumo(){
   const at = PREST.filter(x => x.ativo && x.nome), ok = at.filter(x => telPrestOk(x.whatsapp)).length;
   return at.length && ok === at.length ? "Todos os "+ok+" prestadores ativos têm WhatsApp." : ok+" de "+at.length+" prestadores ativos com WhatsApp.";
 }
+function prestRespTexto(){
+  const x = PREST.find(p => p.responsavel);
+  if(!x) return "⚠ Marque quem é o responsável do Pós Obra: é quem recebe os avisos gerais.";
+  return "Responsável do Pós Obra: "+(x.nome || "sem nome")+(!x.ativo ? " (⚠ está desativado)" : !telPrestOk(x.whatsapp) ? " (⚠ falta o WhatsApp)" : "")+". Recebe os avisos gerais.";
+}
 function renderPrest(){
   const box = document.getElementById("prest-box"); if(!box || PREST === null) return;
   const ro = soLeitura() ? "disabled" : "", campo = responsaveisDoCampo();
-  let h = '<div class="cfg-top"><div class="cfg-agora ok" id="prest-resumo">'+esc(prestResumo())+'</div>'+
+  let h = '<div class="cfg-top"><div class="cfg-agora ok" id="prest-resumo">'+esc(prestResumo())+'</div><div class="cfg-agora ok" id="prest-resp" style="margin-top:8px">'+esc(prestRespTexto())+'</div>'+
     '<p class="cfg-aj">O número será usado nos avisos de serviço marcado. Quem está no campo Responsável dos serviços já aparece aqui. Ao cadastrar alguém novo, use o mesmo nome que vai no serviço. Desmarque Ativo para a pessoa não receber avisos.</p></div>';
-  h += '<div class="cfg-tab prest"><table class="grade"><thead><tr><th>Prestador</th><th>Função</th><th>WhatsApp</th><th>Ativo</th><th>Situação</th><th></th></tr></thead><tbody>';
-  if(!PREST.length) h += '<tr><td colspan="6" class="cfg-vazio">Nenhum prestador ainda.</td></tr>';
+  h += '<div class="cfg-tab prest"><table class="grade"><thead><tr><th>Prestador</th><th>Função</th><th>WhatsApp</th><th>Ativo</th><th>Responsável do Pós Obra</th><th>Situação</th><th></th></tr></thead><tbody>';
+  if(!PREST.length) h += '<tr><td colspan="7" class="cfg-vazio">Nenhum prestador ainda.</td></tr>';
   PREST.forEach((x,i) => {
     const e = prestSituacao(x), fixo = !!campo[normN(x.nome)] && !x.novo;
     h += '<tr id="prest-l'+i+'" class="'+(x.ativo ? "" : "pas")+'">'+
@@ -2825,6 +2830,7 @@ function renderPrest(){
       '<td><input value="'+esc(x.funcao)+'" aria-label="Função" placeholder="ex.: pintor" maxlength="60" '+ro+' onchange="prestCampo('+i+',\'funcao\',this)"></td>'+
       '<td><input type="tel" value="'+esc(x.whatsapp)+'" aria-label="WhatsApp" placeholder="(62) 99999-9999" '+ro+' onchange="prestCampo('+i+',\'whatsapp\',this)"></td>'+
       '<td class="c"><input type="checkbox" aria-label="Ativo" '+(x.ativo ? "checked" : "")+' '+ro+' onchange="prestCampo('+i+',\'ativo\',this)"></td>'+
+      '<td class="c"><input type="radio" name="prest-resp" aria-label="Responsável do Pós Obra" '+(x.responsavel ? "checked" : "")+' '+ro+' onchange="prestCampo('+i+',\'responsavel\',this)"></td>'+
       '<td class="c"><span class="cfg-st '+e[0]+'">'+e[1]+'</span></td>'+
       '<td class="c">'+(ro || fixo ? "" : '<button class="bt-x" title="Tirar da lista" aria-label="Tirar da lista" onclick="prestApagar('+i+')">✕</button>')+'</td></tr>';
   });
@@ -2837,6 +2843,7 @@ function renderPrest(){
 function prestCampo(i, k, el){
   const x = PREST[i]; if(!x) return;
   if(k === "ativo") x.ativo = el.checked;
+  else if(k === "responsavel") PREST.forEach(p => p.responsavel = p === x);
   else{
     x[k] = String(el.value||"").trim();
     if(k === "whatsapp" && telPrestOk(x[k])){ x[k] = fmtTel(telSem55(x[k])); el.value = x[k]; }
@@ -2847,6 +2854,7 @@ function prestCampo(i, k, el){
   if(st){ st.className = "cfg-st "+e[0]; st.textContent = e[1]; }
   const s = document.getElementById("prest-sujo"); if(s) s.style.display = "";
   const r = document.getElementById("prest-resumo"); if(r) r.textContent = prestResumo();
+  const q = document.getElementById("prest-resp"); if(q) q.textContent = prestRespTexto();
 }
 function prestNovo(){
   PREST.push({ nome: "", funcao: "", whatsapp: "", ativo: true, novo: true }); PREST_SUJO = true; renderPrest();
@@ -2864,7 +2872,7 @@ async function prestSalvar(){
   if(rep){ toast(rep.nome + " está duas vezes na lista.", 5); return; }
   PREST_SALVANDO = true; renderPrest();
   let r = null;
-  try{ r = await chamar({ action: "posPrestadoresSalvar", em: PREST_EM, prestadores: lista.map(x => ({ nome: x.nome, funcao: x.funcao, whatsapp: x.whatsapp, ativo: x.ativo })) }, 60000, true); }catch(e){ r = null; }
+  try{ r = await chamar({ action: "posPrestadoresSalvar", em: PREST_EM, prestadores: lista.map(x => ({ nome: x.nome, funcao: x.funcao, whatsapp: x.whatsapp, ativo: x.ativo, responsavel: x.responsavel === true })) }, 60000, true); }catch(e){ r = null; }
   PREST_SALVANDO = false;
   if(!r || !r.ok){
     const erro = r && r.erro;
