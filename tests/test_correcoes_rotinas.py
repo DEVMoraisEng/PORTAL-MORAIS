@@ -462,6 +462,33 @@ def test_representante_sem_ligacao_procura_pelo_nome_como_a_aba_obras(tmp_path):
     assert "mais de uma vez" in R.representante_da_obra("obra1", {"_notion_arq": str(tok)}, urlopen=abrir)["erro"]
 
 
+def test_representante_pelo_banco_sem_notion():
+    """23/12: com o cadastro no banco, a obra e o proprietário vêm do portal; nada de chave do Notion."""
+    rt = lambda t: {"type": "rich_text", "rich_text": [{"plain_text": t}]}
+    cad = {"PROPRIETÁRIO": {"type": "title", "title": [{"plain_text": "MOURA DANTAS EMPREENDIMENTOS"}]},
+           "REPRESENTANTE NOME": rt("JOSÉ DA SILVA"), "REPRESENTANTE CPF": rt("000.000.000-00")}
+
+    class Portal:
+        obra = {"PROPRIETÁRIO (CADASTRO)": {"type": "relation", "relation": [{"id": "cad1"}]}}
+        pags = [{"properties": cad}]
+
+        def atender(self, metodo, caminho, sem_arquivos=False):
+            assert metodo == "GET" and sem_arquivos
+            return {"pages/obra1": {"properties": self.obra}, "pages/cad1": {"properties": cad}}.get(caminho)
+
+        def ler(self, base):
+            assert base == R.BASE_PROPRIETARIOS
+            return self.pags
+    certo = {"nome": "JOSÉ DA SILVA", "cpf": "000.000.000-00"}
+    p = Portal()
+    assert R.representante_da_obra("obra1", {}, portal=p) == certo
+    p.obra = {"PROPRIETÁRIO (CADASTRO)": {"type": "relation", "relation": []}, "Proprietário": rt("Moura Dantas Empreendimentos LTDA")}
+    assert R.representante_da_obra("obra1", {}, portal=p) == certo
+    p.pags = p.pags * 2
+    assert "mais de uma vez" in R.representante_da_obra("obra1", {}, portal=p)["erro"]
+    assert "erro" in R.representante_da_obra("outra", {}, portal=p) and "erro" in R.representante_da_obra("", {}, portal=p)
+
+
 def test_piso_tatil_no_catalogo_com_faixas_limpas(tmp_path):
     assert "piso_tatil_centro" in R.CATALOGO and "piso_tatil_centro" in R.CODIGO
     assert R.limpar_params("piso_tatil_centro", {"acesso": "0,80", "servico": 9, "x": 1}) == {"acesso": 0.8}
