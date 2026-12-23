@@ -1,7 +1,7 @@
 /* 22/12/2026 (Morais) — CONTRATO DA CAIXA na aba Andamento do cartão da casa de rua (vendas.html), etapa 3. A pessoa sobe o
    PDF; o servidor confere que o contrato é desta casa e deste cliente e só então anexa (coluna CONTRATO DE FINANCIAMENTO) e
-   manda ao Mais Controle. O que foi lido (data e valores) aparece para conferir; os campos só são preenchidos no clique,
-   pelo mesmo editar() de quem digita. Só no programa novo: /api/venda/contratoCaixa* (PORTAL-API 0273). A caixa só aparece
+   manda ao Mais Controle. O que foi lido (data e valores) fica guardado e aparece ao lado do que está nos campos; só
+   é preenchido quando a pessoa confirma (23/12), pelo mesmo editar() de quem digita. Só no programa novo: /api/venda/contratoCaixa* (PORTAL-API 0273). A caixa só aparece
    quando o servidor responde (a chave pvContratoCaixa* decide quem vê). */
 (function () {
   "use strict";
@@ -15,7 +15,10 @@
     ["DATA DE ASSINATURA DO CONTRATO", "Data da assinatura", function (l) { return l.data || null; }],
     ["VALOR FINANCIADO", "Financiamento", function (l) { return l.financiado; }],
     ["VALOR DO FGTS", "FGTS", function (l) { return l.fgts; }],
-    ["VALOR DO SUBSÍDIO", "Subsídio", function (l) { return l.subsidio; }]];
+    ["VALOR DO SUBSÍDIO", "Subsídio", function (l) { return l.subsidio; }],
+    ["VALOR DA PARCELA", "Parcela", function (l) { return l.parcela; }],
+    ["TEVE FGTS?", "Teve FGTS", function (l) { return l.fgts > 0 ? "SIM" : null; }],
+    ["AGÊNCIA", "Agência", function (l) { return l.agencia; }]];
   var guardado = {};   /* pageId -> {estado, lido, msg, erro}: o painel é redesenhado a cada gravação */
   var ocupado = false;
 
@@ -50,7 +53,7 @@
       box.appendChild(lin);
       if (g.estado.mc) box.appendChild(el("div", "cb-mc", "Mais Controle: " + g.estado.mc));
     }
-    if (g.lido && !SO_LEITURA) box.appendChild(quadroLido(pageId, g.lido));
+    if (g.estado.lido && !SO_LEITURA) box.appendChild(quadroLido(pageId, g.estado.lido));
     if (!SO_LEITURA) {
       var bts = el("div", "cb-bts");
       if (!arqs.length) {
@@ -58,20 +61,49 @@
         f.addEventListener("change", function () { var x = f.files[0]; f.value = ""; subir(pageId, x); });
         bts.appendChild(botao("Subir contrato da Caixa", "cd-bt pri", function () { f.click(); }));
         bts.appendChild(f);
-      } else bts.appendChild(botao("Enviar de novo ao Mais Controle", "cd-bt", function () { reenviar(pageId); }));
+      } else {
+        if (!g.estado.lido) bts.appendChild(botao("Ler os valores do contrato", "cd-bt pri", function () { lerValores(pageId); }));
+        bts.appendChild(botao("Enviar de novo ao Mais Controle", "cd-bt", function () { reenviar(pageId); }));
+      }
       box.appendChild(bts);
       if (!arqs.length) box.appendChild(el("div", "cb-nota", "PDF até 10 MB. A IA confere se é desta casa e deste cliente antes de anexar."));
     }
     var m = el("div", "cb-msg" + (g.erro ? " err" : ""), g.msg || ""); m.setAttribute("role", "status"); box.appendChild(m);
   }
-  function quadroLido(pageId, lido) {
-    var q = el("div", "cx-lido");
-    q.appendChild(el("div", null, "Lido no contrato. Confira antes de preencher:"));
-    CAMPOS.slice(1).forEach(function (c) {
-      var v = c[2](lido);
-      q.appendChild(el("div", "cx-lin", c[1] + ": " + (v == null ? "não lido" : (c[0].indexOf("DATA") === 0 ? br(v) : reais(v)))));
+  function atual(pageId, campo) {
+    var rec = vendaPorId(pageId), V = rec && rec.valores ? rec.valores : PN_V;
+    return V && campo ? getV(V, campo.nome) : null;
+  }
+  function igual(nome, a, b) {
+    if (a == null || a === "") return false;
+    if (nome.indexOf("DATA") === 0) return String(a).slice(0, 10) === b;
+    if (typeof b === "number") return Math.abs(Number(a) - b) < 0.005;
+    return String(a).toUpperCase() === String(b).toUpperCase();
+  }
+  function mostrarValor(nome, v) {
+    if (v == null || v === "") return "vazio";
+    if (nome.indexOf("DATA") === 0) return br(String(v).slice(0, 10));
+    if (nome === "AGÊNCIA" || typeof v !== "number") return String(v);
+    return reais(v);
+  }
+  /* o que foi lido x o que está nos campos; "falta" = o que o botão vai gravar */
+  function comparar(pageId, lido) {
+    return CAMPOS.map(function (c) {
+      var v = c[2](lido), campo = campoPorNome(c[0]), hoje = atual(pageId, campo);
+      return { nome: c[0], rotulo: c[1], lido: v, campo: campo, hoje: hoje, ok: v != null && igual(c[0], hoje, v) };
     });
-    q.appendChild(botao("Preencher os campos", "cd-bt pri", function () { preencher(pageId, lido); }));
+  }
+  function quadroLido(pageId, lido) {
+    var q = el("div", "cx-lido"), linhas = comparar(pageId, lido);
+    var falta = linhas.filter(function (l) { return l.lido != null && !l.ok; });
+    q.appendChild(el("div", null, falta.length ? "Lido no contrato. Confira antes de confirmar:" : "✓ Os campos estão iguais ao contrato."));
+    linhas.forEach(function (l) {
+      if (l.lido == null) { if (l.nome !== "TEVE FGTS?") q.appendChild(el("div", "cx-lin", l.rotulo + ": não lido")); return; }
+      var t = l.rotulo + ": " + mostrarValor(l.nome, l.lido);
+      t += l.ok ? " ✓" : " (hoje no campo: " + mostrarValor(l.nome, l.hoje) + ")";
+      q.appendChild(el("div", "cx-lin", t));
+    });
+    if (falta.length) q.appendChild(botao("Confirmar e preencher", "cd-bt pri", function () { preencher(pageId, lido); }));
     return q;
   }
   function dizer(pageId, texto, erro) { var g = guardado[pageId] || (guardado[pageId] = {}); g.msg = texto || ""; g.erro = !!erro; pintar(pageId); }
@@ -118,9 +150,18 @@
     ocupado = false;
     if (!r || !r.ok) return dizer(pageId, erroTxt(r), true);
     var g = guardado[pageId] || (guardado[pageId] = {});
-    g.lido = r.lido || null; g.msg = "É o contrato desta casa. Anexado."; g.erro = false;
+    g.msg = "É o contrato desta casa. Anexado."; g.erro = false;
     await ler(pageId);
     acompanhar(pageId);
+  }
+  async function lerValores(pageId) {
+    if (ocupado) return;
+    ocupado = true; dizer(pageId, "Lendo o contrato… pode levar um minuto.");
+    var r = await pedir("/api/venda/contratoCaixa", { action: "contratoCaixa", pageId: pageId, ler: true });
+    ocupado = false;
+    if (!r || !r.ok) return dizer(pageId, r && r.erro === "NAO_CONFERE" ? "Não li os valores. " + (r.motivos || []).join(" ") : erroTxt(r), true);
+    dizer(pageId, "");
+    await ler(pageId);
   }
   async function reenviar(pageId) {
     if (ocupado) return;
@@ -144,15 +185,14 @@
   async function preencher(pageId, lido) {
     if (ocupado) return;
     ocupado = true; dizer(pageId, "Preenchendo…");
-    var faltou = [];
-    for (var i = 0; i < CAMPOS.length; i++) {
-      var v = CAMPOS[i][2](lido), c = campoPorNome(CAMPOS[i][0]);
-      if (v == null) continue;
-      if (!c) { faltou.push(CAMPOS[i][1]); continue; }
-      await editar(pageId, c.nome, c.tipo, v);
+    var faltou = [], linhas = comparar(pageId, lido);
+    for (var i = 0; i < linhas.length; i++) {
+      var l = linhas[i];
+      if (l.lido == null || l.ok) continue;
+      if (!l.campo) { faltou.push(l.rotulo); continue; }
+      await editar(pageId, l.campo.nome, l.campo.tipo, l.lido);
     }
     ocupado = false;
-    var g = guardado[pageId]; if (g) g.lido = null;
     dizer(pageId, faltou.length ? "Preenchido, menos: " + faltou.join(", ") + "." : "Campos preenchidos.", faltou.length > 0);
     await recarregarCamposCasa(pageId);
     pnRedesenhar();

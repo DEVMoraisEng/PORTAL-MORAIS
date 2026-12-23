@@ -2398,7 +2398,11 @@
     if (!e) return h + '<div class="vazio">' + esc(u.msg || "carregando…") + "</div>";
     var dis = (ocupado || testes) ? " disabled" : "";
     if (typeof VendaAcerto !== "undefined") h += VendaAcerto.html(e, u);   /* 22/12: acerto da casa (venda/acerto-ui.js) */
-    (e.itens || []).forEach(function (it) { h += htmlItemRec(it, u, dis, e); });
+    (e.itens || []).forEach(function (it) {
+      /* 23/12 (Morais): venda sem entrada não mostra o cartão dela */
+      if (it.id === "ENTRADA" && !(it.esperado > 0) && !(it.pagamentos || []).length) return;
+      h += htmlItemRec(it, u, dis, e);
+    });
     (e.outros || []).forEach(function (it) { h += htmlItemRec(it, u, dis); });
     if (e.outrosColuna) {
       var nv = u.novo || {};
