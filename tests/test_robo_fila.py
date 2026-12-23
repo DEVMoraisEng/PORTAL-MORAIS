@@ -815,3 +815,12 @@ def test_reprogramar_monta_argv_e_recusa_lixo():
     com_corte = R.argumentos("mc-venda", dict(ok, c="2026-12-22"), True)[0]
     assert com_corte[-3:] == ["--corte", "2026-12-22", "--aplicar"]
     assert R.argumentos("mc-venda", dict(ok, c="22/12/2026"), True) is None
+
+
+def test_reprogramar_recusado_nao_apaga_o_motivo_do_mais_controle():
+    argv = ["-m", "venda.mc.reprogramar", "--page", PG, "--aplicar"]
+    assert R.marcar_erro_argv(argv, '{"situacao": "ERRO", "codigo": "ERP_RECUSOU"}') is None
+    assert R.marcar_erro_argv(argv, '{"situacao": "RECUSADA", "codigo": "MC_MUDOU"}') is None
+    # sem resposta do robô (caiu antes) ou sem segredos: ninguém anotou, então o aviso genérico sai
+    assert R.marcar_erro_argv(argv, "")[4] == "--marcar-erro"
+    assert R.marcar_erro_argv(argv, '{"situacao": "ERRO", "codigo": "SEM_SEGREDOS"}')[4] == "--marcar-erro"

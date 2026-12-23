@@ -222,8 +222,16 @@ def argumentos(tipo: str, p: dict, pode_gravar: bool) -> tuple[list, dict] | Non
     return (["-m", "venda.mc.lancar", "--page", pagina] + flag, {})
 
 
-def marcar_erro_argv(argv: list) -> list | None:
+def marcar_erro_argv(argv: list, ultima: str = "") -> list | None:
     """O 'Avisar no Notion que falhou' do workflow: anota ERRO na página da venda."""
+    # 23/12 (unidade 44): o reprogramar já anota o motivo do Mais Controle; o aviso genérico daqui passava por cima dele
+    if len(argv) > 1 and argv[1] == "venda.mc.reprogramar":
+        try:
+            r = json.loads(ultima or "{}")
+        except ValueError:
+            r = {}
+        if isinstance(r, dict) and r.get("situacao") in ("ERRO", "RECUSADA", "BLOQUEADO") and r.get("codigo") != "SEM_SEGREDOS":
+            return None
     # o retrato não tem --marcar-erro; o anexos (03/11) já escreve o motivo nas linhas dele, sem apagar o resto
     if len(argv) >= 4 and argv[2] == "--page" and argv[1] not in ("venda.mc.retrato", "venda.mc.anexos", "venda.mc.pix_baixa"):
         return argv[:4] + ["--marcar-erro", "o robô do servidor falhou — veja o log do servidor"]
@@ -381,7 +389,7 @@ class Fila:
             codigo, saida, erros = 124, ['{"situacao": "ERRO", "codigo": "PRAZO_ESGOTADO"}'], te.stderr or ""
         ultima = saida[-1] if saida else ""
         if codigo != 0:
-            m = marcar_erro_argv(argv)
+            m = marcar_erro_argv(argv, ultima)
             if m:
                 try:
                     rodar_com_prazo([sys.executable] + m, 120, cwd=RAIZ, env=env)
