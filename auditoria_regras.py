@@ -491,12 +491,15 @@ _r(r"CERTID", ["Certidão", "Certidão Corporativa", "Taxas Cartoriais de Obra"]
 _r(r"CARTORIO|EMOLUMENTO|RECONHECIMENTO (DE )?FIRMA|AUTENTICAC|TABELIONATO|PROTESTO",
    ["Taxas Cartoriais de Obra", "Certidão", "Registro de lote", "Escritura", "Despachante / Serviços Cartorários"], "CART")
 # obra — equipamentos, MO, materiais
+# "Serviços Preliminares" (movimentação de terra antes da obra) entrou no manual em 23/12/2026:
+# é aceita nas quatro regras que reconhecem terra, máquina, entulho e serviço de obra. Sem isso,
+# os lançamentos certos saem DIVERGENTE. Palavra-chave no manual não serve: cria falso MISTO.
 _r(r"LOCACAO|ALUGUEL|BETONEIRA|ANDAIME|ESCORA|COMPACTADOR|CONTAINER|MUNCK|\bPLACA VIBRAT|RETROESCAVADEIRA|CARREGADEIRA|MOVIMENTACAO DE TERRA|PLATO|\bMAQUINA",
-   ["Locação de equipamentos", "Mão de Obra Terceirizada", "Materiais (Obras)"], "OBRA_DIR")
+   ["Locação de equipamentos", "Mão de Obra Terceirizada", "Materiais (Obras)", "Serviços Preliminares"], "OBRA_DIR")
 _r(r"CONCERTINA|CERCA ELETRICA|CENTRAL DE ALARME|SEGURANCA ELETRONICA",
    ["Sistema de monitoramento", "Materiais (Obras)", "Mão de Obra Terceirizada"], "OBRA_DIR")
 _r(r"CACAMBA|ENTULHO|CAMINHAO|CAMINHOES|CAMINHAO DE TERRA|\bATERRO\b|TERRA P/",
-   ["Locação de equipamentos", "Mão de Obra Terceirizada", "Materiais (Obras)"], "OBRA_DIR")
+   ["Locação de equipamentos", "Mão de Obra Terceirizada", "Materiais (Obras)", "Serviços Preliminares"], "OBRA_DIR")
 _r(r"MONITORAMENTO|ALARME|\bCAMERAS?\b|CFTV", ["Sistema de monitoramento"], "OBRA_DIR")
 _r(r"RENDER|MAQUETE|\b3D\b|ARQUITET|PROJETO ARQ|PROJETOS? COMPLEMENTAR|PROJETO ESTRUTURAL|PROJETO ELETRICO|PROJETO HIDRO",
    ["Arquitetura", "Mão de Obra Terceirizada"], "OBRA_DIR")
@@ -507,7 +510,7 @@ _r(r"PEDREIRO|ELETRICISTA|ENCANADOR|PINTOR|CERAMIQUEIRO|SERVENTE|EMPREIT|MAO DE 
    r"COPIAS? DE CHAVE|SERRALHE|INSTALACAO|MONTAGEM|DIARIA|GESSEIRO|PISCINA|POCO ARTESIANO|JARDINAG|PAISAGIS|LIMPEZA|SERVICO|"
    r"CARPINT|MARCENEIR|FERRAGISTA|ARMADOR|ADICIONAL|CALCADA|\bPOCO\b|MINI POCO|ENSAIO|LIGACAO|REFAZER|ACRESCIMO|MEDICAO|"
    r"CONTRATO|ESTACA|PERFURAC|POS OBRA|DESENTUPIMENTO|ARRIMO|APLICACAO|REPARO|CONSERTO|MANUTENCAO",
-   ["Mão de Obra Terceirizada", "Materiais (Obras)", "Locação de equipamentos", "Sistema de monitoramento"], "OBRA_DIR", "OBRA")
+   ["Mão de Obra Terceirizada", "Materiais (Obras)", "Locação de equipamentos", "Sistema de monitoramento", "Serviços Preliminares"], "OBRA_DIR", "OBRA")
 _r(r"CIMENTO|AREIA|BRITA|TIJOLO|\bACO\b|\bFERRO|VERGALHAO|TINTA|VERNIZ|TEXTURA|ARGAMASSA|\bPISOS?\b|REVEST|PORCELANATO|CERAMICA|"
    r"\bPORTAS?\b|\bPORTA(IS|L)\b|FILTRO|MANGUEIRA|CADEADO|DISCO|COLUNA|PINTURA|SIKA|GRELHA|PLASTIFICANTE|CAIBRO|CORANTE|INTERRUPTOR|"
    r"ESPATULA|SUPORTE|LIGACAO|PINGADEIRA|MANILHA|\bMAT\b|PRE ?MOLDADO|ARRIMO|\bTERRA\b(?! BELA)|SUBESTACAO|CARRINHO|\bPORTAO|"
@@ -517,7 +520,7 @@ _r(r"CIMENTO|AREIA|BRITA|TIJOLO|\bACO\b|\bFERRO|VERGALHAO|TINTA|VERNIZ|TEXTURA|A
    r"VASO|PIA\b|TANQUE|CAIXA D.?AGUA|FECHADURA|DOBRADICA|PERGOLADO|GRADE|ALAMBRADO|MOURAO|TERRA P|TERRA PARA|GRAMA|\bMUDAS?\b|"
    r"ARVORE|PADRAO|\bKIT\b|TAMPA|JOELHO|ADAPTADOR|LUVA|ESGOTO|PLUVIA|FIBRA|BETUME|ADITIVO|TABUA|VIGOTA|LIXA|ESCORA|SAIBRO|"
    r"PEDRA|BRITADO|ACABAMENTO|FERRAGEM|ESTRUTURA METALICA|FORRO|PVC|TELA\b|LONA|EPI\b|FERRAMENTA",
-   ["Materiais (Obras)", "Mão de Obra Terceirizada", "Locação de equipamentos", "Marketing"], "OBRA_DIR")
+   ["Materiais (Obras)", "Mão de Obra Terceirizada", "Locação de equipamentos", "Marketing", "Serviços Preliminares"], "OBRA_DIR")
 _r(r"HOSPEDAGEM|HOTEL|POUSADA", ["Hospedagem"], "HOSP")
 
 # utilidades (tratadas à parte)
