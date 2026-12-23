@@ -1427,7 +1427,8 @@
       var lancada = f.trava === "FLUXO_VENDA_LANCADA";
       h += '<div class="dz-linha"><span class="dz-rot">Fluxo em uso: ' + (f.alterado
         ? "alterado no portal" + (f.por ? " por " + esc(f.por) : "") + (f.em ? " em " + esc(dataHoraBR(f.em)) : "") + "."
-        : "o da proposta (simulador).") + (lancada ? " Já lançado no Mais Controle com este fluxo; não muda mais por aqui." : "") + "</span>" +
+        : "o da proposta (simulador).") + (lancada ? " Já lançado no Mais Controle com este fluxo; não muda mais por aqui." : "") +
+        (f.soSinal ? " No Mais Controle está só o sinal do Pix; o resto entra quando todos assinarem." : "") + "</span>" +
         '<button type="button" class="bt ghost bt-mini" data-acao="c-fluxo-ver">Ver fluxo</button>' +
         /* 04/11 (dono): PDF do fluxo salvo para mandar ao cliente, antes do pré-contrato (o mesmo do quadro do cartão) */
         (typeof window !== "undefined" && typeof window.condPdfFluxo === "function"
