@@ -648,7 +648,7 @@ html[data-tema="escuro"] .logo{background:#fff}
                 title="Descarta o cache e relê o Notion agora. Use quando alguém criou/alterou uma linha direto no banco.">🔄 Atualizar dados</button>
         <button class="bt ghost" id="bt-agenda" onclick="abrirLinksAgenda()" style="display:none">🔗 Link dos responsáveis</button>
         <button class="bt az" onclick="irIndicadores()">📊 Indicadores</button>
-        <button class="bt ghost" id="bt-config" onclick="irConfig()" style="display:none" title="Prestadores e férias dos empreiteiros (só ADM e MASTER)">⚙ Configuração</button>
+        <button class="bt ghost" id="bt-config" onclick="irConfig()" style="display:none" title="Prestadores e férias dos empreiteiros">⚙ Configuração</button>
       </div>
 
       <!-- 01/10/26: só ADM — obras e serviços criados por outras pessoas esperando validação -->
@@ -1731,7 +1731,7 @@ function pintarUsuario(s){
   if(bu) bu.style.display = (s.tipo==="ADM" ? "" : "none");
   /* 25/11/26: configuração (férias dos empreiteiros) — só ADM e MASTER */
   const bc = document.getElementById("bt-config");
-  if(bc) bc.style.display = (["ADM","MASTER"].indexOf(String(s.tipo||"").toUpperCase()) >= 0 ? "" : "none");
+  if(bc) bc.style.display = (podeVerConfig() ? "" : "none");   /* 23/12: e o Caio, que cuida dos prestadores */
 }
 
 /* ===================== ATUALIZAR DADOS AGORA (pedido 4, set/26) ===========
@@ -2678,6 +2678,10 @@ function irIndicadores(){ mostrarView("view-ind"); renderIndicadores(); }
  * já aparece na agenda; dá para digitar um nome novo. */
 let FERIAS = null, FERIAS_SUJO = false, FERIAS_SALVANDO = false;
 function podeConfig(){ const t = String(S && S.tipo || "").toUpperCase(); return t === "ADM" || t === "MASTER"; }
+/* 23/12 (Felipe): o Caio entra na configuração: preenche os Prestadores e só vê as Férias. Aqui só mostra
+ * a tela; quem libera e recusa é o servidor, pelo cadastro dele (PORTAL-API, pos_prestadores.js). */
+function podeVerConfig(){ return podeConfig() || (!soLeitura() && /^CAIO( |$)/.test(normN(S && S.nome))); }
+function feriasSoVer(){ return soLeitura() || !podeConfig(); }
 function empreiteirosConhecidos(){
   const s = {};
   const c = (SCHEMA && SCHEMA.campos || []).find(x => normN(x.nome) === normN("RESPONSÁVEL"));
@@ -2688,7 +2692,7 @@ function empreiteirosConhecidos(){
 }
 function feriasHoje(){ const h = isoDe(new Date()); return (FERIAS || []).filter(f => f.ini && f.fim && f.ini <= h && h <= f.fim); }
 async function irConfig(){
-  if(!podeConfig()){ toast("Só ADM e MASTER acessam a configuração.", 4); return; }
+  if(!podeVerConfig()){ toast("Você não tem acesso à configuração.", 4); return; }
   mostrarView("view-cfg");
   cfgAba(CFG_ABA);
   if(FERIAS === null || !FERIAS_SUJO) await carregarFerias();
@@ -2706,14 +2710,14 @@ async function carregarFerias(){
 function brData(iso){ return iso ? iso.split("-").reverse().join("/") : "—"; }
 function renderConfig(){
   const box = document.getElementById("cfg-box"); if(!box || FERIAS === null) return;
-  const ro = soLeitura(), hoje = isoDe(new Date());
+  const ro = feriasSoVer(), hoje = isoDe(new Date());
   const emps = empreiteirosConhecidos();
   const lista = FERIAS.map((f,i) => Object.assign({ i }, f)).sort((a,b) => (a.resp||"").localeCompare(b.resp||"","pt-BR") || (a.ini||"").localeCompare(b.ini||""));
   const est = f => !f.ini || !f.fim ? ["inc","incompleto"] : f.fim < hoje ? ["pas","já passou"] : f.ini <= hoje ? ["agora","de férias agora"] : ["fut","programado"];
   const agora = feriasHoje();
   let h = '<div class="cfg-top">'+
     (agora.length ? '<div class="cfg-agora">🏖 <b>De férias hoje:</b> '+agora.map(f => esc(f.resp)+' (até '+brData(f.fim)+')').join(" · ")+'</div>' : '<div class="cfg-agora ok">Nenhum empreiteiro de férias hoje.</div>')+
-    '<p class="cfg-aj">Marque o período de férias de cada empreiteiro (data de saída e de volta). Só ADM e MASTER veem esta tela.</p></div>';
+    '<p class="cfg-aj">'+(ro ? "<b>Só para consulta.</b> Quem altera é ADM ou MASTER." : "Marque o período de férias de cada empreiteiro (data de saída e de volta). Só ADM e MASTER alteram.")+'</p></div>';
   h += '<datalist id="cfg-emps">'+emps.map(n => '<option value="'+esc(n)+'">').join("")+'</datalist>';
   h += '<div class="cfg-tab"><table class="grade"><thead><tr><th>Empreiteiro</th><th>Saída</th><th>Volta</th><th>Dias</th><th>Observação</th><th>Situação</th><th></th></tr></thead><tbody>';
   if(!lista.length) h += '<tr><td colspan="7" class="cfg-vazio">Nenhum período cadastrado ainda.</td></tr>';
