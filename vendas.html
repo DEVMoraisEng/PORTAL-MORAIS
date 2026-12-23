@@ -1084,10 +1084,17 @@ body{display:flex;flex-direction:column;min-height:100vh}
   .tabs-outer{overflow-x:auto;-webkit-overflow-scrolling:touch}
   .tabs{flex-wrap:nowrap;width:max-content;min-width:100%}
   .tab{white-space:nowrap;padding:10px 14px;font-size:12.5px}
+  /* 22/12 (dono): as abas do setor ficam todas à vista, em 2 colunas. Com rolagem lateral e a barra
+     centralizada, o começo dela saía da tela e não dava para voltar até ele. */
+  #view-setor .tabs-outer{padding:6px;overflow:visible}
+  #view-setor .tabs{display:flex;flex-wrap:wrap;gap:4px;padding:4px;width:100%;min-width:0;border-width:2px}
+  #view-setor .tab{flex:1 1 calc(50% - 4px);min-width:0;min-height:44px;padding:6px 4px;font-size:13px;letter-spacing:.04em;white-space:normal;line-height:1.15}
 
   /* barra de filtros: cada controle ocupa a linha inteira */
   .toolbar{flex-direction:column;align-items:stretch;gap:8px}
-  .toolbar select,.toolbar input,.busca{width:100%}
+  .toolbar select,.toolbar input:not([type=checkbox]),.busca{width:100%}
+  .toolbar .cd-chk{min-height:44px;font-size:14px;gap:10px}
+  .cd-chk input{width:20px;height:20px;flex:none}
   .count{text-align:right;font-size:12px}
 
   /* planilha: rolagem lateral com a 1ª coluna fixa, que já existe no desktop */
