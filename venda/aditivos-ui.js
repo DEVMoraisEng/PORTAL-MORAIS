@@ -98,7 +98,9 @@
     st.ocupado = "abrir"; pintar();
     var r = await api("abrir", { id: id }, "POST", 30000);
     st.ocupado = ""; st.conf = false; st.prev = "";
-    if (r && r.ok) { st.sujo = false; st.ass = null; st.doc = r.doc; st.novo = false; st.aviso = ""; } else avisar(erroTxt(r));
+    if (r && r.ok) { st.sujo = false; st.ass = null; st.doc = r.doc; st.novo = false; st.aviso = "";
+      // 23/12: mostra já a última leitura guardada no servidor e confere de novo por trás
+      var g = r.assinaturas; if (g) conferirAssinaturas(r.doc.id, g.signatarios, g.em); } else avisar(erroTxt(r));
     pintar();
   }
 
@@ -128,18 +130,21 @@
       '<button type="button" class="cd-bt" data-adt-tirar="' + i + '" aria-label="Tirar signatário">✕<span class="adt-tirar"> Tirar</span></button>';
   }
   function quandoAss(x) { return Date.parse(x || "") ? new Date(x).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""; }
+  function conferirAssinaturas(id, lista, em) {
+    st.ass = { id: id, lista: lista || null, em: em || 0, msg: "", ok: "", ocupado: "ler" }; setTimeout(lerAssinaturas, 0);
+  }
   function htmlAssinaturas(a) {
     var l = a.lista || [], falta = l.filter(function (x) { return x.situacao === "pendente"; }).length, ok = l.filter(function (x) { return x.situacao === "assinou"; }).length;
     var h = '<div class="adt-ass"><b>Assinaturas na Clicksign</b>';
     if (a.lista) h += '<div class="adt-nota">' + ok + " de " + l.length + " assinaram" + (falta ? ". Falta" + (falta === 1 ? " 1 pessoa." : "m " + falta + " pessoas.") : ".") + "</div>";
-    else if (a.ocupado === "ler") h += '<div class="adt-nota">Consultando a Clicksign…</div>';
+    if (a.ocupado === "ler") h += '<div class="adt-nota">' + (a.lista ? (a.em ? "Situação de " + quandoAss(new Date(a.em).toISOString()) + ". " : "") + "Conferindo na Clicksign…" : "Consultando a Clicksign…") + "</div>";
     if (l.length) h += "<ul>" + l.map(function (x) {
       var k = x.situacao === "assinou" ? ["ok", "✓ assinou " + quandoAss(x.data)] : x.situacao === "recusou" ? ["rec", "✗ recusou"] : ["pend", "⏳ falta assinar"];
       return '<li><div><b>' + e(x.nome) + "</b> (" + e(x.papel) + ")<small>" + e(x.email) + '</small></div><span class="' + k[0] + '">' + e(k[1]) + "</span></li>";
     }).join("") + "</ul>";
     if (a.msg) h += '<div class="adt-aviso err">' + e(a.msg) + "</div>";
     if (a.ok) h += '<div class="adt-aviso ok">' + e(a.ok) + "</div>";
-    if (a.msg && !a.lista) h += '<div class="adt-bts"><button type="button" class="cd-bt" data-adt="lerAss">Tentar de novo</button></div>';
+    if (a.msg) h += '<div class="adt-bts"><button type="button" class="cd-bt" data-adt="lerAss">Tentar de novo</button></div>';
     if (st.grava && st.doc.situacao === "ENVIADO" && falta) h += '<div class="adt-bts"><button type="button" class="cd-bt" data-adt="reenviar"' + (a.ocupado ? " disabled" : "") + ">" +
       (a.ocupado === "reenviar" ? "Reenviando…" : "Reenviar link para quem falta") + "</button></div>";
     return h + "</div>";
@@ -149,7 +154,7 @@
     var r = await api("assinaturas", { id: a.id }, "POST", 60000);
     if (st.ass !== a) return;
     a.ocupado = "";
-    if (r && r.ok) { a.lista = r.signatarios || []; a.msg = ""; } else a.msg = "Não consegui ler as assinaturas: " + erroTxt(r);
+    if (r && r.ok) { a.lista = r.signatarios || []; a.em = 0; a.msg = ""; } else a.msg = "Não consegui ler as assinaturas: " + erroTxt(r);
     if (caixa()) pintar();
   }
   async function reenviar() {
@@ -179,7 +184,7 @@
     }
     // 22/12: depois de enviado, quem assinou e quem falta, como no contrato
     var enviado = d.situacao === "ENVIADO" || d.situacao === "ASSINADO", ass = enviado && st.ass && st.ass.id === d.id ? st.ass : null;
-    if (enviado && !ass) { ass = st.ass = { id: d.id, lista: null, msg: "", ok: "", ocupado: "ler" }; setTimeout(lerAssinaturas, 0); }
+    if (enviado && !ass) { conferirAssinaturas(d.id, null, 0); ass = st.ass; }
     if (enviado) h += htmlAssinaturas(ass);
     if (!enviado || (ass.msg && !ass.lista)) h += "<label>Signatários (os mesmos do contrato)</label>" +
       '<div class="adt-sig"><span class="cab">Nome</span><span class="cab">E-mail</span><span class="cab">Papel</span><span class="cab">CPF</span><span class="cab"></span>' +
@@ -228,7 +233,7 @@
     return { id: d.id, titulo: ti ? ti.value : d.titulo, texto: t ? t.value : undefined, signatarios: sigs };
   }
   async function trocar(r, okTxt) {
-    if (r && r.ok && r.doc) { st.sujo = false; st.ass = null; st.doc = Object.assign({}, st.doc || {}, r.doc); avisar(r.aviso ? AVISOS[r.aviso] || r.aviso : okTxt || "", r.aviso ? "at" : "ok"); }
+    if (r && r.ok && r.doc) { var antes = st.ass; st.ass = null; if (antes && antes.lista && antes.id === r.doc.id) conferirAssinaturas(antes.id, antes.lista, antes.em); st.sujo = false; st.doc = Object.assign({}, st.doc || {}, r.doc); avisar(r.aviso ? AVISOS[r.aviso] || r.aviso : okTxt || "", r.aviso ? "at" : "ok"); }
     else avisar(erroTxt(r));
     var l = await api("listar", { pageId: st.pid }, "POST", 30000); if (l && l.ok) { st.lista = l.aditivos || []; anotar(st.pid, st.lista); }
     pintar();
@@ -245,7 +250,7 @@
     var a = b.dataset.adt; if (!a) return;
     var d = st.doc, x, r;
     if (a === "reenviar") return reenviar();
-    if (a === "lerAss") { st.ass = null; return pintar(); }
+    if (a === "lerAss") { if (st.ass) conferirAssinaturas(st.ass.id, st.ass.lista, st.ass.em); return pintar(); }
     if (a === "novo") { st.novo = true; st.aviso = ""; return pintar(); }
     if (a === "fechar" || a === "voltar") { st.novo = false; st.doc = null; st.sujo = false; st.conf = false; st.prev = ""; st.aviso = ""; return carregar(); }
     if (a === "redigir") {
@@ -319,10 +324,10 @@
     if (!col.mapa) return;
     col.mapa[chave(pid)] = lista.filter(function (d) { return d.situacao !== "CANCELADO"; });
     lista.forEach(function (d) { delete col.ass[d.id]; });
-    lerAssinaturas().then(redesenhar);
+    lerAssinaturasColuna().then(redesenhar);
   }
   // quantos já assinaram cada aditivo enviado (um pedido por vez à Clicksign; vale 5 min)
-  async function lerAssinaturas() {
+  async function lerAssinaturasColuna() {
     var enviados = [];
     Object.keys(col.mapa || {}).forEach(function (k) { col.mapa[k].forEach(function (d) { if (d.situacao === "ENVIADO") enviados.push(d.id); }); });
     for (var i = 0; i < enviados.length; i++) {
@@ -347,7 +352,7 @@
       var m = {};
       (r.aditivos || []).forEach(function (d) { (m[chave(d.vendaPagina)] = m[chave(d.vendaPagina)] || []).push(d); });
       col.mapa = m; col.lido = Date.now(); estilo(); redesenhar();
-      await lerAssinaturas();
+      await lerAssinaturasColuna();
     } finally { col.lendo = false; }
   }
   // 23/12 (dono): o aditivo fica na MESMA coluna do contrato, separado por uma divisória; sem aditivo não aparece nada.
