@@ -6013,6 +6013,12 @@ async function carregarComentarios(pageId){
   }
   pintarComentarios(r.comentarios||[]);
 }
+/* 23/12/26 (dono: "comentários simultâneos"): outra pessoa comentou na casa aberta aqui -> relê só a conversa na hora;
+   o que estiver sendo digitado na caixa de texto não é tocado. */
+window.addEventListener("portal-ao-vivo",ev=>{
+  const d=ev.detail||{}; if(d.acao!=="comentarioNovo"||!d.id||!OBRA_ABERTA) return;
+  if(_semTr(d.id)===_semTr(OBRA_ABERTA)) carregarComentarios(OBRA_ABERTA);
+});
 /* Comentário criado por esta integração sai como "[Autor] texto" (a API do
    Notion não deixa "logar como" o usuário real — ver nota no Code.gs). Aqui
    se separa de volta o nome do texto pra exibir bonito; comentário feito

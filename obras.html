@@ -1530,7 +1530,7 @@ function mostrarProcurando(on){
   const ativos=Object.keys(_acomp).length;
   if(!on&&!ativos){ if(b) b.remove(); return; }
   if(!b){ b=document.createElement("div"); b.id="procurando"; document.body.appendChild(b); }
-  b.innerHTML='<span class="load"></span> procurando a próxima atividade no Notion…';
+  b.innerHTML='<span class="load"></span> procurando a próxima atividade…';
 }
 
 /* 24/09/26 — AO VIVO: outra pessoa gravou algo nas obras → esta tela relê
@@ -3213,7 +3213,7 @@ function comentariosHtml(pageId){
   return `<div class="com-lista">${lista}</div>
     <div class="com-form"><textarea id="ct-${pageId}" placeholder="Escreva um comentário…"></textarea>
       <label class="bt ghost" style="cursor:pointer" title="Anexa uma imagem ou PDF ao comentário (até 8 MB)">📷 Anexar<input type="file" accept="image/*,application/pdf" style="display:none" onchange="comentarioArquivo('${pageId}',this)"></label>
-      <button class="bt" id="cb-${pageId}" title="Envia o comentário (e o anexo, se houver) para a página no Notion" onclick="enviarComentario('${pageId}')">Enviar</button>
+      <button class="bt" id="cb-${pageId}" title="Envia o comentário (e o anexo, se houver)" onclick="enviarComentario('${pageId}')">Enviar</button>
       <div class="com-anexo" id="ca-${pageId}"></div></div>`;
 }
 async function carregarComentarios(pageId,boxId,fresco){
