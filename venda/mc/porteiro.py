@@ -115,7 +115,7 @@ class AbaPorteiro:
     def capturar(self, espera: float = 90.0) -> None:
         """Abre a tela e espera ela chamar os dois back-ends (é dali que sai a autenticação)."""
         self._cab.clear()
-        self._page.goto(URL_CAPTURA, wait_until="domcontentloaded")
+        self._abrir_tela()
         limite = time.monotonic() + espera
         while time.monotonic() < limite:
             if HOST_LEGACY in self._cab and HOST_CORE in self._cab:
@@ -125,6 +125,20 @@ class AbaPorteiro:
             self._page.wait_for_timeout(250)
         raise PorteiroErro("o Chrome do porteiro não está logado no Mais Controle — o porteiro precisa entrar "
                            "(python -m erp.porteiro estado, no servidor)")
+
+    def _abrir_tela(self) -> None:
+        """23/12 (casos reais: baixa do Pix da 46 e troca de parcelas da 13): a tela do Mais Controle às vezes não
+        abre a tempo e o robô parava com "TimeoutError", sem ter lido nem gravado nada. Abrir a tela é só leitura:
+        tenta 3 vezes (pausa de 5 s e de 15 s). Depois disso o robô lê o Mais Controle normalmente, antes de gravar."""
+        for tentativa in (1, 2, 3):
+            try:
+                self._page.goto(URL_CAPTURA, wait_until="domcontentloaded", timeout=60000)
+                return
+            except Exception as e:   # noqa: BLE001 — erro do Playwright
+                if tentativa == 3:
+                    raise PorteiroErro("o Mais Controle não abriu no Chrome do porteiro em 3 tentativas (%s); "
+                                       "nada foi lido nem gravado" % type(e).__name__) from None
+                time.sleep(5 if tentativa == 1 else 15)
 
     def pedido_da_tela(self, trecho: str, espera: float = 20.0) -> str | None:
         """URL do primeiro GET que a tela fez numa rota que contém `trecho` (espera a tela pedir, até `espera` s).
