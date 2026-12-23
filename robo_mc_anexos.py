@@ -76,6 +76,11 @@ MAX_MB_RODADA = float(os.environ.get("ANEXOS_MAX_MB") or 250)
 #: gravar nada. Agora o robô para de abrir lançamentos ao chegar neste tempo e GRAVA o que já leu; o resto fica para a
 #: rodada seguinte (que lembra os já achados e é bem mais rápida).
 MAX_MIN = float(os.environ.get("ANEXOS_MAX_MIN") or 25)
+#: 23/12: a renovação dos links antigos não tinha limite (eram 18 mil lançamentos com arquivo) e a rodada passava dos
+#: 40 min do robo_fila, que mata o robô ANTES de gravar — perdia tudo e a seguinte refazia. Agora abrir para no
+#: máximo em TETO_ABRIR_MIN (mesmo que o .bat peça mais) e renovar para em TETO_TOTAL_MIN, sobrando tempo de gravar.
+TETO_ABRIR_MIN = 27.0
+TETO_TOTAL_MIN = 33.0
 RECHECAR_DIAS = 20                 # pagamento recente: confere de novo (comprovante costuma entrar depois)
 VALIDADE_COPIA_S = 3 * 86400
 DESCOBRIR = os.environ.get("DESCOBRIR", "").strip().lower() in ("1", "true", "sim")
@@ -846,11 +851,12 @@ def rodada(leitor, aud, alvo, relogio=time.monotonic):
     vao_set = set(vao)
     no_tempo = True
     caiu = [False]
+    a_renovar = []              # renovados no fim, o que vence primeiro antes, até TETO_TOTAL_MIN
     for idl in vao + [i for i in ordem if i not in vao_set]:
         it_ant = ant.get(str(idl))
-        if no_tempo and (relogio() - t0) / 60 >= MAX_MIN:
+        if no_tempo and (relogio() - t0) / 60 >= min(MAX_MIN, TETO_ABRIR_MIN):
             no_tempo = False
-            log(f"  tempo da rodada ({MAX_MIN:.0f} min) acabou depois de {consultados} lançamento(s) — o resto fica para a próxima")
+            log(f"  tempo da rodada ({min(MAX_MIN, TETO_ABRIR_MIN):.0f} min) acabou depois de {consultados} lançamento(s) — o resto fica para a próxima")
         achado = mapa.get(idl)
         if idl in vao_set and not achado and not _do_mc(it_ant):
             # procurado e não achado na lista (ou ainda esperando os REPROCURAR_DIAS): guarda o dia e segue
@@ -870,9 +876,9 @@ def rodada(leitor, aud, alvo, relogio=time.monotonic):
                 itens[str(idl)] = novo
                 continue
             if it_ant:
-                itens[str(idl)] = (renovar(leitor, it_ant, agora, int(idl) in ALERTAS or not ALERTAS)
-                                   if it_ant.get("a") and not caiu[0] else it_ant)
-                renovados += 1 if it_ant.get("a") else 0
+                itens[str(idl)] = it_ant
+                if it_ant.get("a"):
+                    a_renovar.append((idl, it_ant))
             continue
         consultados += 1
         info = mapa.get(idl)
@@ -938,8 +944,21 @@ def rodada(leitor, aud, alvo, relogio=time.monotonic):
         itens[str(idl)] = {"v": agora.isoformat(timespec="minutes"), "a": lista,
                            "mc": {"tp": tp_lido or info.get("tp"), "parcelas": list(info.get("parcelas") or [])[:6],
                                   "cv": CASAMENTO_V if mapa.get(idl) else (_do_mc(it_ant) or {}).get("cv", 1)}}
+    # com alerta antes; dentro de cada grupo, o link que vence primeiro (assim quem ficou de fora passa à frente
+    # na rodada seguinte)
+    a_renovar.sort(key=lambda p: (int(p[0]) not in ALERTAS, min((a.get("x") or "" for a in p[1]["a"]), default="")))
+    sem_renovar = 0
+    for n, (idl, it) in enumerate(a_renovar):
+        if caiu[0]:
+            break
+        if (relogio() - t0) / 60 >= TETO_TOTAL_MIN:
+            sem_renovar = len(a_renovar) - n
+            log(f"  renovação de links: tempo acabou, {sem_renovar} lançamento(s) ficam para a próxima rodada")
+            break
+        renovar(leitor, it, agora, int(idl) in ALERTAS or not ALERTAS)
+        renovados += 1
     sb_apagar(apagar)
-    return itens, {"a_abrir": sum(1 for x in itens.values() if not x.get("v") and x.get("mc")),
+    return itens, {"sem_renovar": sem_renovar,"a_abrir": sum(1 for x in itens.values() if not x.get("v") and x.get("mc")),
                    "nao_achados": sum(1 for x in itens.values() if not x.get("v") and x.get("nao_achado")),
                    "consultados": consultados, "lidos": consultados - erros_lanc[0], "copiados": copiados, "mb": round(mb, 1),
                    "erros": erros, "renovados": renovados, "apagados": len(apagar), "achados_no_mc": len(mapa),
