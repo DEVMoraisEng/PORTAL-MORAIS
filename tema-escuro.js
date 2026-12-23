@@ -133,13 +133,21 @@
     const l=raiz.querySelectorAll?raiz.querySelectorAll("*"):[];
     let i=0;
     (function lote(){
+      /* 23/12: trocou para o claro com a passada no meio — para aqui. Sem isto o resto da tela era escurecido DEPOIS do
+         desfazer() e ficava metade clara, metade escura. */
+      if(!escuro()) return;
       const t0=performance.now();
       for(;i<l.length;i++){ try{ conferirFundo(l[i]); conferir(l[i]); }catch(e){} if((i&63)===0&&performance.now()-t0>40){ i++; setTimeout(lote,16); return; } }
     })();
   }
-  function desfazer(){
-    document.querySelectorAll("[data-te-cor]").forEach(e=>{ const o=e.getAttribute("data-te-cor"); if(o) e.style.color=o; else e.style.removeProperty("color"); e.removeAttribute("data-te-cor"); });
-    document.querySelectorAll("[data-te-bg]").forEach(e=>{ const o=e.getAttribute("data-te-bg"); if(o) e.style.backgroundColor=o; else e.style.removeProperty("background-color"); e.removeAttribute("data-te-bg"); });
+  const MARCADOS="[data-te-cor],[data-te-bg]";
+  function voltar(e){
+    if(e.hasAttribute("data-te-cor")){ const o=e.getAttribute("data-te-cor"); if(o) e.style.color=o; else e.style.removeProperty("color"); e.removeAttribute("data-te-cor"); }
+    if(e.hasAttribute("data-te-bg")){ const o=e.getAttribute("data-te-bg"); if(o) e.style.backgroundColor=o; else e.style.removeProperty("background-color"); e.removeAttribute("data-te-bg"); }
+  }
+  function desfazer(raiz){
+    if(raiz.nodeType===1&&raiz.matches(MARCADOS)) voltar(raiz);
+    raiz.querySelectorAll(MARCADOS).forEach(voltar);
   }
 
   /* ---------- 3) só no que mudou ---------- */
@@ -152,14 +160,18 @@
     l.filter(n=>!l.some(m=>m!==n&&m.contains(n))).forEach(passar);
   }
   const ob=new MutationObserver(ms=>{
-    if(!escuro()) return;
+    if(!escuro()){
+      /* 23/12: linha da planilha guardada fora da tela (filtro, busca) volta ainda escurecida depois da troca para o claro */
+      for(const m of ms) m.addedNodes.forEach(n=>{ if(n.nodeType===1) desfazer(n); });
+      return;
+    }
     for(const m of ms){
       if(m.type==="childList"){ m.addedNodes.forEach(n=>{ if(n.nodeType===1) agendar(n); else if(n.nodeType===3&&n.parentElement) agendar(n.parentElement); }); }
       else if(m.type==="attributes"&&m.target.nodeType===1&&m.attributeName==="class") agendar(m.target);
       else if(m.type==="characterData"&&m.target.parentElement) agendar(m.target.parentElement);
     }
   });
-  new MutationObserver(()=>{ if(escuro()){ css(); agendar(document.body); } else { clearTimeout(tm); desfazer(); } })
+  new MutationObserver(()=>{ if(escuro()){ css(); agendar(document.body); } else { clearTimeout(tm); desfazer(document); } })
     .observe(H,{attributes:true,attributeFilter:["data-tema"]});
   function iniciar(){
     css();

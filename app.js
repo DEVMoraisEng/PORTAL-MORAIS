@@ -2855,4 +2855,4 @@ if("serviceWorker" in navigator){
    escuro e clareia a cor que ficou ruim (ver tema-escuro.js). Carregado aqui
    para valer em todas as páginas que usam o app.js. */
 (function(){ try{ if(window.__temaEscuroOk||document.querySelector('script[src*="tema-escuro.js"]')) return;
-  const s=document.createElement("script"); s.src="tema-escuro.js?v=2"; s.async=true; (document.head||document.documentElement).appendChild(s); }catch(e){} })();
+  const s=document.createElement("script"); s.src="tema-escuro.js?v=3"; s.async=true; (document.head||document.documentElement).appendChild(s); }catch(e){} })();
