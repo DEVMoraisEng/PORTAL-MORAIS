@@ -49,6 +49,51 @@ def mesma_obra(texto: str, endereco: str) -> bool:
     return bool(endereco) and re.search(r"(^|[^A-Z0-9])" + re.escape(N(endereco)) + r"([^A-Z0-9]|$)", N(texto)) is not None
 
 
+def cliente_preenchido(txt: str) -> bool:
+    t = N(txt)
+    return bool(t) and "SELECIONE" not in t
+
+
+# 02/12 (dono): cliente de cada obra, para o NOVO escolher na lista quando o MC não preenche sozinho.
+# Os nomes ficam só no clientes-obras.json do servidor (fora do git: este repositório é público).
+ARQ_CLIENTES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clientes-obras.json")
+
+
+def clientes_lidos() -> dict:
+    import json
+    try:
+        with open(ARQ_CLIENTES, encoding="utf-8") as f:
+            return {str(k): str(v) for k, v in (json.load(f) or {}).items() if v}
+    except Exception:
+        return {}
+
+
+def guardar_cliente(obra_id: str, nome: str, log=print) -> None:
+    import json
+    nome = (nome or "").strip()
+    if not cliente_preenchido(nome):
+        return
+    d = clientes_lidos()
+    if d.get(obra_id) == nome:
+        return
+    d[obra_id] = nome
+    try:
+        with open(ARQ_CLIENTES, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=1)
+    except Exception as e:
+        log("  aviso: não guardei o cliente da obra: %s" % str(e)[:120])
+
+
+def cliente_do_orcamento(p) -> str:
+    """Nome do cliente no orçamento lido do MC (work.customer.name ou customer.name)."""
+    for c in ((p.get("work") or {}).get("customer") if isinstance(p.get("work"), dict) else None, p.get("customer")):
+        if isinstance(c, dict):
+            n = c.get("name") or c.get("corporateName") or c.get("tradeName") or ""
+            if cliente_preenchido(n):
+                return str(n).strip()
+    return ""
+
+
 # ------------------------------------------------------------------------------------------- tela do MC
 class TelaMC:
     def __init__(self, page, log=print):
@@ -157,7 +202,66 @@ class TelaMC:
                 pass
 
     # ---- passos 6 a 8: novo
-    def criar(self, endereco: str) -> dict:
+    SEL_CLIENTE = "[ng-model='$ctrl.planning.work.customer'] .select-button"
+
+    def _cliente_lido(self, modal) -> str:
+        try:
+            return modal.locator(self.SEL_CLIENTE).first.inner_text() or ""
+        except Exception:
+            return ""
+
+    def _escolher_cliente(self, modal, nome: str) -> None:
+        """Abre a lista de clientes, digita o nome e clica no item igual — rolando a lista até ele aparecer."""
+        modal.locator(self.SEL_CLIENTE).first.click()
+        self.page.wait_for_timeout(700)
+        busca = self.page.locator("input[ng-model='$parent.searchText']:visible").first
+        alvo = None
+        for termo in (nome, nome.split()[0] if nome.split() else nome):
+            try:
+                busca.fill("")
+                busca.type(termo, delay=30)
+            except Exception:
+                pass
+            self.page.wait_for_timeout(2000)
+            for _ in range(25):                     # rola a lista: o MC carrega/mostra os de baixo ao rolar
+                itens = self.page.locator("li.ng-scope:visible")
+                for i in range(min(itens.count(), 400)):
+                    if N(itens.nth(i).inner_text()) == N(nome):
+                        alvo = itens.nth(i)
+                        break
+                if alvo is not None:
+                    break
+                mexeu = self.page.evaluate("""() => {
+                    const li = [...document.querySelectorAll('li.ng-scope')].filter(e => e.offsetParent).pop();
+                    if (!li) return false;
+                    li.scrollIntoView({block: 'end'});
+                    let p = li.parentElement, mudou = false;
+                    while (p && p !== document.body) {
+                        if (p.scrollHeight > p.clientHeight + 2) { const a = p.scrollTop; p.scrollTop = p.scrollHeight; if (p.scrollTop !== a) mudou = true; }
+                        p = p.parentElement;
+                    }
+                    return mudou;
+                }""")
+                self.page.wait_for_timeout(800)
+                if not mexeu:
+                    itens = self.page.locator("li.ng-scope:visible")
+                    for i in range(min(itens.count(), 400)):
+                        if N(itens.nth(i).inner_text()) == N(nome):
+                            alvo = itens.nth(i)
+                            break
+                    break
+            if alvo is not None:
+                break
+        if alvo is None:
+            raise RuntimeError("o cliente não apareceu na lista do MC")
+        alvo.scroll_into_view_if_needed(timeout=5000)
+        try:
+            alvo.click(timeout=8000)
+        except Exception:
+            alvo.evaluate("e => e.click()")
+        self.log("  novo: cliente escolhido na lista — %s" % nome)
+
+    def criar(self, endereco: str, cliente_nome: str = "") -> dict:
         self.ir("#/estimate", 3000)
         novo = self.page.locator("a[ng-click*='onClickNew']").first
         try:
@@ -196,13 +300,26 @@ class TelaMC:
         except Exception:
             alvo.evaluate("e => e.click()")
         self.page.wait_for_timeout(1500)
-        # passo 7: cliente
-        cli_txt = ""
-        try:
-            cli_txt = modal.locator("[ng-model='$ctrl.planning.work.customer'] .select-button").first.inner_text()
-        except Exception:
-            pass
-        cliente_ok = bool(N(cli_txt)) and "SELECIONE" not in N(cli_txt)
+        # passo 7: cliente — 02/12 (dono): "o cliente existe, basta rolar para baixo". Espera o MC preencher sozinho;
+        # se não vier, escolhe na lista pelo nome conhecido (do orçamento antigo ou de clientes-obras.json).
+        cli_txt = self._cliente_lido(modal)
+        for _ in range(6):
+            if cliente_preenchido(cli_txt):
+                break
+            self.page.wait_for_timeout(500)
+            cli_txt = self._cliente_lido(modal)
+        if not cliente_preenchido(cli_txt) and cliente_nome:
+            try:
+                self._escolher_cliente(modal, cliente_nome)
+            except Exception as e:
+                self.log("  aviso: não consegui escolher o cliente \"%s\": %s" % (cliente_nome, str(e)[:150]))
+                try:
+                    self.page.keyboard.press("Escape")
+                except Exception:
+                    pass
+            self.page.wait_for_timeout(1000)
+            cli_txt = self._cliente_lido(modal)
+        cliente_ok = cliente_preenchido(cli_txt)
         codigo = (cod.input_value() or "").strip()
         # passo 8: Começar
         bt = modal.locator("button.c-upsert-planning-modal__footer--confirm, button[title='Começar']").first
@@ -257,9 +374,13 @@ def modo_novo(mc, reg: dict, lista: list, R, gravar: bool, log=print) -> tuple[s
         if len(obra) > 1:
             nomes = "; ".join(str(R.nome_planning(p) or p.get("id")) for p in obra[:5])
             raise ErroPasso(passo, "mais de um orçamento — escolha à mão (%s)" % nomes)
+        cliente_nome = clientes_lidos().get(obra_id, "")
         if obra:
             p = obra[0]
             pid = str(p.get("id") or "")
+            cliente_nome = cliente_do_orcamento(p) or cliente_nome
+            if cliente_nome:
+                guardar_cliente(obra_id, cliente_nome, log)
             itens = mc.itens(pid, "WORK")
             robo["copia"] = R.guardar_copia(endereco, obra_id, "orcamento", p, itens)
             robo["removido_nome"] = R.nome_planning(p) or pid
@@ -323,8 +444,11 @@ def modo_novo(mc, reg: dict, lista: list, R, gravar: bool, log=print) -> tuple[s
                                                        "Falta a chave do dono (_central\\ORCAMENTO_APLICAR.txt)." % endereco)
 
         passo = "6 - novo orçamento"
-        novo = tela.criar(endereco)
+        novo = tela.criar(endereco, cliente_nome)
         robo["cliente_ok"] = novo["cliente_ok"]
+        robo["cliente"] = novo.get("cliente", "")
+        if novo["cliente_ok"]:
+            guardar_cliente(obra_id, robo["cliente"], log)
         robo["novo_codigo"] = novo["codigo"]
 
         passo = "8 - começar"
@@ -358,7 +482,9 @@ def modo_novo(mc, reg: dict, lista: list, R, gravar: bool, log=print) -> tuple[s
             ("%d pasta(s) marcadas para a Gestão; " % len(robo["pastas_marcadas"])) if robo["pastas_marcadas"] else "",
             robo["novo_codigo"] or "", endereco, r2.get("msg") or "")
         if not robo["cliente_ok"]:
-            out["pendencia"] = "Cliente vazio no orçamento novo — vincule o cliente na obra no MC"
+            out["pendencia"] = ("Cliente vazio no orçamento novo — vincule o cliente na obra no MC"
+                                + ((" (tentei escolher \"%s\" na lista e não achei)" % cliente_nome) if cliente_nome else
+                                   " (o robô não sabe o cliente desta obra)"))
             msg = out["pendencia"] + ". " + msg
             alertar_cliente_vazio(obra_id, log)
         out["msg"] = msg
