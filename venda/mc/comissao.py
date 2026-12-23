@@ -635,6 +635,8 @@ def processar(page_id: str, notion, erp, parcelas_txt: str, favorecido_id: str =
         fx = C.fluxo(props)
         if fx.get("semComissao") or (fx.get("livre") or {}).get("semComissao"):
             raise Recusa("SEM_COMISSAO", "a venda é sem comissão (isenção no fluxo / venda direta)")
+        if d.get("comissao"):
+            C.ajustar_dados_livre(fx, d)   # 23/12: valor da casa mudado no Alterar fluxo = comissão sobre o valor novo
         comissao = d.get("comissao")
         if not comissao or comissao <= 0:
             raise Recusa("SEM_COMISSAO", "a venda não tem comissão (coluna COMISSÃO vazia)")
