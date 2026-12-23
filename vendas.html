@@ -1084,11 +1084,11 @@ body{display:flex;flex-direction:column;min-height:100vh}
   .tabs-outer{overflow-x:auto;-webkit-overflow-scrolling:touch}
   .tabs{flex-wrap:nowrap;width:max-content;min-width:100%}
   .tab{white-space:nowrap;padding:10px 14px;font-size:12.5px}
-  /* 22/12 (dono): as abas do setor ficam todas à vista, em 2 colunas. Com rolagem lateral e a barra
-     centralizada, o começo dela saía da tela e não dava para voltar até ele. */
-  #view-setor .tabs-outer{padding:6px;overflow:visible}
-  #view-setor .tabs{display:flex;flex-wrap:wrap;gap:4px;padding:4px;width:100%;min-width:0;border-width:2px}
-  #view-setor .tab{flex:1 1 calc(50% - 4px);min-width:0;min-height:44px;padding:6px 4px;font-size:13px;letter-spacing:.04em;white-space:normal;line-height:1.15}
+  /* 22/12 (dono): o retângulo verde acompanha as abas até a última. Sem o flex-shrink:0 ele encolhia
+     para a largura da tela, e centralizado o começo saía da tela sem dar para voltar até ele. */
+  #view-setor .tabs-outer{justify-content:flex-start}
+  #view-setor .tabs{flex-shrink:0}
+  #view-setor .tab{min-height:44px}
 
   /* barra de filtros: cada controle ocupa a linha inteira */
   .toolbar{flex-direction:column;align-items:stretch;gap:8px}
