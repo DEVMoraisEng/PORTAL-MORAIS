@@ -178,6 +178,8 @@ def patch(pid, props):
 
 
 def limpar_opcoes(finais, renomear, log):
+    import notion_portal
+    no_banco = notion_portal.no_banco(ID_OBRAS, ID_DOCS)     # 23/12: as listas moram no banco do portal (0304)
     validos = {N(x) for x in finais}
     for db, cols, rot in [(ID_OBRAS, ["Proprietário", "Proprietário Real"], "OBRAS"),
                           (ID_DOCS, ["PROPRIETARIO DOCUMENTO", "PROPRIETARIO REAL"], "DOCUMENTOS")]:
@@ -188,22 +190,27 @@ def limpar_opcoes(finais, renomear, log):
             if not k or esquema[k].get("type") != "select":
                 continue
             # o que as páginas vão usar DEPOIS das trocas desta rodada
-            em_uso = set()
+            em_uso, nomes_em_uso = set(), {}
             for pg in paginas:
                 v = texto_de((pg.get("properties") or {}).get(k))
                 if v:
                     em_uso.add(N(renomear.get(v, v)))
+                    nomes_em_uso.setdefault(N(renomear.get(v, v)), renomear.get(v, v))
             ops = (esquema[k].get("select") or {}).get("options") or []
             manter = [o for o in ops if N(o["name"]) in validos or N(o["name"]) in em_uso]
             nomes_manter = {N(o["name"]) for o in manter}
             novos = [{"name": x.replace(",", " ")} for x in sorted(finais) if N(x) not in nomes_manter]
+            if no_banco:             # valor em uso que não está na lista do banco volta para ela
+                ja = nomes_manter | {N(o["name"]) for o in novos}
+                novos += [{"name": nomes_em_uso[u]} for u in sorted(em_uso - ja)]
             sai = [o["name"] for o in ops if o not in manter]
             if not sai and not novos:
                 continue
             log.append(f"Lista de {rot}.{k}: sai {len(sai)} opção(ões) sem uso" + (f" ({', '.join(sai[:8])}{'…' if len(sai) > 8 else ''})" if sai else "")
                        + f", entra {len(novos)} do cadastro")
-            lista = [{"id": o["id"], "name": o["name"], "color": o.get("color", "default")} for o in manter] + novos
-            if len(lista) > 100:
+            lista = [{"id": o["id"], "name": o["name"], "color": o.get("color", "default")} if o.get("id")
+                     else {"name": o["name"]} for o in manter] + novos
+            if len(lista) > 100 and not no_banco:
                 log.append(f"   ! {k}: mais de 100 opções — o Notion não aceita trocar a lista inteira; ficou como está")
                 continue
             if APLICAR:
@@ -369,12 +376,12 @@ def sincronizar(clientes):
     # nenhuma página usa mais — valor em uso nunca some.
     try:
         limpar_opcoes(finais, renomear, log)
-    except SystemExit as e:
+    except (SystemExit, RuntimeError) as e:            # RuntimeError: ErroPortal (notion_portal)
         import notion_portal
         if not notion_portal.no_banco(ID_CADASTRO):
             raise
-        # 22/12: a lista de opções mora no Notion (cópia); o cadastro já está gravado no banco
-        log.append(f"   ! listas de proprietário não atualizadas no Notion ({str(e)[:100]})")
+        # o cadastro já está gravado no banco; só as listas ficam para a próxima rodada
+        log.append(f"   ! listas de proprietário não atualizadas ({str(e)[:100]})")
 
     sem_par = [i["nome"] for i in por_nome.values() if not i["casou"]]
     print(("APLICADO" if APLICAR else "SIMULAÇÃO — nada gravado") + f": {len(log)} ações", flush=True)

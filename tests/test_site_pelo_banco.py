@@ -80,7 +80,7 @@ def test_tenta_de_novo_so_quando_e_queda(monkeypatch):
 
 def test_sem_a_chave_nada_muda():
     p = np_.Portal(env={"ROBOS_FONTE": "banco"})
-    assert p.so_leitura is False and p.atender("GET", "/databases/" + BASE) is None
+    assert p.so_leitura is False and p.atender("PATCH", "/databases/" + BASE, {"title": []}) is None
 
 
 def test_gerador_nao_precisa_de_token_do_notion_e_erro_vira_systemexit():

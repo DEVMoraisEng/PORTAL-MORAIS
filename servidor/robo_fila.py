@@ -946,7 +946,8 @@ BASE_DISTRATOS = "3f3c5ab532d38100b62fdcfc2e380b3c"
 #: Destroca: "contas": [], "obras": [] ou "bases": [] no fonte_banco do robos-portal.json (volta ao Notion na rodada
 #: seguinte). A tarefa da noite do robô de obras chama "obras"; a das 06:23, "contas".
 COPIAS_PADRAO = {
-    "robo_mc_contas.py": ["3e4c5ab532d380afbd3bf9f7af31d2a7"],                       # CONTAS BANCÁRIAS
+    "robo_mc_contas.py": ["3e4c5ab532d380afbd3bf9f7af31d2a7",                        # CONTAS BANCÁRIAS
+                          "306c5ab532d3812fa14fe9a281510128"],                       # obras (lista da coluna CONTA)
     "robo_mc_clientes.py": ["3e2c5ab532d38055a241db35f74e7bbc",                      # cadastro de proprietários
                             "306c5ab532d3812fa14fe9a281510128",                      # obras (troca do nome)
                             "32fc5ab532d380a0900dd7f4bfc619bd"],                     # documentos (troca do nome)

@@ -37,7 +37,7 @@ def _rodar(tmp_path, monkeypatch, nome, fonte):
 
 def test_robos_vao_ao_banco(tmp_path, monkeypatch):
     v = _rodar(tmp_path, monkeypatch, "contas", {"fila": [FILA]})
-    assert v["robo_mc_contas.py"] == "3e4c5ab532d380afbd3bf9f7af31d2a7"
+    assert v["robo_mc_contas.py"] == "3e4c5ab532d380afbd3bf9f7af31d2a7,306c5ab532d3812fa14fe9a281510128"
     assert len(v["robo_mc_clientes.py"].split(",")) == 3
     assert len(v["robo_mc_obras.py"].split(",")) == 2 and len(v["robo_mc_distratos.py"].split(",")) == 2
     assert _rodar(tmp_path, monkeypatch, "obras", {"fila": [FILA]})["robo_mc_obras.py"] == v["robo_mc_obras.py"]
@@ -64,6 +64,9 @@ class Banco:
         if metodo == "GET":
             base = caminho.split("?")[0]              # ?pagina= devolve a base: o robô procura a linha nela
             return dict(self.dados[base], base=base)
+        if caminho.startswith("opcoes/"):
+            self.feitos.append((caminho[7:], "opcoes", corpo["coluna"], corpo["opcoes"]))
+            return {"ok": True}
         self.feitos.append((caminho, corpo["operacao"], corpo.get("pagina"), corpo["props"]))
         return {"ok": True, "pagina_id": corpo.get("pagina") or "local-00000000-0000-0000-0000-00000000000%d" % len(self.feitos)}
 
@@ -241,3 +244,47 @@ def test_robo_de_documentos_envia_o_arquivo_novo_pelo_portal():
                         "OBS": {"rich_text": []}})
     assert [(m, c.split("?")[0], b) for m, c, b in p.pedidos] == [("PUT", "arquivo/%s/%s" % ("b" * 32, "a" * 32), b"PDF")]
     assert gravado == [("PATCH", "/pages/" + "a" * 32, {"properties": {"OBS": {"rich_text": []}}})]
+
+
+# ---------------------------------------------------------------- 23/12: listas de opções no banco (0304)
+def test_conta_nova_e_renomeada_no_banco(monkeypatch):
+    import robo_mc_contas as RC
+    o1, o2 = "1" * 32, "2" * 32
+    contas_db, c1, c2 = "3e4c5ab532d380afbd3bf9f7af31d2a7", "a" * 32, "b" * 32
+    b = _ligar(monkeypatch, {
+        RC.ID_OBRAS: {"esquema": {"Projeto": {"tipo": "title"}, "CONTA": {"tipo": "select", "opcoes": ["CONTA VELHA", "PESSOA FÍSICA", "CRIAR CONTA", "DÚVIDA"]}},
+                      "paginas": [{"id": o1, "props": {"Projeto": "X", "CONTA": "CONTA VELHA"}}, {"id": o2, "props": {"Projeto": "Y", "CONTA": "DÚVIDA"}}]},
+        contas_db: {"esquema": {"Conta": {"tipo": "title"}, RC.COL_OPCAO: {"tipo": "rich_text"}},
+                    "paginas": [{"id": c1, "props": {}}, {"id": c2, "props": {}}]}})
+    conta = lambda pid, nome, op: {"page_id": pid, "nome": nome, "situacao": "Ativa", "numero": "1", "id_erp": pid, "opcao": op}  # noqa: E731
+    RC.sincronizar_coluna_conta(contas_db, [conta(c1, "CONTA TROCADA", "CONTA VELHA"), conta(c2, "CONTA NOVA", "")], aplicar=True)
+    assert b.feitos[0] == (RC.ID_OBRAS, "atualizar", o1, {"CONTA": {"select": {"name": "CONTA TROCADA"}}})      # só a obra que usava
+    assert b.feitos[1][:3] == (RC.ID_OBRAS, "opcoes", "CONTA")
+    assert set(b.feitos[1][3]) == {"PESSOA FÍSICA", "CRIAR CONTA", "DÚVIDA", "CONTA TROCADA", "CONTA NOVA"}
+    assert [x[2] for x in b.feitos[2:]] == [c1, c2]
+    # segunda rodada, já com tudo certo: nada a gravar
+    b.dados[RC.ID_OBRAS]["esquema"]["CONTA"]["opcoes"] = b.feitos[1][3]
+    b.feitos.clear()
+    RC.sincronizar_coluna_conta(contas_db, [conta(c1, "CONTA TROCADA", "CONTA TROCADA"), conta(c2, "CONTA NOVA", "CONTA NOVA")], aplicar=True)
+    assert b.feitos == []
+
+
+def test_coluna_conta_que_nao_veio_do_banco_nao_dispara_a_migracao(monkeypatch):
+    import robo_mc_contas as RC
+    b = _ligar(monkeypatch, {RC.ID_OBRAS: {"esquema": {"Projeto": {"tipo": "title"}}, "paginas": []}})
+    RC.sincronizar_coluna_conta("x", [], aplicar=True)
+    assert b.feitos == []
+
+
+def test_lista_de_proprietarios_no_banco_passa_de_100(monkeypatch):
+    import robo_mc_clientes as C
+    monkeypatch.setattr(C, "APLICAR", True)
+    nomes = ["PESSOA %03d" % i for i in range(120)]
+    b = _ligar(monkeypatch, {
+        C.ID_OBRAS: {"esquema": {"Obra": {"tipo": "title"}, "Proprietário": {"tipo": "select", "opcoes": ["PESSOA 001", "SEM USO"]}},
+                     "paginas": [{"id": "1" * 32, "props": {"Obra": "X", "Proprietário": "SÓ NA OBRA"}}]},
+        C.ID_DOCS: {"esquema": {"ENDEREÇO": {"tipo": "title"}}, "paginas": []}})
+    C.limpar_opcoes(nomes, {}, [])
+    (base, op, coluna, lista), = b.feitos
+    assert (base, op, coluna, len(lista)) == (C.ID_OBRAS, "opcoes", "Proprietário", 121)
+    assert "SÓ NA OBRA" in lista and "SEM USO" not in lista

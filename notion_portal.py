@@ -10,7 +10,10 @@ ao Worker do portal, com o token de serviço da Cloudflare Access:
   PATCH /pages/<id>            -> POST /api/servico/base/<base> {operacao: atualizar | arquivar}
   POST /pages (parent = base)  -> POST /api/servico/base/<base> {operacao: criar}  (id local-<uuid> até a fila copiar)
 
-O portal grava no banco (aparece na hora) e a fila copia para o Notion. Mudança de ESQUEMA (/databases, /blocks) e
+  GET  /databases/<id>         -> GET  /api/servico/base/<id>          (23/12: colunas e opções, sem baixar as páginas)
+  PATCH /databases/<id> só com listas de opções -> POST /api/servico/base/opcoes/<id>  (PORTAL-API 0304)
+
+O portal grava no banco (aparece na hora) e a fila copia para o Notion. Outra mudança de ESQUEMA (/databases, /blocks) e
 página com "children" continuam indo ao Notion (atender devolve None).
 
 22/12 (PORTAL-API 0276): os anexos que os robôs baixam (contratos e comprovantes) vêm do Storage do portal, com link
@@ -295,6 +298,21 @@ def esquema_notion(base, esquema):
     return {"object": "database", "id": _hifens(base), "properties": props}
 
 
+def _so_opcoes(corpo):
+    """{coluna: [nomes]} quando o PATCH /databases só troca listas de opções; senão None."""
+    props = (corpo or {}).get("properties")
+    if not isinstance(props, dict) or not props or set(corpo) != {"properties"}:
+        return None
+    out = {}
+    for coluna, d in props.items():
+        t = next(iter(d)) if isinstance(d, dict) and len(d) == 1 else None
+        ops = (d[t] or {}).get("options") if t in ("select", "multi_select") else None
+        if not ops:
+            return None
+        out[coluna] = [o["name"] for o in ops]
+    return out
+
+
 class Portal:
     def __init__(self, env=os.environ, abrir=None):
         self.so_leitura = so_leitura(env)
@@ -400,6 +418,13 @@ class Portal:
             self._base_da_pagina[_limpo(p["id"])] = _limpo(b)
         return out
 
+    def ler_esquema(self, base):
+        """23/12: só as colunas e opções. O desde no futuro faz o portal não mandar nenhuma página."""
+        r = self._pedir_de_novo(_limpo(base) + "?desde=2999-01-01")
+        if not isinstance(r.get("esquema"), dict):
+            raise ErroPortal("resposta do portal em formato inesperado")
+        return esquema_notion(base, r["esquema"])
+
     def ler_pagina(self, base, pid):
         """16/12 (PORTAL-API 0180): só a página pedida (?pagina=), sem baixar a base inteira. Um Worker antigo ignora o
         ?pagina= e devolve a base toda: a página é procurada na lista do mesmo jeito."""
@@ -473,6 +498,20 @@ class Portal:
         c = c[3:] if c.startswith("/v1/") else c
         if self.so_leitura:
             return self._atender_leitura(metodo, c, corpo)
+        m = re.match(r"^/databases/([0-9a-fA-F-]{32,36})$", c)
+        if m:
+            base = _limpo(m.group(1))
+            if not self.liberada(base):
+                return None
+            if metodo == "GET":
+                return self.ler_esquema(base)
+            listas = _so_opcoes(corpo) if metodo == "PATCH" else None
+            if not listas:
+                return None                # coluna nova, renomeada ou apagada: Notion
+            for coluna, nomes in listas.items():
+                if not self._pedir("POST", "opcoes/" + base, {"coluna": coluna, "opcoes": nomes}).get("ok"):
+                    raise ErroPortal("portal recusou a lista de opções")
+            return {"object": "database", "id": _hifens(base), "properties": {}}
         m = re.match(r"^/databases/([0-9a-fA-F-]{32,36})/query$", c)
         if m and metodo == "POST":
             base = _limpo(m.group(1))

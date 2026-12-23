@@ -893,6 +893,11 @@ def sincronizar_coluna_conta(db_id, contas, aplicar):
     for k, v in esquema.items():
         if N(k) == N(COL_CONTA_OBRAS):
             nome_col, prop = k, v
+    import notion_portal
+    no_banco = notion_portal.no_banco(ID_OBRAS)       # 23/12: a lista de opções mora no banco do portal (0304)
+    if no_banco and (prop is None or prop.get("type") != "select"):
+        print(f"  ! coluna {COL_CONTA_OBRAS} das obras não veio como seleção do portal — não mexi", flush=True)
+        return
     if prop is None or prop.get("type") == "formula":
         return migrar_coluna_conta(nome_col, contas, mapa, desejadas, aplicar)
     if prop.get("type") != "select":
@@ -901,8 +906,15 @@ def sincronizar_coluna_conta(db_id, contas, aplicar):
 
     existentes = (prop.get("select") or {}).get("options") or []
     por_nome = {N(o.get("name")): o for o in existentes}
-    renomear, novas = 0, []
-    for c in contas or []:
+    renomear, novas, trocas = 0, [], {}
+    if no_banco:                   # no banco a obra guarda o NOME da opção: conta renomeada = trocar o nome nas obras
+        querem = {N(n) for n in desejadas}
+        for c in contas or []:
+            nova, velha = mapa.get(c.get("page_id")), c.get("opcao")
+            if nova and velha and N(velha) != N(nova) and N(velha) not in querem:
+                trocas[N(velha)] = nova
+                renomear += 1
+    for c in [] if no_banco else contas or []:
         nova = mapa.get(c.get("page_id"))
         velha = c.get("opcao")
         if not nova:
@@ -918,6 +930,14 @@ def sincronizar_coluna_conta(db_id, contas, aplicar):
     print(f"CONTA das obras: {len(novas)} opção(ões) nova(s), {renomear} renomeada(s)"
           + ("" if aplicar else " (simulação)"), flush=True)
     if aplicar:
+        # as obras primeiro: se cair no meio, "Nome na obra" ainda é o antigo e a próxima rodada termina a troca
+        if trocas:
+            for pg in ler_banco(ID_OBRAS, "OBRAS"):
+                usa = N(txt(pega(pg.get("properties") or {}, COL_CONTA_OBRAS)))
+                if usa in trocas:
+                    api("PATCH", f"/pages/{pg['id']}", {"properties": {nome_col: {"select": {"name": trocas[usa]}}}})
+            for velha in trocas:
+                por_nome.pop(velha, None)
         if novas or renomear:
             opcoes = [{"id": o["id"], "name": o["name"]} if o.get("id") else {"name": o["name"]}
                       for o in list({id(o): o for o in por_nome.values()}.values())]
@@ -1094,12 +1114,14 @@ def main():
                               for c in contas_erp]
     try:
         sincronizar_coluna_conta(db_id, contas_para_coluna, pode_gravar)
-    except SystemExit as e:
+    except (SystemExit, RuntimeError) as e:            # RuntimeError: ErroPortal (notion_portal)
         if not _no_banco():
             raise
-        # a lista de opções mora no Notion (cópia); as contas já estão gravadas no banco
-        print(f"  ! lista de opções da coluna CONTA não atualizada no Notion ({str(e)[:100]}) — fica para a próxima", flush=True)
-        if pode_gravar:
+        # as contas já estão gravadas no banco; só a lista da coluna CONTA ficou para trás
+        print(f"  ! lista de opções da coluna CONTA não atualizada ({str(e)[:100]}) — fica para a próxima", flush=True)
+        import notion_portal
+        # com a lista no banco, "Nome na obra" só muda depois da troca nas obras (é o que faz a próxima rodada terminar)
+        if pode_gravar and not notion_portal.no_banco(ID_OBRAS):
             _gravar_nome_na_obra(contas_para_coluna, opcoes_das_contas(contas_para_coluna))
     if ligar_antigas:
         print("--ligar-antigas: sem efeito — a coluna CONTA já é preenchida pela conversão acima", flush=True)
