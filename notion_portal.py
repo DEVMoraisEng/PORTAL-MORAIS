@@ -508,6 +508,15 @@ class Portal:
         return None
 
 
+def assinados(cliente=None) -> list:
+    """Aditivos e distratos assinados (PORTAL-API 0291): [{tipo, id, pagina, endereco, casa, clientes, data, url}]."""
+    r = (cliente or portal())._pedir("GET", "assinados")
+    docs = r.get("documentos")
+    if not isinstance(docs, list):
+        raise ErroPortal("portal não devolveu a lista de documentos assinados")
+    return docs
+
+
 _PORTAL = None
 
 
