@@ -308,6 +308,23 @@ def test_segunda_rodada_lembra_o_mc_e_nao_le_a_lista_de_novo(monkeypatch):
     assert est2["lidos"] == 1 and itens2["101"]["a"] and itens2["101"]["mc"]["tp"] == ErpFalso.UU % 151
 
 
+def test_renovacao_para_no_teto_e_devolve_para_gravar(monkeypatch):
+    """23/12: a renovação sem limite passava dos 40 min do robo_fila e nada era gravado."""
+    monkeypatch.setattr(ra, "sb_apagar", lambda c: None)
+    velho = lambda x: {"v": "x", "a": [{"f": "fZ", "u": "https://velho", "x": x}]}
+    ant = {"303": velho("2000-01-02T00:00"), "404": velho("2000-01-01T00:00")}
+    t = [0.0]
+
+    def relogio():
+        t[0] += 60 * 10                  # cada olhada no relógio = 10 min
+        return t[0]
+    itens, est = ra.rodada(ra.LeitorMC(ErpFalso()), dict(aud_falsa(), anexos={"itens": ant}),
+                           {303: D(60), 404: D(60)}, relogio=relogio)
+    assert est["renovados"] == 1 and est["sem_renovar"] == 1
+    assert itens["404"]["a"][0]["u"] != "https://velho"        # o que vence primeiro foi renovado
+    assert itens["303"]["a"][0]["u"] == "https://velho"        # o outro fica, sem se perder
+
+
 def test_tempo_da_rodada_acaba_e_grava_o_que_leu(monkeypatch):
     """04/11: a 1ª rodada passou dos 40 min e foi cortada sem gravar. Com o tempo acabado, para de abrir e devolve o
     que já leu (o main grava)."""
