@@ -1031,25 +1031,42 @@ const SIM_TTL = 10*60*1000;
    enquanto ela não volta, o ↻ Atualizar, o envio ao correspondente e o detalhe esperavam atrás —
    e o "forçar" ainda reaproveitava a leitura velha que estava presa. Agora o que a pessoa CLICA e o
    detalhe da proposta vão direto ao servidor, sem fila, e o botão mostra que está trabalhando. */
-/* 05/10 (item 11) — ABA SERVIDORES. Lê direto do Apps Script do simulador (ação pública e só de
-   leitura "workers": nomes dos PCs, papel, último sinal — nenhum segredo). */
+/* 05/10 (item 11) — ABA SERVIDORES. 23/12: lê do programa novo (simsServidores, o sinal que os PCs mandam ao portal).
+   O Apps Script do simulador (ação "workers") fica só de reserva, se o programa novo falhar, e para o quadro da nuvem
+   enquanto a rotina dela rodar lá (nuvem.noAntigo). */
 const SRV_URL = "https://script.google.com/macros/s/AKfycbzwUIApU5nKXi1vG3cEs_V2DWCdkLDwY_vo0zBxO59ZBLbEihIxuOqbHdNLm-8pVVwVJQ/exec";
 function srvTempo(seg){ seg=Math.max(0,Number(seg)||0); if(seg<60) return seg+" s"; if(seg<3600) return Math.round(seg/60)+" min"; if(seg<86400) return (seg/3600).toFixed(1).replace(".",",")+" h"; return Math.round(seg/86400)+" dia(s)"; }
 function srvHora(iso){ if(!iso) return "—"; const d=new Date(iso); return isNaN(d)?esc(iso):d.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"}); }
+async function srvAntigo(){
+  const ctrl=new AbortController(), t=setTimeout(()=>ctrl.abort(),30000);
+  try{ return await fetch(SRV_URL+"?acao=workers&_="+Date.now(),{signal:ctrl.signal}).then(x=>x.json()); }
+  catch(e){ return null; } finally{ clearTimeout(t); }
+}
+async function srvNovo(){
+  const s=sessao(); if(!s||!s.token) return null;
+  const ctrl=new AbortController(), t=setTimeout(()=>ctrl.abort(),15000);
+  try{ const r=await fetch("/api/acao/simsServidores",{ method:"POST", headers:{ "Content-Type":"application/json", "X-Sessao":s.token },
+         body:"{}", signal:ctrl.signal, cache:"no-store" });
+       const j=r.ok?await r.json():null; return j&&j.ok?j:null; }
+  catch(e){ return null; } finally{ clearTimeout(t); }
+}
+function srvNuvem(n, aviso){
+  n=n||{};
+  document.getElementById("srv-nuvem").innerHTML='<div style="border:1px dashed var(--border);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.7">'+
+    '<b style="color:var(--azul)">Nuvem (contingência)</b><br>'+(aviso?esc(aviso):'Última conferência: '+esc(n.ultimaRodada||"—")+
+    '<br>Situação: '+esc(n.ultimoMotivo||"—")+'<br>Última preliminar enviada pela nuvem: '+esc(n.ultimaPreliminar||"nenhuma"))+'</div>';
+}
 async function srvCarregar(bt){
   const res=document.getElementById("srv-resumo"); if(!res) return;
   simBotao(bt, true);
-  let r=null;
-  try{ const ctrl=new AbortController(); const t=setTimeout(()=>ctrl.abort(),30000);
-       r = await fetch(SRV_URL+"?acao=workers&_="+Date.now(),{signal:ctrl.signal}).then(x=>x.json()); clearTimeout(t); }
-  catch(e){ r=null; }
+  const r = (await srvNovo()) || (await srvAntigo());
   simBotao(bt, false);
   if(!r || !r.ok){
     res.innerHTML='<div class="sim-aviso err">Não consegui ler o status dos servidores agora. '+
-      (r&&r.mensagem?esc(r.mensagem):'Confira se o Apps Script do simulador está publicado na versão r80 ou mais nova.')+'</div>';
+      (r&&r.mensagem?esc(r.mensagem):'Espere um minuto e clique em Atualizar agora.')+'</div>';
     return;
   }
-  document.getElementById("srv-hora").textContent="Lido às "+new Date().toLocaleTimeString("pt-BR")+" · servidor "+(r.versao||"");
+  document.getElementById("srv-hora").textContent="Lido às "+new Date().toLocaleTimeString("pt-BR")+(r.versao==="portal"?" · pelo portal":" · servidor "+(r.versao||""));
   const ws=r.workers||[], on=ws.filter(w=>w.online), lid=ws.find(w=>w.papel==="LÍDER");
   const sem=r.ultimoSinal ? Math.round((Date.now()-Date.parse(r.ultimoSinal))/1000) : null;
   res.innerHTML = (on.length
@@ -1067,10 +1084,10 @@ async function srvCarregar(bt){
         '<td>'+(w.online?'<b style="color:#1D7A45">● online</b>':'<b style="color:#C0392B">● fora</b>')+'</td>'+
         '<td>há '+srvTempo(w.segundosSemSinal)+'</td><td>'+srvHora(w.ligadoEm)+'</td><td>'+esc(w.versao||"—")+'</td></tr>').join("")+'</tbody>'
     : '<tbody><tr><td style="padding:14px;text-align:left">Nenhum PC registrado ainda. Os PCs aparecem aqui depois do primeiro sinal de um worker r46 ou mais novo.</td></tr></tbody>';
-  const n=r.nuvem||{};
-  document.getElementById("srv-nuvem").innerHTML='<div style="border:1px dashed var(--border);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.7">'+
-    '<b style="color:var(--azul)">Nuvem (contingência)</b><br>Última conferência: '+esc(n.ultimaRodada||"—")+
-    '<br>Situação: '+esc(n.ultimoMotivo||"—")+'<br>Última preliminar enviada pela nuvem: '+esc(n.ultimaPreliminar||"nenhuma")+'</div>';
+  if(!(r.nuvem&&r.nuvem.noAntigo)) return srvNuvem(r.nuvem);
+  if(!document.getElementById("srv-nuvem").innerHTML) srvNuvem(null, "Lendo…");
+  const a=await srvAntigo();
+  if(a&&a.ok) srvNuvem(a.nuvem); else srvNuvem(null, "Não consegui ler a situação da nuvem agora.");
 }
 
 async function simDireto(payload, ms){
