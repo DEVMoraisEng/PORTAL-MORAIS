@@ -112,6 +112,12 @@ th.ord.on .seta{opacity:1}
 .cfg-tab tr.pas td{opacity:.6}.cfg-vazio{text-align:center;color:var(--text3);padding:18px!important}
 .cfg-st{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--bg3);color:var(--text3)}
 .cfg-st.agora{background:#FFE9C7;color:#8A4B08}.cfg-st.fut{background:#E3F0FB;color:#1F5F95}.cfg-st.inc{background:#FDECEA;color:#B42318}
+.cfg-abas{display:flex;gap:4px;border-bottom:1px solid var(--border2);margin:2px 0 14px}
+.cfg-abas button{font:inherit;font-size:13px;font-weight:700;color:var(--text3);background:none;border:0;border-bottom:2px solid transparent;padding:10px 14px;margin-bottom:-1px;cursor:pointer}
+.cfg-abas button.on{color:var(--azul);border-bottom-color:var(--azul)}
+html[data-tema="escuro"] .cfg-abas button.on{color:#8FD6E8;border-bottom-color:#8FD6E8}
+.cfg-tab.prest table{min-width:820px}.cfg-tab.prest input[type=checkbox],.cfg-tab.prest input[type=radio]{width:18px;height:18px;padding:0}
+.cfg-st.ok{background:#E3F4E8;color:#1B6B3A}
 .cfg-acoes{display:flex;align-items:center;gap:10px;margin-top:12px}.cfg-sujo{color:#B45309;font-weight:700;font-size:12px}
 .bt-x{background:none;border:0;color:var(--text4);cursor:pointer;font-size:14px;padding:2px 8px;border-radius:6px}.bt-x:hover{background:#FDECEA;color:#B42318}
 .vazio{background:var(--sup);border:1px dashed var(--border);border-radius:12px;padding:22px;color:var(--text3);text-align:center;font-size:13px}
@@ -642,7 +648,7 @@ html[data-tema="escuro"] .logo{background:#fff}
                 title="Descarta o cache e relê o Notion agora. Use quando alguém criou/alterou uma linha direto no banco.">🔄 Atualizar dados</button>
         <button class="bt ghost" id="bt-agenda" onclick="abrirLinksAgenda()" style="display:none">🔗 Link dos responsáveis</button>
         <button class="bt az" onclick="irIndicadores()">📊 Indicadores</button>
-        <button class="bt ghost" id="bt-config" onclick="irConfig()" style="display:none" title="Férias dos empreiteiros (só ADM e MASTER)">⚙ Configuração</button>
+        <button class="bt ghost" id="bt-config" onclick="irConfig()" style="display:none" title="Prestadores e férias dos empreiteiros (só ADM e MASTER)">⚙ Configuração</button>
       </div>
 
       <!-- 01/10/26: só ADM — obras e serviços criados por outras pessoas esperando validação -->
@@ -725,7 +731,9 @@ html[data-tema="escuro"] .logo{background:#fff}
     <!-- ===================== CONFIGURAÇÃO (25/11/26 — só ADM e MASTER) ===================== -->
     <section id="view-cfg" style="display:none">
       <div class="crumb"><button class="btn-voltar" onclick="irHub()">← Voltar para Pós Obra</button></div>
-      <div class="sec"><span class="cond">Configuração · Férias dos empreiteiros</span><span style="flex:1"></span><span class="count" id="cfg-info"></span></div>
+      <div class="sec"><span class="cond">Configuração</span><span style="flex:1"></span><span class="count" id="cfg-info"></span><span class="count" id="prest-info" style="display:none"></span></div>
+      <div class="cfg-abas" role="tablist"><button role="tab" id="cfg-aba-ferias" class="on" aria-selected="true" onclick="cfgAba('ferias')">Férias</button><button role="tab" id="cfg-aba-prest" aria-selected="false" onclick="cfgAba('prest')">Prestadores</button></div>
+      <div id="prest-box" style="display:none"></div>
       <div id="cfg-box"><div class="vazio"><span class="load"></span> Carregando…</div></div>
     </section>
     <div class="updated"></div>
@@ -888,7 +896,7 @@ html[data-tema="escuro"] .logo{background:#fff}
   <input type="file" id="arq-input" style="display:none" onchange="enviarArquivo(this)">
   <div class="toast" id="toast"></div>
 
-<script src="app.js?v=66"></script>
+<script src="app.js?v=69"></script>
 <script src="atv-contadores.js?v=1"></script>
 <script src="painel-abas.js?v=3"></script>
 <script>
@@ -2682,6 +2690,7 @@ function feriasHoje(){ const h = isoDe(new Date()); return (FERIAS || []).filter
 async function irConfig(){
   if(!podeConfig()){ toast("Só ADM e MASTER acessam a configuração.", 4); return; }
   mostrarView("view-cfg");
+  cfgAba(CFG_ABA);
   if(FERIAS === null || !FERIAS_SUJO) await carregarFerias();
   renderConfig();
 }
@@ -2740,6 +2749,139 @@ async function feriasSalvar(){
   FERIAS = ok; FERIAS_SUJO = false;
   const info = document.getElementById("cfg-info"); if(info) info.textContent = "salvo agora";
   toast("Férias salvas ✓", 3); renderConfig();
+}
+
+/* ===================== CONFIGURAÇÃO — PRESTADORES (23/12/26) =====================
+ * Nome, função, WhatsApp e ativo de cada empreiteiro: base dos avisos de serviço marcado.
+ * Servidor: posPrestadoresLer / posPrestadoresSalvar (PORTAL-API 0293), só ADM e MASTER.
+ * O nome é a ligação com a agenda, por isso quem está no campo RESPONSÁVEL já aparece aqui
+ * (sem número) e o nome dele não se edita. A digitação NÃO redesenha a tabela: assim o Tab
+ * passa de um campo para o outro sem perder o lugar. */
+let PREST = null, PREST_EM = "", PREST_SUJO = false, PREST_SALVANDO = false, CFG_ABA = "ferias";
+function cfgAba(a){
+  CFG_ABA = a;
+  [["ferias","cfg-box"],["prest","prest-box"]].forEach(x => {
+    const b = document.getElementById("cfg-aba-"+x[0]), c = document.getElementById(x[1]);
+    if(b){ b.classList.toggle("on", x[0] === a); b.setAttribute("aria-selected", x[0] === a ? "true" : "false"); }
+    if(c) c.style.display = x[0] === a ? "" : "none";
+  });
+  const i1 = document.getElementById("cfg-info"), i2 = document.getElementById("prest-info");
+  if(i1) i1.style.display = a === "ferias" ? "" : "none";
+  if(i2) i2.style.display = a === "prest" ? "" : "none";
+  if(a === "prest"){ if(PREST === null || !PREST_SUJO) carregarPrest(); else renderPrest(); }
+}
+/* nomes do campo RESPONSÁVEL (e da agenda), sem repetir por acento ou maiúscula */
+function responsaveisDoCampo(){
+  const m = {};
+  const c = (SCHEMA && SCHEMA.campos || []).find(x => normN(x.nome) === normN("RESPONSÁVEL"));
+  ((c && (c.opcoes || c.options)) || []).forEach(o => { const n = typeof o === "string" ? o : (o && o.name); if(n && !m[normN(n)]) m[normN(n)] = n; });
+  responsaveisDaAgenda().forEach(n => { if(!m[normN(n)]) m[normN(n)] = n; });
+  return m;
+}
+function telSem55(v){ const d = String(v||"").replace(/\D/g,""); return d.length >= 12 && d.slice(0,2) === "55" ? d.slice(2) : d; }
+function telPrestOk(v){ return /^[1-9][1-9](9\d{8}|[2-9]\d{7})$/.test(telSem55(v)); }
+async function carregarPrest(){
+  const box = document.getElementById("prest-box"); if(!box) return;
+  if(PREST === null) box.innerHTML = '<div class="vazio"><span class="load"></span> Carregando os prestadores…</div>';
+  let r = null; try{ r = await chamar({ action: "posPrestadoresLer" }, 60000, true); }catch(e){ r = null; }
+  if(PREST_SUJO) return;                       // começou a digitar enquanto relia: não troca a lista embaixo dele
+  if(!r || !r.ok){
+    if(PREST === null) box.innerHTML = '<div class="vazio">⚠ Não carregou: '+esc(r && r.erro === "APENAS_ADM_MASTER" ? "só ADM e MASTER" : (r && r.erro) || "sem conexão")+' <button class="bt ghost" onclick="carregarPrest()">↻ Tentar de novo</button></div>';
+    else toast("Não consegui reler os prestadores agora.", 4);
+    return;
+  }
+  usarPrest(r); renderPrest();
+}
+function usarPrest(r){
+  PREST = (r.prestadores || []).map(x => ({ nome: x.nome || "", funcao: x.funcao || "", whatsapp: fmtTel(telSem55(x.whatsapp)) || "", ativo: x.ativo !== false, responsavel: x.responsavel === true }));
+  PREST_EM = r.em || ""; PREST_SUJO = false;
+  const tem = {}; PREST.forEach(x => tem[normN(x.nome)] = 1);
+  const m = responsaveisDoCampo();
+  Object.keys(m).forEach(k => { if(!tem[k]) PREST.push({ nome: m[k], funcao: "", whatsapp: "", ativo: true }); });
+  PREST.sort((a,b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  const info = document.getElementById("prest-info");
+  if(info) info.textContent = r.em ? "salvo em " + new Date(r.em).toLocaleString("pt-BR") + (r.por ? " por " + r.por : "") : "";
+}
+function prestSituacao(x){
+  if(!x.ativo) return ["pas","não recebe avisos"];
+  if(!telDigitos(x.whatsapp)) return ["inc","sem WhatsApp"];
+  return telPrestOk(x.whatsapp) ? ["ok","pronto"] : ["inc","número incompleto"];
+}
+function prestResumo(){
+  const at = PREST.filter(x => x.ativo && x.nome), ok = at.filter(x => telPrestOk(x.whatsapp)).length;
+  return at.length && ok === at.length ? "Todos os "+ok+" prestadores ativos têm WhatsApp." : ok+" de "+at.length+" prestadores ativos com WhatsApp.";
+}
+function prestRespTexto(){
+  const x = PREST.find(p => p.responsavel);
+  if(!x) return "⚠ Marque quem é o responsável do Pós Obra: é quem recebe os avisos gerais.";
+  return "Responsável do Pós Obra: "+(x.nome || "sem nome")+(!x.ativo ? " (⚠ está desativado)" : !telPrestOk(x.whatsapp) ? " (⚠ falta o WhatsApp)" : "")+". Recebe os avisos gerais.";
+}
+function renderPrest(){
+  const box = document.getElementById("prest-box"); if(!box || PREST === null) return;
+  const ro = soLeitura() ? "disabled" : "", campo = responsaveisDoCampo();
+  let h = '<div class="cfg-top"><div class="cfg-agora ok" id="prest-resumo">'+esc(prestResumo())+'</div><div class="cfg-agora ok" id="prest-resp" style="margin-top:8px">'+esc(prestRespTexto())+'</div>'+
+    '<p class="cfg-aj">O número será usado nos avisos de serviço marcado. Quem está no campo Responsável dos serviços já aparece aqui. Ao cadastrar alguém novo, use o mesmo nome que vai no serviço. Desmarque Ativo para a pessoa não receber avisos.</p></div>';
+  h += '<div class="cfg-tab prest"><table class="grade"><thead><tr><th>Prestador</th><th>Função</th><th>WhatsApp</th><th>Ativo</th><th>Responsável do Pós Obra</th><th>Situação</th><th></th></tr></thead><tbody>';
+  if(!PREST.length) h += '<tr><td colspan="7" class="cfg-vazio">Nenhum prestador ainda.</td></tr>';
+  PREST.forEach((x,i) => {
+    const e = prestSituacao(x), fixo = !!campo[normN(x.nome)] && !x.novo;
+    h += '<tr id="prest-l'+i+'" class="'+(x.ativo ? "" : "pas")+'">'+
+      '<td>'+(fixo ? '<b>'+esc(x.nome)+'</b>' : '<input value="'+esc(x.nome)+'" aria-label="Nome do prestador" placeholder="nome igual ao do serviço" '+ro+' onchange="prestCampo('+i+',\'nome\',this)">')+'</td>'+
+      '<td><input value="'+esc(x.funcao)+'" aria-label="Função" placeholder="ex.: pintor" maxlength="60" '+ro+' onchange="prestCampo('+i+',\'funcao\',this)"></td>'+
+      '<td><input type="tel" value="'+esc(x.whatsapp)+'" aria-label="WhatsApp" placeholder="(62) 99999-9999" '+ro+' onchange="prestCampo('+i+',\'whatsapp\',this)"></td>'+
+      '<td class="c"><input type="checkbox" aria-label="Ativo" '+(x.ativo ? "checked" : "")+' '+ro+' onchange="prestCampo('+i+',\'ativo\',this)"></td>'+
+      '<td class="c"><input type="radio" name="prest-resp" aria-label="Responsável do Pós Obra" '+(x.responsavel ? "checked" : "")+' '+ro+' onchange="prestCampo('+i+',\'responsavel\',this)"></td>'+
+      '<td class="c"><span class="cfg-st '+e[0]+'">'+e[1]+'</span></td>'+
+      '<td class="c">'+(ro || fixo ? "" : '<button class="bt-x" title="Tirar da lista" aria-label="Tirar da lista" onclick="prestApagar('+i+')">✕</button>')+'</td></tr>';
+  });
+  h += '</tbody></table></div>';
+  if(!ro) h += '<div class="cfg-acoes"><button class="bt ghost" onclick="prestNovo()">+ Novo prestador</button><span style="flex:1"></span>'+
+    '<span class="cfg-sujo" id="prest-sujo" style="'+(PREST_SUJO ? "" : "display:none")+'">• alterações não salvas</span>'+
+    '<button class="bt az" '+(PREST_SALVANDO ? "disabled" : "")+' onclick="prestSalvar()">'+(PREST_SALVANDO ? "Salvando…" : "💾 Salvar")+'</button></div>';
+  box.innerHTML = h;
+}
+function prestCampo(i, k, el){
+  const x = PREST[i]; if(!x) return;
+  if(k === "ativo") x.ativo = el.checked;
+  else if(k === "responsavel") PREST.forEach(p => p.responsavel = p === x);
+  else{
+    x[k] = String(el.value||"").trim();
+    if(k === "whatsapp" && telPrestOk(x[k])){ x[k] = fmtTel(telSem55(x[k])); el.value = x[k]; }
+  }
+  PREST_SUJO = true;
+  const tr = document.getElementById("prest-l"+i), st = tr && tr.querySelector(".cfg-st"), e = prestSituacao(x);
+  if(tr) tr.className = x.ativo ? "" : "pas";
+  if(st){ st.className = "cfg-st "+e[0]; st.textContent = e[1]; }
+  const s = document.getElementById("prest-sujo"); if(s) s.style.display = "";
+  const r = document.getElementById("prest-resumo"); if(r) r.textContent = prestResumo();
+  const q = document.getElementById("prest-resp"); if(q) q.textContent = prestRespTexto();
+}
+function prestNovo(){
+  PREST.push({ nome: "", funcao: "", whatsapp: "", ativo: true, novo: true }); PREST_SUJO = true; renderPrest();
+  const c = document.querySelector("#prest-l"+(PREST.length-1)+" input"); if(c) c.focus();
+}
+function prestApagar(i){ PREST.splice(i, 1); PREST_SUJO = true; renderPrest(); }
+async function prestSalvar(){
+  if(soLeitura()){ toast("Modo teste: nada é gravado.", 3); return; }
+  if(PREST_SALVANDO) return;
+  const lista = PREST.filter(x => x.nome || x.funcao || x.whatsapp);
+  const semNome = lista.find(x => !x.nome), ruim = lista.find(x => x.whatsapp && !telPrestOk(x.whatsapp));
+  if(semNome){ toast("Falta o nome de um prestador.", 5); return; }
+  if(ruim){ toast("Confira o WhatsApp de " + ruim.nome + ": precisa do DDD e do número completo.", 6); return; }
+  const vistos = {}, rep = lista.find(x => { const k = normN(x.nome); if(vistos[k]) return true; vistos[k] = 1; return false; });
+  if(rep){ toast(rep.nome + " está duas vezes na lista.", 5); return; }
+  PREST_SALVANDO = true; renderPrest();
+  let r = null;
+  try{ r = await chamar({ action: "posPrestadoresSalvar", em: PREST_EM, prestadores: lista.map(x => ({ nome: x.nome, funcao: x.funcao, whatsapp: x.whatsapp, ativo: x.ativo, responsavel: x.responsavel === true })) }, 60000, true); }catch(e){ r = null; }
+  PREST_SALVANDO = false;
+  if(!r || !r.ok){
+    const erro = r && r.erro;
+    toast("Não salvou: " + (erro === "MUDOU" ? "outra pessoa alterou a lista. Recarregue a página e refaça a sua mudança." :
+      erro === "APENAS_ADM_MASTER" ? "só ADM e MASTER." : erro === "WHATSAPP_INVALIDO" ? "confira o WhatsApp de " + r.nome + "." :
+      erro === "NOME_REPETIDO" ? r.nome + " está duas vezes na lista." : erro || "sem conexão. O que você digitou continua na tela."), 7);
+    renderPrest(); return;
+  }
+  usarPrest(r); renderPrest(); toast("Prestadores salvos ✓", 3);
 }
 
 /* ===================== ABRIR UMA OBRA (r24) ===============================
