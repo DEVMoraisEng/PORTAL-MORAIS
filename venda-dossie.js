@@ -2266,6 +2266,7 @@
     DATA_INVALIDA: "Data do recebimento inválida (não pode ser depois de hoje).",
     ITEM_INVALIDO: "Item de recebimento desconhecido — recarregue a página.",
     SO_CASA: "Recebimentos só existem na casa da VENDAS.",
+    RECEBIDO_NO_MC: "Este item já está recebido no Mais Controle.",
     RECEBIMENTO_OCUPADO: "Outro recebimento está sendo salvo — tente de novo em instantes.",
     SEM_PERMISSAO_TESTES: "O perfil TESTES só consulta; não confirma recebimento.",
     ACAO_DESCONHECIDA: "Os recebimentos ainda não foram ligados neste ambiente (falta atualizar o PORTAL-VENDA).",
@@ -2345,6 +2346,18 @@
     var id = esc(it.id), esperado = moedaRec(it.esperado), lista = it.modo === "lista", h = "";
     var pixA = it.id === "SINAL" ? pixAbertoRec(e) : null;
     var rasc = u.rascunho || {}, arqs = u.arquivos || {}, vals = u.valores || {}, esps = u.esperados || {};
+    /* 23/12 (Morais): já recebido no Mais Controle = aparece recebido e travado (nada para digitar) */
+    var noMC = e && e.mcRecebidos && e.mcRecebidos[it.id];
+    if (noMC) {
+      h += '<div class="dz-linha rec-item"><span class="dz-rot"><b>' + esc(it.rotulo) + "</b></span></div>" +
+        '<div class="dz-linha"><span class="dz-rot"><span class="rec-ok">✓ Recebido no Mais Controle' + (noMC.data ? " em " + esc(dataRec(noMC.data)) : "") + " · " +
+        esc(moedaRec(noMC.valor)) + '</span> <small class="rec-arq">travado</small></span></div>';
+      if ((it.pagamentos || []).length) h += '<ul class="rec-pags">' + it.pagamentos.map(function (p) {
+        return "<li><span>" + esc(dataRec(p.data)) + " · " + (typeof p.valor === "number" ? esc(moedaRec(p.valor)) : "valor não informado") +
+          (p.por ? " · por " + esc(p.por) : "") + " · " + (p.arquivo ? "com comprovante" : "sem comprovante") + "</span></li>";
+      }).join("") + "</ul>";
+      return cartaoRec({ id: it.id, confirmado: true }, h);
+    }
     h += '<div class="dz-linha rec-item"><span class="dz-rot"><b>' + esc(it.rotulo) + "</b> — valor esperado: " +
       (esperado ? "<b>" + esc(esperado) + "</b>" : "<i>sem valor no contrato</i>") +
       /* 23/11/2026: casa de rua — o financiamento é o saldo do contrato (não o VALOR FINANCIADO do banco) */
@@ -3990,7 +4003,7 @@
       if (r.ok) {
         estadoR = { itens: r.itens || [], outros: r.outros || [], outrosColuna: !!r.outrosColuna, contratoFin: r.contratoFin || null,
                     vendaLancada: r.vendaLancada, sinalMC: r.sinalMC || "", filaLigada: !!r.filaLigada, mc: r.mc || null,
-                    emailConfigurado: !!r.emailConfigurado, pix: r.pix || [], acerto: estadoR && estadoR.acerto };
+                    emailConfigurado: !!r.emailConfigurado, pix: r.pix || [], mcRecebidos: r.mcRecebidos || {}, acerto: estadoR && estadoR.acerto };
         if (!uiR.ocupado && uiR.msg === "carregando…") uiR.msg = "";
       } else uiR.msg = mensagemRec(r);
       pintarR();
