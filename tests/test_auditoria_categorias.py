@@ -313,3 +313,59 @@ def test_eventos_de_vendas_nao_e_mais_divergente(desc):
 def test_lanche_do_escritorio_continua_alimentacao():
     st, sug, *_ = Motor().classificar("CAFE E BOLOS DO ESCRITORIO", "", "Marketing", "", CC_ADM)
     assert sug == "Alimentação / Lanches"
+
+
+# ---------------------------------------------------------------- Serviços Preliminares (23/12/2026)
+SERV_PRELIM = "Serviços Preliminares"
+PLANO_MO = "Mão de Obra Terceirizada"
+
+
+def manual_com_servicos_preliminares():
+    """O manual do Supabase depois de 23/12/2026: a categoria entrou na aba Manual,
+    sem palavras-chave (palavra-chave no manual cria falso MISTO nas vizinhas)."""
+    cats = manual_padrao_linhas()[1]
+    if not any(c["categoria"] == SERV_PRELIM for c in cats):
+        cats.append(dict(categoria=SERV_PRELIM, secao_id="P3-A", plano=PLANO_MO,
+                         classificacao="Mão de Obra (Terceirizada)", escopo="OBRA", uso="ok",
+                         texto="Movimentação de terra antes da obra.", palavras="", ordem=2, ativo=True))
+    return cats
+
+
+@pytest.mark.parametrize("desc", [
+    "Terra aterro",
+    "Terra aterro máquina e caminhão entulho",
+    "Retroescavadeira e caminhão truck",
+    "Movimentação de terra",
+    "TERRAPLANAGEM DO LOTE",
+    "Execução de Platôs - Lotes 10, 09 e 08",
+    "LIMPEZA LOTE",
+    "Pá carregadeira - nivelamento e limpeza",
+    "TERRA",
+])
+def test_movimentacao_de_terra_em_servicos_preliminares_e_conforme(desc):
+    st, sug, _, motivo, _, _ = Motor(manual_com_servicos_preliminares()).classificar(
+        desc, "", SERV_PRELIM, PLANO_MO, CC_OBRA)
+    assert st == "OK", motivo
+    assert sug is None
+
+
+@pytest.mark.parametrize("cat,plano", [("Locação de equipamentos", "Equipamentos"),
+                                       ("Mão de Obra Terceirizada", PLANO_MO)])
+def test_servicos_preliminares_nao_muda_as_vizinhas(cat, plano):
+    """Caçamba e máquina continuam conformes onde já eram — e sem virar MISTO."""
+    m = Motor(manual_com_servicos_preliminares())
+    for desc in ("CAÇAMBA E ENTULHO", "Pá carregadeira e Caminhão"):
+        st, _, _, motivo, _, _ = m.classificar(desc, "", cat, plano, CC_OBRA)
+        assert st == "OK", (desc, motivo)
+
+
+def test_servicos_preliminares_com_descricao_de_outro_assunto_segue_divergente():
+    st, sug, *_ = Motor(manual_com_servicos_preliminares()).classificar(
+        "HONORARIOS CONTABEIS REF 11/2026", "", SERV_PRELIM, PLANO_MO, CC_OBRA)
+    assert st == "DIVERGENTE" and sug != SERV_PRELIM
+
+
+def test_servicos_preliminares_no_cc_do_escritorio_aponta_cc():
+    st, *_ = Motor(manual_com_servicos_preliminares()).classificar(
+        "Terra aterro", "", SERV_PRELIM, PLANO_MO, CC_ADM)
+    assert st == "CC"
