@@ -21,6 +21,8 @@ Duas partes, cada uma idempotente pelo NOME do arquivo (já existe na pasta = n�
     dela. Todos os arquivos da coluna, cada um com o seu nome. Linha "Contrato do banco: …".
 5) 22/12/2026 (Morais), só casa de rua: o contrato da Caixa (coluna CONTRATO DE FINANCIAMENTO) vai para o Orçamento
     da obra da casa (venda/mc/contrato_caixa.py). Linha "Contrato da Caixa: …".
+6) 23/12/2026 (Morais), com --assinados: termo de reserva, aditivo e distrato assinados da página vão para o Orçamento
+    (venda/mc/assinados.py). Só esta parte roda. Linha "Documentos assinados: …".
 O resultado vai para as linhas "Contrato: …" e "Contratos (ZIP): …" de MC - SITUAÇÃO; as outras linhas ficam.
 Falha numa parte nunca impede a outra. stdout = log PÚBLICO: só códigos, nunca nomes, CPF ou valores."""
 from __future__ import annotations
@@ -31,6 +33,7 @@ import os
 import re
 import sys
 
+from . import assinados as AS
 from . import condominio as C
 from . import contrato_caixa as CX
 from . import regras as R
@@ -309,11 +312,38 @@ def processar(page_id: str, notion, erp, aplicar: bool = False, bloqueado: bool 
     return res
 
 
+def _do_portal(page_id: str) -> list:
+    import notion_portal
+    return notion_portal.Portal(os.environ).assinados(page_id)
+
+
+def processar_assinados(page_id: str, notion, erp, aplicar: bool = False, bloqueado: bool = False, listar=None) -> dict:
+    res = {"situacao": "ANEXOS", "codigos": [], "avisos": [], "falhou": False}
+    docs = (listar or _do_portal)(page_id)
+    if not docs:
+        res["codigos"].append("NADA_A_FAZER")
+        return res
+    try:
+        props, d, linha_cond = _ler(page_id, notion)
+    except Exception:   # noqa: BLE001 — a linha do distrato pode já não existir: o distrato traz obra e casa
+        props, d, linha_cond = {}, {}, False
+    textos = AS.enviar(docs, d, linha_cond, notion, erp, aplicar, bloqueado, res)
+    # a linha do distrato pode já ser de outra venda: só termo e aditivo são anotados nela
+    if textos and props and not any(x.get("tipo") == "DISTRATO" for x in docs):
+        atual = str(R._valor({R.chave(k): v for k, v in props.items()}.get(R.chave(R.COL["situacao"]))) or "")
+        try:
+            notion.gravar_textos(page_id, props, {R.COL["situacao"]: trocar_linha(atual, AS.ROTULO, "; ".join(textos))})
+        except Exception:   # noqa: BLE001
+            res["avisos"].append("NOTION_NAO_ANOTADO")
+    return res
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--page", required=True)
     ap.add_argument("--aplicar", action="store_true")
     ap.add_argument("--bloqueado", action="store_true")
+    ap.add_argument("--assinados", action="store_true")
     a = ap.parse_args(argv)
 
     def sair(res, codigo):
@@ -328,7 +358,8 @@ def main(argv=None) -> int:
         return sair({"situacao": "ERRO", "codigos": ["SEM_SEGREDOS"]}, 2)
     notion = Notion(os.environ["NOTION_TOKEN"])
     try:
-        res = processar(a.page, notion, do_ambiente(), aplicar=a.aplicar and not a.bloqueado, bloqueado=a.bloqueado)
+        fazer = processar_assinados if a.assinados else processar
+        res = fazer(a.page, notion, do_ambiente(), aplicar=a.aplicar and not a.bloqueado, bloqueado=a.bloqueado)
     except Exception as e:   # noqa: BLE001 — Notion ou porteiro fora: as linhas "pedido ao robô" não podem ficar presas
         anotar_falha(notion, a.page, "o robô falhou (%s) — tente de novo pelo botão" % type(e).__name__)
         return sair({"situacao": "ERRO", "codigos": ["ERP_RECUSOU" if isinstance(e, ErpErro) else type(e).__name__]}, 1)
