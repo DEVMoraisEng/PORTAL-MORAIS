@@ -162,6 +162,8 @@ def ler_config() -> dict:
     robos = cfg.get("robos") or {}
     c["_supa_url"] = str((robos.get("vars") or {}).get("SUPABASE_URL") or os.environ.get("SUPABASE_URL") or "").rstrip("/")
     c["_notion_arq"] = robos.get("notion_token_arquivo") or ""      # 11/12: cadastro de proprietários (carimbo)
+    # 23/12: o cadastro vem do banco quando a fila do servidor já está nele ("fonte_banco"), salvo "_cadastro_banco": false
+    c.setdefault("_cadastro_banco", bool((cfg.get("fonte_banco") or {}).get("fila")))
     arq = robos.get("supabase_key_arquivo")
     c["_supa_key"] = pathlib.Path(arq).read_text(encoding="utf-8").strip() if arq and pathlib.Path(arq).exists() \
         else os.environ.get("SUPABASE_SERVICE_KEY", "").strip()

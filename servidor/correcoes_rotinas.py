@@ -3484,17 +3484,43 @@ def _conferir(revit, folha: int, antes: dict | None = None, vistas: list | None 
     return r
 
 
-def representante_da_obra(obra_id: str, cfg: dict, urlopen=None) -> dict:
+# 23/12/2026 (Felipe: "somente o Supabase"): com a fila do servidor já no banco ("fonte_banco" do robos-portal.json), a obra e
+# o cadastro de proprietários vêm do portal (notion_portal.py, o mesmo caminho dos robôs que copiam do Mais Controle).
+# Falha FECHADA: portal fora do ar = erro no pedido, nunca cai no Notion calado. Destroca: "_cadastro_banco": false.
+BASE_OBRAS = "306c5ab532d3812fa14fe9a281510128"
+BASE_PROPRIETARIOS = "3e2c5ab532d38055a241db35f74e7bbc"
+
+
+def _portal_cadastro():
+    import os
+    import sys
+    raiz = str(pathlib.Path(__file__).resolve().parent.parent)
+    if raiz not in sys.path:
+        sys.path.insert(0, raiz)
+    import notion_portal
+    return notion_portal.Portal(env={**os.environ, "ROBOS_SO_LEITURA": "", "ROBOS_BANCO_BASES": BASE_OBRAS + "," + BASE_PROPRIETARIOS})
+
+
+def representante_da_obra(obra_id: str, cfg: dict, urlopen=None, portal=None) -> dict:
     """{nome, cpf} do representante legal do proprietário da obra: página da obra › PROPRIETÁRIO (CADASTRO) ›
     REPRESENTANTE NOME / REPRESENTANTE CPF (o mesmo cadastro que o portal mostra em Obras). Nunca vai para log."""
     import urllib.request
+    no_banco = portal is not None or (urlopen is None and bool(cfg.get("_cadastro_banco")))
     urlopen = urlopen or urllib.request.urlopen
-    tok_arq = cfg.get("_notion_arq")
-    if not obra_id or not tok_arq or not pathlib.Path(tok_arq).exists():
-        return {"erro": "sem a obra do pedido ou sem a chave do Notion no servidor"}
-    tok = pathlib.Path(tok_arq).read_text(encoding="utf-8").strip()
+    tok = ""
+    if no_banco:
+        if not obra_id:
+            return {"erro": "sem a obra do pedido"}
+        portal = portal or _portal_cadastro()
+    else:
+        tok_arq = cfg.get("_notion_arq")
+        if not obra_id or not tok_arq or not pathlib.Path(tok_arq).exists():
+            return {"erro": "sem a obra do pedido ou sem a chave do Notion no servidor"}
+        tok = pathlib.Path(tok_arq).read_text(encoding="utf-8").strip()
 
     def ler(caminho):
+        if no_banco:                               # None = página de outra base (não é obra nem proprietário)
+            return portal.atender("GET", caminho, sem_arquivos=True) or {}
         req = urllib.request.Request("https://api.notion.com/v1/" + caminho, headers={
             "Authorization": "Bearer " + tok, "Notion-Version": "2022-06-28"})
         with urlopen(req, timeout=60) as r:
@@ -3551,20 +3577,24 @@ def representante_da_obra(obra_id: str, cfg: dict, urlopen=None) -> dict:
     db = ""
     if not dono:
         return {"erro": "a obra não está ligada a um proprietário do cadastro e não tem o nome do proprietário"}
-    try:                                           # a base do cadastro é a que a coluna da obra aponta
-        base_obras = (pag.get("parent") or {}).get("database_id") or ""
-        col = (ler("databases/" + base_obras).get("properties") or {}).get("PROPRIETÁRIO (CADASTRO)") or {}
-        db = (col.get("relation") or {}).get("database_id") or ""
-    except Exception:
-        db = ""
+    if no_banco:
+        db = BASE_PROPRIETARIOS
+    else:
+        try:                                       # a base do cadastro é a que a coluna da obra aponta
+            base_obras = (pag.get("parent") or {}).get("database_id") or ""
+            col = (ler("databases/" + base_obras).get("properties") or {}).get("PROPRIETÁRIO (CADASTRO)") or {}
+            db = (col.get("relation") or {}).get("database_id") or ""
+        except Exception:
+            db = ""
     if not db:
         return {"erro": "a obra não está ligada a um proprietário do cadastro (PROPRIETÁRIO (CADASTRO))"}
     alvo = nome_norm(dono)
     palavra = (alvo.split() or [""])[0]
     achados = []
     try:
-        res = post("databases/%s/query" % db, {"page_size": 100, "filter": {"property": "title", "title": {"contains": palavra}}}
-                   if palavra else {"page_size": 100})
+        res = {"results": portal.ler(db)} if no_banco else post(
+            "databases/%s/query" % db, {"page_size": 100, "filter": {"property": "title", "title": {"contains": palavra}}}
+            if palavra else {"page_size": 100})
         for pg in res.get("results") or []:
             props = pg.get("properties") or {}
             tit = next((valor(v) for v in props.values() if v.get("type") == "title"), "")
