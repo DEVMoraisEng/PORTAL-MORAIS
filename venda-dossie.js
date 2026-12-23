@@ -2413,7 +2413,7 @@
     if (typeof VendaAcerto !== "undefined") h += VendaAcerto.html(e, u);   /* 22/12: acerto da casa (venda/acerto-ui.js) */
     (e.itens || []).forEach(function (it) {
       /* 23/12 (Morais): venda sem entrada não mostra o cartão dela */
-      if (it.id === "ENTRADA" && !(it.esperado > 0) && !(it.pagamentos || []).length) return;
+      if (it.id === "ENTRADA" && !(it.esperado > 0) && !(it.pagamentos || []).length && !(e.mcRecebidos || {}).ENTRADA) return;
       h += htmlItemRec(it, u, dis, e);
     });
     (e.outros || []).forEach(function (it) { h += htmlItemRec(it, u, dis); });
@@ -2447,7 +2447,7 @@
       h += "</div>";
     } else if (e.vendaLancada === false) {
       /* 23/12: a casa já tem recebimento no Mais Controle, mas o portal não sabe qual é a venda: o aviso de "não lançada" enganava */
-      if (Object.keys(e.mcRecebidos || {}).length) h += '<div class="dz-msg dz-nota">Esta casa já tem recebimentos no Mais Controle, mas o portal não está ligado à venda de lá.</div>';
+      if (Object.keys(e.mcRecebidos || {}).length) h += '<div class="dz-msg dz-nota">Os recebimentos travados acima vieram do Mais Controle. O portal só lê essa venda, não altera nada nela.</div>';
       else
       h += '<div class="dz-msg dz-nota">A venda ainda não foi lançada no Mais Controle: ao confirmar o sinal, o robô cadastra o cliente e lança a venda só com o sinal.</div>';
       /* 23/11: o que o robô do sinal escreveu (prévia, lançado, recusado), uma linha por tópico */
