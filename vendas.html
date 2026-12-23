@@ -415,7 +415,9 @@ tr.setor-detalhe td{background:var(--bg2);padding:12px 16px}
 #cd-wrap td{padding:7px 10px;border-bottom:1px solid var(--border2);white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
 /* 08/12/2026 (Gustavo: "padronizar as linhas"): célula editável sem fundo próprio — a linha inteira segue a mesma
    faixa clara/escura; só ao passar o mouse a célula editável fica azulada */
-#cd-wrap td.cd-adt{cursor:pointer}
+#cd-wrap td:has(.cd-adt){max-width:none}
+#cd-wrap .cd-adt{display:inline-flex;align-items:center;gap:4px;margin-left:10px;padding-left:10px;border-left:2px solid var(--border);cursor:pointer;vertical-align:middle}
+@media (max-width:700px){#cd-wrap .cd-adt{display:flex;margin:4px 0 0;padding:0;border-left:0;border-top:1px solid var(--border);min-height:44px}}
 #cd-wrap td.ed{cursor:cell}
 #cd-wrap td.ed:hover{background:rgba(41,87,120,.16)}
 #cd-wrap td.un{position:sticky;left:0;background:var(--sup);font-weight:800;color:var(--azul);cursor:pointer;z-index:1}
@@ -2320,7 +2322,7 @@ function condRender(){
      PROPONENTE; sem os dois, depois do CONTRATO) */
   const posMc=condPosMcComissao(cols);
   const thContrato=thSit.slice(0,thSit.indexOf('</th>')+5), thMcCom=thSit.slice(thContrato.length);
-  let h='<table><thead><tr>'+cols.map((c,i)=>'<th title="'+esc(c.nome)+'">'+esc(rot(c.nome))+'</th>'+(i===0?thContrato+(window.AditivosUI?AditivosUI.coluna.cabecalho():''):'')+(i===posMc?thMcCom:'')).join("")+'</tr></thead><tbody>';
+  let h='<table><thead><tr>'+cols.map((c,i)=>'<th title="'+esc(c.nome)+'">'+esc(rot(c.nome))+'</th>'+(i===0?thContrato:'')+(i===posMc?thMcCom:'')).join("")+'</tr></thead><tbody>';
   linhas.forEach(l=>{
     const sit=condSituacaoPartes(l);
     h+='<tr data-id="'+esc(l.id)+'">'+cols.map((c,i)=>cdCelula(l,c,i)+(i===posMc?sit[1]:'')).join("")+'</tr>';
@@ -2330,7 +2332,7 @@ function condRender(){
   try{ document.getElementById("cd-wrap").innerHTML=h+'</tbody></table>'; } finally{ CD_PINTANDO=false; }
   function cdCelula(l,c,i){
       const v=cdVal(l,c.nome), ed=cdEditavel(c)&&i>0;
-      if(i===0) return '<td class="un" onclick="condAbrir(\''+esc(l.id)+'\')">'+esc(v||"(sem unidade)")+'</td>'+condSituacaoPartes(l)[0]+(window.AditivosUI?AditivosUI.coluna.celula(l.id):'');
+      if(i===0) return '<td class="un" onclick="condAbrir(\''+esc(l.id)+'\')">'+esc(v||"(sem unidade)")+'</td>'+condSituacaoPartes(l)[0].replace(/<\/td>$/,(window.AditivosUI?AditivosUI.coluna.selo(l.id):'')+'</td>');
       let txt="";
       if(v==null||v==="") txt="";
       else if(c.tipo==="date") txt=cdDia(v);
@@ -2343,7 +2345,7 @@ function condRender(){
   }
 }
 
-/* 23/12/2026 (dono): coluna ADITIVO (venda/aditivos-ui.js). Chega depois da lista, então redesenha sem perder a
+/* 23/12/2026 (dono): situação do aditivo na coluna CONTRATO (venda/aditivos-ui.js). Chega depois da lista, então redesenha sem perder a
    rolagem e sem derrubar uma célula em edição; tocar no selo abre a unidade na aba Contrato */
 function condAditivosPintar(){
   const w=document.getElementById("cd-wrap");
@@ -2352,7 +2354,7 @@ function condAditivosPintar(){
   condRender(); w.scrollLeft=x; w.scrollTop=y;
 }
 document.addEventListener("click",ev=>{
-  const td=ev.target.closest&&ev.target.closest("td[data-adt-un]"); if(!td) return;
+  const td=ev.target.closest&&ev.target.closest("[data-adt-un]"); if(!td) return;
   condAbrir(td.dataset.adtUn); condTrocarAba("contrato");
 });
 

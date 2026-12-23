@@ -310,7 +310,7 @@
     return r;
   }
   function avisarReprog() { if (raiz.ReprogramarUI) ReprogramarUI.recarregar(); }
-  // ---------- coluna ADITIVO da lista de vendas do condomínio (23/12): quem tem aditivo e se já está todo assinado ----------
+  // ---------- aditivo na coluna CONTRATO da lista de vendas do condomínio (23/12): quem tem aditivo e se já está todo assinado ----------
   var col = { mapa: null, ass: {}, lido: 0, lendo: false, pintar: null };
   function chave(x) { return String(x || "").replace(/-/g, "").toLowerCase(); }
   function redesenhar() { if (col.pintar) col.pintar(); }
@@ -350,32 +350,29 @@
       await lerAssinaturas();
     } finally { col.lendo = false; }
   }
-  function cabecalho() {
-    return col.mapa ? '<th title="Aditivos ao contrato: sem aditivo, quantas assinaturas faltam ou todo assinado">ADITIVO</th>' : "";
-  }
-  // o que pede ação vem primeiro: aguardando assinatura, depois o não enviado, por último o assinado
-  function celula(pid) {
-    if (!col.mapa) return "";
-    var l = col.mapa[chave(pid)] || [];
-    if (!l.length) return '<td><span class="cd-mk nd" title="Sem aditivo">—</span></td>';
+  // 23/12 (dono): o aditivo fica na MESMA coluna do contrato, separado por uma divisória; sem aditivo não aparece nada.
+  // Com mais de um, o que pede ação vem primeiro: aguardando assinatura, depois o não enviado, por último o assinado
+  function selo(pid) {
+    var l = (col.mapa && col.mapa[chave(pid)]) || [];
+    if (!l.length) return "";
     var ordem = { ENVIADO: 0, RASCUNHO: 1, GERADO: 1, ASSINADO: 2 };
     var d = l.slice().sort(function (a, b) { return ordem[a.situacao] - ordem[b.situacao]; })[0];
-    var selo, dica;
-    if (d.situacao === "ASSINADO") { selo = '<span class="cd-etapa ass">✓ ASSINADO</span>'; dica = "Aditivo assinado por todos"; }
-    else if (d.situacao !== "ENVIADO") { selo = '<span class="cd-etapa">⚠ NÃO ENVIADO</span>'; dica = "Aditivo escrito, ainda não enviado para assinatura"; }
+    var h, dica;
+    if (d.situacao === "ASSINADO") { h = '<span class="cd-etapa ass">✓ ADITIVO ASSINADO</span>'; dica = "Aditivo assinado por todos"; }
+    else if (d.situacao !== "ENVIADO") { h = '<span class="cd-etapa">⚠ ADITIVO NÃO ENVIADO</span>'; dica = "Aditivo escrito, ainda não enviado para assinatura"; }
     else {
       var a = col.ass[d.id];
-      if (a && a.recusou) { selo = '<span class="cd-etapa erro">✗ RECUSADO</span>'; dica = "Alguém recusou a assinatura"; }
+      if (a && a.recusou) { h = '<span class="cd-etapa erro">✗ ADITIVO RECUSADO</span>'; dica = "Alguém recusou a assinatura"; }
       else if (a && a.total && a.ok < a.total) {
         var falta = a.total - a.ok;
-        selo = '<span class="cd-etapa">⚠ FALTA' + (falta > 1 ? "M " : " ") + falta + " DE " + a.total + '<span class="prog">' +
+        h = '<span class="cd-etapa">⚠ ADITIVO: FALTA' + (falta > 1 ? "M " : " ") + falta + " DE " + a.total + '<span class="prog">' +
           Array.from({ length: Math.min(a.total, 12) }, function (_, k) { return '<i class="' + (k < a.ok ? "f" : "") + '"></i>'; }).join("") + "</span></span>";
         dica = a.ok + " de " + a.total + " assinaturas feitas";
-      } else { selo = '<span class="cd-etapa">⚠ AGUARDANDO ASSINATURA</span>'; dica = "Enviado para assinatura"; }
+      } else { h = '<span class="cd-etapa">⚠ ADITIVO AGUARDANDO ASSINATURA</span>'; dica = "Enviado para assinatura"; }
     }
-    if (l.length > 1) { selo += ' <small>+' + (l.length - 1) + "</small>"; dica += " · " + l.length + " aditivos nesta unidade"; }
-    return '<td class="cd-adt" data-adt-un="' + e(pid) + '" title="' + e(dica + " (toque para abrir)") + '">' + selo + "</td>";
+    if (l.length > 1) { h += ' <small>+' + (l.length - 1) + "</small>"; dica += " · " + l.length + " aditivos nesta unidade"; }
+    return '<span class="cd-adt" data-adt-un="' + e(pid) + '" title="' + e(dica + " (toque para abrir)") + '">' + h + "</span>";
   }
 
-  raiz.AditivosUI = { coluna: { carregar: carregarColuna, cabecalho: cabecalho, celula: celula }, montar: montar, doPlano: doPlano, soltar: function () { st.pid = ""; st.el = null; st.doc = null; st.novo = false; } };
+  raiz.AditivosUI = { coluna: { carregar: carregarColuna, selo: selo }, montar: montar, doPlano: doPlano, soltar: function () { st.pid = ""; st.el = null; st.doc = null; st.novo = false; } };
 })(window);
