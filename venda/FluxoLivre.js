@@ -375,6 +375,10 @@ var FluxoLivre = (function () {
     /* 27/11/2026 (dono): exceção à regra do sinal (ato/30/60/90) autorizada para ESTA venda — quem autorizou; gravado */
     var sx = String(o.sinalExcecao || "").replace(/\s+/g, " ").trim().slice(0, 120);
     if (sx) out.sinalExcecao = sx;
+    /* 23/12/2026 (Morais): sinal já pago por Pix — posto só pelo servidor (o que a tela mandar é jogado fora) e gravado */
+    var pg = (Array.isArray(o.pago) ? o.pago : []).filter(function (x) { return x && Number(x.v) > 0 && isoValida(x.d); })
+      .map(function (x) { return { v: Math.round(Number(x.v) * 100) / 100, d: x.d }; });
+    if (pg.length) out.pago = pg;
     if (o.fgtsNoSinal === true) out.fgtsNoSinal = true;   /* 09/12/2026 (Gustavo): "Usar FGTS para abater sinal" — o FGTS conta no mínimo do sinal; gravado */
     /* 14/11/2026 (dono): sinal mínimo autorizado para ESTA venda (coluna SINAL MÍNIMO AUTORIZADO; só vem na proposta, não é gravado) */
     if (Number(o.sinalMinimo) > 0) out.sinalMinimo = Math.round(Number(o.sinalMinimo) * 100) / 100;
@@ -590,6 +594,14 @@ var FluxoLivre = (function () {
      erros) — a tela não trava o botão Salvar por eles: ao salvar, abre o formulário do bem. */
   function validar(f, padrao, anterior) {
     f = normalizar(f);
+    /* 23/12/2026 (Morais): a linha do sinal que já foi paga (mesmo valor e data) pode estar no passado e não conta nas 4 */
+    var abertos = ((padrao && padrao.pago) || f.pago || []).slice(), pagas = {}, nPagas = 0;
+    f.linhas.forEach(function (l, k) {
+      if (l.t !== "sinal" || l.n !== 1) return;
+      for (var i = 0; i < abertos.length; i++)
+        if (c(abertos[i].v) === c(l.v) && abertos[i].d === l.d) { abertos.splice(i, 1); pagas[k] = true; nPagas++; return; }
+    });
+    var nSinais = f.linhas.reduce(function (s, l) { return s + (l.t === "sinal" ? Math.max(0, l.n) : 0); }, 0);
     var erros = [], porLinha = {}, avisos = [], porBem = {}, errosBem = [];
     var antigas = {};
     (anterior ? normalizar(anterior).linhas : []).forEach(function (l) {
@@ -629,7 +641,7 @@ var FluxoLivre = (function () {
       if (assV.d && (l.t === "pre" || l.t === "balao" || l.t === "pos") && l.d <= assV.d)
         erroLinha(k, tp.nome.toLowerCase() + " vence em " + dataBR(l.d) + ": tem de vencer depois " + assV.de + " (" + dataBR(assV.d) + ") — use Corrigir datas");
       /* 07/11 (dono): "sempre que a data do vencimento for anterior à data atual, trava" — o sinal também (a pré-reserva já paga não) */
-      if (hojeV && (l.t === "sinal" || l.t === "entrada") && l.d < hojeV)
+      if (hojeV && (l.t === "sinal" || l.t === "entrada") && l.d < hojeV && !pagas[k])
         erroLinha(k, tp.nome.toLowerCase() + " vence em " + dataBR(l.d) + ", antes de hoje — atualize a data de assinatura");
       /* 31/10/2026 (dono): pré-chaves e balões terminam SEMPRE até 30/11/2028 — passar disso trava */
       if (l.t === "pre" && l.i !== 1) erroLinha(k, "pré-chaves só mensais (intervalo 1): uma parcela por mês");
@@ -651,7 +663,7 @@ var FluxoLivre = (function () {
     });
     /* 08/12/2026 (financeiro, un45: sinal 0/30/60/90/120 de 2 mil, "é exceção, pode fazer"): com a exceção autorizada,
        a 5ª parcela em diante também vira aviso — sem exceção, continua no máximo 4 */
-    if (sp.demais) {
+    if (sp.demais && !(nPagas && nSinais - nPagas <= 4)) {
       if (f.sinalExcecao) avisos.push("O sinal passa de 4 parcelas — exceção autorizada: " + f.sinalExcecao);
       else erros.push("O sinal vai em no máximo 4 parcelas (ato, 30, 60 e 90 dias)");
     }
@@ -718,10 +730,10 @@ var FluxoLivre = (function () {
           if (l.t !== "sinal") return;
           nSinal += Math.max(0, l.n);
           var ult = isoValida(l.d) ? maisMeses(l.d, (Math.max(1, l.n) - 1) * l.i) : "";
-          if (ass && isoValida(l.d) && (l.d < ass || ult > limite) && !(f.sinalExcecao && l.d >= ass))
+          if (ass && isoValida(l.d) && (l.d < ass || ult > limite) && !(f.sinalExcecao && l.d >= ass) && !pagas[k])
             erroLinha(k, "sinal só nos prazos do sinal: de " + dataBR(ass) + " a " + dataBR(limite) + " (ato, 30, 60 e 90 dias)");
         });
-        if (nSinal > 4 && !f.sinalExcecao) erros.push("O restante do sinal vai em no máximo 4 parcelas (ato, 30, 60 e 90 dias)");
+        if (nSinal - nPagas > 4 && !f.sinalExcecao) erros.push("O restante do sinal vai em no máximo 4 parcelas (ato, 30, 60 e 90 dias)");
       }
       /* 08/11/2026 (dono): "o sinal sempre tem que ser >= que o mínimo" — o mínimo é o da casa de agora (unidade 13, que veio
          da 11, mais cara: 10 mil), com ou sem reserva paga; o sinal da proposta não entra na conta */
@@ -1233,6 +1245,7 @@ var FluxoLivre = (function () {
     if (f.semComissao) o.semComissao = true;
     if (f.sinalExcecao) o.sinalExcecao = f.sinalExcecao;
     if (f.fgtsNoSinal) o.fgtsNoSinal = true;
+    if (f.pago) o.pago = f.pago;
     return JSON.stringify(o);
   }
   function ler(s) {

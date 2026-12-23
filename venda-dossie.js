@@ -1856,7 +1856,7 @@
       h += '<label class="dz-campo">' + (modo === "pct" ? "Percentual (%)" : "Valor (R$)") + ' <input type="text" inputmode="decimal" data-fx="dvalor" value="' +
         esc(d.valor || "") + '"' + dis + ' style="width:7em;text-align:right"></label>';
     else h += '<span class="dz-nota" style="align-self:center">desconto = a comissão de hoje (' + esc(F.moeda(com.valor || 0)) + "); venda direta, sem corretor</span>";
-    h += '<label class="dz-campo">De onde sai <select data-fx="dde" style="width:auto;max-width:100%"' + dis + ">" +
+    h += '<label class="dz-campo" style="max-width:100%;min-width:0">De onde sai <select data-fx="dde" style="width:auto;max-width:100%;min-width:0"' + dis + ">" +
       DSC_DE.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === (d.de || "entrada") ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") +
       '</select></label><button type="button" class="bt bt-mini" data-acao="c-fluxo-desconto"' + dis + ">Aplicar desconto</button>";
     if (modo === "isentar" && !lib) h += '<div class="dz-msg" style="flex-basis:100%">' + esc(MSG_CONTRATO.FLUXO_ISENCAO_AGUARDANDO_MODELO) + "</div>";
@@ -2473,6 +2473,9 @@
     "#dossie-wrap .dz-msg,.vb-blocos .dz-msg{margin-top:8px;font-weight:600}" +
     "#dossie-wrap pre,.vb-blocos pre{white-space:pre-wrap;font:inherit;margin:4px 0}" +
     ".vb-blocos ul{margin:4px 0 4px 18px}.vb-blocos ul li{margin:2px 0}" +
+    /* 23/12 (dono, iPhone): a data do Safari não encolhe sozinha e cobria o campo ao lado; select não passa da tela */
+    ".vb-blocos input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;box-sizing:border-box}" +
+    ".vb-blocos select{max-width:100%;min-width:0}.vb-blocos td>input{min-width:0}" +
     /* 03/11: aba Contrato só leitura (envelope aberto) — faixa e textos quebram no celular */
     ".vb-blocos .dz-so-leitura{padding:8px 10px;border:1px solid #E67E22;border-radius:8px;overflow-wrap:anywhere}" +
     ".vb-blocos .dz-ler li{overflow-wrap:anywhere}.vb-blocos .dz-ler li>span{color:var(--text3,#555)}" +
