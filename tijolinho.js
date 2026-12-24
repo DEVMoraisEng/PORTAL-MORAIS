@@ -8,6 +8,7 @@
  *   - Ele NUNCA grava sozinho: "dar baixa" vira um cartão; só o clique em Confirmar chama updateVenda / docUpdate.
  *   - CPF, CNPJ, telefone e e-mail são tirados antes de qualquer resultado sair daqui. Senha guardada em Processos é
  *     mostrada direto na tela (mostrar_trecho) e não vai para a IA nem fica guardada na conversa.
+ *   - Tem rosto (avatar) e CONVERSA POR VOZ: microfone aberto, responde falando e aceita ser interrompido.
  *   - Só aparece para quem o servidor liberar (chave "tijolinho": teste = ADM e MASTER).
  * ============================================================================================ */
 (function () {
@@ -287,12 +288,12 @@
   var ROTULO = { buscar_lote: "procurando o lote", ver_lote: "lendo o histórico", orcado_realizado: "vendo o orçado x realizado", buscar_processo: "procurando nos processos", ler_processo: "lendo o manual", mostrar_trecho: "buscando o trecho", situacao_robos: "conferindo os robôs", propor_baixa: "preparando a baixa", abrir_tela: "preparando o atalho" };
   async function enviar(texto) {
     texto = String(texto || "").trim(); if (!texto || ocupado) return;
-    ocupado = true; pararFala();
+    ocupado = true; pararFala(); estado("pensando");
     /* conversa longa: guarda só o fim, sempre começando numa fala da pessoa (nunca num resultado de ferramenta solto) */
     if (!API.length || !INICIO || Date.now() - INICIO > 12 * 3600e3) { API = []; INICIO = Date.now(); }   /* conversa nova (ou de ontem): começa do zero */
     aparar();
     var ini = API.length, repetiu = false;
-    bolha("eu", texto); API.push({ role: "user", content: inteiro(limpar(texto).slice(0, 4000)) });
+    bolha("eu", texto); API.push({ role: "user", content: inteiro(limpar(texto).slice(0, 4000)) + (CONVERSA ? "\n\n(Estamos em conversa por voz: responda curto, em fala natural, sem listas, tabelas nem símbolos, com valores arredondados. Ofereça detalhar se fizer sentido.)" : "") });
     var falaFinal = "";
     try {
       for (var volta = 0; volta < MAX_VOLTAS; volta++) {
@@ -321,16 +322,52 @@
         API.push({ role: "user", content: res });
         if (volta === MAX_VOLTAS - 1) bolha("erro", "Parei por aqui para não ficar rodando sem fim. Diga como quer continuar.");
       }
-    } finally { ocupado = false; status(""); salvar(); if (falaFinal && vozLigada()) falar(falaFinal); }
+    } finally {
+      ocupado = false; status(""); salvar(); CV.ultimo = Date.now();
+      if (falaFinal && vozLigada()) falar(falaFinal);
+      if (!FALA.ativa) estado(CONVERSA ? "ouvindo" : "parado");
+    }
+  }
+
+  /* ------------------------------ avatar ------------------------------ */
+  /* 24/12/2026 (dono: "cria um avatar para ele"): um tijolinho de capacete, desenhado aqui mesmo (sem imagem
+     externa). Ele muda conforme o momento: parado (pisca), ouvindo (anel), pensando (balança) e falando (boca). */
+  var ESTADO = "parado", FRASE = { parado: "", ouvindo: "Estou ouvindo. Pode falar.", pensando: "Pensando…", falando: "Falando… pode me interromper." };
+  function avatar(tam) {
+    return '<span class="tj-av" data-e="' + ESTADO + '" style="width:' + tam + 'px;height:' + tam + 'px" aria-hidden="true"><svg viewBox="0 0 64 64" width="100%" height="100%">' +
+      '<ellipse cx="32" cy="59.5" rx="17" ry="2.4" fill="rgba(0,0,0,.2)"/>' +
+      '<rect x="9" y="24" width="46" height="32" rx="7" fill="#C9603A" stroke="#8E3D22" stroke-width="2"/>' +
+      '<path d="M11 46.5h42M23 46.5v8.5M41 46.5v8.5" stroke="#E7936D" stroke-width="1.5" stroke-linecap="round" opacity=".75"/>' +
+      '<path d="M13 25c0-11 8.5-18 19-18s19 7 19 18z" fill="#F4B92A" stroke="#B9831A" stroke-width="2" stroke-linejoin="round"/>' +
+      '<path d="M32 8.5v11" stroke="#B9831A" stroke-width="2" stroke-linecap="round"/>' +
+      '<rect x="7.5" y="22.5" width="49" height="5.5" rx="2.75" fill="#F7C748" stroke="#B9831A" stroke-width="2"/>' +
+      '<g class="tj-olhos"><ellipse cx="24" cy="37" rx="4.3" ry="4.9" fill="#fff"/><ellipse cx="40" cy="37" rx="4.3" ry="4.9" fill="#fff"/>' +
+      '<circle class="tj-pu" cx="24.7" cy="37.7" r="2.2" fill="#1e3f58"/><circle class="tj-pu" cx="40.7" cy="37.7" r="2.2" fill="#1e3f58"/></g>' +
+      '<circle cx="16.5" cy="44" r="2.3" fill="#F3AD92" opacity=".85"/><circle cx="47.5" cy="44" r="2.3" fill="#F3AD92" opacity=".85"/>' +
+      '<path class="tj-sor" d="M26.5 45.5q5.5 5 11 0" fill="none" stroke="#5a2412" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<ellipse class="tj-boca" cx="32" cy="47" rx="4.4" ry="3.3" fill="#5a2412"/></svg></span>';
+  }
+  function legenda(t) { var g = document.getElementById("tj-leg"); if (g) g.textContent = t || FRASE[ESTADO] || ""; }
+  function estado(s) {
+    ESTADO = s; var l = document.querySelectorAll(".tj-av");
+    for (var i = 0; i < l.length; i++) l[i].setAttribute("data-e", s);
+    legenda("");
   }
 
   /* ------------------------------ voz ------------------------------ */
-  function vozLigada() { try { return localStorage.getItem(K_VOZ) === "1"; } catch (x) { return false; } }
-  function pararFala() { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (x) {} }
-  /* 24/12/2026 (dono: "como melhoro essa voz dele?"): a voz é a do navegador, sem custo. Em vez da primeira
-     voz pt-BR (a robótica), escolhe a melhor instalada: as "Natural/Online" do Edge, depois a do Google, depois
-     as demais. Lê a resposta inteira em frases curtas (um trecho longo de uma vez o Chrome corta no meio) e
-     tira do texto o que não se fala (emoji, marcação, marcador de lista). */
+  function vozLigada() { if (CONVERSA) return true; try { return localStorage.getItem(K_VOZ) === "1"; } catch (x) { return false; } }
+  /* FALA guarda o que ele está dizendo agora: serve para o rosto (boca mexendo) e para a conversa saber separar a
+     voz da pessoa do eco da própria voz dele saindo na caixa de som. */
+  var FALA = { ativa: false, palavras: null, fim: 0, n: 0 };
+  function pararFala() {
+    FALA.n++; var estava = FALA.ativa; FALA.ativa = false;
+    try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (x) {}
+    if (estava && !ocupado) estado(CONVERSA ? "ouvindo" : "parado");
+  }
+  /* A voz é a do navegador, sem custo. Escolhe a melhor instalada: as "Natural/Online" do Edge, depois a do
+     Google, depois as demais. 24/12 (dono: "menos robótica, mais fluida e humana"): velocidade normal (acelerada
+     ela soa metálica), trechos maiores para a entonação não quebrar a cada frase, e o texto é arrumado para ser
+     FALADO: sem centavos em valor grande, "orçado x realizado" vira "orçado e realizado", siglas por extenso. */
   var VOZ = null;
   function melhorVoz() {
     var l = (window.speechSynthesis.getVoices() || []).filter(function (x) { return /^pt/i.test(x.lang); });
@@ -347,35 +384,126 @@
   function textoFalado(t) {
     return String(t).replace(/```[\s\S]*?```/g, " ").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, " ")
       .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "").replace(/[*_#`>|]/g, "")
-      .replace(/^\s*[-•–]\s+/gm, "").replace(/R\$\s*/g, "R$ ").replace(/\bQD\b/g, "quadra").replace(/\bLT\b/g, "lote")
-      .replace(/\s*\n+\s*/g, ". ").replace(/\.\s*\./g, ".").replace(/:\s*\./g, ":").replace(/\s{2,}/g, " ").trim().slice(0, 3000);
+      .replace(/^\s*[-•–]\s+/gm, "").replace(/R\$\s*/g, "R$ ")
+      .replace(/(R\$ \d{1,3}(?:\.\d{3})+),\d{2}\b/g, "$1")                                   /* 404.154,38 → sem os centavos */
+      .replace(/\b[oO]r[çc]ado\s*[x×]\s*[rR]ealizado\b/g, "orçado e realizado").replace(/(\d)\s*[x×]\s*(\d)/g, "$1 por $2")
+      .replace(/\bQD\.?\s*(?=\d)/g, "quadra ").replace(/\bLT\.?\s*(?=\d)/g, "lote ").replace(/\bn[ºo°]\s*(?=\d)/gi, "número ")
+      .replace(/m²/g, " metros quadrados").replace(/\bp\.\s*ex\./gi, "por exemplo").replace(/\betc\./gi, "etcétera")
+      .replace(/\s*[—–]\s*/g, ", ").replace(/\s*\(([^)]{1,60})\)/g, ", $1,").replace(/\s*\/\s*/g, " ou ")
+      .replace(/\s*\n+\s*/g, ". ").replace(/\.\s*\./g, ".").replace(/:\s*\./g, ":").replace(/,\s*([.,;:!?])/g, "$1").replace(/\s{2,}/g, " ").trim().slice(0, 3000);
   }
+  function palavras(t) { var o = {}; norm(t).split(" ").forEach(function (w) { if (w) o[w] = 1; }); return o; }
   function falar(t) {
-    if (!window.speechSynthesis) return; pararFala();
+    if (!window.speechSynthesis) return;
+    pararFala();
     var v = VOZ || (VOZ = melhorVoz()), txt = textoFalado(t), partes = [], at = "";
+    if (!txt) return;
+    var nome = v ? (v.name || "") + " " + (v.voiceURI || "") : "", natural = /natural|neural|online/i.test(nome);
+    /* as vozes remotas do Chrome cortam um trecho longo no meio; as do Edge e as instaladas aguentam mais */
+    var lim = natural ? 280 : (v && v.localService) ? 360 : 170;
     (txt.match(/[^.!?;]+[.!?;]*\s*/g) || [txt]).forEach(function (f) {
-      if ((at + f).length > 180 && at) { partes.push(at); at = ""; }
+      if ((at + f).length > lim && at) { partes.push(at); at = ""; }
       at += f;
     });
     if (at.trim()) partes.push(at);
-    partes.forEach(function (p) {
-      var u = new SpeechSynthesisUtterance(p.trim()); u.lang = "pt-BR"; u.rate = 1.08; u.pitch = 1;
+    var meu = ++FALA.n; FALA.ativa = true; FALA.palavras = palavras(txt); estado("falando");
+    var acabou = function () { if (meu !== FALA.n) return; FALA.ativa = false; FALA.fim = Date.now(); estado(CONVERSA ? "ouvindo" : "parado"); };
+    partes.forEach(function (p, i) {
+      var u = new SpeechSynthesisUtterance(p.trim()); u.lang = (v && v.lang) || "pt-BR"; u.rate = natural ? 1.03 : 1; u.pitch = 1; u.volume = 1;
       if (v) u.voice = v;
+      if (i === partes.length - 1) { u.onend = acabou; u.onerror = acabou; }
       window.speechSynthesis.speak(u);
     });
   }
   function ouvir() {
     var R = window.SpeechRecognition || window.webkitSpeechRecognition, bt = document.getElementById("tj-mic");
+    if (CONVERSA) { conversa(false); return; }
     if (!R) { bolha("erro", "Este navegador não entende voz. Use o Chrome ou o Edge, ou digite."); return; }
     if (falando) { try { falando.stop(); } catch (x) {} return; }
     var r = new R(); r.lang = "pt-BR"; r.interimResults = true; r.continuous = false; falando = r;
     var cx = document.getElementById("tj-tx"), fim = "";
-    bt.classList.add("on"); pararFala();
+    bt.classList.add("on"); pararFala(); estado("ouvindo");
     r.onresult = function (ev) { var t = ""; for (var i = 0; i < ev.results.length; i++) { t += ev.results[i][0].transcript; if (ev.results[i].isFinal) fim = t; } cx.value = t; };
     r.onerror = function (ev) { if (ev.error === "not-allowed" || ev.error === "service-not-allowed") bolha("erro", "O navegador bloqueou o microfone. Libere o microfone para o portal no cadeado ao lado do endereço."); };
-    r.onend = function () { falando = null; bt.classList.remove("on"); var t = (fim || cx.value).trim(); if (t) { cx.value = ""; enviar(t); } };
-    try { r.start(); } catch (x) { falando = null; bt.classList.remove("on"); }
+    r.onend = function () { falando = null; bt.classList.remove("on"); if (!ocupado && !CONVERSA) estado("parado"); var t = (fim || cx.value).trim(); if (t) { cx.value = ""; enviar(t); } };
+    try { r.start(); } catch (x) { falando = null; bt.classList.remove("on"); estado("parado"); }
   }
+
+  /* ------------------------------ conversa por voz ------------------------------ */
+  /* 24/12/2026 (dono: "se eu ligar o modo de conversa quero que seja dinâmico, podendo interromper ele e sem
+     precisar ficar clicando para falar"). Com a conversa ligada o microfone fica aberto: a pessoa fala, ele
+     espera uma pausa curta, responde em voz alta e volta a ouvir sozinho. Falou por cima → ele se cala e ouve.
+     COMO ELE SABE QUE É A PESSOA E NÃO O ECO: o microfone também escuta a caixa de som. Tudo o que for ouvido
+     enquanto ele fala é comparado com o texto que ele está dizendo; só palavra que NÃO está nesse texto conta
+     como interrupção (ou "pare", "espera", "chega", "Tijolinho"). Com fone de ouvido não há eco e fica perfeito.
+     O microfone fecha sozinho: ao encerrar, ao fechar o painel, ao sair da aba ou após 3 minutos de silêncio. */
+  var CONVERSA = false, REC = null, CV = { buf: "", t: null, ultimo: 0, vigia: null, erro: 0 };
+  var PARE = { PARA: 1, PARE: 1, PERA: 1, ESPERA: 1, ESPERE: 1, CHEGA: 1, SILENCIO: 1, TIJOLINHO: 1, CALMA: 1 };
+  var TCHAU = { "ENCERRAR CONVERSA": 1, "ENCERRA CONVERSA": 1, "ENCERRAR A CONVERSA": 1, "FIM DA CONVERSA": 1, "TCHAU TIJOLINHO": 1, "PODE ENCERRAR": 1 };
+  function soComando(t) { var w = norm(t).split(" ").filter(Boolean); return !w.length || w.every(function (x) { return PARE[x] || x.length < 3; }); }
+  function interrompe(t) {
+    var w = norm(t).split(" ").filter(Boolean), dito = FALA.palavras || {};
+    var fora = w.filter(function (x) { return x.length >= 3 && !dito[x]; });
+    return fora.some(function (x) { return PARE[x]; }) || (fora.length >= 2 && fora.length >= w.length * 0.4);
+  }
+  function cvMandar() {
+    var t = CV.buf.trim(); CV.buf = "";
+    t = t.replace(/^(?:(?:para|pare|pera|espera|espere|chega|calma|tijolinho)[\s,.!]+)+/i, "").trim();   /* "espera, quero saber…" → "quero saber…" */
+    if (!t || !CONVERSA || ocupado) return;
+    if (TCHAU[norm(t)]) { conversa(false); return; }
+    var oi = document.getElementById("tj-oi"); if (oi) oi.remove();
+    enviar(t);
+  }
+  function cvResultado(ev) {
+    for (var i = ev.resultIndex; i < ev.results.length; i++) {
+      var r = ev.results[i], t = String(r[0].transcript || "").trim(); if (!t) continue;
+      if (ocupado) continue;                                               /* pensando: ainda não escuta */
+      if (FALA.ativa || Date.now() - FALA.fim < 900) {
+        if (!interrompe(t)) continue;                                      /* é o eco da voz dele */
+        pararFala(); FALA.fim = 0; FALA.palavras = null;                   /* a pessoa falou por cima: cala e ouve */
+      }
+      CV.ultimo = Date.now(); legenda(soComando(t) ? "" : "“" + t + "”");
+      clearTimeout(CV.t);
+      if (r.isFinal) { if (!soComando(t)) CV.buf += (CV.buf ? " " : "") + t; CV.t = setTimeout(cvMandar, 900); }
+    }
+  }
+  function cvLigarRec() {
+    var R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R || !CONVERSA || REC) return;
+    var r = new R(); r.lang = "pt-BR"; r.interimResults = true; r.continuous = true; REC = r;
+    r.onresult = cvResultado;
+    r.onerror = function (ev) {
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { bolha("erro", "O navegador bloqueou o microfone. Libere o microfone para o portal no cadeado ao lado do endereço."); conversa(false); }
+      else if (ev.error !== "no-speech" && ev.error !== "aborted") CV.erro++;
+    };
+    r.onend = function () {                                                /* o navegador encerra a escuta de tempos em tempos: religa */
+      if (REC !== r) return; REC = null; if (!CONVERSA) return;
+      if (CV.erro > 5) { bolha("erro", "O reconhecimento de voz parou de responder. Ligue a conversa de novo."); conversa(false); return; }
+      setTimeout(cvLigarRec, 250);
+    };
+    try { r.start(); } catch (x) { REC = null; }
+  }
+  function conversa(on) {
+    var R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (on && !R) { bolha("erro", "Este navegador não tem conversa por voz. Use o Chrome ou o Edge."); return; }
+    if (!!on === CONVERSA) return;
+    CONVERSA = !!on; CV.buf = ""; CV.erro = 0; CV.ultimo = Date.now(); clearTimeout(CV.t); clearInterval(CV.vigia);
+    var p = document.getElementById("tj-pn"), b = document.getElementById("tj-cv");
+    if (p) p.classList.toggle("cv", CONVERSA);
+    if (b) { b.classList.toggle("on", CONVERSA); b.setAttribute("aria-pressed", CONVERSA ? "true" : "false"); }
+    if (CONVERSA) {
+      if (falando) { try { falando.stop(); } catch (x) {} }
+      if (!ocupado && !FALA.ativa) estado("ouvindo");
+      cvLigarRec();
+      CV.vigia = setInterval(function () {
+        if (!ocupado && !FALA.ativa && Date.now() - Math.max(CV.ultimo, FALA.fim) > 180000) { conversa(false); bolha("feito", "Conversa por voz encerrada: 3 minutos sem ninguém falar.", { efemero: true }); }
+      }, 15000);
+    } else {
+      var r = REC; REC = null; if (r) { try { r.abort(); } catch (x) {} }
+      pararFala(); if (!ocupado) estado("parado");
+    }
+    var c = document.getElementById("tj-msgs"); if (c) c.scrollTop = c.scrollHeight;
+  }
+  document.addEventListener("visibilitychange", function () { if (document.hidden && CONVERSA) conversa(false); });
 
   /* ------------------------------ tela ------------------------------ */
   function fmt(t) {
@@ -396,7 +524,7 @@
     var v = { t: t, x: x, o: o || null, efemero: !!(o && o.efemero) }; VISTA.push(v);
     var c = document.getElementById("tj-msgs"); if (c) { c.appendChild(desenhar(v)); c.scrollTop = c.scrollHeight; }
   }
-  function status(t) { var s = document.getElementById("tj-st"); if (s) { s.textContent = t; s.style.display = t ? "block" : "none"; var c = document.getElementById("tj-msgs"); if (c) c.scrollTop = c.scrollHeight; } var b = document.getElementById("tj-env"); if (b) b.disabled = !!t; }
+  function status(t) { var s = document.getElementById("tj-st"); if (s) { s.textContent = t; s.style.display = t ? "block" : "none"; var c = document.getElementById("tj-msgs"); if (c) c.scrollTop = c.scrollHeight; } var b = document.getElementById("tj-env"); if (b) b.disabled = !!t; if (t && CONVERSA) legenda(t); }
   function cartaoBaixa(b) {
     var c = document.getElementById("tj-msgs"); if (!c) return;
     var d = document.createElement("div"); d.className = "tj-b tj-cd";
@@ -418,7 +546,7 @@
   function css() {
     var s = document.createElement("style"); s.id = "tj-css";
     s.textContent =
-      "#tj-fab{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:9970;width:58px;height:58px;border-radius:50%;border:0;background:#295778;color:#fff;font-size:28px;line-height:1;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.32);display:flex;align-items:center;justify-content:center;transition:transform .15s}" +
+      "#tj-fab{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:9970;width:58px;height:58px;border-radius:50%;border:0;background:#295778;color:#fff;padding:0;line-height:0;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.32);display:flex;align-items:center;justify-content:center;transition:transform .15s}" +
       "#tj-fab:hover{transform:scale(1.07)}#tj-fab:focus-visible,.tj-bt:focus-visible,.tj-ic:focus-visible{outline:3px solid #8FDCD2;outline-offset:2px}" +
       "#tj-pn{position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:9975;width:min(410px,calc(100vw - 20px));height:min(620px,calc(100dvh - 20px));background:var(--sup,#fff);color:var(--text,#1a3347);border:1px solid var(--border,#b8d0da);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.35);display:none;flex-direction:column;overflow:hidden;font-family:Inter,system-ui,sans-serif}" +
       "#tj-pn.on{display:flex}.tj-cab{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 14px;background:#295778;color:#fff}.tj-cab b{flex:1;font-size:16px;min-width:0}.tj-cab small{display:block;font-weight:400;font-size:11px;opacity:.85}" +
@@ -430,10 +558,21 @@
       ".tj-tr{align-self:stretch;max-width:100%;background:rgba(240,180,41,.14);border:1px dashed #c79a1e}.tj-tr pre{margin:6px 0 0;white-space:pre-wrap;font:14px ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:text}.tj-tr small{color:var(--text3,#5a8099)}" +
       ".tj-cd{align-self:stretch;max-width:100%;background:var(--sup,#fff);border:2px solid #2a9d5c}.tj-cl{display:flex;gap:8px;margin-top:5px;font-size:14px}.tj-cl span{flex:0 0 82px;color:var(--text3,#5a8099);font-size:12.5px;padding-top:1px}.tj-ca{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.tj-x{color:#c0392b}" +
       ".tj-bt{min-height:44px;padding:9px 16px;border-radius:10px;border:1px solid var(--border,#b8d0da);background:var(--sup,#fff);color:var(--text,#1a3347);font:600 14.5px Inter,system-ui,sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;margin-top:6px}.tj-bt.p{background:#2a9d5c;border-color:#2a9d5c;color:#fff;flex:1}.tj-ca .tj-bt{margin-top:0}" +
-      "#tj-st{display:none;padding:4px 14px;font-size:13px;color:var(--text3,#5a8099);background:var(--bg2,#F5F9FA)}#tj-st:before{content:'🧱 '}" +
+      "#tj-st{display:none;padding:4px 14px;font-size:13px;color:var(--text3,#5a8099);background:var(--bg2,#F5F9FA)}" +
       ".tj-sug{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}.tj-sug button{min-height:40px;padding:7px 12px;border-radius:999px;border:1px solid var(--border,#b8d0da);background:var(--sup,#fff);color:var(--text,#1a3347);font:500 13.5px Inter,system-ui,sans-serif;cursor:pointer;text-align:left}" +
       ".tj-pe{display:flex;gap:6px;align-items:flex-end;padding:8px;border-top:1px solid var(--border2,#d0e4ec);background:var(--sup,#fff)}#tj-tx{flex:1;min-width:0;min-height:44px;max-height:120px;resize:none;border:1px solid var(--border,#b8d0da);border-radius:12px;padding:10px 12px;font:16px Inter,system-ui,sans-serif;background:var(--bg2,#F5F9FA);color:var(--text,#1a3347)}" +
       ".tj-pe .tj-ic{color:#295778;background:var(--bg3,#dceaef);flex:0 0 44px}.tj-pe .tj-ic.on{background:#c0392b;color:#fff;animation:tjp 1s infinite}#tj-env{background:#295778;color:#fff}#tj-env:disabled{opacity:.5}@keyframes tjp{50%{opacity:.55}}" +
+      ".tj-av{display:inline-block;flex:0 0 auto;line-height:0;position:relative}.tj-av svg{display:block;overflow:visible}" +
+      ".tj-olhos,.tj-boca,.tj-pu{transform-box:fill-box;transform-origin:center}.tj-olhos{animation:tjpisca 4.6s infinite}.tj-boca{display:none}" +
+      ".tj-av[data-e=falando] .tj-boca{display:block;animation:tjfala .32s infinite alternate ease-in-out}.tj-av[data-e=falando] .tj-sor{display:none}" +
+      ".tj-av[data-e=pensando] .tj-pu{transform:translate(0,-1.6px)}.tj-av[data-e=pensando] svg{animation:tjpensa 1.3s infinite ease-in-out}" +
+      ".tj-av[data-e=ouvindo]:after{content:'';position:absolute;inset:-5%;border-radius:50%;border:3px solid #8FDCD2;animation:tjouve 1.5s infinite ease-out;pointer-events:none}" +
+      "@keyframes tjpisca{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}@keyframes tjfala{from{transform:scaleY(.2)}to{transform:scaleY(1.15)}}" +
+      "@keyframes tjpensa{50%{transform:translateY(-3%) rotate(-4deg)}}@keyframes tjouve{from{transform:scale(.86);opacity:.95}to{transform:scale(1.22);opacity:0}}" +
+      "#tj-pal{display:none;flex-direction:column;align-items:center;gap:6px;padding:16px 12px 10px;background:linear-gradient(#295778,#1e3f58);color:#fff;text-align:center}#tj-pn.cv #tj-pal{display:flex}" +
+      "#tj-leg{min-height:40px;max-height:60px;overflow:hidden;font-size:14.5px;line-height:1.35;max-width:100%;overflow-wrap:anywhere}#tj-pal .tj-bt{margin-top:0;background:transparent;color:#fff;border-color:rgba(255,255,255,.55)}" +
+      "#tj-pal small{font-size:11.5px;opacity:.8}@media(max-height:560px){#tj-pal .tj-av{width:64px!important;height:64px!important}#tj-pal small{display:none}}" +
+      "@media(prefers-reduced-motion:reduce){.tj-av svg,.tj-av svg *,.tj-av:after{animation:none!important}}" +
       "@media(max-width:480px){#tj-pn{right:0;bottom:0;width:100vw;height:100dvh;border-radius:0;border:0}}@media print{#tj-fab,#tj-pn{display:none!important}}";
     document.head.appendChild(s);
   }
@@ -441,11 +580,11 @@
     var p = document.getElementById("tj-pn"), f = document.getElementById("tj-fab"); if (!p) return;
     p.classList.toggle("on", on); f.style.display = on ? "none" : "flex";
     try { sessionStorage.setItem(K_ABERTO, on ? "1" : "0"); } catch (x) {}
-    if (on) { var c = document.getElementById("tj-msgs"); c.scrollTop = c.scrollHeight; if (window.innerWidth > 700) document.getElementById("tj-tx").focus(); } else pararFala();
+    if (on) { var c = document.getElementById("tj-msgs"); c.scrollTop = c.scrollHeight; if (window.innerWidth > 700) document.getElementById("tj-tx").focus(); } else { conversa(false); pararFala(); }
   }
   function boasVindas() {
     var c = document.getElementById("tj-msgs"), d = document.createElement("div"); d.className = "tj-b tj-tj"; d.id = "tj-oi";
-    d.innerHTML = "Oi! Eu sou o <b>" + NOME + "</b> 🧱. Pergunte por texto ou pelo microfone. Por exemplo:<div class='tj-sug'></div>";
+    d.innerHTML = "Oi! Eu sou o <b>" + NOME + "</b>. Pergunte por texto, pelo microfone, ou toque em 🎧 para <b>conversar por voz</b> sem clicar. Por exemplo:<div class='tj-sug'></div>";
     ["Qual a situação do lote … ?", "Como está o orçado x realizado da obra … ?", "Como faço para … ? (manuais dos Processos)", "Algum robô falhou hoje?"].forEach(function (t) {
       var b = document.createElement("button"); b.type = "button"; b.textContent = t;
       b.addEventListener("click", function () { var x = document.getElementById("tj-tx"); if (/…/.test(t)) { x.value = t.replace(/\s*\(.*\)$/, "").replace(" ?", "?"); x.focus(); var i = x.value.indexOf("…"); x.setSelectionRange(i, i + 1); } else enviar(t); });
@@ -456,12 +595,14 @@
   function montar() {
     if (document.getElementById("tj-fab")) return;
     css(); carregar();
-    var f = document.createElement("button"); f.id = "tj-fab"; f.type = "button"; f.title = NOME + ": pergunte qualquer coisa do portal"; f.setAttribute("aria-label", "Abrir o " + NOME); f.textContent = "🧱";
+    var f = document.createElement("button"); f.id = "tj-fab"; f.type = "button"; f.title = NOME + ": pergunte qualquer coisa do portal"; f.setAttribute("aria-label", "Abrir o " + NOME); f.innerHTML = avatar(46);
     var p = document.createElement("div"); p.id = "tj-pn"; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", NOME);
-    p.innerHTML = '<div class="tj-cab"><span style="font-size:22px" aria-hidden="true">🧱</span><b>' + NOME + '<small>assistente do portal · em teste</small></b>' +
+    p.innerHTML = '<div class="tj-cab">' + avatar(36) + '<b>' + NOME + '<small>assistente do portal · em teste</small></b>' +
+      '<button type="button" class="tj-ic" id="tj-cv" title="Conversa por voz: fale sem clicar e interrompa quando quiser" aria-label="Conversa por voz" aria-pressed="false">🎧</button>' +
       '<button type="button" class="tj-ic" id="tj-voz" title="Ler as respostas em voz alta" aria-label="Ler as respostas em voz alta">🔊</button>' +
       '<button type="button" class="tj-ic" id="tj-novo" title="Nova conversa" aria-label="Nova conversa">🗑</button>' +
       '<button type="button" class="tj-ic" id="tj-fx" title="Fechar" aria-label="Fechar">✕</button></div>' +
+      '<div id="tj-pal">' + avatar(92) + '<div id="tj-leg" aria-live="polite"></div><button type="button" class="tj-bt" id="tj-cvx">Encerrar conversa</button><small>Microfone aberto. Fale por cima para interromper. Com fone fica melhor.</small></div>' +
       '<div id="tj-msgs" aria-live="polite"></div><div id="tj-st"></div>' +
       '<div class="tj-pe"><button type="button" class="tj-ic" id="tj-mic" title="Falar" aria-label="Falar">🎤</button>' +
       '<textarea id="tj-tx" rows="1" placeholder="Pergunte ao ' + NOME + '…" aria-label="Mensagem"></textarea>' +
@@ -484,8 +625,10 @@
     document.getElementById("tj-fx").addEventListener("click", function () { abrir(false); });
     document.getElementById("tj-novo").addEventListener("click", function () { if (ocupado) return; API = []; VISTA = []; INICIO = 0; c.innerHTML = ""; boasVindas(); salvar(); });
     var vz = document.getElementById("tj-voz"); vz.classList.toggle("on", vozLigada());
-    vz.addEventListener("click", function () { var on = !vozLigada(); try { localStorage.setItem(K_VOZ, on ? "1" : "0"); } catch (x) {} vz.classList.toggle("on", on); if (!on) pararFala(); });
+    vz.addEventListener("click", function () { var on = !vozLigada(); try { localStorage.setItem(K_VOZ, on ? "1" : "0"); } catch (x) {} vz.classList.toggle("on", on); if (!on && !CONVERSA) pararFala(); });
     document.getElementById("tj-mic").addEventListener("click", ouvir);
+    document.getElementById("tj-cv").addEventListener("click", function () { conversa(!CONVERSA); });
+    document.getElementById("tj-cvx").addEventListener("click", function () { conversa(false); });
     var tx = document.getElementById("tj-tx");
     function mandar() { var t = tx.value; if (!t.trim() || ocupado) return; tx.value = ""; tx.style.height = ""; var oi = document.getElementById("tj-oi"); if (oi) oi.remove(); enviar(t); }
     document.getElementById("tj-env").addEventListener("click", mandar);
