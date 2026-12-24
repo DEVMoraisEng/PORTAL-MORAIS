@@ -10,6 +10,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Simulações · Reserva do Ipês — Morais</title>
 <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
+<link rel="stylesheet" href="venda/esteira.css?v=11"><!-- 24/12: esteira da venda do condomínio (aba Esteira), mesmo visual da casa de rua -->
 <style>
 :root{color-scheme:light}
 html{background:var(--bg);min-height:100%}
@@ -268,6 +269,8 @@ html[data-tema="escuro"] td.num.abaixo{color:#8ce0a5}
 .bt{font:inherit;font-weight:700;font-size:13px;padding:8px 14px;border-radius:8px;cursor:pointer;border:1px solid transparent}
 .bt.az{background:var(--azul);color:#fff}.bt.az:hover{background:var(--azul-esc)}
 .bt.ghost{background:var(--sup);border-color:var(--border);color:var(--text3)}.bt.ghost:hover{background:var(--bg3)}
+/* 24/12 (Morais: "deixa o negar com mais evidência"): o Negar não tinha cor nenhuma */
+.bt.vermelho{background:#C0392B;color:#fff;border-color:#962D22;font-weight:800}.bt.vermelho:hover{background:#A93226}
 /* 07/11/2026 — Nova simulação / SUBIR PASTA pelo portal: mesmos botões do mapa de vendas
    (Fazer simulação em amarelo, SUBIR PASTA em verde) */
 .bt.mp-sim{background:#EFB700;color:#7A4A16;border-color:#D8A818}.bt.mp-sim:hover{background:#D8A818}
@@ -580,6 +583,7 @@ html[data-tema="escuro"] .sim-tot td{background:var(--azul-esc)}
         <button class="tab on" data-tab="painel" onclick="trocarTab('painel')">Painel</button>
         <button class="tab" data-tab="recebidas" onclick="trocarTab('recebidas')">Simulações Recebidas</button>
         <button class="tab" data-tab="propostas" onclick="trocarTab('propostas')">Propostas</button>
+        <button class="tab" id="tab-bt-esteira" data-tab="esteira" style="display:none" onclick="trocarTab('esteira')">Esteira</button><!-- 24/12: aparece para quem tem a ação ligada (venda/esteira-cond.js) -->
         <button class="tab" data-tab="analise" onclick="trocarTab('analise')">Análise de vendas</button>
         <button class="tab" data-tab="unidades" onclick="trocarTab('unidades')">Unidades</button>
         <button class="tab" data-tab="servidores" onclick="trocarTab('servidores')">Servidores</button>
@@ -826,6 +830,20 @@ html[data-tema="escuro"] .sim-tot td{background:var(--azul-esc)}
           <span style="font-size:12px;color:var(--text3)" id="sim-mapaLegenda"></span></div>
         <div class="card"><div id="sim-mapa" style="overflow:auto"></div></div>
       </section>
+
+      <!-- 24/12 (Morais): esteira da venda do condomínio, igual à das casas de rua. O contrato só é gerado depois que o Gestor
+           de Vendas preenche os dados, confirma cada documento e finaliza a fase "Documentos e dados" (venda/esteira-cond.js). -->
+      <section id="tab-esteira" class="hide">
+        <div class="card" style="min-width:0">
+          <div class="es-kb-topo">
+            <input id="esc-busca" type="search" placeholder="Buscar unidade, cliente ou corretor" aria-label="Buscar na esteira"
+              style="border:1.5px solid var(--border);border-radius:8px;padding:8px 11px;background:var(--sup);color:var(--text);font-family:inherit">
+            <span class="es-tot" id="esc-tot"></span>
+            <button type="button" class="es-bt claro" data-esc="atualizar">Atualizar</button>
+          </div>
+          <div id="esc-quadro"></div>
+        </div>
+      </section>
     </div>
   </main>
 
@@ -869,7 +887,7 @@ html[data-tema="escuro"] .sim-tot td{background:var(--azul-esc)}
 <script src="venda-dossie.js?v=134" defer></script><!-- 28/10: termo de reserva pela proposta (VendaBlocos.montarPreReserva) -->
 <script src="venda/contrato-vendida.js?v=4" defer></script>
 <script src="venda/atualizar-venda.js?v=2"></script><!-- 07/11: Atualizar venda pela proposta -->
-<script src="venda/docs-reserva-ui.js?v=1"></script><script src="venda/reserva-prazo-ui.js?v=1"></script><script src="venda/qrcode.js?v=1" defer></script><script src="venda/pix-sicoob-ui.js?v=6" defer></script><!-- 18/12: Pix dinâmico do Sicoob na proposta --><!-- 12/11: Adiar / Reabrir reserva e faixa "cai amanhã" -->
+<script src="venda/docs-reserva-ui.js?v=1"></script><script src="venda/esteira-cond.js?v=1"></script><script src="venda/reserva-prazo-ui.js?v=1"></script><script src="venda/qrcode.js?v=1" defer></script><script src="venda/pix-sicoob-ui.js?v=6" defer></script><!-- 18/12: Pix dinâmico do Sicoob na proposta --><!-- 12/11: Adiar / Reabrir reserva e faixa "cai amanhã" -->
 <script src="venda/aprovacao-caixa-ui.js?v=1"></script><!-- 22/12: aprovação da CAIXA a conferir -->
 <script src="venda/vgv-condominio.js?v=1"></script><!-- 03/11: VGV da Análise de vendas (período, tipo, rua) --><!-- 31/10: contrato enviado → proposta e unidade VENDIDA -->
 <script>
@@ -938,7 +956,8 @@ function trocarTab(nome){
   /* set/26 r5 — a aba "Nova proposta" saiu: o preenchimento é pelo mapa
      (proposta.html), do mesmo jeito que a simulação. Aqui o portal só
      DECIDE sobre proposta que já chegou. */
-  ["painel","recebidas","propostas","analise","unidades","servidores"].forEach(n=>document.getElementById("tab-"+n).classList.toggle("hide", n!==nome));
+  ["painel","recebidas","propostas","esteira","analise","unidades","servidores"].forEach(n=>document.getElementById("tab-"+n).classList.toggle("hide", n!==nome));
+  if(nome==="esteira" && window.EsteiraCondUI) EsteiraCondUI.abrirAba();   // 24/12: esteira da venda do condomínio
   if(nome==="unidades" && !UNS.length) simCarregarUnidades();
   clearInterval(window._srvTimer);
   if(nome==="servidores"){ srvCarregar(); window._srvTimer=setInterval(()=>{ if(!document.hidden) srvCarregar(); }, 20000); }
@@ -4334,7 +4353,7 @@ function propVer(id){
     ${podeGravar?`
     <div style="margin-top:16px"><b style="font-size:13px;color:var(--azul)">Decisão</b>
       <!-- 30/09: o botão do status atual fica em destaque e os outros apagados; o resultado aparece logo abaixo -->
-      <div class="prop-dec ${PROP_NORM(p.status)?'tem-status':''}" style="display:flex;gap:9px;margin-top:8px;flex-wrap:wrap">
+      <div class="prop-dec ${['RESERVADA','NEGADA','VENDIDA','DISTRATO'].includes(PROP_NORM(p.status))?'tem-status':''}" style="display:flex;gap:9px;margin-top:8px;flex-wrap:wrap"><!-- 24/12: proposta só RECEBIDA não apaga os botões -->
         <button class="bt az ${PROP_NORM(p.status)==='RESERVADA'?'atual':''}" onclick="propStatus('${p.id}','RESERVADA')">Reservar</button>
         <button class="bt vermelho ${PROP_NORM(p.status)==='NEGADA'?'atual':''}" onclick="propStatus('${p.id}','NEGADA')">Negar</button>
       </div>
@@ -5511,6 +5530,8 @@ function propEstiloEditor(){
      a moldura saíam sem borda. Agora usa --border e --text. */
   st.textContent=`
     .prop-dec.tem-status .bt{opacity:.5}
+    .prop-dec.tem-status .bt.vermelho{opacity:1}
+    @media (max-width:700px){.prop-dec .bt{min-height:44px}}
     .prop-dec .bt.atual{opacity:1;outline:3px solid var(--azul);outline-offset:2px;transform:scale(1.06);font-weight:800}
     .prop-dec .bt.atual::after{content:" ✓"}
     .prop-si.tem-status .bt{opacity:.5}
