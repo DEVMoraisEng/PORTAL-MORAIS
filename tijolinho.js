@@ -15,7 +15,7 @@
   if (window.__tijolinho) return; window.__tijolinho = true;
   var NOME = "Tijolinho", K_CONV = "morais_tj_conversa_v1", K_LIG = "morais_tj_ligado_v1", K_VOZ = "morais_tj_voz_v1", K_ABERTO = "morais_tj_aberto_v1";
   var MAX_VOLTAS = 8, MAX_RES = 14000;
-  var API = [], VISTA = [], ocupado = false, falando = null, RAIZ = (function () {
+  var API = [], VISTA = [], INICIO = 0, ocupado = false, falando = null, RAIZ = (function () {
     var s = document.currentScript && document.currentScript.src; return s ? s.replace(/[^/]*$/, "") : "";
   })();
 
@@ -46,7 +46,9 @@
   }
   function achaCol(obj, nome) { var a = norm(nome), k = Object.keys(obj || {}); for (var i = 0; i < k.length; i++) if (norm(k[i]) === a) return k[i]; return null; }
   function val(obj, nome) { var k = achaCol(obj, nome); return k ? simples(obj[k]) : ""; }
-  function saida(o) { var s = limpar(typeof o === "string" ? o : JSON.stringify(o)); return s.length > MAX_RES ? s.slice(0, MAX_RES) + " …[cortado]" : s; }
+  /* metade de emoji solta (texto cortado no meio) faz a IA recusar o pedido: tira */
+  function inteiro(s) { return String(s).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/g, "").replace(/(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "$1"); }
+  function saida(o) { var s = limpar(typeof o === "string" ? o : JSON.stringify(o)); return inteiro(s.length > MAX_RES ? s.slice(0, MAX_RES) + " …[cortado]" : s); }
   function tok() { var s = typeof sessao === "function" ? sessao() : null; return s && s.token; }
   async function api(url) {
     var r = await fetch(url, { headers: { "X-Sessao": tok() }, cache: "no-store", credentials: "same-origin" });
@@ -231,13 +233,26 @@
   F.abrir_tela = async function (p) { bolha("link", p.tela, { motivo: p.motivo || "" }); return { botao_na_tela: true }; };
 
   /* ------------------------------ conversa ------------------------------ */
+  /* A IA confere se a conversa que volta é a mesma em que ela pensou: se algo antes de um "pensamento" mudou, ela recusa.
+     Então: nunca mexer no que já foi; e quando for preciso cortar o começo (conversa longa), tirar os pensamentos. */
+  function semPensar(lista) {
+    return lista.map(function (m) { return Array.isArray(m.content) && m.role === "assistant" ? { role: m.role, content: m.content.filter(function (b) { return b.type !== "thinking" && b.type !== "redacted_thinking"; }) } : m; });
+  }
+  function aparar() {
+    if (API.length <= 40) return;
+    var a = API.slice(-24); while (a.length && (a[0].role !== "user" || typeof a[0].content !== "string")) a.shift();
+    API = semPensar(a);
+  }
   function salvar() {
+    try { sessionStorage.setItem(K_CONV, JSON.stringify({ inicio: INICIO, api: API, vista: VISTA.filter(function (v) { return !v.efemero; }).slice(-60) })); }
+    catch (x) { try { sessionStorage.removeItem(K_CONV); } catch (y) {} }
+  }
+  function carregar() {
     try {
-      var api2 = API.slice(-24); while (api2.length && (api2[0].role !== "user" || typeof api2[0].content !== "string")) api2.shift();
-      sessionStorage.setItem(K_CONV, JSON.stringify({ api: api2, vista: VISTA.filter(function (v) { return !v.efemero; }).slice(-60) }));
+      var c = JSON.parse(sessionStorage.getItem(K_CONV) || "null");
+      if (c && Array.isArray(c.api) && Array.isArray(c.vista) && c.inicio && Date.now() - c.inicio < 12 * 3600e3) { API = c.api; VISTA = c.vista; INICIO = c.inicio; }
     } catch (x) {}
   }
-  function carregar() { try { var c = JSON.parse(sessionStorage.getItem(K_CONV) || "null"); if (c && Array.isArray(c.api) && Array.isArray(c.vista)) { API = c.api; VISTA = c.vista; } } catch (x) {} }
   var ERROS = {
     LIMITE_DO_DIA: "Você chegou ao limite de perguntas de hoje. Amanhã eu volto.", LIMITE_GERAL_DO_DIA: "A empresa chegou ao limite de uso de hoje. Amanhã eu volto.",
     IA_OCUPADA: "A IA está ocupada agora. Tente de novo em um minuto.", IA_SEM_CREDITO: "Acabou o crédito da IA deste mês. Avise o Felipe.",
@@ -248,7 +263,7 @@
   async function pedir() {
     var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 150000);
     try {
-      var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify({ action: "tijolinho", mensagens: API }), signal: ctl.signal });
+      var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify({ action: "tijolinho", inicio: INICIO, mensagens: API }), signal: ctl.signal });
       var j = null; try { j = await r.json(); } catch (x) {}
       if (!j) return { ok: false, erro: "HTTP_" + r.status };
       return j;
@@ -259,14 +274,17 @@
     texto = String(texto || "").trim(); if (!texto || ocupado) return;
     ocupado = true; pararFala();
     /* conversa longa: guarda só o fim, sempre começando numa fala da pessoa (nunca num resultado de ferramenta solto) */
-    if (API.length > 40) { API = API.slice(-24); while (API.length && (API[0].role !== "user" || typeof API[0].content !== "string")) API.shift(); }
-    var ini = API.length;
-    bolha("eu", texto); API.push({ role: "user", content: limpar(texto).slice(0, 4000) });
+    if (!API.length || !INICIO || Date.now() - INICIO > 12 * 3600e3) { API = []; INICIO = Date.now(); }   /* conversa nova (ou de ontem): começa do zero */
+    aparar();
+    var ini = API.length, repetiu = false;
+    bolha("eu", texto); API.push({ role: "user", content: inteiro(limpar(texto).slice(0, 4000)) });
     var falaFinal = "";
     try {
       for (var volta = 0; volta < MAX_VOLTAS; volta++) {
         status(volta ? "pensando…" : "pensando…");
         var r = await pedir();
+        /* a IA achou que a conversa mudou (instruções novas depois de uma atualização, perfil alterado): repete uma vez sem os pensamentos */
+        if (!r.ok && !repetiu && (r.erro === "CONVERSA_MUDOU" || r.erro === "API_INVALID_REQUEST_ERROR")) { repetiu = true; API = semPensar(API); r = await pedir(); }
         if (!r.ok) {
           bolha("erro", ERROS[r.erro] || (r.erro === "DEMOROU" ? "Demorou demais para responder. Tente de novo." : r.erro === "SEM_INTERNET" ? "Sem internet agora." : "Não consegui responder (" + String(r.erro || "erro").slice(0, 60) + ")."));
           API.length = ini;   // desfaz esta pergunta inteira: a conversa guardada nunca fica com ferramenta pela metade
@@ -418,7 +436,7 @@
     if (VISTA.length) VISTA.forEach(function (v) { c.appendChild(desenhar(v)); }); else boasVindas();
     f.addEventListener("click", function () { abrir(true); });
     document.getElementById("tj-fx").addEventListener("click", function () { abrir(false); });
-    document.getElementById("tj-novo").addEventListener("click", function () { if (ocupado) return; API = []; VISTA = []; c.innerHTML = ""; boasVindas(); salvar(); });
+    document.getElementById("tj-novo").addEventListener("click", function () { if (ocupado) return; API = []; VISTA = []; INICIO = 0; c.innerHTML = ""; boasVindas(); salvar(); });
     var vz = document.getElementById("tj-voz"); vz.classList.toggle("on", vozLigada());
     vz.addEventListener("click", function () { var on = !vozLigada(); try { localStorage.setItem(K_VOZ, on ? "1" : "0"); } catch (x) {} vz.classList.toggle("on", on); if (!on) pararFala(); });
     document.getElementById("tj-mic").addEventListener("click", ouvir);

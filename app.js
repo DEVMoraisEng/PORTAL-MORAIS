@@ -2856,3 +2856,15 @@ if("serviceWorker" in navigator){
    para valer em todas as páginas que usam o app.js. */
 (function(){ try{ if(window.__temaEscuroOk||document.querySelector('script[src*="tema-escuro.js"]')) return;
   const s=document.createElement("script"); s.src="tema-escuro.js?v=3"; s.async=true; (document.head||document.documentElement).appendChild(s); }catch(e){} })();
+
+/* ---------- TIJOLINHO (24/12/26): o assistente do portal ----------
+   Carrega o tijolinho.js em toda tela que usa este arquivo. O próprio tijolinho.js decide se aparece (o servidor
+   libera por perfil: chave "tijolinho"). Falha aqui nunca derruba a tela. */
+(function(){
+  try{
+    if(window.__tjCarga) return; window.__tjCarga=1;
+    var eu=document.currentScript&&document.currentScript.src, base=eu?eu.replace(/[^\/]*$/,""):"";
+    var s=document.createElement("script"); s.src=base+"tijolinho.js?v=1"; s.defer=true;
+    (document.head||document.documentElement).appendChild(s);
+  }catch(e){}
+})();
