@@ -1,7 +1,7 @@
 /* Avisos do portal no celular e no computador (24/12/2026, pedido do Felipe: "notificação como o WhatsApp").
    Põe um botão 🔔 no cabeçalho (ao lado do nome). A pessoa clica em "Ativar avisos neste aparelho", o navegador pede a
    permissão e o portal passa a avisar de atividade nova, menção e comentário, mesmo com o portal fechado.
-   Uso, no fim do <body>:  <script src="avisos-push.js?v=1" defer></script>
+   Uso, no fim do <body>:  <script src="avisos-push.js?v=4" defer></script>
    Fala direto com o servidor (/api/acao/push...), com a sessão do app.js. Enquanto o servidor estiver com os avisos
    desligados, o botão não aparece. Não tem chave nem dado de cliente (repositório público): a chave pública do envio vem
    do servidor. Quem mostra o aviso é o sw.js (eventos "push" e "notificationclick"). */
@@ -59,6 +59,7 @@
       ".ap-cx .ap-p{background:#1B5173;color:#fff}" +
       ".ap-cx .ap-s{background:rgba(127,127,127,.18);color:inherit}" +
       ".ap-cx label{display:flex;gap:8px;align-items:center;padding:5px 0;cursor:pointer}" +
+      ".ap-cx .ap-hr{border:0;border-top:1px solid var(--border2,#d0e4ec);margin:12px 0 8px}.ap-cx .ap-peq{font-size:12px;color:var(--text3,#5a8099)}" +
       ".ap-cx .ap-msg{min-height:18px;font-size:12.5px;color:var(--text3,#5a8099)}";
     document.head.appendChild(s);
   }
@@ -93,7 +94,7 @@
     } else if (ativo) {
       h += '<p class="ap-ok">✔ Avisos ativados neste aparelho.</p><p>Você recebe o aviso mesmo com o portal fechado.' + (est.aparelhos > 1 ? " Aparelhos ativados: " + est.aparelhos + "." : "") + "</p>";
       h += "<p><b>Me avisar de:</b></p>";
-      (est.tipos || []).forEach(function (t) { h += '<label><input type="checkbox" data-tipo="' + esc(t.tipo) + '"' + (t.ligado ? " checked" : "") + "> " + esc(t.nome) + "</label>"; });
+      (est.tipos || []).forEach(function (t) { h += '<label><input type="checkbox" data-tipo="' + esc(t.tipo) + '" data-canal="push"' + (t.ligado ? " checked" : "") + "> " + esc(t.nome) + "</label>"; });
       h += '<button type="button" class="ap-p" data-a="teste">Enviar um teste</button><button type="button" class="ap-s" data-a="sair">Desativar neste aparelho</button>';
     } else {
       h += "<p>Receba um aviso no celular ou no computador quando criarem uma atividade para você, comentarem ou mencionarem você, mesmo com o portal fechado.</p>";
@@ -101,14 +102,21 @@
       if (SAMSUNG) h += '<p class="ap-aviso">' + DICA_CHROME + "</p>";
       else if (!INSTALADO && !IOS) h += "<p>Dica: instale o portal (ícone de instalar na barra de endereço) para ele abrir em janela própria.</p>";
     }
+    /* v4 (24/12): avisos por e-mail. Só aparece quando o servidor liberou; nasce tudo desmarcado; não depende do aparelho. */
+    if (est.email) {
+      h += '<hr class="ap-hr"><p><b>Receber também por e-mail:</b><br><span class="ap-peq">Vai para o seu e-mail de login. Só o que você marcar.</span></p>';
+      (est.tipos || []).forEach(function (t) { h += '<label><input type="checkbox" data-tipo="' + esc(t.tipo) + '" data-canal="email"' + (t.email ? " checked" : "") + "> " + esc(t.nome) + "</label>"; });
+      h += '<button type="button" class="ap-s" data-a="testemail">Enviar um e-mail de teste</button>';
+    }
     h += '<p class="ap-msg" aria-live="polite">' + esc(msg || "") + "</p>";
     cx.innerHTML = h;
     Array.prototype.forEach.call(cx.querySelectorAll("button[data-a]"), function (b) { b.onclick = function () { acao(b.getAttribute("data-a")); }; });
     Array.prototype.forEach.call(cx.querySelectorAll("input[data-tipo]"), function (c) {
       c.onchange = function () {
-        var tipo = c.getAttribute("data-tipo"), ligado = c.checked;
-        api("pushPref", { tipo: tipo, ligado: ligado }).then(function (r) {
-          if (r && r.ok) (est.tipos || []).forEach(function (t) { if (t.tipo === tipo) t.ligado = ligado; }); else { c.checked = !ligado; dizer("Não consegui salvar. Tente de novo."); }
+        var tipo = c.getAttribute("data-tipo"), ligado = c.checked, email = c.getAttribute("data-canal") === "email";
+        api("pushPref", email ? { tipo: tipo, ligado: ligado, canal: "email" } : { tipo: tipo, ligado: ligado }).then(function (r) {
+          if (r && r.ok) { (est.tipos || []).forEach(function (t) { if (t.tipo === tipo) { if (email) t.email = ligado; else t.ligado = ligado; } }); dizer(email && ligado ? "Salvo. Esse aviso passa a ir também para o seu e-mail." : ""); }
+          else { c.checked = !ligado; dizer(r && ERROS[r.erro] ? ERROS[r.erro] : "Não consegui salvar. Tente de novo."); }
         });
       };
     });
@@ -116,7 +124,8 @@
   function dizer(t) { var m = cx && cx.querySelector(".ap-msg"); if (m) m.textContent = t || ""; }
   var ERROS = { DESLIGADO: "Os avisos ainda não foram liberados.", MODO_TESTE: "O perfil de testes não ativa avisos.", APARELHO_NAO_ACEITO: "Este navegador não é aceito para avisos.",
     AGUARDE_UM_MINUTO: "Já mandei um teste agora há pouco. Espere um minuto.", APARELHO_SAIU_ATIVE_DE_NOVO: "Este aparelho saiu da lista. Ative de novo.",
-    NAO_SAIU_TENTE_DE_NOVO: "O teste não saiu agora. Tente de novo em instantes.", SEM_PESSOA: "Seu cadastro não está ligado a uma pessoa. Fale com o ADM." };
+    NAO_SAIU_TENTE_DE_NOVO: "O teste não saiu agora. Tente de novo em instantes.", SEM_PESSOA: "Seu cadastro não está ligado a uma pessoa. Fale com o ADM.",
+    SEM_EMAIL_DE_LOGIN: "Não achei o seu e-mail de login. Fale com o ADM.", EMAIL_NAO_SAIU: "O e-mail não saiu agora. Tente de novo em instantes." };
   function erroDe(r) { return (r && ERROS[r.erro]) || "Não deu certo agora. Tente de novo."; }
 
   /* v2 (24/12): no celular a tela ficava em "Um instante…" para sempre. Cada passo agora tem prazo e diz onde parou. */
@@ -162,6 +171,7 @@
     var p;
     if (qual === "ativar") p = ativar();
     else if (qual === "teste") p = comPrazo(api("pushTeste", {}), 30000, "servidor").then(function (r) { dizer(r && r.ok ? "Teste enviado. Deve aparecer em alguns segundos." : erroDe(r)); });
+    else if (qual === "testemail") p = comPrazo(api("pushTeste", { canal: "email" }), 30000, "servidor").then(function (r) { dizer(r && r.ok ? "E-mail de teste enviado para " + (r.email || "o seu e-mail") + ". Se não chegar em alguns minutos, olhe o spam." : erroDe(r)); });
     else if (qual === "sair") p = inscricao().then(function (sub) {
       if (!sub) { est.este = false; pintar(""); return null; }
       var ep = sub.endpoint;
