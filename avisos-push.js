@@ -116,18 +116,37 @@
     NAO_SAIU_TENTE_DE_NOVO: "O teste não saiu agora. Tente de novo em instantes.", SEM_PESSOA: "Seu cadastro não está ligado a uma pessoa. Fale com o ADM." };
   function erroDe(r) { return (r && ERROS[r.erro]) || "Não deu certo agora. Tente de novo."; }
 
+  /* v2 (24/12): no celular a tela ficava em "Um instante…" para sempre. Cada passo agora tem prazo e diz onde parou. */
+  function comPrazo(p, ms, passo) {
+    return new Promise(function (ok, falha) {
+      var t = setTimeout(function () { var e = new Error("PRAZO"); e.passo = passo; falha(e); }, ms);
+      Promise.resolve(p).then(function (v) { clearTimeout(t); ok(v); }, function (e) { clearTimeout(t); if (e && typeof e === "object" && !e.passo) { try { e.passo = passo; } catch (x) { /* segue */ } } falha(e); });
+    });
+  }
+  function pedirPermissao() {   // aceita o jeito novo (promessa) e o antigo (função de retorno)
+    if (Notification.permission === "granted") return Promise.resolve("granted");
+    return new Promise(function (ok) { var r; try { r = Notification.requestPermission(ok); } catch (e) { ok("default"); return; } if (r && r.then) r.then(ok, function () { ok("default"); }); });
+  }
+  function motivoDe(e) {
+    var passo = (e && e.passo) || "", prazo = e && e.message === "PRAZO", nome = String((e && e.name) || "").slice(0, 30);
+    if (passo === "permissao") return "O aparelho não mostrou a pergunta de permissão. Nas configurações do site (cadeado ao lado do endereço, ou Ajustes do celular › Notificações), permita os avisos do portal e tente de novo.";
+    if (passo === "registro") return "O portal ainda está se atualizando neste aparelho. Feche o portal, abra de novo e tente outra vez.";
+    if (passo === "inscricao") return (prazo ? "O aparelho não respondeu ao pedido de aviso." : "O aparelho recusou o pedido de aviso" + (nome ? " (" + nome + ")." : ".")) + " Confira a internet e se as notificações do navegador estão ligadas nos Ajustes do celular; feche o portal, abra de novo e tente outra vez.";
+    if (passo === "servidor") return "O portal demorou para responder. Tente de novo.";
+    return "Não consegui ativar neste navegador. Tente de novo.";
+  }
   function ativar() {
-    return Promise.resolve(Notification.permission === "granted" ? "granted" : Notification.requestPermission()).then(function (p) {
+    return comPrazo(pedirPermissao(), 60000, "permissao").then(function (p) {
       if (p !== "granted") { pintar(p === "denied" ? "" : "Você precisa permitir os avisos para ativar."); return null; }
-      return registro().then(function (reg) {
-        return reg.pushManager.getSubscription().then(function (sub) {
+      return comPrazo(registro(), 12000, "registro").then(function (reg) {
+        return comPrazo(reg.pushManager.getSubscription().then(function (sub) {
           if (sub && !mesmaChave(sub, est.chave)) return sub.unsubscribe().then(function () { return null; });
           return sub;
         }).then(function (sub) {
           return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(est.chave) });
-        });
+        }), 25000, "inscricao");
       }).then(function (sub) {
-        return api("pushInscrever", dadosDe(sub)).then(function (r) {
+        return comPrazo(api("pushInscrever", dadosDe(sub)), 25000, "servidor").then(function (r) {
           if (r && r.ok) { est.este = true; est.aparelhos = r.aparelhos || 1; pintar("Pronto! Clique em “Enviar um teste” para conferir."); }
           else pintar(erroDe(r));
         });
@@ -138,13 +157,13 @@
     if (ocupado) return; ocupado = true; dizer("Um instante…");
     var p;
     if (qual === "ativar") p = ativar();
-    else if (qual === "teste") p = api("pushTeste", {}).then(function (r) { dizer(r && r.ok ? "Teste enviado. Deve aparecer em alguns segundos." : erroDe(r)); });
+    else if (qual === "teste") p = comPrazo(api("pushTeste", {}), 30000, "servidor").then(function (r) { dizer(r && r.ok ? "Teste enviado. Deve aparecer em alguns segundos." : erroDe(r)); });
     else if (qual === "sair") p = inscricao().then(function (sub) {
       if (!sub) { est.este = false; pintar(""); return null; }
       var ep = sub.endpoint;
       return sub.unsubscribe().catch(function () { return false; }).then(function () { return api("pushSair", { endpoint: ep }); }).then(function () { est.este = false; pintar("Avisos desativados neste aparelho."); });
     });
-    Promise.resolve(p).catch(function () { pintar("Não consegui ativar neste navegador. Tente de novo."); }).then(function () { ocupado = false; });
+    Promise.resolve(p).catch(function (e) { pintar(motivoDe(e)); }).then(function () { ocupado = false; });
   }
 
   function iniciar() {
