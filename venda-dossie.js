@@ -1952,7 +1952,7 @@
     SEM_VENDA_ID: "A venda ainda não está no Mais Controle — lance a venda primeiro.",
     MC_ANEXOS_SEM_FILA: "O robô do servidor não está configurado neste ambiente — anexe à mão no Mais Controle.",
     /* 07/12/2026: Cadastrar chave Pix do corretor (ComissaoMC.gs, mcComissaoPix) */
-    SEM_PERMISSAO_PIX: "Só o perfil ADM ou MASTER cadastra a chave Pix do corretor.",
+    SEM_PERMISSAO_PIX: "Só ADM, MASTER ou o gestor comercial cadastra a chave Pix do corretor.",
     PIX_TIPO_INVALIDO: "Escolha o tipo da chave Pix.",
     PIX_CPF_INVALIDO: "A chave CPF não é um CPF válido — confira os números.",
     PIX_CNPJ_INVALIDO: "A chave CNPJ não é um CNPJ válido — confira os números.",
@@ -2133,14 +2133,16 @@
   var COM_PIX_TIPOS = [["CPF", "CPF"], ["CNPJ", "CNPJ"], ["CELULAR", "Celular"], ["E-MAIL", "E-mail"], ["ALEATÓRIA", "Chave aleatória"]];
   function htmlComPix(e, u) {
     /* 16/12: a chave pode ser cadastrada com o robô trabalhando (antes os campos ficavam travados no PROCESSANDO) */
-    var px = u.pix || {}, preciso = comPixPreciso(e.texto), bloq = !!u.ocupado || !!u.testes || u.adm === false;
+    /* 24/12 (Gustavo): o gestor comercial também cadastra (podePix vem do portal); lançar continua só do ADM/MASTER */
+    var semPix = u.adm === false && e.podePix !== true;
+    var px = u.pix || {}, preciso = comPixPreciso(e.texto), bloq = !!u.ocupado || !!u.testes || semPix;
     var aberto = preciso || !!px.aberto || u.ocupado === "com-pix-salvar";
     var h = '<details class="dz-linha com com-pix"' + (aberto ? " open" : "") + '><summary class="dz-rot" style="cursor:pointer;padding:12px 0;min-height:44px;box-sizing:border-box">' +
       (preciso ? "<b>Cadastrar chave Pix do corretor</b>" : "Cadastrar chave Pix do corretor") + "</summary>";
     h += '<div class="dz-nota com">Grava no cadastro de corretores (CORRETORES – CONTRATO). Ao lançar, o robô cadastra o corretor no Mais Controle' +
       " se ele ainda não existir, ou põe a chave no cadastro de lá se estiver vazio. Chave que já está no Mais Controle não é trocada pelo robô:" +
       " para trocar, mude no cadastro do corretor no Mais Controle (a prévia avisa quando as duas forem diferentes).</div>";
-    if (u.adm === false) h += '<div class="dz-nota com">Só perfil ADM ou MASTER cadastra a chave Pix.</div>';
+    if (semPix) h += '<div class="dz-nota com">Só ADM, MASTER ou o gestor comercial cadastra a chave Pix.</div>';
     h += '<div class="dz-linha com com-pix-c"><label class="dz-rot" for="com-pix-tipo">Tipo da chave</label><select id="com-pix-tipo" data-com="pix-tipo"' + (bloq ? " disabled" : "") + ">" +
       COM_PIX_TIPOS.map(function (o) { return '<option value="' + o[0] + '"' + ((px.tipo || "CPF") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></div>";
     h += '<div class="dz-linha com com-pix-c"><label class="dz-rot" for="com-pix-chave">Chave Pix</label><input id="com-pix-chave" type="text" maxlength="80" autocomplete="off" data-com="pix-chave" value="' +

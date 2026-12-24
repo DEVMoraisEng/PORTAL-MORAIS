@@ -95,5 +95,6 @@ test("tela: a recusa por falta de Pix abre o bloco Cadastrar chave Pix; fora dis
   const ok = D.htmlComissao(Object.assign({}, e, { texto: "PRÉVIA OK [#1a2b3c4d] | x" }), { adm: true, hoje: "2026-12-07" });
   assert.match(ok, /<details class="dz-linha com com-pix">/);
   assert.match(D.htmlComissao(e, { adm: false, hoje: "2026-12-07", pix: { chave: "x" } }), /data-acao="com-pix-salvar" disabled/);
+  assert.match(D.htmlComissao(Object.assign({}, e, { podePix: true }), { adm: false, hoje: "2026-12-07", pix: { chave: "x" } }), /data-acao="com-pix-salvar">/, "24/12: gestor comercial cadastra");
   assert.doesNotMatch(D.htmlComissao(Object.assign({}, e, { jaLancado: 16000 }), { adm: true }), /com-pix/, "comissão já lançada inteira: sem bloco");
 });

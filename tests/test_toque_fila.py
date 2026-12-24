@@ -92,8 +92,8 @@ def test_filhos_da_fila_usam_a_chave_venda(tmp_path, monkeypatch):
     assert e["ROBOS_FONTE"] == "banco" and e["ROBOS_BANCO_BASES"] == venda
     cfg.write_text(json.dumps({"fonte_banco": {"fila": ["408c5ab532d38184b2d8df1a799923bd"]}}), encoding="utf-8")
     e = R.Fila({"nome": "producao", "db_fila": "f" * 32, "notion_token_arquivo": str(tok)}).env()
-    assert e["ROBOS_BANCO_BASES"] == ",".join(R.VENDA_PADRAO + [R.BASE_DISTRATOS]), \
-        "fila no banco sem a chave venda = as duas bases de venda e o arquivo dos distratos"
+    assert e["ROBOS_BANCO_BASES"] == ",".join(R.VENDA_PADRAO + [R.BASE_DISTRATOS, R.BASE_CORRETORES]), \
+        "fila no banco sem a chave venda = as duas bases de venda, o arquivo dos distratos e o cadastro de corretores"
     cfg.write_text(json.dumps({"fonte_banco": {"fila": ["408c5ab532d38184b2d8df1a799923bd"], "venda": []}}), encoding="utf-8")
     e = R.Fila({"nome": "producao", "db_fila": "f" * 32, "notion_token_arquivo": str(tok)}).env()
     assert "ROBOS_FONTE" not in e, "venda: [] desliga"
