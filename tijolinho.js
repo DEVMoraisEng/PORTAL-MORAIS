@@ -125,6 +125,21 @@
     if (cand.length > 1 && cand[0].k === cand[1].k && cand[0].k < alvo.length) return { varias: cand.slice(0, 8).map(function (x) { return x.o.obra_nome; }), aviso: "Mais de uma obra parecida; pergunte qual." };
     var o = cand[0].o, out = { obra: o.obra_nome, atualizado_em: jo.updated_at, total_orcado: o.total_orcado, total_realizado: o.total_realizado, diferenca: o.diferenca, diferenca_pct: o.diferenca_pct, itens: o.itens, itens_acima_do_orcado: o.itens_acima,
       observacao: "Vem da aba de insumos do Mais Controle: custo apropriado que não é compra de insumo ainda pode faltar." };
+    /* 24/12/2026: o custo COMPLETO (aba Gestão de custos do Mais Controle), quando o robô já publicou */
+    try {
+      var rc = await fetch(RAIZ + "dist/analise/analise_custos.json?v=" + Math.floor(Date.now() / 3600000));
+      if (rc.ok) {
+        var jc = await rc.json(), oc = (jc.obras || []).filter(function (x) { return x.obra_id === o.obra_id; })[0], cx = {};
+        (jc.cols || []).forEach(function (c, i) { cx[c] = i; });
+        if (oc) {
+          out.custo_completo = { fonte: "Gestão de custos do Mais Controle (todo custo apropriado, não só insumo)", orcado: oc.orcado, realizado: oc.realizado, saldo: Math.round((oc.orcado - oc.realizado) * 100) / 100,
+            pct_realizado: oc.orcado > 0 ? Math.round(oc.realizado / oc.orcado * 1000) / 10 : null, evolucao_fisica_pct: oc.evolucao, pago: oc.pago, estoque: oc.estoque,
+            sem_apropriacao: oc.sem_apropriacao ? oc.sem_apropriacao.total : 0, tipos: ["mão de obra", "material", "equipamento", "outros"], orcado_por_tipo: oc.orc_tipos, realizado_por_tipo: oc.real_tipos,
+            etapas: (oc.etapas || []).map(function (t) { return { etapa: (t[cx.indice] + " " + t[cx.nome]).trim(), orcado: t[cx.orc_total], realizado: t[cx.real_total], saldo: Math.round((t[cx.orc_total] - t[cx.real_total]) * 100) / 100, evolucao_fisica_pct: t[cx.evolucao] }; }) };
+          out.observacao = "Use 'custo_completo' como o orçado x realizado da obra (é a Gestão de custos do Mais Controle). Os totais de fora e as etapas de insumos abaixo são só a parte de compra de insumos; a diferença entre os dois é custo que não é insumo.";
+        }
+      }
+    } catch (x) {}
     try {
       var re = await fetch(RAIZ + "dist/analise/analise_etapas.json?v=" + Math.floor(Date.now() / 3600000));
       if (re.ok) {
@@ -312,11 +327,42 @@
   /* ------------------------------ voz ------------------------------ */
   function vozLigada() { try { return localStorage.getItem(K_VOZ) === "1"; } catch (x) { return false; } }
   function pararFala() { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (x) {} }
+  /* 24/12/2026 (dono: "como melhoro essa voz dele?"): a voz é a do navegador, sem custo. Em vez da primeira
+     voz pt-BR (a robótica), escolhe a melhor instalada: as "Natural/Online" do Edge, depois a do Google, depois
+     as demais. Lê a resposta inteira em frases curtas (um trecho longo de uma vez o Chrome corta no meio) e
+     tira do texto o que não se fala (emoji, marcação, marcador de lista). */
+  var VOZ = null;
+  function melhorVoz() {
+    var l = (window.speechSynthesis.getVoices() || []).filter(function (x) { return /^pt/i.test(x.lang); });
+    var nota = function (x) {
+      var n = (x.name || "") + " " + (x.voiceURI || ""), p = /pt[-_]BR/i.test(x.lang) ? 100 : 0;
+      if (/natural|neural/i.test(n)) p += 50; else if (/online/i.test(n)) p += 35; else if (/google/i.test(n)) p += 30; else if (/luciana|felipe|premium|enhanced|aprimorad/i.test(n)) p += 20;
+      if (/francisca|thalita|luciana/i.test(n)) p += 5;
+      return p;
+    };
+    l.sort(function (a, b) { return nota(b) - nota(a); });
+    return l[0] || null;
+  }
+  try { if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = function () { VOZ = melhorVoz(); }; } catch (x) {}
+  function textoFalado(t) {
+    return String(t).replace(/```[\s\S]*?```/g, " ").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, " ")
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "").replace(/[*_#`>|]/g, "")
+      .replace(/^\s*[-•–]\s+/gm, "").replace(/R\$\s*/g, "R$ ").replace(/\bQD\b/g, "quadra").replace(/\bLT\b/g, "lote")
+      .replace(/\s*\n+\s*/g, ". ").replace(/\.\s*\./g, ".").replace(/:\s*\./g, ":").replace(/\s{2,}/g, " ").trim().slice(0, 3000);
+  }
   function falar(t) {
     if (!window.speechSynthesis) return; pararFala();
-    var u = new SpeechSynthesisUtterance(String(t).replace(/[*_#`>]/g, "").slice(0, 900)); u.lang = "pt-BR"; u.rate = 1.05;
-    var v = (window.speechSynthesis.getVoices() || []).filter(function (x) { return /pt[-_]BR/i.test(x.lang); })[0]; if (v) u.voice = v;
-    window.speechSynthesis.speak(u);
+    var v = VOZ || (VOZ = melhorVoz()), txt = textoFalado(t), partes = [], at = "";
+    (txt.match(/[^.!?;]+[.!?;]*\s*/g) || [txt]).forEach(function (f) {
+      if ((at + f).length > 180 && at) { partes.push(at); at = ""; }
+      at += f;
+    });
+    if (at.trim()) partes.push(at);
+    partes.forEach(function (p) {
+      var u = new SpeechSynthesisUtterance(p.trim()); u.lang = "pt-BR"; u.rate = 1.08; u.pitch = 1;
+      if (v) u.voice = v;
+      window.speechSynthesis.speak(u);
+    });
   }
   function ouvir() {
     var R = window.SpeechRecognition || window.webkitSpeechRecognition, bt = document.getElementById("tj-mic");
