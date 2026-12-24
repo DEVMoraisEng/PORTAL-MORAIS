@@ -288,6 +288,7 @@
     return lista;
   }
   function iniciar() {
+    if (window.__raSoConta) return;                      // carregado pelo Tijolinho só para usar a conta, sem abrir a janela
     if (typeof sessao !== "function" || typeof chamar !== "function") return;
     var s = sessao(), tipo = String((s && s.tipo) || "").toUpperCase();
     if (!s || !s.token || (tipo !== "ADM" && tipo !== "MASTER")) return;
