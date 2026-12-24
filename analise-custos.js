@@ -71,6 +71,7 @@
     o.etapas.forEach(function (t) {
       var orc = t[iT], real = t[iR], ev = t[iE];
       if (ev > 0) temEvol = true;
+      if (o.sem_real_etapas) return;          /* o robô não conseguiu o realizado por etapa desta obra: só o total vale */
       if (orc > 0 && real > orc + 0.5) acima++;
       if (!(orc > 0) && real > 0.5) foraOrc++;
       if (ev > 0 && ev < 100 && orc > 0 && real / orc * 100 - ev >= 20) frente++;
@@ -211,15 +212,18 @@
     var avisos = [];
     if (o._saldo < -0.5) avisos.push(["v", "<b>Obra acima do orçado em " + brl(-o._saldo) + "</b> (" + pctTxt(o._pct) + " do orçado)."]);
     else if (o._pct >= 90 && o._pct !== Infinity) avisos.push(["", "<b>Perto do limite:</b> " + pctTxt(o._pct) + " do orçado já foi gasto. Saldo de " + brl(o._saldo) + "."]);
-    var est = o.etapas.filter(function (t) { return t[ix.orc_total] > 0 && t[ix.real_total] > t[ix.orc_total] + 0.5; }).sort(function (a, b) { return (b[ix.real_total] - b[ix.orc_total]) - (a[ix.real_total] - a[ix.orc_total]); });
+    var SE = !!o.sem_real_etapas;
+    if (SE) avisos.push(["", "<b>Realizado por etapa indisponível nesta rodada.</b> O Mais Controle não respondeu a consulta por etapa desta obra; o total da obra e a divisão por tipo de custo estão completos. O robô tenta de novo na próxima rodada."]);
+    var est = SE ? [] : o.etapas.filter(function (t) { return t[ix.orc_total] > 0 && t[ix.real_total] > t[ix.orc_total] + 0.5; }).sort(function (a, b) { return (b[ix.real_total] - b[ix.orc_total]) - (a[ix.real_total] - a[ix.orc_total]); });
     if (est.length) avisos.push(["v", "<b>" + est.length + (est.length === 1 ? " etapa estourou" : " etapas estouraram") + " o orçado.</b> As maiores: " + est.slice(0, 3).map(function (t) { return e(t[ix.nome]) + " (+" + brl(t[ix.real_total] - t[ix.orc_total]) + ")"; }).join("; ") + "."]);
-    var fo = o.etapas.filter(function (t) { return !(t[ix.orc_total] > 0) && t[ix.real_total] > 0.5; });
+    var fo = SE ? [] : o.etapas.filter(function (t) { return !(t[ix.orc_total] > 0) && t[ix.real_total] > 0.5; });
     if (fo.length) avisos.push(["", "<b>Custo em etapa sem orçamento:</b> " + fo.map(function (t) { return e(t[ix.nome]) + " (" + brl(t[ix.real_total]) + ")"; }).join("; ") + ". Confira se o lançamento foi para a etapa certa."]);
     if (Math.abs(o._sem) > 0.5) avisos.push(["", "<b>" + brl(o._sem) + " sem apropriação:</b> custo lançado na obra sem etapa. Enquanto não for apropriado no Mais Controle, ele não aparece em nenhuma etapa."]);
-    var fr = o.etapas.filter(function (t) { var ev = t[ix.evolucao], orc = t[ix.orc_total]; return ev > 0 && ev < 100 && orc > 0 && t[ix.real_total] / orc * 100 - ev >= 20; });
+    var fr = SE ? [] : o.etapas.filter(function (t) { var ev = t[ix.evolucao], orc = t[ix.orc_total]; return ev > 0 && ev < 100 && orc > 0 && t[ix.real_total] / orc * 100 - ev >= 20; });
     if (fr.length) avisos.push(["", "<b>Custo andando na frente da obra:</b> " + fr.slice(0, 3).map(function (t) { return e(t[ix.nome]) + " (" + pctTxt(t[ix.real_total] / t[ix.orc_total] * 100) + " do custo com " + pctTxt(t[ix.evolucao]) + " de execução)"; }).join("; ") + "."]);
     if (o._foraIns !== null && o._foraIns > 0.5) avisos.push(["ok", "<b>" + brl(o._foraIns) + " não é compra de insumo</b> (" + pctTxt(pct(o._foraIns, o.realizado)) + " do realizado): é o que as outras abas desta tela não mostram."]);
     if (!avisos.length) avisos.push(["ok", "Nenhum alerta: a obra está dentro do orçado em todas as etapas."]);
+    var traco = '<td class="num" style="color:var(--text4)">—</td>';
 
     var h = '<div class="cg-cab"><button class="cg-volta" type="button" id="cg-voltar">← Todas as obras</button><h3>' + e(o.obra_nome) + "</h3></div>" +
       '<div class="kpis">' + kpi("Custo orçado", brl0(o.orcado), o.etapas.length + " etapas", "", true) + kpi("Custo realizado", brl0(o.realizado), pctTxt(o._pct) + " do orçado") +
@@ -230,11 +234,11 @@
     o.etapas.forEach(function (t, n) {
       var orc = t[ix.orc_total], real = t[ix.real_total], ab = !!EXP[n];
       var tag = (orc > 0 && real > orc + 0.5) ? '<span class="cg-tag v">estourou</span>' : (!(orc > 0) && real > 0.5 ? '<span class="cg-tag c">sem orçamento</span>' : "");
-      h += '<tr class="cg-l" data-cgetapa="' + n + '"><td class="insumo"><span class="cg-seta">' + (ab ? "▼" : "▶") + "</span>" + (t[ix.indice] ? "<b>" + e(t[ix.indice]) + "</b> · " : "") + e(t[ix.nome]) + tag + '</td><td class="num">' + brl(orc) + '</td><td class="num">' + brl(real) + "</td>" + saldoTd(orc - real) + '<td class="num">' + barra(pct(real, orc), t[ix.evolucao]) + '</td><td class="num">' + (o._temEvol ? pctTxt(t[ix.evolucao]) : "—") + "</td></tr>";
+      h += '<tr class="cg-l" data-cgetapa="' + n + '"><td class="insumo"><span class="cg-seta">' + (ab ? "▼" : "▶") + "</span>" + (t[ix.indice] ? "<b>" + e(t[ix.indice]) + "</b> · " : "") + e(t[ix.nome]) + tag + '</td><td class="num">' + brl(orc) + "</td>" + (SE ? traco + traco + traco : '<td class="num">' + brl(real) + "</td>" + saldoTd(orc - real) + '<td class="num">' + barra(pct(real, orc), t[ix.evolucao]) + "</td>") + '<td class="num">' + (o._temEvol ? pctTxt(t[ix.evolucao]) : "—") + "</td></tr>";
       if (ab) ["mo", "mat", "eq", "out"].forEach(function (k, i) {
         var a = t[ix["orc_" + k]] || 0, b = t[ix["real_" + k]] || 0;
         if (!a && !b) return;
-        h += '<tr class="cg-sub"><td>' + TIPOS[i] + '</td><td class="num">' + brl(a) + '</td><td class="num">' + brl(b) + "</td>" + saldoTd(a - b) + '<td class="num">' + pctTxt(pct(b, a)) + "</td><td></td></tr>";
+        h += '<tr class="cg-sub"><td>' + TIPOS[i] + '</td><td class="num">' + brl(a) + "</td>" + (SE ? traco + traco + traco : '<td class="num">' + brl(b) + "</td>" + saldoTd(a - b) + '<td class="num">' + pctTxt(pct(b, a)) + "</td>") + "<td></td></tr>";
       });
     });
     if (Math.abs(o._sem) > 0.5) h += '<tr class="cg-fora"><td class="insumo"><span class="cg-seta"></span>Custos sem apropriação</td><td class="num">—</td><td class="num">' + brl(o._sem) + "</td>" + saldoTd(-o._sem) + '<td class="num">' + pctTxt(pct(o._sem, o.realizado)) + ' do realizado</td><td></td></tr>';
