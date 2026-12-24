@@ -940,6 +940,9 @@ VENDA_PADRAO = ["bfdc5ab532d3833983fc0130cffb8bac", "33cc5ab532d38047ae3aee8b87a
 #: 22/12 (dono: "bora tirar isso do notion"): o distrato que a fila APLICA na linha do arquivo (base DISTRATOS) também
 #: vai pelo banco. Entra junto sempre que os robôs de venda já leem a venda da casa de rua pelo banco.
 BASE_DISTRATOS = "3f3c5ab532d38100b62fdcfc2e380b3c"
+#: 24/12 (PORTAL-API 0321): o cadastro CORRETORES – CONTRATO (chave Pix e CPF/CNPJ do corretor) também, só leitura. A
+#: tela "Cadastrar chave Pix" grava no banco e pede a prévia no mesmo clique; a cópia do Notion chegaria depois.
+BASE_CORRETORES = "3f3c5ab532d38126836ed8b816ef2c57"
 #: 22/12 (Felipe: "somente o Supabase"; "Pode passar"): os robôs que só COPIAM do Mais Controle gravam no banco (PORTAL-API
 #: 0264) e a fila do portal copia para o Notion. Vale quando a FILA já está no banco. É por SCRIPT: cada um só enxerga
 #: as bases dele. 22/12 (0273): o robô que CRIA obras no MC e o dos distratos de venda manual também leem e gravam no banco.
@@ -969,7 +972,7 @@ def fonte_banco(quem):
         if quem == "venda" and "venda" not in fb and fb.get("fila"):
             v = VENDA_PADRAO
         if quem == "venda" and v and VENDA_PADRAO[1] in [str(b).replace("-", "").lower() for b in v]:
-            v = list(v) + [BASE_DISTRATOS]
+            v = list(v) + [BASE_DISTRATOS, BASE_CORRETORES]
     except Exception:  # noqa: BLE001
         return []
     return [str(b).replace("-", "").strip().lower() for b in (v or []) if re.match(r"^[0-9a-fA-F-]{32,36}$", str(b).strip())]
