@@ -70,6 +70,9 @@
     if (/não responde na porta|ECONNREFUSED|connect/i.test(t))
       return { motivo: "O Chrome central do servidor estava fechado ou o servidor ficou sem rede.",
         fazer: "No servidor, conferir a tarefa “MoraisEng - Porteiro do ERP” e abrir o Chrome central. Depois, Rodar de novo." };
+    if (/tempo m[áa]ximo|c[óo]digo 124|foi interrompido|tempo esgotado/i.test(t))
+      return { motivo: "A rodada passou do tempo máximo e foi cortada. Costuma ser o site de fora lento, ou uma tela que não carregou como o robô esperava.",
+        fazer: "No Escritório de Robôs, usar Rodar de novo. Se cortar de novo na mesma parte, copie o relatório abaixo e mande ao Claude." };
     if (/NÃO COMEÇOU|0x8007|agendador/i.test(t))
       return { motivo: "O Agendador de Tarefas do Windows não conseguiu começar a tarefa (pasta, usuário ou senha da tarefa).",
         fazer: "No servidor, abrir o Agendador de Tarefas, achar a tarefa pelo nome e conferir a aba Ações e o usuário. Se não resolver, mandar o relatório ao Claude." };
@@ -123,7 +126,7 @@
       var ruim = ts.filter(function (t) {
         return t.resultado != null && RESULTADO_BOM.indexOf(t.resultado) < 0 && t.ultima && (!ult || !dt(ult.inicio) || dt(t.ultima) > dt(ult.inicio));
       }).sort(function (a, b) { return String(b.ultima).localeCompare(String(a.ultima)); })[0];
-      if (ruim) {
+      if (ruim && (!ult || ult.ok || !dt(ult.inicio) || dt(ruim.ultima) - dt(ult.inicio) > 10 * 60000)) {
         var txt = String(ruim.resultado_texto || "terminou com código " + ruim.resultado);
         por(ch + "|" + String(ruim.ultima).slice(0, 16), nome[0], nome[1], quando(ruim.ultima),
           "A tarefa “" + (ruim.titulo || ruim.nome || ch) + "” " + txt.replace(/^NÃO COMEÇOU: /, "não começou: ") + ".",
@@ -161,7 +164,17 @@
         var e = null;
         if (k === "email") { var m = String(ua.email || ""); if (!ua.email_enviado && /N[ÃA]O enviado/i.test(m)) e = { st: "erro", texto: m }; }
         else e = est[k];
-        if (!e || e.st !== "erro") return;
+        var te = String((e && e.texto) || "");
+        /* passo "ok" que na verdade não leu a fonte (ex.: "base de Vendas indisponível (HTTP Error 404)") também é falha */
+        var calado = e && e.st === "ok" && /indispon[ií]vel|HTTP Error|\b40[134]\b|\b50\d\b|n[ãa]o consegui/i.test(te);
+        if (!e || (e.st !== "erro" && !calado)) return;
+        if (e.st === "erro" && /esperando resposta|CONFERIR_PAGAMENTO|pend[êe]ncia|repetid/i.test(te)) return;   // pendência de gente, não falha de robô
+        if (calado) {
+          por("agua:" + k + "|calado|" + String(ua.inicio).slice(0, 16), AGUA[k], "rodada de água e energia das 07:30", quando(ua.inicio), te,
+            { motivo: "O passo terminou sem acusar erro, mas não conseguiu ler uma fonte de dados (endereço que mudou ou saiu do ar). O resultado dele pode estar incompleto.",
+              fazer: "Copie o relatório abaixo e mande ao Claude: o robô precisa apontar para o endereço novo." }, []);
+          return;
+        }
         var exp = explicar(e.texto, k);
         if (/sem emitir/i.test(String(e.texto))) exp = { motivo: "A Equatorial está há dias sem emitir fatura para o robô.", fazer: "Conferir no portal da Equatorial se o login abre; se não abrir, emitir à mão." };
         por("agua:" + k + "|" + String(ua.inicio).slice(0, 16), AGUA[k], "rodada de água e energia das 07:30", quando(ua.inicio), e.texto || "deu errado", exp, []);
