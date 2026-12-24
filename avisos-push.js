@@ -11,6 +11,8 @@
   var est = null, bt = null, cx = null, ocupado = false;
   var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   var INSTALADO = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  var SAMSUNG = /SamsungBrowser/i.test(navigator.userAgent);   // v3 (24/12): no navegador da Samsung a ativação não respondeu; no Chrome sim
+  var DICA_CHROME = "Neste navegador (Samsung Internet) os avisos podem não ativar. Abra o portal pelo <b>Chrome</b> e ative por lá.";
   var SUPORTA = ("serviceWorker" in navigator) && ("PushManager" in window) && ("Notification" in window);
 
   function esc(s) { var d = document.createElement("div"); d.textContent = String(s == null ? "" : s); return d.innerHTML; }
@@ -96,7 +98,8 @@
     } else {
       h += "<p>Receba um aviso no celular ou no computador quando criarem uma atividade para você, comentarem ou mencionarem você, mesmo com o portal fechado.</p>";
       h += '<button type="button" class="ap-p" data-a="ativar">Ativar avisos neste aparelho</button>';
-      if (!INSTALADO && !IOS) h += "<p>Dica: instale o portal (ícone de instalar na barra de endereço) para ele abrir em janela própria.</p>";
+      if (SAMSUNG) h += '<p class="ap-aviso">' + DICA_CHROME + "</p>";
+      else if (!INSTALADO && !IOS) h += "<p>Dica: instale o portal (ícone de instalar na barra de endereço) para ele abrir em janela própria.</p>";
     }
     h += '<p class="ap-msg" aria-live="polite">' + esc(msg || "") + "</p>";
     cx.innerHTML = h;
@@ -129,6 +132,7 @@
   }
   function motivoDe(e) {
     var passo = (e && e.passo) || "", prazo = e && e.message === "PRAZO", nome = String((e && e.name) || "").slice(0, 30);
+    if (SAMSUNG && (passo === "permissao" || passo === "inscricao")) return "Não deu para ativar neste navegador (Samsung Internet). Abra o portal pelo Chrome e ative por lá.";
     if (passo === "permissao") return "O aparelho não mostrou a pergunta de permissão. Nas configurações do site (cadeado ao lado do endereço, ou Ajustes do celular › Notificações), permita os avisos do portal e tente de novo.";
     if (passo === "registro") return "O portal ainda está se atualizando neste aparelho. Feche o portal, abra de novo e tente outra vez.";
     if (passo === "inscricao") return (prazo ? "O aparelho não respondeu ao pedido de aviso." : "O aparelho recusou o pedido de aviso" + (nome ? " (" + nome + ")." : ".")) + " Confira a internet e se as notificações do navegador estão ligadas nos Ajustes do celular; feche o portal, abra de novo e tente outra vez.";
