@@ -301,9 +301,8 @@ section > .sec:first-child{margin-top:0}
       <div class="tabs-outer"><div class="tabs">
         <button class="tab on" data-tab="principal" onclick="trocarTab('principal')">Visão Geral</button>
         <button class="tab" data-tab="obra" onclick="trocarTab('obra')">Por Obra / Grupo</button>
-        <button class="tab" data-tab="insumos" onclick="trocarTab('insumos')">Todos os Insumos</button>
-        <button class="tab" data-tab="historico" onclick="trocarTab('historico')">Histórico por Insumo</button>
         <button class="tab" data-tab="curva" onclick="trocarTab('curva')">Curva ABC</button>
+        <button class="tab" data-tab="historico" onclick="trocarTab('historico')">Histórico por Insumo</button>
       </div></div>
 
       <!-- 13/11/2026 (dono): "poderia dar para ver pela quantidade total de insumos ou pelos insumos por etapa, em
@@ -462,7 +461,7 @@ section > .sec:first-child{margin-top:0}
         </div>
       </section>
 
-      <!-- ==================== ABA INSUMOS ==================== -->
+      <!-- ==================== INSUMOS: desde 25/12/2026 mora dentro de Gestão de Custos (botão "Por insumo") ==================== -->
       <section id="tab-insumos" class="hide">
         <div class="sec"><span class="cond">Todos os insumos</span></div>
         <div class="card">
@@ -1802,7 +1801,7 @@ function repintarVisao(){
   _cacheInsObrasLimpar();
   const aberta = (document.querySelector(".tab.on")||{}).dataset||{};
   if(aberta.tab==="obra" && !document.getElementById("resultado-obra").classList.contains("hide")) analisarSelecao();
-  if(aberta.tab==="insumos") carregarInsumos();
+  if(aberta.tab==="custos" && window.custosVendoInsumos && custosVendoInsumos()) carregarInsumos();
   if(aberta.tab==="historico") carregarHistorico();
   if(aberta.tab==="curva") carregarCurvaAbc();
 }
@@ -2050,7 +2049,8 @@ function trocarTab(nome){
 iniciar();
 </script>
 <!-- 24/12/2026: aba Gestão de Custos (orçado x realizado completo, do Mais Controle). Ver analise-custos.js -->
-<script src="analise-custos.js?v=2"></script>
+<script src="custos-arvore.js?v=1"></script>
+<script src="analise-custos.js?v=3"></script>
 <script src="natal.js?v=4" defer></script>
 </body>
 </html>

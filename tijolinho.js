@@ -9,8 +9,11 @@
  *   - CPF, CNPJ, telefone e e-mail são tirados antes de qualquer resultado sair daqui. Senha guardada em Processos é
  *     mostrada direto na tela (mostrar_trecho) e não vai para a IA nem fica guardada na conversa.
  *   - Tem corpo (avatar com gestos) e CONVERSA POR VOZ: microfone aberto, responde falando e aceita ser interrompido.
- *   - v4: verificação geral (atividades e planilhas inteiras), criar atividade (com cartão de confirmação) e as
- *     vozes gratuitas Dora e Alex (tijolinho-voz.js), além da voz do navegador.
+ *   - v4: verificação geral (atividades e planilhas inteiras) e criar atividade (com cartão de confirmação).
+ *   - v5 (25/12/26, dono): cada pessoa só recebe resposta do que ela tem ACESSO (ADM e MASTER recebem tudo; ver
+ *     "acesso por pessoa"); consultar_planilha passou a cobrir o portal inteiro (obras, pós-obra, simulações, propostas,
+ *     leads, campanhas, financeiro do Mais Controle...); custos_obras olha o orçado x realizado de todas as obras por
+ *     dentro; e a voz natural vem do servidor (Azure), no lugar de Dora e Alex, que eram lentas e robóticas.
  *   - Só aparece para quem o servidor liberar (chave "tijolinho": teste = ADM e MASTER).
  * ============================================================================================ */
 (function () {
@@ -60,11 +63,27 @@
     return r.json();
   }
 
+  /* ------------------------------ acesso por pessoa ------------------------------
+     25/12/2026 (dono): "o tijolinho deve responder para as pessoas só coisas que elas têm acesso, só deve responder
+     tudo para MASTER e ADM". Toda leitura abaixo passa por exige(). O acesso é relido do cadastro (ação me), não do
+     login guardado, então tirar um acesso em Logins vale na hora (no máximo 10 min). O servidor também só oferece à IA
+     as ferramentas de cada pessoa e continua conferindo as ações dele. */
+  var _eu = null;
+  async function quemSou() {
+    if (_eu && Date.now() - _eu.em < 600000) return _eu;
+    var s = (typeof sessao === "function" && sessao()) || {};
+    try { var r = await chamar({ action: "me" }, 20000); if (r && r.ok && r.sessao && r.sessao.tipo) s = r.sessao; } catch (x) {}
+    _eu = { em: Date.now(), tipo: String(s.tipo || "").toUpperCase(), acessos: (Array.isArray(s.acessos) ? s.acessos : []).map(norm) };
+    return _eu;
+  }
+  async function pode(chaves) { if (!chaves || !chaves.length) return true; var q = await quemSou(); return q.tipo === "ADM" || q.tipo === "MASTER" || chaves.some(function (c) { return q.acessos.indexOf(norm(c)) >= 0; }); }
+  async function exige(chaves) { if (!(await pode(chaves))) throw new Error("SEM_PERMISSAO"); }
+
   /* ------------------------------ leituras (com cópia de 3 min) ------------------------------ */
   var _c = {};
   function guardado(ch, fn) { var x = _c[ch]; if (x && Date.now() - x.t < 180000) return x.p; var p = fn(); _c[ch] = { t: Date.now(), p: p }; p.catch(function () { delete _c[ch]; }); return p; }
-  function lerVendas() { return guardado("v", async function () { var d = await api("/api/vendas/dados"); if (!d || d.ok !== true) throw new Error((d && d.erro) || "SEM_DADOS"); return d.vendas.map(function (x) { return { id: x.id, c: x.valores || {} }; }); }); }
-  function lerDocs() { return guardado("d", async function () { var d = await api("/api/base/documentos"); if (!d || d.ok !== true) throw new Error((d && d.erro) || "SEM_DADOS"); return { esquema: d.esquema || {}, lista: d.paginas.map(function (x) { return { id: x.id, c: x.props || {} }; }) }; }); }
+  async function lerVendas() { await exige(["VENDAS"]); return guardado("v", async function () { var d = await api("/api/vendas/dados"); if (!d || d.ok !== true) throw new Error((d && d.erro) || "SEM_DADOS"); return d.vendas.map(function (x) { return { id: x.id, c: x.valores || {} }; }); }); }
+  async function lerDocs() { await exige(["DOCUMENTOS"]); return guardado("d", async function () { var d = await api("/api/base/documentos"); if (!d || d.ok !== true) throw new Error((d && d.erro) || "SEM_DADOS"); return { esquema: d.esquema || {}, lista: d.paginas.map(function (x) { return { id: x.id, c: x.props || {} }; }) }; }); }
   function lerEsqVendas() { return guardado("ev", async function () { var d = await api("/api/base/vendas"); return (d && d.esquema) || {}; }); }
   function titulo(pl, c) {
     var t = pl === "vendas" ? [val(c, "REF"), val(c, "ENDEREÇO"), val(c, "CASA") && "casa " + val(c, "CASA"), val(c, "SETOR"), val(c, "CIDADE")]
@@ -81,7 +100,7 @@
     var fontes = [], avisos = [];
     try { fontes.push(["vendas", await lerVendas()]); } catch (x) { avisos.push("vendas: " + x.message); }
     try { fontes.push(["documentos", (await lerDocs()).lista]); } catch (x) { avisos.push("documentos: " + x.message); }
-    if (!fontes.length) return { erro: avisos.join("; ") };
+    if (!fontes.length) return { erro: avisos.every(function (a) { return /SEM_PERMISSAO/.test(a); }) ? "SEM_PERMISSAO" : avisos.join("; ") };
     var achados = [];
     fontes.forEach(function (f) {
       f[1].forEach(function (r) {
@@ -118,6 +137,7 @@
     return out;
   };
   F.orcado_realizado = async function (p) {
+    await exige(["ANÁLISES"]);
     var alvo = norm(p.obra).split(" ").filter(function (t) { return t && !GENERICAS[t]; });
     var rb = await fetch(RAIZ + "dist/analise/analise_obras.json?v=" + Math.floor(Date.now() / 3600000));
     if (!rb.ok) return { erro: "O arquivo do orçado x realizado não abriu (HTTP " + rb.status + ")." };
@@ -216,8 +236,7 @@
     return { mostrado: true, aviso: "O trecho está na tela da pessoa. Você não recebeu o conteúdo; não tente repetir." };
   };
   F.situacao_robos = async function () {
-    var s = sessao(), t = String((s && s.tipo) || "").toUpperCase();
-    if (t !== "ADM" && t !== "MASTER") return { erro: "SEM_PERMISSAO" };
+    await exige(["TI"]);
     if (typeof window.robosProblemas !== "function") {
       window.__raSoConta = true;
       await new Promise(function (ok, er) { var sc = document.createElement("script"); sc.src = RAIZ + "robos-alerta.js?v=2"; sc.onload = ok; sc.onerror = function () { er(new Error("não carregou o leitor dos robôs")); }; document.head.appendChild(sc); });
@@ -259,6 +278,7 @@
   function lerAtv(acao) { return guardado("a_" + acao, async function () { var r = await chamar({ action: acao }, 60000); if (!r || r.ok !== true) throw new Error((r && r.erro) || "SEM_RESPOSTA"); return r; }); }
   var FIM_ATV = "FINALIZADO";
   F.listar_atividades = async function (p) {
+    if (p.escopo === "ligacoes") await exige(["LIGAÇÕES"]);
     var esc = p.escopo || "minhas", sit = p.situacao || "atrasadas", hoje = hojeIso(), bruto = [];
     if (esc === "equipe") bruto = ((await lerAtv("atvEquipe")).atividades || []).map(function (a) { return { titulo: a.titulo, tipo: a.tipo, status: a.status, prazo: a.fim, inicio: a.ini, concl: a.concl, resp: nomesDe(a.resp), origem: "Atividades" }; });
     else if (esc === "outras_abas") bruto = ((await lerAtv("atvOutras")).itens || []).map(function (a) { return { titulo: a.titulo, tipo: a.tipo, status: a.status, prazo: a.fim, resp: nomesDe(a.resp), origem: a.origem || "outra aba" }; });
@@ -282,21 +302,64 @@
       lista: l.slice(0, 60).map(function (a) { var pz = String(a.prazo || "").slice(0, 10); return { titulo: a.titulo, tipo: a.tipo || undefined, origem: a.origem, responsaveis: a.resp.join(", ") || undefined, prazo: pz || undefined, dias_de_atraso: pz && pz < hoje && aberta(a) ? dias(pz, hoje) : undefined, situacao: a.status || undefined }; }),
       cortado: l.length > 60 ? "Há mais " + (l.length - 60) + "; os números de cima contam todas." : undefined };
   };
-  function lerLig() { return guardado("lig", async function () { var r = await chamar({ action: "ligacoes" }, 60000); if (!r || r.ok !== true) throw new Error((r && r.erro) || "SEM_RESPOSTA"); return (r.ligacoes || []).map(function (x) { return { id: x.id, c: x.valores || {} }; }); }); }
-  function tituloGeral(pl, c) {
-    if (pl !== "ligacoes") return titulo(pl, c);
-    return ["Vínculo Obra", "OBRA", "REF", "ENDEREÇO", "CONCESSIONÁRIA", "UC"].map(function (n) { return val(c, n); }).filter(Boolean).slice(0, 3).join(" · ");
+  /* ---- 25/12/2026 (dono: "o tijolinho tem que responder sobre as vendas, sobre os leads, sobre tudo que tem no portal").
+     Cada fonte diz o ACESSO que ela pede, como ler e o que serve de título. Nome, telefone, e-mail, CPF e renda de
+     cliente e de lead NÃO entram (nem viram coluna), e COL_FORA barra o que escapar. ---- */
+  async function acao(p, campo) { var r = await chamar(p, 60000); if (!r || r.ok === false) throw new Error((r && r.erro) || "SEM_RESPOSTA"); return campo ? r[campo] || [] : r; }
+  function sn(v) { return v ? "SIM" : "NÃO"; }
+  function linhasDe(lista, mapa, tit) { return (lista || []).map(function (x) { var c = {}; Object.keys(mapa).forEach(function (k) { var m = mapa[k], v = typeof m === "function" ? m(x) : x[m]; if (v !== null && v !== undefined && v !== "") c[k] = v; }); return { c: c, t: tit(x) }; }); }
+  function atrasoLig(c) {
+    var m = []; ["ALERTA VER. LIGAÇÃO", "ALERTA VER. SOLICITAÇÃO"].forEach(function (n) { var v = String(val(c, n)); if (/ATRASAD/i.test(v)) m.push(n.replace("ALERTA VER. ", "").toLowerCase() + ": " + v); });
+    c["EM ATRASO?"] = m.length ? "SIM" : "NÃO"; if (m.length) c["MOTIVO DO ATRASO"] = m.join("; ");
+    return c;
   }
+  function lerObrasArq() { return guardado("obrasarq", async function () { var r = await fetch(RAIZ + "dist/obras.json?v=" + Math.floor(Date.now() / 600000), { cache: "no-cache" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); }
+  function lerCamp() { return guardado("camp", function () { return acao({ action: "mkCampanhas" }); }); }
+  function lerPos() { return guardado("pos", function () { return acao({ action: "posObraBoot" }); }); }
+  function lerFin() { return guardado("fin", async function () { var b = await acao({ action: "afBoot" }); if (!b.url) throw new Error("O financeiro ainda não foi publicado."); var r = await fetch(b.url, { cache: "no-store" }); if (!r.ok) throw new Error("HTTP " + r.status); return { d: await r.json(), boot: b }; }); }
+  var FIN = ["FINANCEIRO", "GFINANCEIRO"];
+  var FONTES = {
+    vendas: { acesso: ["VENDAS"], ler: async function () { return (await lerVendas()).map(function (r) { return { id: r.id, c: r.c, t: titulo("vendas", r.c) }; }); } },
+    documentos: { acesso: ["DOCUMENTOS"], ler: async function () { return (await lerDocs()).lista.map(function (r) { return { id: r.id, c: r.c, t: titulo("documentos", r.c) }; }); } },
+    ligacoes: { acesso: ["LIGAÇÕES"], obs: "EM ATRASO? e MOTIVO DO ATRASO são calculados pelos alertas da aba Ligações (água e energia).", ler: async function () {
+      return (await acao({ action: "ligacoes" }, "ligacoes")).map(function (x) { var c = atrasoLig(Object.assign({}, x.valores || {})); return { c: c, t: ["Vínculo Obra", "OBRA", "REF", "ENDEREÇO", "CONCESSIONÁRIA", "UC"].map(function (n) { return val(c, n); }).filter(Boolean).slice(0, 3).join(" · ") }; }); } },
+    obras: { acesso: ["OBRAS"], ler: async function () { return linhasDe((await lerObrasArq()).obras, { "OBRA": "titulo", "SETOR": "setor", "CIDADE": "cidade", "RESPONSÁVEL": "resp", "RESPONSÁVEL TÉCNICO": "rt", "STATUS": "status", "LIBERADA": "liberar", "DATA DA LIBERAÇÃO": "data_liberacao", "PROJETO FINALIZADO": "projeto_finalizado", "ORÇAMENTO FINALIZADO": "orcamento_finalizado", "PROJETO APROVADO": "projeto_aprovado", "DATA INICIAL": "data_inicial", "DATA PREVISTA": "data_prevista", "DATA CONCLUSÃO": "data_conclusao", "CONTROLE DE PRAZO": "controle_prazo", "EM ATRASO?": function (x) { return sn(/EM ATRASO/i.test(x.controle_prazo || "")); }, "Nº DE CASAS": "n_casas", "COTA": "cota", "ÁREA DO LOTE": "area_lote", "NO MAIS CONTROLE": function (x) { return sn(x.em_mc); } }, function (x) { return x.titulo; }); } },
+    atividades_obras: { acesso: ["OBRAS"], ler: async function () { var j = await lerObrasArq(), n = {}; (j.obras || []).forEach(function (o) { n[o.id] = o.titulo; }); var h = hojeIso(); return linhasDe(j.atividades, { "ATIVIDADE": "titulo", "TIPO": "tipo", "STATUS": "status", "RESPONSÁVEL": function (x) { return (x.resp || []).join(", "); }, "INÍCIO": "data_inicio", "PRAZO": "data_final", "CONCLUSÃO": "data_conclusao", "OBRA": function (x) { return n[x.obra_id]; }, "EM ATRASO?": function (x) { return sn(!x.data_conclusao && norm(x.status) !== FIM_ATV && x.data_final && String(x.data_final).slice(0, 10) < h); } }, function (x) { return (n[x.obra_id] ? n[x.obra_id] + " · " : "") + x.titulo; }); } },
+    pos_obra: { acesso: ["PÓS OBRA"], ler: async function () { return linhasDe((await lerPos()).obras, { "ENDEREÇO": "endereco", "CASA": "casa", "CIDADE": "cidade", "SETOR": "setor", "SERVIÇOS": "servicos", "SERVIÇOS ABERTOS": "servicosAbertos", "SERVIÇOS INCOMPLETOS": "servicosIncompletos", "STATUS": "status", "DATA DA ASSINATURA": "dataAssinatura" }, function (x) { return x.endereco || x.titulo; }); } },
+    pos_obra_servicos: { acesso: ["PÓS OBRA"], ler: async function () { var j = await lerPos(), n = {}; (j.obras || []).forEach(function (o) { n[o.id] = o.endereco; }); return linhasDe(j.marcacoes, { "SERVIÇO": "nome", "ANDAMENTO": "andamento", "RESPONSÁVEL": "responsavel", "MATERIAL": "statusMaterial", "COLUNA": "coluna", "DATA": "data", "ENDEREÇO": function (x) { return n[x.obraId]; } }, function (x) { return (n[x.obraId] ? n[x.obraId] + " · " : "") + x.nome; }); } },
+    simulacoes: { acesso: ["SIMULAÇÕES"], ler: async function () { return linhasDe(await acao({ action: "simsLista" }, "simulacoes"), { "DATA": function (x) { return x.dataSimulacao || String(x.criadoEm || "").slice(0, 10); }, "STATUS": "status", "CORRETOR": "corretor", "IMOBILIÁRIA": "imobiliaria", "UNIDADE": "unidade", "TIPO": "tipo", "VALOR DE VENDA": "valorVenda", "AVALIAÇÃO": "avaliacao", "FINANCIADO": "financiado", "SUBSÍDIO": "subsidio", "FGTS": "fgts", "ENTRADA": "entrada", "PARCELA": "parcela", "CONTATO": "contato", "UNIDADE RESERVADA": function (x) { return sn(x.unidadeReservada); } }, function (x) { return "Simulação " + (x.unidade || "") + " · " + (x.corretor || ""); }); } },
+    propostas: { acesso: ["SIMULAÇÕES"], ler: async function () { return linhasDe(await acao({ action: "simsPropostas" }, "propostas"), { "PROPOSTA": function (x) { return x.unidade; }, "STATUS": "status", "DATA": function (x) { return String(x.criadoEm || "").slice(0, 10); }, "DATA RESERVA": "dataReserva", "DATA ACEITE": "dataAceite", "DATA NEGADA": "dataNegada", "DATA VENDIDA": "dataVendida", "UNIDADE": "unidade", "TIPO": "tipo", "PREÇO": "preco", "CORRETOR": "vendedor", "IMOBILIÁRIA": "imobiliaria", "CRÉDITO APROVADO": "creditoAprovado", "FINANCIADO": "valorFinanciado", "FGTS": "fgts", "SUBSÍDIO": "subsidio", "ENTRADA": "valorEntrada", "COMISSÃO": "comissaoValor", "CORRESPONDENTE": "correspondente", "STATUS INTERNO": "statusInterno", "COMPLETA": function (x) { return sn(x.pendencias && x.pendencias.completa); } }, function (x) { return "Unidade " + (x.unidade || "?") + " · " + (x.status || ""); }); } },
+    unidades_ipes: { acesso: ["SIMULAÇÕES"], ler: async function () { return linhasDe(await acao({ action: "simsUnidades" }, "unidades"), { "UNIDADE": "unidade", "TIPO": "tipo", "VALOR DE VENDA": "valorVenda", "AVALIAÇÃO": "avaliacao", "DISPONÍVEL": function (x) { return sn(x.disponivel); }, "RESERVADA": function (x) { return sn(x.reservado); }, "VENDIDA": function (x) { return sn(x.vendido); }, "DECORADA": function (x) { return sn(x.decorado); }, "SITUAÇÃO": function (x) { return x.vendido ? "VENDIDA" : x.reservado ? "RESERVADA" : x.disponivel ? "DISPONÍVEL" : "OUTRA"; }, "STATUS INTERNO": "statusInterno" }, function (x) { return "Unidade " + x.unidade; }); } },
+    leads: { acesso: ["ANÁLISE DE MARKETING"], obs: "Leads recebidos no atendimento (site, WhatsApp).", ler: async function () { return linhasDe(await acao({ action: "mkLeads" }, "itens"), { "DATA": "t", "TIPO": "tipo", "ORIGEM": "origem", "CONSULTA": "cons", "ENVIADO": function (x) { return sn(x.enviado); }, "ENVIADO PARA": "destino", "ENVIADO EM": "enviadoEm", "ENVIADO POR": "enviadoPor" }, function (x) { return "Lead " + String(x.t || "").slice(0, 10) + " · " + (x.origem || x.tipo || ""); }); } },
+    leads_campanha: { acesso: ["ANÁLISE DE MARKETING"], obs: "Leads dos anúncios da Meta.", ler: async function () { var j = await lerCamp(), l = []; (j.abas || []).forEach(function (a) { (a.leads || []).forEach(function (x) { l.push(Object.assign({ lista: a.nome }, x)); }); }); return linhasDe(l, { "LISTA": "lista", "DATA": "t", "ANÚNCIO": "ad", "CONJUNTO": "adset", "CAMPANHA": "camp", "FORMULÁRIO": "form", "STATUS": "st", "PLATAFORMA": "plat", "CLASSIFICAÇÃO": "cls", "ETAPA": "etapa", "FONTE": "fonte", "CADASTRO COMPLETO": function (x) { return sn(x.completo); }, "ATENDIDO": function (x) { return sn(x.atend); }, "RETORNOS": "ret" }, function (x) { return "Lead " + String(x.t || "").slice(0, 10) + " · " + (x.camp || x.lista); }); } },
+    campanhas: { acesso: ["ANÁLISE DE MARKETING"], obs: "Uma linha por anúncio e por dia (Meta).", ler: async function () { var m = (await lerCamp()).meta || {}, ads = m.ads || {}; return linhasDe(m.dias, { "DATA": "d", "CAMPANHA": function (x) { return (m.camps || {})[x.c] || x.c; }, "CONJUNTO": function (x) { return (m.sets || {})[x.s] || x.s; }, "ANÚNCIO": function (x) { return (ads[x.a] || {}).n || x.a; }, "GASTO": "g", "IMPRESSÕES": "i", "CLIQUES": "k", "LEADS": "l" }, function (x) { return ((ads[x.a] || {}).n || "Anúncio") + " · " + x.d; }); } },
+    pagamentos: { acesso: FIN, obs: "Todos os lançamentos pagos do Mais Controle (cópia diária).", ler: async function () {
+      var d = (await lerFin()).d, c = d.cols, k = d.dict, l = [];
+      for (var i = 0; i < c.id.length; i++) l.push({ c: { "PAGO EM": c.dp[i], "VENCIMENTO": c.dv[i], "COMPETÊNCIA": c.dc[i], "VALOR": c.v[i], "VALOR PAGO": c.vp[i], "JUROS E MULTA": c.jm[i], "DESCONTO": c.de[i], "FORNECEDOR": k.f[c.f[i]], "CATEGORIA": k.cat[c.c[i]], "GRUPO": k.g[c.g[i]], "PLANO DE CONTAS": k.plano[c.p[i]], "OBRA OU CENTRO DE CUSTO": k.cc[c.cc[i]], "CONTA": k.cb[c.cb[i]], "FORMA DE PAGAMENTO": k.fp[c.fp[i]], "RESPONSÁVEL DA OBRA": k.ro[c.ro[i]], "CLASSIFICAÇÃO": k.st[c.st[i]], "ORDEM DE COMPRA": c.oc[i], "DESCRIÇÃO": c.d[i] }, t: (k.f[c.f[i]] || "") + " · " + (k.cc[c.cc[i]] || "") });
+      return l; } },
+    contas_a_pagar: { acesso: FIN, obs: "Parcelas em aberto no Mais Controle.", ler: async function () { var d = (await lerFin()).d, h = hojeIso(); return linhasDe(d.pagar, { "OBRA OU CENTRO DE CUSTO": "0", "FORNECEDOR": "1", "CATEGORIA": "2", "VENCIMENTO": "3", "VALOR": "4", "EM ABERTO": "5", "DESCRIÇÃO": "6", "EM ATRASO?": function (x) { return sn(x[3] && x[3] < h); } }, function (x) { return x[1] + " · " + x[0]; }); } },
+    contas_a_receber: { acesso: FIN, obs: "Parcelas a receber no Mais Controle, sem o nome de quem paga.", ler: async function () { var d = (await lerFin()).d, h = hojeIso(); return linhasDe(d.receber, { "OBRA OU CENTRO DE CUSTO": "0", "CATEGORIA": "2", "VENCIMENTO": "3", "VALOR": "4", "EM ABERTO": "5", "EM ATRASO?": function (x) { return sn(x[3] && x[3] < h); } }, function (x) { return x[0] + " · " + x[2]; }); } },
+    custo_m2: { acesso: FIN, obs: "Custo por metro quadrado de cada obra.", ler: async function () { return linhasDe((await lerFin()).d.m2, { "OBRA": "0", "ÁREA M2": "2", "CUSTO": "3", "CUSTO POR M2": "4", "SITUAÇÃO": "5", "RESPONSÁVEL": "6" }, function (x) { return x[0]; }); } },
+    validacoes_financeiro: { acesso: FIN, obs: "Correções pedidas na análise financeira.", ler: async function () { return linhasDe((await lerFin()).boot.validacoes, { "TIPO": "tipo", "STATUS": "status", "MOTIVO": "motivo", "CATEGORIA ATUAL": "categoria_atual", "CATEGORIA SUGERIDA": "categoria_sugerida", "SITUAÇÃO": "situacao", "OBRA OU CENTRO DE CUSTO": "centro_de_custo", "FORNECEDOR": "fornecedor", "VALOR": "valor", "DATA DE PAGAMENTO": "data_pagamento" }, function (x) { return x.fornecedor + " · " + x.categoria_atual; }); } },
+    metas: { acesso: null, obs: "Metas anuais de casas.", ler: async function () { var d = await api("/api/base/metas"); return (d.paginas || []).map(function (x) { return { c: x.props || {}, t: "Metas " + val(x.props || {}, "ANO") }; }); } }
+  };
+  function numero(v) { if (typeof v === "number") return isFinite(v) ? v : null; var s = String(v == null ? "" : v).replace(/R\$|\s|%/g, ""); if (!s || !/^-?[\d.,]+$/.test(s)) return null; if (/,\d{1,4}$/.test(s)) s = s.replace(/\./g, "").replace(",", "."); else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ""); var n = Number(s); return isFinite(n) ? n : null; }
+  function r2(n) { return Math.round(n * 100) / 100; }
   F.consultar_planilha = async function (p) {
-    var pl = p.planilha, lista = pl === "vendas" ? await lerVendas() : pl === "documentos" ? (await lerDocs()).lista : pl === "ligacoes" ? await lerLig() : null;
-    if (!lista) return { erro: "Planilha desconhecida. Use vendas, documentos ou ligacoes." };
+    var pl = p.planilha, fonte = Object.prototype.hasOwnProperty.call(FONTES, pl) ? FONTES[pl] : null;
+    if (!fonte) return { erro: "Fonte desconhecida.", fontes: Object.keys(FONTES) };
+    await exige(fonte.acesso);
+    var lista = await guardado("f_" + pl, fonte.ler);
     var nomesCol = {}; lista.forEach(function (r) { Object.keys(r.c).forEach(function (k) { if (!COL_FORA.test(k)) nomesCol[k.trim()] = 1; }); });
-    var todas = Object.keys(nomesCol), hoje = hojeIso(), filtros = Array.isArray(p.filtros) ? p.filtros.slice(0, 6) : [];
+    var todas = Object.keys(nomesCol), hoje = hojeIso(), filtros = Array.isArray(p.filtros) ? p.filtros.slice(0, 8) : [], somar = (Array.isArray(p.somar) ? p.somar : p.somar ? [p.somar] : []).slice(0, 4);
     var acha = function (n) { var a = norm(n); return todas.filter(function (k) { return norm(k) === a; })[0] || null; };
-    if (!filtros.length && !p.agrupar_por && !(p.colunas || []).length) return { planilha: pl, linhas_no_total: lista.length, colunas_que_existem: todas.slice(0, 160), dica: "Chame de novo com filtros e/ou agrupar_por usando estes nomes de coluna." };
+    if (!filtros.length && !p.agrupar_por && !(p.colunas || []).length && !somar.length && !p.ordenar_por) {
+      var ex = {}; todas.slice(0, 160).forEach(function (k) { var u = {}, n = 0; for (var i = 0; i < lista.length && n < 13; i++) { var v = val(lista[i].c, k); if (v !== "" && !u[v]) { u[v] = 1; n++; } } if (n && n < 13 && Object.keys(u).join("").length < 160) ex[k] = Object.keys(u); });
+      return { planilha: pl, o_que_e: fonte.obs, linhas_no_total: lista.length, colunas_que_existem: todas.slice(0, 160), valores_que_aparecem: ex, dica: "Chame de novo com filtros, agrupar_por e/ou somar usando estes nomes de coluna." };
+    }
     var ruins = [];
     filtros.forEach(function (f) { if (!acha(f.coluna)) ruins.push(f.coluna); });
-    if (p.agrupar_por && !acha(p.agrupar_por)) ruins.push(p.agrupar_por);
+    somar.concat([p.agrupar_por, p.ordenar_por]).forEach(function (n) { if (n && !acha(n)) ruins.push(n); });
     if (ruins.length) return { erro: "Coluna que não existe: " + ruins.join(", "), colunas_que_existem: todas.slice(0, 160) };
     var passa = function (r) {
       return filtros.every(function (f) {
@@ -310,15 +373,74 @@
         if (c === "diferente") return norm(s) !== norm(alvo);
         if (c === "antes_de") return s !== "" && s.slice(0, 10) < alvo;
         if (c === "depois_de") return s !== "" && s.slice(0, 10) > alvo;
+        if (c === "maior_que" || c === "menor_que") { var a = numero(v), b = numero(alvo); return a !== null && b !== null && (c === "maior_que" ? a > b : a < b); }
         return norm(s).indexOf(norm(alvo)) >= 0;
       });
     };
-    var l = lista.filter(passa), out = { planilha: pl, hoje: hoje, linhas_no_total: lista.length, achadas: l.length };
-    if (p.agrupar_por) { var g = {}, cg = acha(p.agrupar_por); l.forEach(function (r) { var v = String(val(r.c, cg)) || "(vazio)"; g[v] = (g[v] || 0) + 1; }); out.grupos = Object.keys(g).sort(function (a, b) { return g[b] - g[a]; }).slice(0, 40).map(function (k) { return { valor: k.slice(0, 80), quantidade: g[k] }; }); }
-    var cols = (p.colunas || []).map(acha).filter(Boolean).slice(0, 8); filtros.forEach(function (f) { var k = acha(f.coluna); if (cols.indexOf(k) < 0 && cols.length < 10) cols.push(k); });
-    var lim = Math.max(1, Math.min(50, parseInt(p.limite, 10) || 30));
-    out.linhas = l.slice(0, lim).map(function (r) { var o = { titulo: tituloGeral(pl, r.c), id: pl === "ligacoes" ? undefined : r.id }; cols.forEach(function (k) { var v = val(r.c, k); if (v !== "") o[k] = String(v).slice(0, 200); }); return o; });
-    if (l.length > lim) out.cortado = "Mostrando " + lim + " de " + l.length + "; os números contam todas.";
+    var conta = function (l) { var o = {}; somar.forEach(function (n) { var k = acha(n), ns = l.map(function (r) { return numero(val(r.c, k)); }).filter(function (x) { return x !== null; }), t = ns.reduce(function (a, b) { return a + b; }, 0); o[k] = { soma: r2(t), media: ns.length ? r2(t / ns.length) : null, menor: ns.length ? r2(ns.reduce(function (a, b) { return Math.min(a, b); })) : null, maior: ns.length ? r2(ns.reduce(function (a, b) { return Math.max(a, b); })) : null, linhas_com_valor: ns.length }; }); return o; };
+    var l = lista.filter(passa), out = { planilha: pl, o_que_e: fonte.obs, hoje: hoje, linhas_no_total: lista.length, achadas: l.length };
+    if (somar.length) out.contas = conta(l);
+    if (p.agrupar_por) {
+      var g = {}, cg = acha(p.agrupar_por); l.forEach(function (r) { var v = String(val(r.c, cg)) || "(vazio)"; if (p.por_mes && /^\d{4}-\d{2}/.test(v)) v = v.slice(0, 7); (g[v] || (g[v] = [])).push(r); });
+      var gs = Object.keys(g).map(function (k) { var o = { valor: k.slice(0, 80), quantidade: g[k].length }; if (somar.length) { var ct = conta(g[k]); Object.keys(ct).forEach(function (n) { o["soma " + n] = ct[n].soma; o["média " + n] = ct[n].media; }); } return o; });
+      var ch = somar.length ? "soma " + acha(somar[0]) : "quantidade"; gs.sort(p.por_mes ? function (a, b) { return a.valor < b.valor ? -1 : 1; } : function (a, b) { return b[ch] - a[ch]; });
+      out.total_de_grupos = gs.length; out.grupos = p.por_mes ? gs.slice(-36) : gs.slice(0, 40);
+    }
+    if (p.ordenar_por) { var ko = acha(p.ordenar_por), sg = p.ordem === "crescente" ? 1 : -1; l = l.slice().sort(function (a, b) { var x = val(a.c, ko), y = val(b.c, ko), nx = numero(x), ny = numero(y); if (x === "" || y === "") return x === y ? 0 : x === "" ? 1 : -1; return sg * (nx !== null && ny !== null ? nx - ny : String(x).localeCompare(String(y), "pt-BR", { numeric: true })); }); }
+    var cols = (p.colunas || []).map(acha).filter(Boolean).slice(0, 8); filtros.map(function (f) { return f.coluna; }).concat(somar, p.ordenar_por || []).forEach(function (n) { var k = acha(n); if (k && cols.indexOf(k) < 0 && cols.length < 11) cols.push(k); });
+    var lim = Math.max(0, Math.min(50, p.limite === 0 ? 0 : parseInt(p.limite, 10) || (p.agrupar_por ? 8 : 30)));
+    out.linhas = l.slice(0, lim).map(function (r) { var o = { titulo: r.t, id: r.id }; cols.forEach(function (k) { var v = val(r.c, k); if (v !== "") o[k] = typeof v === "number" ? v : String(v).slice(0, 200); }); return o; });
+    if (l.length > lim) out.cortado = "Mostrando " + lim + " de " + l.length + "; os números e as contas valem para todas.";
+    return out;
+  };
+
+  /* ---- 25/12/2026 (dono): "qual é a média de cimento gasto em todas as obras... quais obras estão com tal etapa, ou tal
+     insumo, ou tal subetapa estourado, relatório completo". Usa custos-arvore.js, o mesmo da aba Gestão de Custos. ---- */
+  async function arvoreCustos() {
+    if (!window.custosArvore) await new Promise(function (ok, er) { var sc = document.createElement("script"); sc.src = RAIZ + "custos-arvore.js?v=1"; sc.onload = ok; sc.onerror = function () { er(new Error("não carregou o leitor de custos")); }; document.head.appendChild(sc); });
+    await window.custosArvore.carregar(); return window.custosArvore;
+  }
+  F.custos_obras = async function (p) {
+    await exige(["ANÁLISES"]);
+    var A = await arvoreCustos(), D = A.dados(), nivel = /^(obra|etapa|subetapa|composicao|insumo)$/.test(p.nivel) ? p.nivel : "obra", so = p.situacao !== "todos";
+    /* começo de palavra ("cimento" não é "fibrocimento"); número é o número inteiro, com ou sem zero na frente */
+    var lz = function (t) { return norm(t).replace(/(^|\D)0+(?=\d)/g, "$1"); }, tk = function (t) { return lz(t).split(" ").filter(Boolean); }, bate = function (nome, ts) { var n = " " + lz(nome) + " "; return ts.every(function (t) { return n.indexOf(" " + t + (/^\d+$/.test(t) ? " " : "")) >= 0; }); };
+    var tx = tk(p.texto), te = tk(p.etapa), to = tk(p.obra).filter(function (t) { return !GENERICAS[t]; }), itens = [], semArv = 0;
+    var obras = D.custos.obras.filter(function (o) { return !to.length || bate(o.obra_nome, to); });
+    if (!obras.length) return { erro: "Não achei obra com esse nome.", dica: "Os nomes são como 'RB 24 QD 06 LT 26'." };
+    obras.forEach(function (o) {
+      if (nivel === "obra") { itens.push({ obra: o.obra_nome, nome: o.obra_nome, orc: o.orcado || 0, real: o.realizado || 0 }); return; }
+      if (nivel === "insumo") {
+        var g = {}; (D.insumos[o.obra_id] || []).forEach(function (x) { if (te.length && !bate(x.etapa + " " + x.etapaNome, te)) return; var k = x.nome + "|" + x.un, a = g[k] || (g[k] = { obra: o.obra_nome, nome: x.nome, un: x.un, orc: 0, real: 0, qo: 0, qr: 0 }); a.orc += x.orc; a.real += x.real; a.qo += x.qo; a.qr += x.qr; });
+        Object.keys(g).forEach(function (k) { itens.push(g[k]); }); return;
+      }
+      if (o.sem_real_etapas) return;
+      var T = A.obra(o.obra_id); if (!T) return; if (!T.detalhado) semArv++;
+      T.etapas.forEach(function (E) {
+        if (te.length && !bate(E.indice + " " + E.nome, te)) return;
+        if (nivel === "etapa") { itens.push({ obra: o.obra_nome, nome: (E.indice + " " + E.nome).trim(), chave: E.nome, orc: E.orc, real: E.real }); return; }
+        var quer = nivel === "subetapa" ? "S" : "C";
+        (function anda(n) { n.filhos.forEach(function (f) { if (f.tipo === quer) itens.push({ obra: o.obra_nome, etapa: E.nome, nome: ((f.indice || "") + " " + f.nome).trim(), chave: f.nome, un: f.un, orc: f.orc, real: f.real, qo: f.qtd }); anda(f); }); })(E);
+      });
+    });
+    if (tx.length && nivel !== "obra") itens = itens.filter(function (x) { return bate(x.nome, tx); });
+    var est = itens.filter(function (x) { return x.real > x.orc + 0.5 && x.real > 0.5; }), soma = function (l, k) { return l.reduce(function (s, x) { return s + (x[k] || 0); }, 0); };
+    var comUso = {}; itens.forEach(function (x) { if (x.real > 0.5 || x.qr > 0) comUso[x.obra] = 1; }); var nUso = Object.keys(comUso).length;
+    var obEst = {}; est.forEach(function (x) { var a = obEst[x.obra] || (obEst[x.obra] = { obra: x.obra, itens_estourados: 0, passou: 0 }); a.itens_estourados++; a.passou += x.real - x.orc; });
+    var out = { nivel: nivel, dados_de: D.custos.data_extracao, obras_olhadas: obras.length, itens_achados: itens.length, itens_estourados: est.length, obras_com_estouro: Object.keys(obEst).length,
+      total_orcado: r2(soma(itens, "orc")), total_realizado: r2(soma(itens, "real")), obras_com_gasto: nUso, media_realizado_por_obra_com_gasto: nUso ? r2(soma(itens, "real") / nUso) : 0 };
+    if (nivel !== "obra") {
+      var gr = {}; itens.forEach(function (x) { var k = nivel === "insumo" ? x.nome + " (" + x.un + ")" : x.chave || x.nome, a = gr[k] || (gr[k] = { item: k, orc: 0, real: 0, qo: 0, qr: 0, ob: {}, es: 0 }); a.orc += x.orc; a.real += x.real; a.qo += x.qo || 0; a.qr += x.qr || 0; if (x.real > 0.5 || x.qr > 0) a.ob[x.obra] = 1; if (x.real > x.orc + 0.5) a.es++; });
+      var gl = Object.keys(gr).map(function (k) { var a = gr[k], n = Object.keys(a.ob).length, o = { item: a.item, obras_com_gasto: n, vezes_estourado: a.es, orcado: r2(a.orc), realizado: r2(a.real), media_realizado_por_obra: n ? r2(a.real / n) : 0 }; if (nivel === "insumo") { o.qtd_orcada = r2(a.qo); o.qtd_realizada = r2(a.qr); o.media_qtd_por_obra = n ? r2(a.qr / n) : 0; o.preco_medio = a.qr > 0 ? r2(a.real / a.qr) : null; } return o; });
+      gl.sort(function (a, b) { return tx.length ? b.realizado - a.realizado : (b.realizado - b.orcado) - (a.realizado - a.orcado); }); out.itens_diferentes = gl.length; out.por_item = gl.slice(0, 25);
+      if (nivel === "insumo" && tx.length) { var u = {}; itens.forEach(function (x) { var a = u[x.un || "?"] || (u[x.un || "?"] = { qo: 0, qr: 0, real: 0, ob: {} }); a.qo += x.qo; a.qr += x.qr; a.real += x.real; if (x.qr > 0) a.ob[x.obra] = 1; }); out.somando_tudo_por_unidade = Object.keys(u).map(function (k) { var n = Object.keys(u[k].ob).length; return { unidade: k, qtd_orcada: r2(u[k].qo), qtd_realizada: r2(u[k].qr), realizado: r2(u[k].real), obras_com_uso: n, media_qtd_por_obra: n ? r2(u[k].qr / n) : 0 }; }); }
+    }
+    out.obras_mais_estouradas = Object.keys(obEst).map(function (k) { var a = obEst[k]; a.passou = r2(a.passou); return a; }).sort(function (a, b) { return b.passou - a.passou; }).slice(0, 30);
+    var l = (so ? est : itens).slice(), por = p.ordenar_por; l.sort(function (a, b) { return por === "realizado" ? b.real - a.real : por === "orcado" ? b.orc - a.orc : (b.real - b.orc) - (a.real - a.orc); });
+    var lim = Math.max(1, Math.min(60, parseInt(p.limite, 10) || 25));
+    out.lista = l.slice(0, lim).map(function (x) { var o = { obra: x.obra }; if (nivel !== "obra") o.item = x.nome; if (x.etapa) o.etapa = x.etapa; o.orcado = r2(x.orc); o.realizado = r2(x.real); o.passou = r2(x.real - x.orc); if (x.orc > 0) o.pct = Math.round(x.real / x.orc * 100); else o.sem_orcamento = true; if (nivel === "insumo") { o.un = x.un; o.qtd_orcada = r2(x.qo); o.qtd_realizada = r2(x.qr); } return o; });
+    if (l.length > lim) out.cortado = "Mostrando " + lim + " de " + l.length + "; os totais valem para todos.";
+    if (nivel === "subetapa" || nivel === "composicao") out.observacao = "O Mais Controle só registra o gasto por etapa. O realizado de subetapa e composição é a distribuição do gasto de cada insumo da etapa, na proporção do orçado." + (semArv ? " " + semArv + " obra(s) sem orçamento detalhado ficaram de fora." : "");
     return out;
   };
   F.propor_atividade = async function (p) {
@@ -386,7 +508,7 @@
     } catch (x) { return { ok: false, erro: x.name === "AbortError" ? "DEMOROU" : "SEM_INTERNET" }; } finally { clearTimeout(t); }
   }
   var ROTULO = { buscar_lote: "procurando o lote", ver_lote: "lendo o histórico", orcado_realizado: "vendo o orçado x realizado", buscar_processo: "procurando nos processos", ler_processo: "lendo o manual", mostrar_trecho: "buscando o trecho", situacao_robos: "conferindo os robôs", propor_baixa: "preparando a baixa", abrir_tela: "preparando o atalho",
-    listar_atividades: "juntando as atividades", consultar_planilha: "varrendo a planilha inteira", propor_atividade: "montando a atividade" };
+    listar_atividades: "juntando as atividades", consultar_planilha: "varrendo a planilha inteira", custos_obras: "somando os custos das obras", propor_atividade: "montando a atividade" };
   /* o que o boneco faz enquanto cada ferramenta roda */
   var GESTO = { propor_baixa: "executando", propor_atividade: "executando", abrir_tela: "executando", mostrar_trecho: "executando" };
   async function enviar(texto) {
@@ -491,7 +613,7 @@
   function pararFala() {
     FALA.n++; var estava = FALA.ativa; FALA.ativa = false;
     try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (x) {}
-    vkParar();
+    nvParar();
     if (estava && !ocupado) estado(CONVERSA ? "ouvindo" : "parado");
   }
   /* A voz é a do navegador, sem custo. Escolhe a melhor instalada: as "Natural/Online" do Edge, depois a do
@@ -523,89 +645,68 @@
       .replace(/\s*\n+\s*/g, ". ").replace(/\.\s*\./g, ".").replace(/:\s*\./g, ":").replace(/,\s*([.,;:!?])/g, "$1").replace(/\s{2,}/g, " ").trim().slice(0, 3000);
   }
   function palavras(t) { var o = {}; norm(t).split(" ").forEach(function (w) { if (w) o[w] = 1; }); return o; }
-  /* ---- 24/12/2026 (dono: "pode colocar essas duas, deixa mais rápido"): vozes gratuitas DORA e ALEX (Kokoro,
-     código aberto). Rodam no próprio computador, num trabalhador separado (tijolinho-voz.js), e precisam da placa de
-     vídeo. A fala é gerada frase por frase e começa a tocar assim que dá para não engasgar: num computador rápido,
-     logo na primeira frase; num lento, espera juntar um pedaço. Enquanto a voz baixa (uns 330 MB, uma vez só) ou
-     se ela falhar, ele fala pela voz do navegador, como antes. ---- */
-  var K_VNOME = "morais_tj_voznome_v1", K_VRITMO = "morais_tj_vozritmo_v1";
-  var VK = { w: null, pronto: false, baixando: false, falhou: "", ctx: null, fila: [], tocando: null, id: 0, fim: false, total: 0, feito: 0, comecou: false, aviso: "", tam: [], texto: "" };
-  function vozNome() { try { var v = localStorage.getItem(K_VNOME); return v === "pf_dora" || v === "pm_alex" ? v : "nav"; } catch (x) { return "nav"; } }
-  function vkAviso(t) { VK.aviso = t || ""; var a = document.getElementById("tj-vav"); if (a) a.textContent = VK.aviso; }
-  function vkRitmo() { try { var r = parseFloat(localStorage.getItem(K_VRITMO)); return r > 0 ? r : 2; } catch (x) { return 2; } }   /* quantos segundos leva para gerar 1 s de fala */
-  function vkLigar() {
-    if (VK.w || VK.falhou) return;
-    if (!window.Worker || !navigator.gpu) { VK.falhou = "SEM_PLACA"; vkAviso("Este computador não tem o recurso de placa de vídeo que a Dora e o Alex precisam. Sigo com a voz do navegador."); return; }
-    try { VK.w = new Worker(RAIZ + "tijolinho-voz.js?v=1", { type: "module" }); } catch (x) { VK.falhou = "SEM_WORKER"; vkAviso("Não consegui abrir a voz nova. Sigo com a voz do navegador."); return; }
-    VK.baixando = true; vkAviso("Baixando a voz… (uma vez só)");
-    VK.w.onerror = function () { vkFalha("não carregou"); };
-    VK.w.onmessage = function (ev) {
-      var m = ev.data || {};
-      if (m.t === "progresso") { if (VK.baixando) vkAviso("Baixando a voz… " + m.pct + "% (uma vez só)"); }
-      else if (m.t === "pronto") { VK.pronto = true; VK.baixando = false; vkAviso("Voz pronta."); setTimeout(function () { if (VK.aviso === "Voz pronta.") vkAviso(""); }, 4000); }
-      else if (m.t === "erro") { if (!VK.pronto) vkFalha(m.erro); else if (m.id === VK.id) { VK.fim = true; vkToca(); } }
-      else if (m.t === "audio" && m.id === VK.id) {
-        if (m.pcm && m.pcm.length && m.ms) { var r = m.ms / (m.pcm.length / m.taxa * 1000); try { localStorage.setItem(K_VRITMO, String(Math.round((vkRitmo() * 0.5 + r * 0.5) * 100) / 100)); } catch (x) {} }
-        VK.fila.push(m); VK.feito += (VK.tam[m.i] || 0); vkToca();
-      }
-      else if (m.t === "fim" && m.id === VK.id) { VK.fim = true; vkToca(); }
-    };
-    VK.w.postMessage({ t: "carregar" });
+  /* ---- 25/12/2026 (dono: "as vozes estão muito ruins, muito robóticas e demoram para sair"): Dora e Alex saíram.
+     A voz natural é a neural da Microsoft (Azure), pedida ao NOSSO servidor (a chave fica lá). Ele fala a primeira frase
+     assim que ela chega e vai buscando o resto enquanto fala. Sem a chave no servidor, sem cota ou sem rede, usa a voz
+     do navegador (no Edge ela também é natural). O texto já sai sem CPF, telefone e e-mail. ---- */
+  var K_VNOME = "morais_tj_voznome_v1", K_VNUV = "morais_tj_voznuvem_v1";
+  var NUVEM = { thalita: "Thalita (natural)", francisca: "Francisca (natural)", macerio: "Macério (natural)", antonio: "Antônio (natural)" };
+  var NV = { on: false, ctx: null, tocando: null, fila: {}, prox: 0, total: 0, resto: [], ctl: null, id: 0 };
+  function vozNome() { var v = ""; try { v = localStorage.getItem(K_VNOME) || ""; } catch (x) {} if (v === "nav") return "nav"; return NV.on ? (NUVEM[v] ? v : "thalita") : "nav"; }
+  async function pedirVoz(corpo, ctl) {
+    var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify({ action: "tijolinho", falar: corpo }), signal: ctl && ctl.signal });
+    return r.json();
   }
-  function vkFalha(er) {
-    VK.falhou = String(er || "erro"); VK.pronto = false; VK.baixando = false; try { VK.w && VK.w.terminate(); } catch (x) {} VK.w = null;
-    vkAviso(/SEM_PLACA/.test(VK.falhou) ? "Este computador não tem a placa de vídeo que a Dora e o Alex precisam. Sigo com a voz do navegador." : "A voz nova não abriu agora. Sigo com a voz do navegador.");
-    if (VK.id === FALA.n && FALA.ativa && VK.texto) { var t = VK.texto; VK.texto = ""; falarNav(t); }
+  async function verVoz() {
+    try { var g = JSON.parse(sessionStorage.getItem(K_VNUV) || "null"); if (g && Date.now() - g.em < 600000) { NV.on = g.on; listaVoz(); return; } } catch (x) {}
+    try { var j = await pedirVoz({ teste: true }); NV.on = !!(j && j.ok && j.ligada); sessionStorage.setItem(K_VNUV, JSON.stringify({ em: Date.now(), on: NV.on })); } catch (x) {}
+    listaVoz();
   }
-  function vkToca() {
-    if (VK.id !== FALA.n || !FALA.ativa) return;
-    if (VK.tocando) return;
-    if (!VK.comecou) {
-      /* espera juntar o bastante para a fala não parar no meio: gerando a R segundos por segundo de fala, dá para
-         começar quando a parte pronta chega a (1 - 1/R) do total; computador rápido (R<=1) começa na primeira frase */
-      var R = vkRitmo(), precisa = R <= 1.05 ? 0 : Math.min(0.4, 1 - 1 / R);   /* teto de 40%: prefere uma pausa curta entre frases a esperar demais */
-      if (!VK.fim && VK.feito < VK.total * precisa) return;
-      if (!VK.fila.length) { if (VK.fim) vkAcabou(); return; }
-      VK.comecou = true; estado("falando");
-    }
-    var m = VK.fila.shift();
-    if (!m) { if (VK.fim) vkAcabou(); return; }
-    try {
-      var b = VK.ctx.createBuffer(1, m.pcm.length, m.taxa); b.getChannelData(0).set(m.pcm);
-      var s = VK.ctx.createBufferSource(), meu = VK.id; s.buffer = b; s.connect(VK.ctx.destination);
-      s.onended = function () { if (VK.tocando === s) VK.tocando = null; if (meu === VK.id) vkToca(); };
-      VK.tocando = s; s.start(VK.ctx.currentTime + 0.12);
-    } catch (x) { VK.tocando = null; vkAcabou(); }
+  function listaVoz() {
+    var s = document.getElementById("tj-vsel"); if (!s) return;
+    s.innerHTML = (NV.on ? Object.keys(NUVEM).map(function (k) { return '<option value="' + k + '">' + NUVEM[k] + "</option>"; }).join("") : "") + '<option value="nav">Do navegador</option>';
+    s.value = vozNome();
+    if (!NV.on && !/Edg\//.test(navigator.userAgent)) vkAviso("No Edge a voz do navegador é bem mais natural que no Chrome.");
   }
-  function vkAcabou() { if (VK.id !== FALA.n) return; FALA.ativa = false; FALA.fim = Date.now(); VK.texto = ""; estado(CONVERSA ? "ouvindo" : "parado"); }
-  function vkParar() {
-    if (VK.w && VK.id) { try { VK.w.postMessage({ t: "parar" }); } catch (x) {} }
-    var s = VK.tocando; VK.tocando = null; VK.fila = []; VK.id = 0; VK.texto = "";
-    if (s) { try { s.onended = null; s.stop(); } catch (x) {} }
+  function vkAviso(t) { var a = document.getElementById("tj-vav"); if (a) a.textContent = t || ""; }
+  function nvCtx() { try { if (!NV.ctx) { var C = window.AudioContext || window.webkitAudioContext; if (C) NV.ctx = new C(); } if (NV.ctx && NV.ctx.state === "suspended") NV.ctx.resume(); } catch (x) {} return NV.ctx; }
+  function nvParar() { if (NV.ctl) { try { NV.ctl.abort(); } catch (x) {} NV.ctl = null; } var s = NV.tocando; NV.tocando = null; NV.fila = {}; NV.id = 0; if (s) { try { s.onended = null; s.stop(); } catch (x) {} } }
+  /* primeiro pedaço curto (sai rápido); os outros maiores, porque a voz gratuita aceita poucos pedidos por minuto */
+  function pedacos(txt) {
+    var fr = txt.match(/[^.!?…]+[.!?…]*\s*/g) || [txt], out = [], at = "";
+    fr.forEach(function (f) { var lim = out.length ? 850 : 110; if (at && (at + f).length > lim) { out.push(at.trim()); at = ""; } while (f.length > 850) { var c = f.lastIndexOf(" ", 800); if (c < 1) c = 800; out.push(f.slice(0, c)); f = f.slice(c); } at += f; });
+    if (at.trim()) out.push(at.trim()); return out;
   }
-  function vkCtx() { try { if (!VK.ctx) { var C = window.AudioContext || window.webkitAudioContext; if (C) VK.ctx = new C(); } if (VK.ctx && VK.ctx.state === "suspended") VK.ctx.resume(); } catch (x) {} return VK.ctx; }
-  function falarK(txt, voz) {
+  function falarNuvem(txt, voz) {
     pararFala();
-    var frases = [];
-    (txt.match(/[^.!?…;:]+[.!?…;:]*\s*/g) || [txt]).forEach(function (f) {
-      f = f.trim(); if (!f) return;
-      if (f.length <= 150) { frases.push(f); return; }
-      var at = ""; f.replace(/,\s+/g, ",\u0001").split("\u0001").forEach(function (p) { if ((at + " " + p).length > 150 && at) { frases.push(at); at = p; } else at = at ? at + " " + p : p; }); if (at) frases.push(at);
-    });
-    frases = frases.slice(0, 30); if (!frases.length) return;
-    var meu = ++FALA.n; FALA.ativa = true; FALA.palavras = palavras(txt);
-    VK.id = meu; VK.fila = []; VK.tocando = null; VK.fim = false; VK.comecou = false; VK.feito = 0; VK.texto = txt;
-    VK.tam = frases.map(function (f) { return f.length; }); VK.total = VK.tam.reduce(function (a, b) { return a + b; }, 0);
-    estado("preparando");
-    VK.w.postMessage({ t: "falar", id: meu, frases: frases, voz: voz });
+    var ps = pedacos(txt), meu = ++FALA.n, ctl = new AbortController(); if (!ps.length) return;
+    FALA.ativa = true; FALA.palavras = palavras(txt); NV.id = meu; NV.fila = {}; NV.prox = 0; NV.ctl = ctl; estado("preparando");
+    var fim = function () { if (meu !== FALA.n) return; NV.id = 0; FALA.ativa = false; FALA.fim = Date.now(); estado(CONVERSA ? "ouvindo" : "parado"); };
+    var buscar = async function (i) {
+      if (i >= ps.length || meu !== FALA.n) return;
+      try {
+        var j = await pedirVoz({ texto: ps[i], voz: voz }, ctl); if (meu !== FALA.n) return;
+        if (!j || !j.ok || !j.audio) throw new Error((j && j.erro) || "VOZ_FORA");
+        var bin = atob(j.audio), u = new Uint8Array(bin.length); for (var n = 0; n < bin.length; n++) u[n] = bin.charCodeAt(n);
+        NV.fila[i] = await NV.ctx.decodeAudioData(u.buffer);
+      } catch (x) { if (meu !== FALA.n) return; NV.fila[i] = "erro"; if (/VOZ_SEM_COTA|CHAVE/.test(x.message)) vkAviso(/COTA/.test(x.message) ? "A cota grátis da voz natural acabou por agora. Falando pela voz do navegador." : "A chave da voz natural foi recusada. Falando pela voz do navegador."); }
+      tocar();
+    };
+    var tocar = function () {
+      if (meu !== FALA.n || NV.tocando) return;
+      if (NV.prox >= ps.length) { fim(); return; }
+      var b = NV.fila[NV.prox]; if (!b) return;
+      if (b === "erro") { var r = ps.slice(NV.prox).join(" "); falarNav(r); return; }
+      delete NV.fila[NV.prox]; NV.prox++; buscar(NV.prox + 1);
+      var s = NV.ctx.createBufferSource(); s.buffer = b; s.connect(NV.ctx.destination); NV.tocando = s; estado("falando");
+      s.onended = function () { if (NV.tocando === s) NV.tocando = null; tocar(); }; s.start();
+    };
+    buscar(0); buscar(1);
   }
   function falar(t) {
     var txt = textoFalado(t); if (!txt) return;
     var v = vozNome();
-    if (v !== "nav" && !VK.falhou) {
-      vkLigar();
-      if (VK.pronto && vkCtx()) { falarK(txt, v); return; }
-    }
+    if (v !== "nav" && nvCtx() && NV.ctx.decodeAudioData) { falarNuvem(txt, v); return; }
     falarNav(t);
   }
   function falarNav(t) {
@@ -835,7 +936,7 @@
   function boasVindas() {
     var c = document.getElementById("tj-msgs"), d = document.createElement("div"); d.className = "tj-b tj-tj"; d.id = "tj-oi";
     d.innerHTML = "Oi! Eu sou o <b>" + NOME + "</b>. Pergunte por texto, pelo microfone, ou toque em 🎧 para <b>conversar por voz</b> sem clicar. Por exemplo:<div class='tj-sug'></div>";
-    ["Qual a situação do lote … ?", "O que está em atraso?", "Crie uma atividade para … até …", "Como está o orçado x realizado da obra … ?", "Como faço para … ? (manuais dos Processos)", "Algum robô falhou hoje?"].forEach(function (t) {
+    ["Qual a situação do lote … ?", "O que está em atraso?", "Quais obras estão com água ou energia em atraso?", "Qual a média de cimento gasto por obra?", "Crie uma atividade para … até …", "Como está o orçado x realizado da obra … ?", "Como faço para … ? (manuais dos Processos)", "Algum robô falhou hoje?"].forEach(function (t) {
       var b = document.createElement("button"); b.type = "button"; b.textContent = t;
       b.addEventListener("click", function () { var x = document.getElementById("tj-tx"); if (/…/.test(t)) { x.value = t.replace(/\s*\(.*\)$/, "").replace(" ?", "?"); x.focus(); var i = x.value.indexOf("…"); x.setSelectionRange(i, i + 1); } else enviar(t); });
       d.querySelector(".tj-sug").appendChild(b);
@@ -853,7 +954,7 @@
       '<button type="button" class="tj-ic" id="tj-novo" title="Nova conversa" aria-label="Nova conversa">🗑</button>' +
       '<button type="button" class="tj-ic" id="tj-fx" title="Fechar" aria-label="Fechar">✕</button></div>' +
       '<div id="tj-pal">' + avatar(108) + '<div id="tj-leg" aria-live="polite"></div><button type="button" class="tj-bt" id="tj-cvx">Encerrar conversa</button><small>Microfone aberto. Fale por cima para interromper. Com fone fica melhor.</small></div>' +
-      '<div id="tj-vb"><label for="tj-vsel">Voz</label><select id="tj-vsel"><option value="nav">Do navegador (fala na hora)</option><option value="pf_dora">Dora (mais natural, demora a começar)</option><option value="pm_alex">Alex (mais natural, demora a começar)</option></select><span id="tj-vav" aria-live="polite"></span></div>' +
+      '<div id="tj-vb"><label for="tj-vsel">Voz</label><select id="tj-vsel"><option value="nav">Do navegador</option></select><span id="tj-vav" aria-live="polite"></span></div>' +
       '<div id="tj-msgs" aria-live="polite"></div><div id="tj-st"></div>' +
       '<div class="tj-pe"><button type="button" class="tj-ic" id="tj-mic" title="Falar" aria-label="Falar">🎤</button>' +
       '<textarea id="tj-tx" rows="1" placeholder="Pergunte ao ' + NOME + '…" aria-label="Mensagem"></textarea>' +
@@ -877,15 +978,11 @@
     document.getElementById("tj-novo").addEventListener("click", function () { if (ocupado) return; API = []; VISTA = []; INICIO = 0; c.innerHTML = ""; boasVindas(); salvar(); });
     var vz = document.getElementById("tj-voz"); vz.classList.toggle("on", vozLigada());
     p.classList.toggle("vz", vozLigada());
-    vz.addEventListener("click", function () { var on = !vozLigada(); try { localStorage.setItem(K_VOZ, on ? "1" : "0"); } catch (x) {} vz.classList.toggle("on", on); p.classList.toggle("vz", on); if (on) { vkCtx(); if (vozNome() !== "nav") vkLigar(); } if (!on && !CONVERSA) pararFala(); });
-    var vs = document.getElementById("tj-vsel"); vs.value = vozNome();
-    vs.addEventListener("change", function () {
-      try { localStorage.setItem(K_VNOME, vs.value); } catch (x) {}
-      pararFala(); vkAviso("");
-      if (vs.value !== "nav") { VK.falhou = ""; vkCtx(); vkLigar(); if (VK.pronto) vkAviso(""); }
-    });
+    vz.addEventListener("click", function () { var on = !vozLigada(); try { localStorage.setItem(K_VOZ, on ? "1" : "0"); } catch (x) {} vz.classList.toggle("on", on); p.classList.toggle("vz", on); if (on) nvCtx(); if (!on && !CONVERSA) pararFala(); });
+    var vs = document.getElementById("tj-vsel"); listaVoz(); vkAviso(""); verVoz();
+    vs.addEventListener("change", function () { try { localStorage.setItem(K_VNOME, vs.value); } catch (x) {} pararFala(); vkAviso(""); nvCtx(); falar("Oi! Agora eu falo assim."); });
     document.getElementById("tj-mic").addEventListener("click", ouvir);
-    document.getElementById("tj-cv").addEventListener("click", function () { vkCtx(); if (!CONVERSA && vozNome() !== "nav") vkLigar(); conversa(!CONVERSA); });
+    document.getElementById("tj-cv").addEventListener("click", function () { nvCtx(); conversa(!CONVERSA); });
     document.getElementById("tj-cvx").addEventListener("click", function () { conversa(false); });
     var tx = document.getElementById("tj-tx");
     function mandar() { var t = tx.value; if (!t.trim() || ocupado) return; tx.value = ""; tx.style.height = ""; var oi = document.getElementById("tj-oi"); if (oi) oi.remove(); enviar(t); }
