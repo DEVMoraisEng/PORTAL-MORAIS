@@ -1,6 +1,6 @@
 /* ===== ALERTA DE ROBÔ COM FALHA (24/12/26, pedido do Felipe) =================================
  * "O Mais Controle pode mudar a lógica dele e quebrar um robô. Já aconteceu e não aparecia alerta."
- * Ao abrir o portal, ADM e MASTER veem uma janela dizendo QUAL robô falhou, O QUE aconteceu, o
+ * Ao abrir o portal, quem tem a liberação TI (Logins e Acessos) vê uma janela dizendo QUAL robô falhou, O QUE aconteceu, o
  * PROVÁVEL MOTIVO e O QUE FAZER, com um botão que copia o relatório pronto para mandar ao Claude.
  * Fonte: o mesmo arquivo do Escritório de Robôs (escritorioBoot -> robos/escritorio.json, que o
  * servidor do escritório publica a cada rodada e a cada 5 min) e o sinal dos PCs do simulador
@@ -237,7 +237,7 @@
     v.id = "ra-veu"; v.className = "ra-veu"; v.setAttribute("role", "dialog"); v.setAttribute("aria-modal", "true"); v.setAttribute("aria-labelledby", "ra-tit");
     v.innerHTML = '<div class="ra-jan"><div class="ra-top"><span style="font-size:26px" aria-hidden="true">🤖</span><b id="ra-tit">' +
       (n === 1 ? "1 robô precisa de atenção" : n + " robôs precisam de atenção") + '</b></div>' +
-      '<div class="ra-sub">Só ADM e MASTER veem este aviso. Ele some sozinho quando o robô voltar a rodar certo.</div><div class="ra-lista">' +
+      '<div class="ra-sub">Só quem tem a liberação TI vê este aviso. Ele some sozinho quando o robô voltar a rodar certo.</div><div class="ra-lista">' +
       LISTA.map(function (x) {
         return '<div class="ra-it"><h4>' + e(x.robo) + ' <small>' + e(x.quando) + '</small></h4>' +
           '<p><b>O que aconteceu</b>' + e(x.oque) + '</p><p><b>Provável motivo</b>' + e(x.motivo) + '</p>' +
@@ -287,12 +287,19 @@
     try { sessionStorage.setItem(CHAVE_COPIA, JSON.stringify({ em: Date.now(), lista: lista })); } catch (x) {}
     return lista;
   }
+  /* 25/12/2026 (dono: "criar uma liberação de TI... e só os dois receberem aquilo"): o aviso é só de quem tem "TI" em
+     Logins e Acessos. Ser ADM ou MASTER não basta. Pergunta ao servidor (me), porque o acesso guardado na tela é o do
+     dia em que a pessoa entrou; sem resposta, vale o que está guardado. */
+  async function temTI(s) {
+    var a = s.acessos || [];
+    try { var r = await chamar({ action: "me" }, 20000); if (r && r.ok && r.sessao && Array.isArray(r.sessao.acessos)) a = r.sessao.acessos; } catch (x) {}
+    return a.some(function (x) { return String(x).trim().toUpperCase() === "TI"; });
+  }
   function iniciar() {
     if (window.__raSoConta) return;                      // carregado pelo Tijolinho só para usar a conta, sem abrir a janela
     if (typeof sessao !== "function" || typeof chamar !== "function") return;
-    var s = sessao(), tipo = String((s && s.tipo) || "").toUpperCase();
-    if (!s || !s.token || (tipo !== "ADM" && tipo !== "MASTER")) return;
-    ler().then(function (l) { if (l) mostrar(l); }).catch(function () {});
+    var s = sessao(); if (!s || !s.token) return;
+    temTI(s).then(function (ok) { return ok ? ler() : null; }).then(function (l) { if (l) mostrar(l); }).catch(function () {});
   }
   window.robosAlertaAbrir = function () { if (LISTA.length) abrir(); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(iniciar, 1500); });
