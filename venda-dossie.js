@@ -24,6 +24,7 @@
      CASA DE RUA é o valor antigo — ainda libera os documentos, mas nenhum botão fica marcado) */
   var TIPOS_CASA = ["CASA PRONTA", "CASA EM CONSTRUÇÃO"];
   var MSG = {
+    AINDA_NAO_LIBERADO: "Isto ainda não dá para fazer pelo portal. Nada foi gravado. Avise a TI.",
     NAO_AUTORIZADO: "Sua sessão expirou — entre de novo no portal.",
     SEM_PERMISSAO: "Seu login não tem acesso a Vendas.",
     SEM_PERMISSAO_TESTES: "O perfil TESTES só consulta; não grava.",
@@ -2662,32 +2663,36 @@
   /* 01/11/2026 (revisão final, I3): o envio da assinatura repete a Clicksign por até 180 s no servidor (Tarefa 1) — a tela
      espera mais que isso nas ações da assinatura (enviar, atualizar, reenviar, cancelar, descartar). */
   var ESPERA_ASSINATURA = 240000;
-  /* 12/12/26 — Secretaria de vendas pelo programa novo, ação por ação, com chave (PORTAL-API /api/venda, chaves pv*).
-     Só no endereço novo. A lista das ações ligadas vem de GET /api/venda/ligadas, uma vez por página; se falhar ou vier
-     vazia, tudo segue para o Apps Script PORTAL-VENDA exatamente como antes. Ação ligada vai para POST /api/venda/<ação>
-     com o mesmo corpo (sem o token: ele vai no X-Sessao). Resposta usarAntigo (ou sessão recusada) = o programa novo NÃO
-     gravou nada e o pedido segue para o Apps Script. Qualquer outra resposta volta para a tela e não repete. */
+  /* 12/12/26 — Secretaria de vendas pelo programa novo (PORTAL-API /api/venda, chaves pv*).
+     25/12/26: no endereço novo toda ação vai para POST /api/venda/<ação> (o token vai no X-Sessao) e nada volta ao Apps
+     Script PORTAL-VENDA, que só sobra para o endereço antigo. Se o servidor não fizer, a tela mostra o erro. */
   /* 13/12/26 — reserva na AWS das ações pesadas: o /ligadas traz motor {modo, pesadas} quando o modo não é o padrão.
      Em "auto", ação pesada que levou 503 sem JSON (a Cloudflare recusou por processamento, erro 1102) repete UMA vez
      com "X-Motor: aws", e daí em diante, nesta página, as pesadas já vão com o cabeçalho. Em "aws" o servidor repassa
      sozinho. Sem motor no /ligadas, nada muda. */
   var HOST_VENDA_NOVO = "portal.moraisengenhariaeconstrucao.com", _vendaLigadas = null, _vendaMotor = null, _vendaAws = false;
+  /* só para saber do motor (ação pesada na AWS); falhou, a próxima ação pergunta de novo */
   function vendaLigadas(token) {
-    if (!_vendaLigadas) _vendaLigadas = (async function () {
+    if (_vendaLigadas) return _vendaLigadas;
+    var p = (async function () {
       try {
         var r = await fetch("/api/venda/ligadas", { method: "GET", headers: { "X-Sessao": token }, cache: "no-store" });
         var j = await r.json();
-        _vendaMotor = (j && j.motor && Array.isArray(j.motor.pesadas)) ? j.motor : null;
-        return (j && j.ok && Array.isArray(j.acoes)) ? j.acoes : [];
-      } catch (e) { return []; }
+        if (j && j.ok && Array.isArray(j.acoes)) { _vendaMotor = (j.motor && Array.isArray(j.motor.pesadas)) ? j.motor : null; return j.acoes; }
+      } catch (e) { /* segue sem o motor */ }
+      _vendaLigadas = null;
+      return [];
     })();
-    return _vendaLigadas;
+    _vendaLigadas = p;
+    return p;
   }
   function vendaPesadaAuto(acao) { return !!(_vendaMotor && _vendaMotor.modo === "auto" && _vendaMotor.pesadas.indexOf(acao) >= 0); }
   async function vendaNoProgramaNovo(payload, token, signal) {
-    if (typeof location === "undefined" || location.hostname !== HOST_VENDA_NOVO || !token) return null;
+    if (typeof location === "undefined" || location.hostname !== HOST_VENDA_NOVO) return null;
+    if (!token) return { ok: false, erro: "NAO_AUTORIZADO" };
     var acao = String(payload.action || "");
-    if (!/^[a-z][A-Za-z0-9]{0,57}$/.test(acao) || (await vendaLigadas(token)).indexOf(acao) < 0) return null;
+    if (!/^[a-z][A-Za-z0-9]{0,57}$/.test(acao)) return { ok: false, erro: "ACAO_DESCONHECIDA" };
+    await vendaLigadas(token);
     var corpo = Object.assign({}, payload); delete corpo.token;
     /* 15/12/26: ação pesada no automático leva o id do clique (_pedido). Se a Cloudflare matar o pedido (503) e a tela
        repetir na AWS, a repetição retoma a trava do pedido morto em vez de responder "sistema ocupado" (PORTAL-API 0131). */
@@ -2705,19 +2710,19 @@
       r = await enviar(true);
       try { obj = JSON.parse(r.texto); } catch (e) { obj = undefined; }
     }
-    if (r.status === 401) return null;
+    if (r.status === 401) return { ok: false, erro: (obj && obj.erro) || "NAO_AUTORIZADO" };
     if (obj === undefined) return { ok: false, erro: "RESPOSTA_INVALIDA (" + r.status + ")" };
-    if (obj && obj.usarAntigo === true) return null;
+    if (obj && obj.usarAntigo === true) return { ok: false, erro: "AINDA_NAO_LIBERADO" };
     return obj;
   }
   async function chamarVenda(payload, ms) {
-    if (!/^https:\/\/script\.google\.com\//.test(URL_PORTAL_VENDA)) return { ok: false, erro: "PORTAL_VENDA_NAO_CONFIGURADO" };
     var s = (typeof sessao === "function") ? sessao() : null;
     payload.token = s && s.token;
     var ctrl = new AbortController(), t = setTimeout(function () { ctrl.abort(); }, ms || 45000);
     try {
       var nova = await vendaNoProgramaNovo(payload, payload.token, ctrl.signal);
       if (nova) return nova;
+      if (/(^|\.)moraisengenhariaeconstrucao\.com$/.test(location.hostname)) return { ok: false, erro: "AINDA_NAO_LIBERADO" };
       var r = await fetch(URL_PORTAL_VENDA, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
                                              body: JSON.stringify(payload), signal: ctrl.signal });
       return await r.json();

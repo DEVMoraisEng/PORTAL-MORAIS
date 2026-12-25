@@ -1238,21 +1238,20 @@ function _enfileirarPedido(fn, prioritario, action){
 async function chamar(payload, timeoutMs, prioritario){
   return _enfileirarPedido(()=>_chamarDireto(payload, timeoutMs), prioritario, payload && payload.action);
 }
-/* ===== AÇÕES LIGADAS (12/2026) — gravar pelo programa novo, ação por ação, com chave =====
-   Só no endereço novo. A lista de ações ligadas vem do programa novo (GET /api/acoes/ligadas), uma vez
-   por página; se ela falhar ou vier vazia, TUDO segue para o Apps Script exatamente como antes.
-   Ação ligada vai para POST /api/acao/<ação> com o mesmo corpo (sem o token: ele vai no X-Sessao).
-   Se o programa novo responder usarAntigo (ou recusar a sessão), ele NÃO gravou nada: o pedido segue
-   para o Apps Script igual a hoje. Qualquer outra resposta volta para a tela e não repete (gravaria 2x).
-   Ligar/desligar: tabela portal_api.acao_ligada no banco (antigo / teste / novo). */
+/* ===== AÇÕES LIGADAS (12/2026) — toda ação do portal vai ao programa novo (PORTAL-API) =====
+   25/12/26 (Felipe: "a gente precisa desligar isso"): no endereço novo NADA mais vai ao Apps Script, nem de reserva.
+   Toda ação sai em POST /api/acao/<ação> (o crachá vai no X-Sessao, fora do corpo). Se o servidor disser que não faz,
+   a tela mostra o motivo e nada é gravado. O Apps Script só sobra para quem abrir pelo endereço antigo (github.io).
+   Ligar/desligar uma ação: tabela portal_api.acao_ligada no banco (antigo / teste / novo). */
+/* páginas no domínio da Morais (portal. e mapas.) nunca falam com o Apps Script */
+const SEM_APPS_SCRIPT = /(^|\.)moraisengenhariaeconstrucao\.com$/.test(location.hostname);
 const HOST_PROGRAMA_NOVO = "portal.moraisengenhariaeconstrucao.com";
 /* 15/12/26: reserva do download do 3D sem o Apps Script. Quando o navegador não baixa o link do Notion (CORS), o Worker
    repassa o arquivo inteiro (GET /api/3d/arquivo, PORTAL-API 0088, chave modelo3dArquivo). Devolve a resposta (ok) ou
    null = "vá pelos pedaços do Apps Script (modelo3dParte) como sempre" (endereço antigo, chave desligada, erro). */
 async function baixar3dNovo(obraId, nome){
-  /* 18/12: semAntigo = o programa novo respondeu (chave ligada) e não entregou; aí o Apps Script (modelo3dParte) não
-     acharia outra coisa e a tela mostra o erro em vez de cair nele. Só a chave desligada (usarAntigo) volta ao antigo. */
-  baixar3dNovo.semAntigo = false; baixar3dNovo.erro = "";
+  /* semAntigo = a tela mostra o erro em vez de tentar os pedaços pelo Apps Script (25/12: sempre, no domínio novo) */
+  baixar3dNovo.semAntigo = SEM_APPS_SCRIPT; baixar3dNovo.erro = SEM_APPS_SCRIPT ? "SEM_RESPOSTA" : "";
   if(location.hostname !== HOST_PROGRAMA_NOVO) return null;
   const s = sessao(); if(!s || !s.token) return null;
   try{
@@ -1261,7 +1260,7 @@ async function baixar3dNovo(obraId, nome){
     if(r.ok && r.type !== "opaqueredirect") return r;
     if(r.type !== "opaqueredirect" && r.status !== 401){
       let j = null; try{ j = await r.json(); }catch(e){ j = null; }
-      if(!(j && j.usarAntigo)){ baixar3dNovo.semAntigo = true; baixar3dNovo.erro = (j && j.erro) || ("HTTP " + r.status); }
+      baixar3dNovo.erro = (j && j.erro) || ("HTTP " + r.status);
     }
     return null;
   }catch(e){ return null; }
@@ -1349,7 +1348,7 @@ const ACOES_PROGRAMA_NOVO = new Set([
   "atvDetalhe","atvObsProjeto",                                                    // detalhe da atividade e observações de projeto (0066)
   "obraLigacoes",                                                                  // 15/12: "Gerar ligações" da obra (0065; a chave já estava em novo, a tela não mandava)
   "modelo3d","modelo3dInfo","modelo3dLayout","modelo3dExcluir","modelo3dSo","modelo3dFontes", // 15/12: Visualizador 3D (0085); modelo3dParte fica no Apps Script
-  "mkVersao","mkCampanhas","mkLeads","mkContatos",
+  "mkVersao","mkCampanhas","mkLeads","mkContatos","mkLinkListar","mkLinkCriar","mkLinkCancelar","mkCruzGravar",
   "mkClassificar","mkClassImport","mkEnviar","mkHudson","mkDesfazer","mkSiteEditar",   // 23/12: as que gravam nas planilhas (PORTAL-API 0286; em teste = ADM/MASTER). Links e cruzamento ficam para a virada
                                  // 23/12: Análise de Marketing, só as leituras (PORTAL-API 0263/0285; em teste = ADM/MASTER)
 ]);
@@ -1360,99 +1359,70 @@ function _temIdProvisorio(v){
   if(v && typeof v==="object") return Object.keys(v).some(k=>k!=="token" && _temIdProvisorio(v[k]));
   return false;
 }
-let _acoesLigadas = null;
+let _acoesLigadas = null, _acoesFalhou = false;
 /* 13/12/26 — reserva na AWS das ações pesadas (vendas/reservas da Reserva dos Ipês): o /ligadas traz motor
    {modo, pesadas} fora do padrão. Em "auto", ação pesada com 503 sem JSON (Cloudflare recusou por processamento, 1102)
    repete UMA vez com "X-Motor: aws" e, nesta página, as próximas pesadas já vão com ele. Sem motor, nada muda. */
 let _acoesMotor = null, _acoesAws = false;
+/* 25/12: a lista serve para o motor e para a tela saber o que está liberado; ela NÃO decide mais para onde a ação vai.
+   Falhou: tenta mais uma vez e, se não vier, não guarda a falha (a próxima ação pergunta de novo). */
 function acoesLigadas(){
-  if(!_acoesLigadas) _acoesLigadas = (async ()=>{
-    try{
-      const s=sessao(); if(!s||!s.token) return [];
-      const r=await fetch("/api/acoes/ligadas",{ method:"GET", headers:{ "X-Sessao":s.token }, cache:"no-store" });
-      const j=await r.json();
-      _acoesMotor=(j&&j.motor&&Array.isArray(j.motor.pesadas)) ? j.motor : null;
-      return (j&&j.ok&&Array.isArray(j.acoes)) ? j.acoes : [];
-    }catch(e){ return []; }
-  })();
-  return _acoesLigadas;
-}
-/* devolve a resposta do programa novo, ou null = "vá pelo Apps Script como sempre" */
-/* Criação feita pelo programa novo e reenviada depois da destroca (a tela repetindo ou a fila offline): o Apps
-   Script não conhece o opId e criaria de novo. Por isso o "criou?" (opStatus) sempre pergunta primeiro ao programa
-   novo, e uma criação com opId que vai ao Apps Script pergunta antes. Qualquer falha = segue como hoje. */
-const ACOES_SEMPRE_NOVO = new Set(["opStatus","atvOp"]);
-/* criação -> a quem perguntar "criou?" e o que dizer se ainda está criando (a tela Atividades usa o atvOp e o
-   EM_ANDAMENTO do rfRotear_; o opStatus exige o acesso PÓS OBRA, que nem todo mundo da tela Atividades tem) */
-const CRIACOES_COM_MEMORIA = { ligCriar:["opStatus","BACKEND_OCUPADO"], posObraServicoNovo:["opStatus","BACKEND_OCUPADO"],
-                               atvCriar:["atvOp","EM_ANDAMENTO"],
-                               /* anexo feito no novo e reenviado pela fila offline depois da destroca */
-                               docAnexar:["atvOp","BACKEND_OCUPADO"], posObraAnexar:["atvOp","BACKEND_OCUPADO"],
-                               ligAnexar:["atvOp","BACKEND_OCUPADO"],
-                               /* comentário feito no novo e retomado pela tela depois da destroca */
-                               atvComentarioNovo:["atvOp","EM_ANDAMENTO"],
-                               blocoAnexar:["atvOp","EM_ANDAMENTO"], blocoAnexarDoSupa:["atvOp","EM_ANDAMENTO"],
-                               /* SOLICITAR PROJETOS da atividade de projeto (opId na 0015) */
-                               obraAtvAcao:["atvOp","BACKEND_OCUPADO"] };
-async function _criadaNoProgramaNovo(acao, opId, signal){
-  try{
-    const [pergunta, ocupado]=CRIACOES_COM_MEMORIA[acao];
+  if(location.hostname !== HOST_PROGRAMA_NOVO) return Promise.resolve([]);
+  if(_acoesLigadas) return _acoesLigadas;
+  const p = (async ()=>{
     const s=sessao(); if(!s||!s.token) return null;
-    const r=await fetch("/api/acao/"+pergunta,{ method:"POST",
-      headers:{ "Content-Type":"application/json", "X-Sessao":s.token }, body:JSON.stringify({ opId:opId }), signal });
-    if(!r.ok) return null;
-    const j=JSON.parse(await r.text());
-    if(j && j.ok===true && j.achado===true && j.resultado) return j.resultado;
-    if(j && j.ok===true && j.andando===true) return { ok:false, erro:ocupado };
-  }catch(e){ if(e && e.name==="AbortError") throw e; }
-  return null;
+    for(let t=0; t<2; t++){
+      if(t) await new Promise(ok=>setTimeout(ok, 600));
+      try{
+        const r=await fetch("/api/acoes/ligadas",{ method:"GET", headers:{ "X-Sessao":s.token }, cache:"no-store" });
+        const j=await r.json();
+        if(j&&j.ok&&Array.isArray(j.acoes)){ _acoesMotor=(j.motor&&Array.isArray(j.motor.pesadas)) ? j.motor : null; return j.acoes; }
+      }catch(e){ /* tenta de novo */ }
+    }
+    return null;
+  })().then(l=>{ _acoesFalhou=!l; if(!l && _acoesLigadas===p) _acoesLigadas=null; return l||[]; });
+  _acoesLigadas = p;
+  return p;
 }
 /* upload_ do Apps Script (arquivo numa coluna da VENDAS) -> /api/upload do programa novo: o arquivo vai DIRETO ao
-   Storage por URL assinada (PUT) e a conclusão registra e enfileira para o Notion. A chave 'upload' desligada (404
-   usarAntigo), base sem 'arquivo', coluna recusada ou qualquer falha ANTES do envio = segue pelo Apps Script como
-   hoje. Depois do PUT nada volta ao Apps Script (gravaria duas vezes). "substituir" vai junto (0027). */
+   Storage por URL assinada (PUT) e a conclusão registra e enfileira para o Notion. Qualquer recusa volta como erro para a
+   tela (25/12: sem reserva no Apps Script). "substituir" vai junto (0027). */
 const UPLOAD_APELIDO = { upload:"vendas" };
 async function _uploadNoProgramaNovo(acao, payload, signal){
-  if(!payload || !payload.pageId || !payload.prop || !payload.dataBase64) return null;
+  if(!payload || !payload.pageId || !payload.prop || !payload.dataBase64) return { ok:false, erro:"FALTA_PARAM" };
   const substituir=[].concat(payload.substituir||[]).filter(x=>typeof x==="string"&&x.trim());
-  const s=sessao(); if(!s||!s.token) return null;
+  const s=sessao(); if(!s||!s.token) return { ok:false, erro:"NAO_AUTORIZADO" };
   let bytes;
   try{ const bin=atob(String(payload.dataBase64)); bytes=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i); }
-  catch(e){ return null; }
+  catch(e){ return { ok:false, erro:"UPLOAD_FALHOU" }; }
   const cab={ "Content-Type":"application/json", "X-Sessao":s.token };
   const tipo=payload.mimeType||"application/octet-stream";
-  let j1=null;
+  let j1=null, st1=0;
   try{
     const r1=await fetch("/api/upload/iniciar",{ method:"POST", headers:cab, signal, body:JSON.stringify(Object.assign({ apelido:UPLOAD_APELIDO[acao],
       pagina:payload.pageId, coluna:payload.prop, nome:payload.filename||"arquivo", tamanho:bytes.length, tipo },
       substituir.length?{ substituir }:{})) });
+    st1=r1.status;
     j1=JSON.parse(await r1.text());
-  }catch(e){ if(e && e.name==="AbortError") throw e; return null; }
-  if(!j1 || j1.ok!==true || !j1.upload_id || !j1.url) return null;
-  /* "substituir" só com o servidor que entende (0027 ecoa substituir:true); sem o eco, Apps Script (nada subiu ainda) */
-  if(substituir.length && j1.substituir!==true) return null;
+  }catch(e){ if(e && e.name==="AbortError") throw e; return { ok:false, erro:"UPLOAD_FALHOU"+(st1?" ("+st1+")":"") }; }
+  if(!j1 || j1.ok!==true || !j1.upload_id || !j1.url) return { ok:false, erro:(j1&&j1.usarAntigo===true) ? "AINDA_NAO_LIBERADO" : ((j1&&j1.erro)||"UPLOAD_FALHOU") };
+  /* "substituir" só com o servidor que entende (0027 ecoa substituir:true); nada subiu ainda */
+  if(substituir.length && j1.substituir!==true) return { ok:false, erro:"UPLOAD_FALHOU" };
   const r2=await fetch(j1.url,{ method:"PUT", headers:{ "Content-Type":tipo }, body:bytes, signal });
   if(!r2.ok) return { ok:false, erro:"UPLOAD_FALHOU ("+r2.status+")" };
   const r3=await fetch("/api/upload/concluir",{ method:"POST", headers:cab, signal, body:JSON.stringify({ upload_id:j1.upload_id }) });
   let j3; try{ j3=JSON.parse(await r3.text()); }catch(e){ return { ok:false, erro:"RESPOSTA_INVALIDA ("+r3.status+")" }; }
   return (j3 && j3.ok===true) ? { ok:true, nome:j3.nome } : { ok:false, erro:(j3&&j3.erro)||"UPLOAD_FALHOU" };
 }
+/* null = endereço antigo (a ação segue ao Apps Script); no endereço novo sempre devolve a resposta do programa novo */
 async function _acaoNoProgramaNovo(acao, payload, signal){
-  if(location.hostname === HOST_PROGRAMA_NOVO && Object.prototype.hasOwnProperty.call(UPLOAD_APELIDO, acao)) return _uploadNoProgramaNovo(acao, payload, signal);
-  if(location.hostname !== HOST_PROGRAMA_NOVO || !ACOES_PROGRAMA_NOVO.has(acao)) return null;
-  const sempre=ACOES_SEMPRE_NOVO.has(acao);
-  if(!sempre && (await acoesLigadas()).indexOf(acao) < 0){
-    if(Object.prototype.hasOwnProperty.call(CRIACOES_COM_MEMORIA, acao) && payload && payload.opId) return _criadaNoProgramaNovo(acao, payload.opId, signal);
-    return null;
-  }
-  if(sempre){
-    try{ const j=await _acaoNoProgramaNovoPost(acao, payload, signal); return (j && j.ok===true) ? j : null; }
-    catch(e){ if(e && e.name==="AbortError") throw e; return null; }
-  }
+  if(location.hostname !== HOST_PROGRAMA_NOVO) return null;
+  if(Object.prototype.hasOwnProperty.call(UPLOAD_APELIDO, acao)) return _uploadNoProgramaNovo(acao, payload, signal);
+  await acoesLigadas();                                  // só para saber do motor (ação pesada na AWS)
   return _acaoNoProgramaNovoPost(acao, payload, signal);
 }
 async function _acaoNoProgramaNovoPost(acao, payload, signal){
-  const s=sessao(); if(!s||!s.token) return null;
+  const s=sessao(); if(!s||!s.token) return { ok:false, erro:"NAO_AUTORIZADO" };
   const corpo=Object.assign({}, payload); delete corpo.token;
   const enviar=async aws=>{
     const r=await fetch("/api/acao/"+encodeURIComponent(acao),{ method:"POST",
@@ -1468,9 +1438,10 @@ async function _acaoNoProgramaNovoPost(acao, payload, signal){
   if(auto) corpo._pedido=(typeof crypto!=="undefined" && crypto.randomUUID) ? crypto.randomUUID() : (Date.now().toString(36)+Math.random().toString(36).slice(2,12));
   let r=await enviar(auto && _acoesAws);
   if(r.obj===undefined && r.status===503 && auto && !_acoesAws){ _acoesAws=true; r=await enviar(true); }
-  if(r.status===401) return null;
+  if(r.status===401) return { ok:false, erro:(r.obj&&r.obj.erro)||"NAO_AUTORIZADO" };
   if(r.obj===undefined) throw new Error("RESPOSTA_INVALIDA ("+r.status+")");
-  if(r.obj && r.obj.usarAntigo===true) return null;
+  /* o servidor não faz este caso e NÃO gravou nada: a tela diz isso, com o motivo */
+  if(r.obj && r.obj.usarAntigo===true) return { ok:false, erro:"AINDA_NAO_LIBERADO"+(r.obj.motivo ? ": "+String(r.obj.motivo).slice(0,120) : "") };
   return r.obj;
 }
 /* Projetos e Cadastros (11/12/26): a tela pergunta se a ação já vai pelo programa novo, para escolher o jeito de
@@ -1478,7 +1449,8 @@ async function _acaoNoProgramaNovoPost(acao, payload, signal){
    e o que mostrar (a senha do portal novo é a do Cognito). Fora do endereço novo ou com a chave em "antigo": false. */
 async function acaoNoProgramaNovo(acao){
   if(location.hostname !== HOST_PROGRAMA_NOVO || !ACOES_PROGRAMA_NOVO.has(acao)) return false;
-  return (await acoesLigadas()).indexOf(acao) >= 0;
+  const l=await acoesLigadas();
+  return _acoesFalhou || l.indexOf(acao) >= 0;             // lista fora do ar: segue pelo programa novo, que é o único caminho
 }
 /* 22/12/26 (Morais): distrato do condomínio travado pelo contrato do banco (PORTAL-API 0245, contratoBancoTrava). Confere na
    hora do clique, porque o distrato ainda é feito pelo Apps Script, que não conhece a trava, e a tela pode estar velha.
@@ -1516,6 +1488,7 @@ async function _chamarDireto(payload, timeoutMs){
   try{
     const nova=await _acaoNoProgramaNovo(acao, payload, ctrl.signal);
     if(nova){ if(nova.tokenNovo) atualizarToken(nova.tokenNovo); return nova; }   /* 18/12: renovarSessao pelo programa novo */
+    if(SEM_APPS_SCRIPT) return { ok:false, erro:"AINDA_NAO_LIBERADO" };          /* 25/12: página pública do domínio novo */
     if(_temIdProvisorio(payload)) return { ok:false, erro:"PAGINA_AINDA_NAO_COPIADA" };
     for(let tent=0;;tent++){
       const r=await fetch(urlDe(acao),{ method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body:JSON.stringify(payload), signal:ctrl.signal });
@@ -1791,25 +1764,20 @@ function confirmarSessao(action){
   _confSessao = (async ()=>{
     const s = sessao();
     if(!s || !s.token || sessaoVencida(s)) return false;
-    /* 18/12: no endereço novo, com a chave "me" ligada, a conferência é no programa novo (o Apps Script fica de reserva) */
-    if(location.hostname === HOST_PROGRAMA_NOVO){
-      let ligada = false;
-      try{ ligada = (await acoesLigadas()).indexOf("me") >= 0; }catch(e){ ligada = false; }
-      if(ligada){
-        let rec = 0, antigo = false;
-        for(let t=0; t<3 && !antigo; t++){
-          if(t) await new Promise(ok=>setTimeout(ok, 2500*t));
-          try{
-            const r = await fetch("/api/acao/me", { method:"POST", headers:{ "Content-Type":"application/json", "X-Sessao":(sessao()||s).token }, body:"{}" });
-            const o = JSON.parse(await r.text());
-            if(o && o.ok) return true;
-            if(r.status === 401 && o && (o.erro === "NAO_AUTORIZADO" || o.erro === "ACESSO_CORTADO")){ if(++rec >= 2) return false; }
-            else if(o && o.usarAntigo) antigo = true;
-            else rec = 0;
-          }catch(e){ /* rede: não conta como recusa */ }
-        }
-        if(!antigo) return true;                         // na dúvida, não desloga (como abaixo)
+    /* 25/12: no endereço novo a conferência é só no programa novo. Na dúvida (rede, servidor ocupado), não desloga. */
+    if(SEM_APPS_SCRIPT){
+      let rec = 0;
+      for(let t=0; t<3; t++){
+        if(t) await new Promise(ok=>setTimeout(ok, 2500*t));
+        try{
+          const r = await fetch("/api/acao/me", { method:"POST", headers:{ "Content-Type":"application/json", "X-Sessao":(sessao()||s).token }, body:"{}" });
+          const o = JSON.parse(await r.text());
+          if(o && o.ok) return true;
+          if(r.status === 401 && o && (o.erro === "NAO_AUTORIZADO" || o.erro === "ACESSO_CORTADO")){ if(++rec >= 2) return false; }
+          else rec = 0;
+        }catch(e){ /* rede: não conta como recusa */ }
       }
+      return true;
     }
     let recusas = 0;
     for(let t=0; t<3; t++){
@@ -2069,6 +2037,7 @@ function filaPendente(){ return fila().length > 0; }
 
 /* ---------- textos de erro amigáveis ---------- */
 const ERROS_TEXTO = {
+  AINDA_NAO_LIBERADO: "isto ainda não dá para fazer pelo portal; nada foi gravado. Avise a TI",
   CAMPO_DA_ESTEIRA: "esse campo vem do formulário da venda. Clique em CRIAR VENDA + na planilha do Gestor de Vendas",
   OFFLINE_SEM_CACHE: "sem internet e sem dados salvos ainda",
   /* conferência de ADM no sábado do pós obra (programa novo: senha do Cognito, PORTAL-API 0037) */

@@ -136,6 +136,6 @@ def test_venda_auto_repete_na_aws_so_a_pesada_e_o_padrao_fica_como_hoje():
     r = _rodar_venda({"ok": True, "acoes": ["contratoEstado"]}, {"/api/venda/contratoEstado": [[503, RECUSA_CF]]}, ["contratoEstado"])
     assert len(r["pedidos"]) == 2 and "X-Motor" not in r["pedidos"][1]["headers"]
     assert r["saidas"] == [{"ok": False, "erro": "RESPOSTA_INVALIDA (503)"}]
-    # usarAntigo e 401 continuam voltando null (vai ao Apps Script)
+    # 25/12: usarAntigo volta como erro para a tela (nada vai ao Apps Script)
     r = _rodar_venda(lig, {"/api/venda/contratoEstado": [[404, json.dumps({"ok": False, "usarAntigo": True})]]}, ["contratoEstado"])
-    assert r["saidas"] == [None]
+    assert r["saidas"] == [{"ok": False, "erro": "AINDA_NAO_LIBERADO"}]

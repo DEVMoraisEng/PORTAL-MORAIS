@@ -227,19 +227,16 @@ function erro(msg){
     '<button class="recarregar" title="Tenta carregar novamente" onclick="carregar()">🔄 Tentar de novo</button>';
 }
 
-/* Programa novo (PORTAL-API, rota pública /api/publico/agenda/dia, migration 0038): tenta lá primeiro e volta ao
-   Apps Script se a chave do banco ainda estiver desligada (usarAntigo/404) ou a rota não responder. Só no endereço
-   novo (*.moraisengenhariaeconstrucao.com); no endereço antigo vai direto ao Apps Script, como sempre. */
+/* Programa novo (PORTAL-API, rota pública /api/publico/agenda/dia). 25/12: no domínio da Morais não volta mais ao Apps
+   Script; o endereço antigo (github.io) continua como sempre. */
 const API_NOVA = /(^|\.)moraisengenhariaeconstrucao\.com$/.test(location.hostname) ? "/api/publico/agenda/dia" : null;
 async function agendaDoServidor(){
   const corpo = JSON.stringify({action:"agendaDia", chave:CHAVE});
   const cab = {"Content-Type":"text/plain;charset=utf-8"};
   if(API_NOVA){
-    try{
-      const r = await fetch(API_NOVA, {method:"POST", headers:cab, body:corpo});
-      const d = await r.json();
-      if(d && !d.usarAntigo) return d;
-    }catch(e){ /* cai no Apps Script */ }
+    const r = await fetch(API_NOVA, {method:"POST", headers:cab, body:corpo});   /* rede fora: o carregar() mostra o aviso */
+    const d = await r.json();
+    return d && !d.usarAntigo ? d : { ok:false, erro:"FORA_DO_AR" };
   }
   /* text/plain evita o pedido de permissão (preflight) que o Apps Script recusa — mesmo motivo do app.js. */
   const r = await fetch(API, {method:"POST", headers:cab, body:corpo});

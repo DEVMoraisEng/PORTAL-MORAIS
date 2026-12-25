@@ -121,6 +121,8 @@ function sessaoSalva(){
 }
 
 async function api(payload, timeoutMs){
+  /* 25/12: no endereço novo a entrada é a do e-mail (Cloudflare); usuário e senha do Apps Script não valem mais aqui */
+  if(location.hostname === HOST_NOVO) return { ok:false, erro:"SO_PELO_EMAIL" };
   const ctrl = new AbortController();
   const timer = setTimeout(()=>ctrl.abort(), timeoutMs||25000); // evita ficar "Entrando..." travado pra sempre
   try{
@@ -171,7 +173,8 @@ const MENSAGENS = {
   SENHA_INCORRETA:      "Senha incorreta.",
   INFORME_LOGIN:        "Digite o login.",
   BLOQUEADO:            "Muitas tentativas. Aguarde e tente de novo.",
-  NAO_AUTORIZADO:       "Sessão expirada. Entre novamente."
+  NAO_AUTORIZADO:       "Sessão expirada. Entre novamente.",
+  SO_PELO_EMAIL:        "Não achei o seu cadastro com o e-mail que você usou para entrar. Recarregue a página; se continuar, peça para a TI conferir o seu login."
 };
 
 async function entrar(){
@@ -199,7 +202,7 @@ async function entrar(){
     (manter ? localStorage : sessionStorage).setItem(KEY, dados);
     location.href = DESTINO;
   }catch(err){
-    mostrarErro("Não consegui falar com o servidor. Confira a URL do Apps Script e a internet.");
+    mostrarErro("Não consegui falar com o servidor. Confira a internet e tente de novo.");
   }finally{
     btn.textContent = "Entrar";
     // durante o bloqueio o botão continua travado (quem libera é o contador)
