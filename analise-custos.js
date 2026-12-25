@@ -63,9 +63,22 @@
       "#tab-custos .cg-cab{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}#tab-custos .cg-cab h3{margin:0;font-size:20px;color:var(--azul-esc);flex:1 1 240px;overflow-wrap:anywhere}",
       "#tab-custos .cg-seg{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--bg3);border:1px solid var(--border2);margin:0 0 16px;max-width:100%}",
       "#tab-custos .cg-seg button{min-height:44px;padding:0 18px;border:0;border-radius:9px;background:transparent;color:var(--text2,var(--text3));font-weight:800;font-size:14px;cursor:pointer}#tab-custos .cg-seg button.on{background:var(--azul-esc);color:#fff}",
-      "#tab-custos tr.cg-n1 td{background:var(--bg3)}#tab-custos tr.cg-n2 td{background:var(--bg3);font-size:12.5px}#tab-custos tr.cg-n3 td{background:var(--bg3);font-size:12px;color:var(--text3)}",
-      "#tab-custos td.cg-nome{white-space:normal;min-width:290px;max-width:520px}#tab-custos .cg-q{display:block;font-size:11px;color:var(--text3);font-weight:400;margin-top:2px}",
-      "#tab-custos .cg-t{display:inline-block;font-size:9.5px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;color:var(--text3);border:1px solid var(--border2);border-radius:5px;padding:1px 5px;margin-right:6px;vertical-align:middle}",
+      /* 25/12/2026 (dono: "melhora as separações, fica tudo muito embolado"): cada nível com fundo, linha-guia e etiqueta próprios */
+      "#cg-tet.tbl-wrap{max-height:78vh}#cg-tet table{border-collapse:separate;border-spacing:0}",
+      "#cg-tet tbody td{border-left:0;border-right:0;border-top:0;border-bottom:1px solid var(--border2);padding-top:11px;padding-bottom:11px;vertical-align:middle;background:var(--sup)}",
+      "#cg-tet td.cg-nome{position:relative;white-space:normal;min-width:300px;max-width:560px;font-size:13px}",
+      "#cg-tet .cg-li{display:flex;align-items:flex-start;gap:10px}#cg-tet .cg-li>div{min-width:0;flex:1 1 auto;line-height:1.4;overflow-wrap:anywhere}",
+      "#cg-tet .cg-seta{flex:0 0 22px;width:22px;height:22px;line-height:22px;text-align:center;border-radius:6px;font-size:10px}#cg-tet .cg-seta.b{background:rgba(90,128,153,.24);color:var(--text)}#cg-tet .cg-nm{margin-right:8px}#cg-tet .cg-tag{margin-left:0}",
+      "html[data-tema=escuro] #cg-tet td.cg-neg{color:#ff8b7e}html[data-tema=escuro] #cg-tet td.cg-pos{color:#55d392}html[data-tema=escuro] #cg-tet .cg-tag.v{background:rgba(255,120,105,.2);color:#ffa59b}html[data-tema=escuro] #cg-tet .cg-t.S{color:#6db7ee}html[data-tema=escuro] #cg-tet .cg-t.C{color:#c79bea}html[data-tema=escuro] #cg-tet tbody td{border-bottom-color:rgba(150,185,210,.2)}html[data-tema=escuro] #cg-tet .cg-bar i:not(.es):not(.at){background:#35b877}html[data-tema=escuro] #cg-tet tr.cg-e.ab td{border-bottom-color:#4b93bd}html[data-tema=escuro] #cg-tet tr.cg-e.ab td:first-child{box-shadow:inset 5px 0 0 #4b93bd}",
+      "#cg-tet .cg-q{display:block;font-size:12px;color:var(--text3);font-weight:400;margin-top:3px}",
+      "#cg-tet .cg-t{display:block;width:max-content;font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;margin-bottom:2px}",
+      "#cg-tet .cg-t.S{color:#2f80c2}#cg-tet .cg-t.C{color:#9a62c9}#cg-tet .cg-t.I{color:var(--text3)}",
+      "#cg-tet .cg-g{position:absolute;top:0;bottom:-1px;width:2px;background:rgba(90,128,153,.4)}#cg-tet .cg-g.S{background:#2f80c2}#cg-tet .cg-g.C{background:#9a62c9}",
+      "#cg-tet tr.cg-e td{border-top:8px solid var(--bg);padding-top:14px;padding-bottom:14px;font-size:14.5px;font-weight:700}#cg-tet tr.cg-e td.cg-nome{font-size:15px}",
+      "#cg-tet tr.cg-e.ab td{background:linear-gradient(rgba(58,124,165,.22),rgba(58,124,165,.22)),var(--sup);border-bottom:2px solid var(--azul)}#cg-tet tr.cg-e.ab td:first-child{box-shadow:inset 5px 0 0 var(--azul)}",
+      "#cg-tet tr.cg-n1 td{font-size:13.5px;background:linear-gradient(rgba(90,128,153,.13),rgba(90,128,153,.13)),var(--sup)}#cg-tet tr.cg-n2 td{font-size:13px;background:linear-gradient(rgba(90,128,153,.06),rgba(90,128,153,.06)),var(--sup)}#cg-tet tr.cg-n3 td{font-size:12.5px}",
+      "#cg-tet tr.cg-n1.ab .cg-nm{font-weight:700}#cg-tet tr.cg-l:hover td{background:linear-gradient(rgba(58,124,165,.3),rgba(58,124,165,.3)),var(--sup)}",
+      "#cg-tet tr.cg-tot td{border-top:3px solid var(--azul);font-size:15px}",
       "#tab-custos .cg-so{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;font-weight:700;color:var(--azul-esc);cursor:pointer}#tab-custos .cg-so input{width:20px;height:20px}",
       "#tab-custos .cg-leg{font-size:11px;color:var(--text3);margin-top:10px;line-height:1.5}",
       "@media(max-width:900px){#tab-custos .cg-kpis2{grid-template-columns:repeat(2,minmax(0,1fr))}}",
@@ -254,15 +267,23 @@
   }
   var TIPO_NO = { S: "subetapa", C: "composição", I: "insumo" };
   function num(v) { return (Number(v) || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 }); }
-  function linhaNo(n, ch, nivel, SE) {
+  /* "50 kg" é o tamanho do saco: "17,45 x 50 kg" */
+  function qtdUn(v, un) { return num(v) + (/^\d/.test(un || "") ? " × " : " ") + e(un); }
+  /* célula do nome: linhas-guia dos níveis de cima, seta e texto alinhados */
+  function celNome(nivel, guias, seta, dentro) {
+    var g = guias.map(function (t, i) { return '<span class="cg-g ' + t + '" style="left:' + (24 + i * 28) + 'px"></span>'; }).join("");
+    return '<td class="insumo cg-nome" style="padding-left:' + (14 + nivel * 28) + 'px">' + g + '<div class="cg-li"><span class="cg-seta' + (seta ? " b" : "") + '">' + seta + "</span><div>" + dentro + "</div></div></td>";
+  }
+  function linhaNo(n, ch, nivel, SE, guias) {
     var A = window.custosArvore, est = !SE && A.estourou(n), abre = n.filhos.length > 0, ab = !!EXP[ch] || (SO_EST && nivel < 2), h = "";
     if (SO_EST && !est && !(n.filhos.length && (A.contar(n, "I") || A.contar(n, "C") || A.contar(n, "S")))) return "";
     var tag = est ? '<span class="cg-tag v">' + (n.orc > 0 ? "estourou" : "sem orçamento") + "</span>" : "";
-    var q = n.tipo !== "S" && (n.qtd || n.qreal) ? '<span class="cg-q">' + (n.qtd ? "orçado " + num(n.qtd) + " " + e(n.un) : "não orçado") + (n.tipo === "I" ? " · realizado " + num(n.qreal) + " " + e(n.un) : "") + "</span>" : "";
+    var q = n.tipo !== "S" && (n.qtd || n.qreal) ? '<span class="cg-q">' + (n.qtd ? "orçado " + qtdUn(n.qtd, n.un) : "não orçado") + (n.tipo === "I" ? " · realizado " + qtdUn(n.qreal, n.un) : "") + "</span>" : "";
     var traco = '<td class="num" style="color:var(--text4)">—</td>';
-    h = '<tr class="cg-n' + Math.min(3, nivel) + (abre ? " cg-l" : "") + '"' + (abre ? ' data-cgno="' + ch + '"' : "") + '><td class="insumo cg-nome" style="padding-left:' + (14 + nivel * 20) + 'px"><span class="cg-seta">' + (abre ? (ab ? "▼" : "▶") : "") + '</span><span class="cg-t">' + TIPO_NO[n.tipo] + "</span>" + (n.indice ? "<b>" + e(n.indice) + "</b> · " : "") + e(n.nome) + tag + q + '</td><td class="num">' + brl(n.orc) + "</td>" +
+    h = '<tr class="cg-n' + Math.min(3, nivel) + (abre ? " cg-l" : "") + (abre && ab ? " ab" : "") + '"' + (abre ? ' data-cgno="' + ch + '"' : "") + ">" +
+      celNome(nivel, guias, abre ? (ab ? "▼" : "▶") : "", '<span class="cg-t ' + n.tipo + '">' + TIPO_NO[n.tipo] + '</span><span class="cg-nm">' + (n.indice ? "<b>" + e(n.indice) + "</b> · " : "") + e(n.nome) + "</span>" + tag + q) + '<td class="num">' + brl(n.orc) + "</td>" +
       (SE ? traco + traco + traco : '<td class="num">' + brl(n.real) + "</td>" + saldoTd(n.orc - n.real) + '<td class="num">' + barra(pct(n.real, n.orc), 0) + "</td>") + "<td></td></tr>";
-    if (ab) n.filhos.forEach(function (f, i) { h += linhaNo(f, ch + "-" + i, nivel + 1, SE); });
+    if (ab) n.filhos.forEach(function (f, i) { h += linhaNo(f, ch + "-" + i, nivel + 1, SE, guias.concat(n.tipo)); });
     return h;
   }
   function tabelaEtapas(o) {
@@ -277,17 +298,17 @@
       var abre = !E || E.filhos.length || E.fora.length, ab = !!EXP[n];
       var tag = est ? (orc > 0 ? '<span class="cg-tag v">estourou</span>' : '<span class="cg-tag c">sem orçamento</span>') : "";
       var sub = dentro.length ? '<span class="cg-q">dentro dela: ' + dentro.map(function (x) { return x[0] + " " + (x[0] > 1 ? x[2] : x[1]); }).join(", ") + (dentro.reduce(function (s, x) { return s + x[0]; }, 0) > 1 ? " estourados" : " com estouro") + "</span>" : "";
-      h += '<tr class="' + (abre ? "cg-l" : "") + '" data-cgno="' + n + '"><td class="insumo cg-nome"><span class="cg-seta">' + (abre ? (ab ? "▼" : "▶") : "") + "</span>" + (t[ix.indice] ? "<b>" + e(t[ix.indice]) + "</b> · " : "") + e(t[ix.nome]) + tag + sub + '</td><td class="num">' + brl(orc) + "</td>" + (SE ? traco + traco + traco : '<td class="num">' + brl(real) + "</td>" + saldoTd(orc - real) + '<td class="num">' + barra(pct(real, orc), t[ix.evolucao]) + "</td>") + '<td class="num">' + (o._temEvol ? pctTxt(t[ix.evolucao]) : "—") + "</td></tr>";
+      h += '<tr class="cg-e' + (abre ? " cg-l" : "") + (ab ? " ab" : "") + '" data-cgno="' + n + '">' + celNome(0, [], abre ? (ab ? "▼" : "▶") : "", '<span class="cg-nm">' + (t[ix.indice] ? e(t[ix.indice]) + " · " : "") + e(t[ix.nome]) + "</span>" + tag + sub) + '<td class="num">' + brl(orc) + "</td>" + (SE ? traco + traco + traco : '<td class="num">' + brl(real) + "</td>" + saldoTd(orc - real) + '<td class="num">' + barra(pct(real, orc), t[ix.evolucao]) + "</td>") + '<td class="num">' + (o._temEvol ? pctTxt(t[ix.evolucao]) : "—") + "</td></tr>";
       if (!ab) return;
       if (!E) { h += '<tr class="cg-n1"><td colspan="6">' + (ARV === false ? "O orçamento por dentro não abriu agora. Recarregue a página." : '<span class="load"></span> Abrindo o orçamento…') + "</td></tr>"; return; }
       if (!E.det && E.filhos.length) h += '<tr class="cg-n1"><td colspan="6">As subetapas desta etapa ainda não foram lidas do Mais Controle; por enquanto, os insumos dela:</td></tr>';
-      E.filhos.forEach(function (f, i) { h += linhaNo(f, n + "-" + i, 1, SE); });
+      E.filhos.forEach(function (f, i) { h += linhaNo(f, n + "-" + i, 1, SE, ["E"]); });
       if (!SE && E.fora.length) {
         var ck = n + "-f", af = !!EXP[ck] || SO_EST;
-        h += '<tr class="cg-n1 cg-l" data-cgno="' + ck + '"><td class="insumo cg-nome" style="padding-left:34px"><span class="cg-seta">' + (af ? "▼" : "▶") + "</span>Comprado sem estar no orçamento desta etapa" + '<span class="cg-tag v">' + E.fora.length + (E.fora.length > 1 ? " insumos" : " insumo") + '</span></td><td class="num">—</td><td class="num">' + brl(fora) + "</td>" + saldoTd(-fora) + "<td></td><td></td></tr>";
-        if (af) E.fora.forEach(function (f, i) { h += linhaNo(f, ck + "-" + i, 2, SE); });
+        h += '<tr class="cg-n1 cg-l' + (af ? " ab" : "") + '" data-cgno="' + ck + '">' + celNome(1, ["E"], af ? "▼" : "▶", '<span class="cg-nm">Comprado sem estar no orçamento desta etapa</span>' + '<span class="cg-tag v">' + E.fora.length + (E.fora.length > 1 ? " insumos" : " insumo") + "</span>") + '<td class="num">—</td><td class="num">' + brl(fora) + "</td>" + saldoTd(-fora) + "<td></td><td></td></tr>";
+        if (af) E.fora.forEach(function (f, i) { h += linhaNo(f, ck + "-" + i, 2, SE, ["E", "F"]); });
       }
-      if (!SE && Math.abs(E.resto) > 0.5) h += '<tr class="cg-n1 cg-fora"><td class="insumo cg-nome" style="padding-left:52px">Gasto da etapa que não é insumo<span class="cg-q">serviço, taxa ou lançamento sem insumo no Mais Controle</span></td><td class="num">—</td><td class="num">' + brl(E.resto) + "</td>" + saldoTd(-E.resto) + "<td></td><td></td></tr>";
+      if (!SE && Math.abs(E.resto) > 0.5) h += '<tr class="cg-n1 cg-fora">' + celNome(1, ["E"], "", 'Gasto da etapa que não é insumo<span class="cg-q">serviço, taxa ou lançamento sem insumo no Mais Controle</span>') + '<td class="num">—</td><td class="num">' + brl(E.resto) + "</td>" + saldoTd(-E.resto) + "<td></td><td></td></tr>";
     });
     if (SO_EST && h.slice(-7) === "<tbody>") h += '<tr><td colspan="6">Nada estourou nesta obra.</td></tr>';
     if (Math.abs(o._sem) > 0.5) h += '<tr class="cg-fora"><td class="insumo"><span class="cg-seta"></span>Custos sem apropriação</td><td class="num">—</td><td class="num">' + brl(o._sem) + "</td>" + saldoTd(-o._sem) + '<td class="num">' + pctTxt(pct(o._sem, o.realizado)) + ' do realizado</td><td></td></tr>';
