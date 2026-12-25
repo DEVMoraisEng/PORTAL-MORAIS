@@ -342,7 +342,7 @@
     var s = document.createElement("style");
     s.id = "natal-sax-css";
     s.textContent =
-      "#natal-sax{position:fixed;right:14px;bottom:14px;z-index:9980;display:flex;align-items:flex-end;gap:6px;pointer-events:none}" +
+      "#natal-sax{position:absolute;right:14px;top:96px;z-index:9970;display:flex;align-items:flex-start;gap:6px;pointer-events:none}" +
       "#natal-sax .ns-noel{pointer-events:auto;position:relative;width:96px;height:115px;min-width:44px;min-height:44px;padding:0;" +
         "border:0;background:none;cursor:pointer;filter:drop-shadow(0 4px 8px rgba(0,0,0,.35));transform-origin:50% 95%}" +
       "#natal-sax .ns-noel svg{width:100%;height:100%;display:block}" +
@@ -350,7 +350,7 @@
       "#natal-sax.tocando .ns-noel{animation:ns-balanco 1.1s ease-in-out infinite}" +
       "#natal-sax.parado .ns-noel{animation:none}" +
       "@keyframes ns-balanco{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg) translateY(-2px)}}" +
-      "#natal-sax .ns-bal{pointer-events:auto;position:relative;align-self:center;margin-bottom:46px;display:flex;align-items:center;gap:4px;" +
+      "#natal-sax .ns-bal{pointer-events:auto;position:relative;align-self:center;margin-bottom:20px;display:flex;align-items:center;gap:4px;" +
         "background:#fff;color:#1a3347;border-radius:14px;padding:4px 4px 4px 12px;font:600 13px/1.25 system-ui,-apple-system,'Segoe UI',sans-serif;" +
         "box-shadow:0 4px 14px rgba(0,0,0,.3);max-width:min(230px,calc(100vw - 130px))}" +
       "#natal-sax .ns-bal::after{content:'';position:absolute;right:-7px;top:50%;margin-top:-7px;border:7px solid transparent;border-right:0;border-left-color:#fff}" +
@@ -370,7 +370,7 @@
       "#natal-sax .ns-volta i{position:absolute;right:-6px;bottom:-4px;font-style:normal;font-size:16px}" +
       "#natal-sax .ns-volta:hover{transform:scale(1.08)}" +
       "#natal-sax.mini .ns-bal,#natal-sax.mini .ns-noel{display:none}#natal-sax.mini .ns-volta{display:block}" +
-      "@media(max-width:600px){#natal-sax{right:8px;bottom:8px}#natal-sax .ns-noel{width:66px;height:80px}#natal-sax .ns-bal{margin-bottom:28px;font-size:12px}}";
+      "@media(max-width:600px){#natal-sax{right:8px}#natal-sax .ns-noel{width:66px;height:80px}#natal-sax .ns-bal{margin-bottom:12px;font-size:12px}}";
     document.head.appendChild(s);
   }
   function saxofone(){
@@ -387,6 +387,10 @@
       NOEL_SAX + '</button>' +
       '<button type="button" class="ns-volta" title="Trazer o Papai Noel do saxofone de volta" aria-label="Trazer o Papai Noel do saxofone de volta">🎅<i>🎷</i></button>';
     document.body.appendChild(box);
+    /* 25/12/2026 (dono: "o botão do Papai Noel fica em cima do de enviar, muda para superior direito"): logo abaixo do
+       cabeçalho, rola junto com a página e fica atrás do painel do Tijolinho */
+    function subir(){ var h = document.querySelector("header"), r = h && h.getBoundingClientRect(); box.style.top = Math.round((r ? r.bottom + window.pageYOffset : 0) + 16) + "px"; }
+    subir(); window.addEventListener("resize", subir); setTimeout(subir, 1500);
     /* 03/12/26: o ✕ não some com ele — recolhe num botãozinho 🎅 no canto, que traz de volta (lembrado neste navegador) */
     function recolhido(sim){
       box.classList.toggle("mini", !!sim);
@@ -507,7 +511,7 @@
       "@keyframes anov-brinde{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}" +
       "@media(max-width:600px){.anov-taca{position:absolute;right:12px;bottom:-9px;margin:0;font-size:22px;z-index:5}}" +
       "#anov-fogos{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:99990}" +
-      "#anov-canto{position:fixed;right:14px;bottom:14px;z-index:9980;display:flex;align-items:flex-end;gap:6px;pointer-events:none}" +
+      "#anov-canto{position:absolute;right:14px;top:96px;z-index:9970;display:flex;align-items:flex-start;gap:6px;pointer-events:none}" +
       "#anov-canto button{font-family:inherit}" +
       "#anov-canto .an-garrafa{pointer-events:auto;width:72px;height:104px;padding:0;border:0;background:none;cursor:pointer;" +
         "filter:drop-shadow(0 4px 8px rgba(0,0,0,.4));transform-origin:50% 95%}" +
@@ -527,7 +531,7 @@
       "#anov-canto .an-volta{display:none;pointer-events:auto;width:48px;height:48px;border-radius:50%;border:2px solid #ffd66b;" +
         "background:#14283a;font-size:23px;line-height:1;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.35);padding:0}" +
       "#anov-canto.mini .an-bal,#anov-canto.mini .an-garrafa{display:none}#anov-canto.mini .an-volta{display:block}" +
-      "@media(max-width:600px){#anov-canto{right:8px;bottom:8px}#anov-canto .an-garrafa{width:52px;height:76px}" +
+      "@media(max-width:600px){#anov-canto{right:8px}#anov-canto .an-garrafa{width:52px;height:76px}" +
         "#anov-canto .an-bal{margin-bottom:18px;font-size:13px}}";
     document.head.appendChild(s);
   }
@@ -722,6 +726,10 @@
       '<button type="button" class="an-garrafa" aria-pressed="false" aria-label="Brindar o Ano Novo: fogos e música">' + GARRAFA + '</button>' +
       '<button type="button" class="an-volta" title="Trazer o champanhe de volta" aria-label="Trazer o champanhe de volta">🍾</button>';
     document.body.appendChild(box);
+    /* 25/12/2026 (dono: "o botão do Papai Noel fica em cima do de enviar, muda para superior direito"): logo abaixo do
+       cabeçalho, rola junto com a página e fica atrás do painel do Tijolinho */
+    function subir(){ var h = document.querySelector("header"), r = h && h.getBoundingClientRect(); box.style.top = Math.round((r ? r.bottom + window.pageYOffset : 0) + 16) + "px"; }
+    subir(); window.addEventListener("resize", subir); setTimeout(subir, 1500);
     var bt = box.querySelector(".an-garrafa"), dica = box.querySelector("small");
     function estado(tocando){
       box.classList.toggle("tocando", tocando);
