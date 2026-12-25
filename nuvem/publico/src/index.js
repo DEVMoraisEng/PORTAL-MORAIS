@@ -12,8 +12,10 @@
 // /api/publico/clicksign/webhook (15/12/2026): aviso da Clicksign quando alguém assina; o portal-api confere o HMAC
 // (segredo do webhook) e relê a situação na própria Clicksign.
 // /api/publico/hf/* (24/12/2026): sinais do HyperFlow para o alerta do portal; a rota exige a chave x-hf-chave no portal-api.
+// /api/publico/mcp (25/12/2026): servidor MCP do portal (assistente com a chave pessoal de cada um, só leitura); a chave
+// portalMcp do banco decide e a rota exige a chave pessoal no portal-api.
 const PREFIXOS_API = ["/api/publico/reserva/", "/api/servico/reserva/", "/api/publico/agenda/", "/api/publico/clicksign/",
-  "/api/publico/venda/", "/api/publico/hf/"];
+  "/api/publico/venda/", "/api/publico/hf/", "/api/publico/mcp"];
 
 export default {
   async fetch(req, env) {
