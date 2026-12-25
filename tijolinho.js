@@ -8,7 +8,9 @@
  *   - Ele NUNCA grava sozinho: "dar baixa" vira um cartão; só o clique em Confirmar chama updateVenda / docUpdate.
  *   - CPF, CNPJ, telefone e e-mail são tirados antes de qualquer resultado sair daqui. Senha guardada em Processos é
  *     mostrada direto na tela (mostrar_trecho) e não vai para a IA nem fica guardada na conversa.
- *   - Tem rosto (avatar) e CONVERSA POR VOZ: microfone aberto, responde falando e aceita ser interrompido.
+ *   - Tem corpo (avatar com gestos) e CONVERSA POR VOZ: microfone aberto, responde falando e aceita ser interrompido.
+ *   - v4: verificação geral (atividades e planilhas inteiras), criar atividade (com cartão de confirmação) e as
+ *     vozes gratuitas Dora e Alex (tijolinho-voz.js), além da voz do navegador.
  *   - Só aparece para quem o servidor liberar (chave "tijolinho": teste = ADM e MASTER).
  * ============================================================================================ */
 (function () {
@@ -248,6 +250,104 @@
   };
   F.abrir_tela = async function (p) { bolha("link", p.tela, { motivo: p.motivo || "" }); return { botao_na_tela: true }; };
 
+  /* ---- 24/12/2026 (dono: "se eu solicitar todas em atraso ou uma verificação geral ele também consiga fazer,
+     não só lote por lote" e "ele consegue criar novas atividades?"): três ferramentas que olham TUDO de uma vez.
+     Usam as mesmas leituras das telas (Atividades, Vendas, Documentos, Ligações), com a sessão de quem pergunta. ---- */
+  function hojeIso() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function dias(a, b) { return Math.round((Date.parse(b + "T12:00:00") - Date.parse(a + "T12:00:00")) / 86400000); }
+  function nomesDe(l) { return (Array.isArray(l) ? l : []).map(function (u) { return typeof u === "string" ? u : (u && (u.nome || u.name)) || ""; }).filter(Boolean); }
+  function lerAtv(acao) { return guardado("a_" + acao, async function () { var r = await chamar({ action: acao }, 60000); if (!r || r.ok !== true) throw new Error((r && r.erro) || "SEM_RESPOSTA"); return r; }); }
+  var FIM_ATV = "FINALIZADO";
+  F.listar_atividades = async function (p) {
+    var esc = p.escopo || "minhas", sit = p.situacao || "atrasadas", hoje = hojeIso(), bruto = [];
+    if (esc === "equipe") bruto = ((await lerAtv("atvEquipe")).atividades || []).map(function (a) { return { titulo: a.titulo, tipo: a.tipo, status: a.status, prazo: a.fim, inicio: a.ini, concl: a.concl, resp: nomesDe(a.resp), origem: "Atividades" }; });
+    else if (esc === "outras_abas") bruto = ((await lerAtv("atvOutras")).itens || []).map(function (a) { return { titulo: a.titulo, tipo: a.tipo, status: a.status, prazo: a.fim, resp: nomesDe(a.resp), origem: a.origem || "outra aba" }; });
+    else if (esc === "ligacoes") bruto = ((await lerAtv("ligAtividades")).atividades || []).map(function (a) { return { titulo: a.nome, tipo: "Ligação de água/energia", status: "", prazo: a.dataFinal, inicio: a.dataInicial, resp: [], origem: "Ligações" }; });
+    else bruto = ((await lerAtv("atvMinhas")).atividades || []).map(function (a) { return { titulo: a.titulo, tipo: a.tipo, status: a.status, prazo: a.fim, inicio: a.ini, concl: a.concl, resp: nomesDe(a.resp), solic: nomesDe(a.solic), origem: "Atividades" }; });
+    var aberta = function (a) { return norm(a.status) !== FIM_ATV; }, atras = function (a) { return aberta(a) && a.prazo && String(a.prazo).slice(0, 10) < hoje; };
+    var tot = { todas: bruto.length, abertas: bruto.filter(aberta).length, atrasadas: bruto.filter(atras).length, vencem_hoje: bruto.filter(function (a) { return aberta(a) && String(a.prazo || "").slice(0, 10) === hoje; }).length };
+    var l = bruto.filter(function (a) {
+      if (sit === "atrasadas") return atras(a);
+      if (sit === "abertas") return aberta(a);
+      if (sit === "vencem_hoje") return aberta(a) && String(a.prazo || "").slice(0, 10) === hoje;
+      if (sit === "finalizadas") return !aberta(a);
+      return true;
+    });
+    if (p.responsavel) { var nr = norm(p.responsavel); l = l.filter(function (a) { return a.resp.some(function (n) { return norm(n).indexOf(nr) >= 0; }); }); }
+    if (p.texto) { var nt = norm(p.texto).split(" ").filter(Boolean); l = l.filter(function (a) { var al = norm(a.titulo + " " + a.tipo + " " + a.origem); return nt.every(function (t) { return al.indexOf(t) >= 0; }); }); }
+    var porResp = {}, porTipo = {};
+    l.forEach(function (a) { (a.resp.length ? a.resp : ["(sem responsável)"]).forEach(function (n) { porResp[n] = (porResp[n] || 0) + 1; }); var t = a.tipo || a.origem || "(sem tipo)"; porTipo[t] = (porTipo[t] || 0) + 1; });
+    l.sort(function (a, b) { return String(a.prazo || "9999").localeCompare(String(b.prazo || "9999")); });
+    return { escopo: esc, situacao: sit, hoje: hoje, totais_do_escopo: tot, achadas: l.length, por_responsavel: porResp, por_tipo: porTipo,
+      lista: l.slice(0, 60).map(function (a) { var pz = String(a.prazo || "").slice(0, 10); return { titulo: a.titulo, tipo: a.tipo || undefined, origem: a.origem, responsaveis: a.resp.join(", ") || undefined, prazo: pz || undefined, dias_de_atraso: pz && pz < hoje && aberta(a) ? dias(pz, hoje) : undefined, situacao: a.status || undefined }; }),
+      cortado: l.length > 60 ? "Há mais " + (l.length - 60) + "; os números de cima contam todas." : undefined };
+  };
+  function lerLig() { return guardado("lig", async function () { var r = await chamar({ action: "ligacoes" }, 60000); if (!r || r.ok !== true) throw new Error((r && r.erro) || "SEM_RESPOSTA"); return (r.ligacoes || []).map(function (x) { return { id: x.id, c: x.valores || {} }; }); }); }
+  function tituloGeral(pl, c) {
+    if (pl !== "ligacoes") return titulo(pl, c);
+    return ["Vínculo Obra", "OBRA", "REF", "ENDEREÇO", "CONCESSIONÁRIA", "UC"].map(function (n) { return val(c, n); }).filter(Boolean).slice(0, 3).join(" · ");
+  }
+  F.consultar_planilha = async function (p) {
+    var pl = p.planilha, lista = pl === "vendas" ? await lerVendas() : pl === "documentos" ? (await lerDocs()).lista : pl === "ligacoes" ? await lerLig() : null;
+    if (!lista) return { erro: "Planilha desconhecida. Use vendas, documentos ou ligacoes." };
+    var nomesCol = {}; lista.forEach(function (r) { Object.keys(r.c).forEach(function (k) { if (!COL_FORA.test(k)) nomesCol[k.trim()] = 1; }); });
+    var todas = Object.keys(nomesCol), hoje = hojeIso(), filtros = Array.isArray(p.filtros) ? p.filtros.slice(0, 6) : [];
+    var acha = function (n) { var a = norm(n); return todas.filter(function (k) { return norm(k) === a; })[0] || null; };
+    if (!filtros.length && !p.agrupar_por && !(p.colunas || []).length) return { planilha: pl, linhas_no_total: lista.length, colunas_que_existem: todas.slice(0, 160), dica: "Chame de novo com filtros e/ou agrupar_por usando estes nomes de coluna." };
+    var ruins = [];
+    filtros.forEach(function (f) { if (!acha(f.coluna)) ruins.push(f.coluna); });
+    if (p.agrupar_por && !acha(p.agrupar_por)) ruins.push(p.agrupar_por);
+    if (ruins.length) return { erro: "Coluna que não existe: " + ruins.join(", "), colunas_que_existem: todas.slice(0, 160) };
+    var passa = function (r) {
+      return filtros.every(function (f) {
+        var v = val(r.c, acha(f.coluna)), s = String(v), alvo = String(f.valor == null ? "" : f.valor), c = f.condicao || "contem";
+        if (/^hoje$/i.test(alvo)) alvo = hoje;
+        if (c === "vazio") return s === "";
+        if (c === "preenchido") return s !== "";
+        if (c === "sim") return s === "SIM";
+        if (c === "nao") return s === "NÃO" || s === "";
+        if (c === "igual") return norm(s) === norm(alvo);
+        if (c === "diferente") return norm(s) !== norm(alvo);
+        if (c === "antes_de") return s !== "" && s.slice(0, 10) < alvo;
+        if (c === "depois_de") return s !== "" && s.slice(0, 10) > alvo;
+        return norm(s).indexOf(norm(alvo)) >= 0;
+      });
+    };
+    var l = lista.filter(passa), out = { planilha: pl, hoje: hoje, linhas_no_total: lista.length, achadas: l.length };
+    if (p.agrupar_por) { var g = {}, cg = acha(p.agrupar_por); l.forEach(function (r) { var v = String(val(r.c, cg)) || "(vazio)"; g[v] = (g[v] || 0) + 1; }); out.grupos = Object.keys(g).sort(function (a, b) { return g[b] - g[a]; }).slice(0, 40).map(function (k) { return { valor: k.slice(0, 80), quantidade: g[k] }; }); }
+    var cols = (p.colunas || []).map(acha).filter(Boolean).slice(0, 8); filtros.forEach(function (f) { var k = acha(f.coluna); if (cols.indexOf(k) < 0 && cols.length < 10) cols.push(k); });
+    var lim = Math.max(1, Math.min(50, parseInt(p.limite, 10) || 30));
+    out.linhas = l.slice(0, lim).map(function (r) { var o = { titulo: tituloGeral(pl, r.c), id: pl === "ligacoes" ? undefined : r.id }; cols.forEach(function (k) { var v = val(r.c, k); if (v !== "") o[k] = String(v).slice(0, 200); }); return o; });
+    if (l.length > lim) out.cortado = "Mostrando " + lim + " de " + l.length + "; os números contam todas.";
+    return out;
+  };
+  F.propor_atividade = async function (p) {
+    var s = sessao(); if (String((s && s.tipo) || "").toUpperCase() === "TESTES") return { erro: "Perfil TESTES só consulta." };
+    var b = await lerAtv("atvMinhas"), pessoas = b.pessoas || [], op = b.opcoes || {}, tit = String(p.titulo || "").trim().slice(0, 200);
+    if (!tit) return { erro: "Falta dizer o que precisa ser feito (título)." };
+    var nomesP = Array.isArray(p.responsaveis) ? p.responsaveis : p.responsaveis ? [p.responsaveis] : [], resp = [], duv = [];
+    if (!nomesP.length) return { erro: "Falta o responsável.", pessoas: pessoas.map(function (x) { return x.nome; }) };
+    nomesP.forEach(function (n) {
+      var a = norm(n), ac = pessoas.filter(function (x) { return norm(x.nome) === a; });
+      if (!ac.length) ac = pessoas.filter(function (x) { return (" " + norm(x.nome) + " ").indexOf(" " + a + " ") >= 0; });
+      if (!ac.length && /^(EU|MIM|PARA MIM)$/.test(a) && b.me) ac = pessoas.filter(function (x) { return x.id === b.me; });
+      if (ac.length === 1) { if (resp.indexOf(ac[0]) < 0) resp.push(ac[0]); } else duv.push({ pedido: n, parecidos: ac.map(function (x) { return x.nome; }) });
+    });
+    if (duv.length) return { erro: "Não sei quem é o responsável. Pergunte à pessoa.", duvidas: duv, pessoas: pessoas.map(function (x) { return x.nome; }) };
+    var data = function (v) { v = String(v || "").trim(); var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v); if (m) v = m[3] + "-" + m[2] + "-" + m[1]; return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ""; };
+    var fim = data(p.prazo), ini = data(p.inicio) || hojeIso();
+    if (!fim) return { erro: "Falta o prazo final, no formato AAAA-MM-DD. Pergunte à pessoa." };
+    if (fim < ini) return { erro: "O prazo final está antes do início." };
+    var tipo = "", pri = "Média";
+    if (p.tipo) { tipo = (op.tipo || []).filter(function (t) { return norm(t) === norm(p.tipo); })[0]; if (!tipo) return { erro: "Tipo que não existe.", tipos: (op.tipo || []).slice(0, 40) }; }
+    if (p.prioridade) { pri = (op.prioridade || []).filter(function (t) { return norm(t) === norm(p.prioridade); })[0]; if (!pri) return { erro: "Prioridade que não existe.", prioridades: op.prioridade }; }
+    var blocos = [];
+    String(p.descricao || "").split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 12).forEach(function (x) { blocos.push({ tipo: "paragraph", texto: x.slice(0, 500) }); });
+    (Array.isArray(p.itens) ? p.itens : []).map(function (x) { return String(x || "").trim(); }).filter(Boolean).slice(0, 30).forEach(function (x) { blocos.push({ tipo: "to_do", texto: x.slice(0, 300) }); });
+    cartaoAtividade({ titulo: tit, tipo: tipo, prioridade: pri, ini: ini, fim: fim, resp: resp.map(function (x) { return x.id; }), nomes: resp.map(function (x) { return x.nome; }).join(", "), blocos: blocos });
+    return { cartao_na_tela: true, aviso: "Nada foi criado. A pessoa precisa clicar em Criar no cartão." };
+  };
+
   /* ------------------------------ conversa ------------------------------ */
   /* A IA confere se a conversa que volta é a mesma em que ela pensou: se algo antes de um "pensamento" mudou, ela recusa.
      Então: nunca mexer no que já foi; e quando for preciso cortar o começo (conversa longa), tirar os pensamentos. */
@@ -285,7 +385,10 @@
       return j;
     } catch (x) { return { ok: false, erro: x.name === "AbortError" ? "DEMOROU" : "SEM_INTERNET" }; } finally { clearTimeout(t); }
   }
-  var ROTULO = { buscar_lote: "procurando o lote", ver_lote: "lendo o histórico", orcado_realizado: "vendo o orçado x realizado", buscar_processo: "procurando nos processos", ler_processo: "lendo o manual", mostrar_trecho: "buscando o trecho", situacao_robos: "conferindo os robôs", propor_baixa: "preparando a baixa", abrir_tela: "preparando o atalho" };
+  var ROTULO = { buscar_lote: "procurando o lote", ver_lote: "lendo o histórico", orcado_realizado: "vendo o orçado x realizado", buscar_processo: "procurando nos processos", ler_processo: "lendo o manual", mostrar_trecho: "buscando o trecho", situacao_robos: "conferindo os robôs", propor_baixa: "preparando a baixa", abrir_tela: "preparando o atalho",
+    listar_atividades: "juntando as atividades", consultar_planilha: "varrendo a planilha inteira", propor_atividade: "montando a atividade" };
+  /* o que o boneco faz enquanto cada ferramenta roda */
+  var GESTO = { propor_baixa: "executando", propor_atividade: "executando", abrir_tela: "executando", mostrar_trecho: "executando" };
   async function enviar(texto) {
     texto = String(texto || "").trim(); if (!texto || ocupado) return;
     ocupado = true; pararFala(); estado("pensando");
@@ -297,7 +400,7 @@
     var falaFinal = "";
     try {
       for (var volta = 0; volta < MAX_VOLTAS; volta++) {
-        status(volta ? "pensando…" : "pensando…");
+        estado("pensando"); status("pensando…");
         var r = await pedir();
         /* a IA achou que a conversa mudou (instruções novas depois de uma atualização, perfil alterado): repete uma vez sem os pensamentos */
         if (!r.ok && !repetiu && (r.erro === "CONVERSA_MUDOU" || r.erro === "API_INVALID_REQUEST_ERROR")) { repetiu = true; API = semPensar(API); r = await pedir(); }
@@ -311,14 +414,15 @@
         if (textoResp) { bolha("tj", textoResp); falaFinal = textoResp; }
         var usos = r.content.filter(function (b) { return b.type === "tool_use"; });
         if (r.stop_reason !== "tool_use" || !usos.length) { if (r.stop_reason === "max_tokens") bolha("erro", "A resposta ficou longa e foi cortada. Peça para continuar."); break; }
-        var res = [];
+        var res = [], t0g = Date.now();
         for (var u of usos) {
-          status((ROTULO[u.name] || "trabalhando") + "…");
+          estado(GESTO[u.name] || "procurando"); status((ROTULO[u.name] || "trabalhando") + "…");
           var o;
           try { o = F[u.name] ? await F[u.name](u.input || {}) : { erro: "ferramenta desconhecida" }; }
           catch (x) { o = { erro: /SEM_PERMISSAO/.test(x.message) ? "SEM_PERMISSAO" : String(x.message || x).slice(0, 200) }; }
           res.push({ type: "tool_result", tool_use_id: u.id, content: saida(o) });
         }
+        var falta = 700 - (Date.now() - t0g); if (falta > 0) await new Promise(function (ok) { setTimeout(ok, falta); });   /* dá tempo de ver o gesto */
         API.push({ role: "user", content: res });
         if (volta === MAX_VOLTAS - 1) bolha("erro", "Parei por aqui para não ficar rodando sem fim. Diga como quer continuar.");
       }
@@ -330,29 +434,54 @@
   }
 
   /* ------------------------------ avatar ------------------------------ */
-  /* 24/12/2026 (dono: "cria um avatar para ele"): um tijolinho de capacete, desenhado aqui mesmo (sem imagem
-     externa). Ele muda conforme o momento: parado (pisca), ouvindo (anel), pensando (balança) e falando (boca). */
-  var ESTADO = "parado", FRASE = { parado: "", ouvindo: "Estou ouvindo. Pode falar.", pensando: "Pensando…", falando: "Falando… pode me interromper." };
+  /* 24/12 (dono: "um avatar real mesmo, pernas, braços, e fazendo animações quando eu pedir algo, tipo
+     procurando, executando"): corpo inteiro. Cada momento tem um gesto: parado (pisca e balança), ouvindo (mão no
+     ouvido), pensando (mão no queixo e reticências), procurando (lupa, olhos varrendo, andando no lugar),
+     executando (martelando), falando (boca e braço gesticulando) e feito (pulo de comemoração). */
+  var ESTADO = "parado", FRASE = { parado: "", ouvindo: "Estou ouvindo. Pode falar.", pensando: "Pensando…", procurando: "Procurando…", executando: "Preparando…", falando: "Falando… pode me interromper.", preparando: "Preparando a voz…", feito: "Feito!" };
   function avatar(tam) {
-    return '<span class="tj-av" data-e="' + ESTADO + '" style="width:' + tam + 'px;height:' + tam + 'px" aria-hidden="true"><svg viewBox="0 0 64 64" width="100%" height="100%">' +
-      '<ellipse cx="32" cy="59.5" rx="17" ry="2.4" fill="rgba(0,0,0,.2)"/>' +
-      '<rect x="9" y="24" width="46" height="32" rx="7" fill="#C9603A" stroke="#8E3D22" stroke-width="2"/>' +
-      '<path d="M11 46.5h42M23 46.5v8.5M41 46.5v8.5" stroke="#E7936D" stroke-width="1.5" stroke-linecap="round" opacity=".75"/>' +
-      '<path d="M13 25c0-11 8.5-18 19-18s19 7 19 18z" fill="#F4B92A" stroke="#B9831A" stroke-width="2" stroke-linejoin="round"/>' +
-      '<path d="M32 8.5v11" stroke="#B9831A" stroke-width="2" stroke-linecap="round"/>' +
-      '<rect x="7.5" y="22.5" width="49" height="5.5" rx="2.75" fill="#F7C748" stroke="#B9831A" stroke-width="2"/>' +
-      '<g class="tj-olhos"><ellipse cx="24" cy="37" rx="4.3" ry="4.9" fill="#fff"/><ellipse cx="40" cy="37" rx="4.3" ry="4.9" fill="#fff"/>' +
-      '<circle class="tj-pu" cx="24.7" cy="37.7" r="2.2" fill="#1e3f58"/><circle class="tj-pu" cx="40.7" cy="37.7" r="2.2" fill="#1e3f58"/></g>' +
-      '<circle cx="16.5" cy="44" r="2.3" fill="#F3AD92" opacity=".85"/><circle cx="47.5" cy="44" r="2.3" fill="#F3AD92" opacity=".85"/>' +
-      '<path class="tj-sor" d="M26.5 45.5q5.5 5 11 0" fill="none" stroke="#5a2412" stroke-width="2.2" stroke-linecap="round"/>' +
-      '<ellipse class="tj-boca" cx="32" cy="47" rx="4.4" ry="3.3" fill="#5a2412"/></svg></span>';
+    var pele = "#F3AD92", tij = "#C9603A", esc = "#8E3D22", braco = function (d) { return '<path d="' + d + '" fill="none" stroke="' + tij + '" stroke-width="5.2" stroke-linecap="round"/><path d="' + d + '" fill="none" stroke="' + esc + '" stroke-width="5.2" stroke-linecap="round" opacity=".18"/>'; }, mao = function (x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="3.4" fill="' + pele + '" stroke="' + esc + '" stroke-width="1"/>'; };
+    return '<span class="tj-av" data-e="' + ESTADO + '" style="width:' + tam + 'px;height:' + tam + 'px" aria-hidden="true"><svg viewBox="-4 -6 72 86" width="100%" height="100%">' +
+      '<ellipse class="tj-so" cx="32" cy="76" rx="17" ry="2.6" fill="rgba(0,0,0,.22)"/><g class="tj-tudo">' +
+      /* pernas e botas */
+      '<g class="tj-p1"><rect x="21" y="55" width="6.5" height="14" rx="3" fill="' + esc + '"/><rect x="17.5" y="66.5" width="12" height="6.5" rx="3.2" fill="#3b2a22"/></g>' +
+      '<g class="tj-p2"><rect x="36.5" y="55" width="6.5" height="14" rx="3" fill="' + esc + '"/><rect x="34.5" y="66.5" width="12" height="6.5" rx="3.2" fill="#3b2a22"/></g>' +
+      /* braços de sempre */
+      '<g class="tj-be">' + braco("M12 40q-8 3-8.5 11") + mao(3.5, 52) + '</g>' +
+      '<g class="tj-bd">' + braco("M52 40q8 3 8.5 11") + mao(60.5, 52) + '</g>' +
+      /* braços de cada gesto (só aparecem no momento certo) */
+      '<g class="tj-x tj-x-ouve">' + braco("M52 40q10-1 7-9") + mao(58.5, 30) + '</g>' +
+      '<g class="tj-x tj-x-lupa">' + braco("M52 40q8-3 9-11") + '<path d="M61 27V20" stroke="#5b4636" stroke-width="2.6" stroke-linecap="round"/><circle cx="61" cy="13" r="7" fill="rgba(143,220,210,.5)" stroke="#1e3f58" stroke-width="2.4"/><path d="M57.5 11q2-3 5-2" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>' + mao(61, 28) + '</g>' +
+      '<g class="tj-x tj-x-mart">' + braco("M52 40q8-2 9-9") + '<path d="M61 30V13" stroke="#8a6a45" stroke-width="2.8" stroke-linecap="round"/><rect x="53.5" y="7" width="15" height="7.5" rx="2" fill="#6b7780" stroke="#3d464d" stroke-width="1.2"/>' + mao(61, 30) + '</g>' +
+      '<g class="tj-x tj-x-festa">' + braco("M12 38q-9-4-9-14") + mao(3, 23) + braco("M52 38q9-4 9-14") + mao(61, 23) + '</g>' +
+      /* corpo: o tijolo */
+      '<rect x="10" y="22" width="44" height="35" rx="7" fill="' + tij + '" stroke="' + esc + '" stroke-width="2"/>' +
+      '<path d="M12 49h40M24 49v7M40 49v7" stroke="#E7936D" stroke-width="1.5" stroke-linecap="round" opacity=".75"/>' +
+      /* capacete */
+      '<path d="M14 23c0-10.5 8-17 18-17s18 6.5 18 17z" fill="#F4B92A" stroke="#B9831A" stroke-width="2" stroke-linejoin="round"/>' +
+      '<path d="M32 7.5v10.5" stroke="#B9831A" stroke-width="2" stroke-linecap="round"/>' +
+      '<rect x="8.5" y="20.5" width="47" height="5.5" rx="2.75" fill="#F7C748" stroke="#B9831A" stroke-width="2"/>' +
+      /* rosto */
+      '<g class="tj-olhos"><ellipse cx="24" cy="35.5" rx="4.3" ry="4.9" fill="#fff"/><ellipse cx="40" cy="35.5" rx="4.3" ry="4.9" fill="#fff"/>' +
+      '<g class="tj-pu"><circle cx="24.7" cy="36.2" r="2.2" fill="#1e3f58"/><circle cx="40.7" cy="36.2" r="2.2" fill="#1e3f58"/></g></g>' +
+      '<circle cx="16.5" cy="42.5" r="2.3" fill="' + pele + '" opacity=".85"/><circle cx="47.5" cy="42.5" r="2.3" fill="' + pele + '" opacity=".85"/>' +
+      '<path class="tj-sor" d="M26.5 43.5q5.5 5 11 0" fill="none" stroke="#5a2412" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<ellipse class="tj-boca" cx="32" cy="45" rx="4.4" ry="3.3" fill="#5a2412"/>' +
+      /* mão no queixo (pensando) fica por cima do rosto */
+      '<g class="tj-x tj-x-pensa">' + braco("M12 42q-3 11 9 9") + mao(22.5, 50.5) + '</g></g>' +
+      '<g class="tj-x tj-x-pts" fill="#8FDCD2"><circle cx="52" cy="4" r="2.1"/><circle cx="59" cy="0" r="2.6"/><circle cx="66" cy="-3" r="3.1"/></g>' +
+      '</svg></span>';
   }
   function legenda(t) { var g = document.getElementById("tj-leg"); if (g) g.textContent = t || FRASE[ESTADO] || ""; }
+  var _festa = null;
   function estado(s) {
+    if (_festa && s !== "feito") { clearTimeout(_festa); _festa = null; }
     ESTADO = s; var l = document.querySelectorAll(".tj-av");
     for (var i = 0; i < l.length; i++) l[i].setAttribute("data-e", s);
     legenda("");
   }
+  /* comemora um instante e volta ao que estava fazendo */
+  function festa() { estado("feito"); _festa = setTimeout(function () { _festa = null; estado(FALA.ativa ? "falando" : ocupado ? "pensando" : CONVERSA ? "ouvindo" : "parado"); }, 1800); }
 
   /* ------------------------------ voz ------------------------------ */
   function vozLigada() { if (CONVERSA) return true; try { return localStorage.getItem(K_VOZ) === "1"; } catch (x) { return false; } }
@@ -362,6 +491,7 @@
   function pararFala() {
     FALA.n++; var estava = FALA.ativa; FALA.ativa = false;
     try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (x) {}
+    vkParar();
     if (estava && !ocupado) estado(CONVERSA ? "ouvindo" : "parado");
   }
   /* A voz é a do navegador, sem custo. Escolhe a melhor instalada: as "Natural/Online" do Edge, depois a do
@@ -393,7 +523,92 @@
       .replace(/\s*\n+\s*/g, ". ").replace(/\.\s*\./g, ".").replace(/:\s*\./g, ":").replace(/,\s*([.,;:!?])/g, "$1").replace(/\s{2,}/g, " ").trim().slice(0, 3000);
   }
   function palavras(t) { var o = {}; norm(t).split(" ").forEach(function (w) { if (w) o[w] = 1; }); return o; }
+  /* ---- 24/12/2026 (dono: "pode colocar essas duas, deixa mais rápido"): vozes gratuitas DORA e ALEX (Kokoro,
+     código aberto). Rodam no próprio computador, num trabalhador separado (tijolinho-voz.js), e precisam da placa de
+     vídeo. A fala é gerada frase por frase e começa a tocar assim que dá para não engasgar: num computador rápido,
+     logo na primeira frase; num lento, espera juntar um pedaço. Enquanto a voz baixa (uns 330 MB, uma vez só) ou
+     se ela falhar, ele fala pela voz do navegador, como antes. ---- */
+  var K_VNOME = "morais_tj_voznome_v1", K_VRITMO = "morais_tj_vozritmo_v1";
+  var VK = { w: null, pronto: false, baixando: false, falhou: "", ctx: null, fila: [], tocando: null, id: 0, fim: false, total: 0, feito: 0, comecou: false, aviso: "", tam: [], texto: "" };
+  function vozNome() { try { var v = localStorage.getItem(K_VNOME); return v === "pf_dora" || v === "pm_alex" ? v : "nav"; } catch (x) { return "nav"; } }
+  function vkAviso(t) { VK.aviso = t || ""; var a = document.getElementById("tj-vav"); if (a) a.textContent = VK.aviso; }
+  function vkRitmo() { try { var r = parseFloat(localStorage.getItem(K_VRITMO)); return r > 0 ? r : 2; } catch (x) { return 2; } }   /* quantos segundos leva para gerar 1 s de fala */
+  function vkLigar() {
+    if (VK.w || VK.falhou) return;
+    if (!window.Worker || !navigator.gpu) { VK.falhou = "SEM_PLACA"; vkAviso("Este computador não tem o recurso de placa de vídeo que a Dora e o Alex precisam. Sigo com a voz do navegador."); return; }
+    try { VK.w = new Worker(RAIZ + "tijolinho-voz.js?v=1", { type: "module" }); } catch (x) { VK.falhou = "SEM_WORKER"; vkAviso("Não consegui abrir a voz nova. Sigo com a voz do navegador."); return; }
+    VK.baixando = true; vkAviso("Baixando a voz… (uma vez só)");
+    VK.w.onerror = function () { vkFalha("não carregou"); };
+    VK.w.onmessage = function (ev) {
+      var m = ev.data || {};
+      if (m.t === "progresso") { if (VK.baixando) vkAviso("Baixando a voz… " + m.pct + "% (uma vez só)"); }
+      else if (m.t === "pronto") { VK.pronto = true; VK.baixando = false; vkAviso("Voz pronta."); setTimeout(function () { if (VK.aviso === "Voz pronta.") vkAviso(""); }, 4000); }
+      else if (m.t === "erro") { if (!VK.pronto) vkFalha(m.erro); else if (m.id === VK.id) { VK.fim = true; vkToca(); } }
+      else if (m.t === "audio" && m.id === VK.id) {
+        if (m.pcm && m.pcm.length && m.ms) { var r = m.ms / (m.pcm.length / m.taxa * 1000); try { localStorage.setItem(K_VRITMO, String(Math.round((vkRitmo() * 0.5 + r * 0.5) * 100) / 100)); } catch (x) {} }
+        VK.fila.push(m); VK.feito += (VK.tam[m.i] || 0); vkToca();
+      }
+      else if (m.t === "fim" && m.id === VK.id) { VK.fim = true; vkToca(); }
+    };
+    VK.w.postMessage({ t: "carregar" });
+  }
+  function vkFalha(er) {
+    VK.falhou = String(er || "erro"); VK.pronto = false; VK.baixando = false; try { VK.w && VK.w.terminate(); } catch (x) {} VK.w = null;
+    vkAviso(/SEM_PLACA/.test(VK.falhou) ? "Este computador não tem a placa de vídeo que a Dora e o Alex precisam. Sigo com a voz do navegador." : "A voz nova não abriu agora. Sigo com a voz do navegador.");
+    if (VK.id === FALA.n && FALA.ativa && VK.texto) { var t = VK.texto; VK.texto = ""; falarNav(t); }
+  }
+  function vkToca() {
+    if (VK.id !== FALA.n || !FALA.ativa) return;
+    if (VK.tocando) return;
+    if (!VK.comecou) {
+      /* espera juntar o bastante para a fala não parar no meio: gerando a R segundos por segundo de fala, dá para
+         começar quando a parte pronta chega a (1 - 1/R) do total; computador rápido (R<=1) começa na primeira frase */
+      var R = vkRitmo(), precisa = R <= 1.05 ? 0 : Math.min(0.4, 1 - 1 / R);   /* teto de 40%: prefere uma pausa curta entre frases a esperar demais */
+      if (!VK.fim && VK.feito < VK.total * precisa) return;
+      if (!VK.fila.length) { if (VK.fim) vkAcabou(); return; }
+      VK.comecou = true; estado("falando");
+    }
+    var m = VK.fila.shift();
+    if (!m) { if (VK.fim) vkAcabou(); return; }
+    try {
+      var b = VK.ctx.createBuffer(1, m.pcm.length, m.taxa); b.getChannelData(0).set(m.pcm);
+      var s = VK.ctx.createBufferSource(), meu = VK.id; s.buffer = b; s.connect(VK.ctx.destination);
+      s.onended = function () { if (VK.tocando === s) VK.tocando = null; if (meu === VK.id) vkToca(); };
+      VK.tocando = s; s.start(VK.ctx.currentTime + 0.12);
+    } catch (x) { VK.tocando = null; vkAcabou(); }
+  }
+  function vkAcabou() { if (VK.id !== FALA.n) return; FALA.ativa = false; FALA.fim = Date.now(); VK.texto = ""; estado(CONVERSA ? "ouvindo" : "parado"); }
+  function vkParar() {
+    if (VK.w && VK.id) { try { VK.w.postMessage({ t: "parar" }); } catch (x) {} }
+    var s = VK.tocando; VK.tocando = null; VK.fila = []; VK.id = 0; VK.texto = "";
+    if (s) { try { s.onended = null; s.stop(); } catch (x) {} }
+  }
+  function vkCtx() { try { if (!VK.ctx) { var C = window.AudioContext || window.webkitAudioContext; if (C) VK.ctx = new C(); } if (VK.ctx && VK.ctx.state === "suspended") VK.ctx.resume(); } catch (x) {} return VK.ctx; }
+  function falarK(txt, voz) {
+    pararFala();
+    var frases = [];
+    (txt.match(/[^.!?…;:]+[.!?…;:]*\s*/g) || [txt]).forEach(function (f) {
+      f = f.trim(); if (!f) return;
+      if (f.length <= 150) { frases.push(f); return; }
+      var at = ""; f.replace(/,\s+/g, ",\u0001").split("\u0001").forEach(function (p) { if ((at + " " + p).length > 150 && at) { frases.push(at); at = p; } else at = at ? at + " " + p : p; }); if (at) frases.push(at);
+    });
+    frases = frases.slice(0, 30); if (!frases.length) return;
+    var meu = ++FALA.n; FALA.ativa = true; FALA.palavras = palavras(txt);
+    VK.id = meu; VK.fila = []; VK.tocando = null; VK.fim = false; VK.comecou = false; VK.feito = 0; VK.texto = txt;
+    VK.tam = frases.map(function (f) { return f.length; }); VK.total = VK.tam.reduce(function (a, b) { return a + b; }, 0);
+    estado("preparando");
+    VK.w.postMessage({ t: "falar", id: meu, frases: frases, voz: voz });
+  }
   function falar(t) {
+    var txt = textoFalado(t); if (!txt) return;
+    var v = vozNome();
+    if (v !== "nav" && !VK.falhou) {
+      vkLigar();
+      if (VK.pronto && vkCtx()) { falarK(txt, v); return; }
+    }
+    falarNav(t);
+  }
+  function falarNav(t) {
     if (!window.speechSynthesis) return;
     pararFala();
     var v = VOZ || (VOZ = melhorVoz()), txt = textoFalado(t), partes = [], at = "";
@@ -538,8 +753,29 @@
         var pl = { action: b.planilha === "vendas" ? "updateVenda" : "docUpdate", pageId: b.id, prop: b.coluna, tipo: b.tipo, valor: b.valor };
         r = typeof escrever === "function" ? await escrever(pl, "Tijolinho: " + b.coluna) : await chamar(pl, 60000);
       } catch (x) { r = { ok: false, erro: String(x.message || x) }; }
-      if (r && r.ok) { d.querySelector(".tj-ca").innerHTML = "<i>✓ Gravado" + (r.pendente || r.offline ? " (vai subir quando a internet voltar)" : "") + ".</i>"; delete _c.v; delete _c.d; VISTA.push({ t: "feito", x: "✓ " + b.coluna + " = " + b.mostra + " em " + b.titulo }); salvar(); }
+      if (r && r.ok) { d.querySelector(".tj-ca").innerHTML = "<i>✓ Gravado" + (r.pendente || r.offline ? " (vai subir quando a internet voltar)" : "") + ".</i>"; delete _c.v; delete _c.d; VISTA.push({ t: "feito", x: "✓ " + b.coluna + " = " + b.mostra + " em " + b.titulo }); salvar(); festa(); }
       else d.querySelector(".tj-ca").innerHTML = "<i class='tj-x'>Não gravou: " + e(String((r && r.erro) || "erro").slice(0, 120)) + "</i>";
+    });
+    c.appendChild(d); c.scrollTop = c.scrollHeight;
+  }
+  function dataBr(v) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || "")); return m ? m[3] + "/" + m[2] + "/" + m[1] : String(v || ""); }
+  function cartaoAtividade(b) {
+    var c = document.getElementById("tj-msgs"); if (!c) return;
+    var d = document.createElement("div"); d.className = "tj-b tj-cd";
+    d.innerHTML = "<b>Criar esta atividade?</b><div class='tj-cl'><span>O que fazer</span>" + e(b.titulo) + "</div><div class='tj-cl'><span>Responsável</span>" + e(b.nomes) + "</div><div class='tj-cl'><span>Prazo</span><b>" + e(dataBr(b.fim)) + "</b></div><div class='tj-cl'><span>Início</span>" + e(dataBr(b.ini)) +
+      "</div><div class='tj-cl'><span>Prioridade</span>" + e(b.prioridade) + "</div>" + (b.tipo ? "<div class='tj-cl'><span>Tipo</span>" + e(b.tipo) + "</div>" : "") +
+      (b.blocos.length ? "<div class='tj-cl'><span>Descrição</span><div>" + b.blocos.map(function (x) { return e((x.tipo === "to_do" ? "☐ " : "") + x.texto); }).join("<br>") + "</div></div>" : "") +
+      "<div class='tj-ca'><button type='button' class='tj-bt p'>Criar</button><button type='button' class='tj-bt'>Cancelar</button></div>";
+    var bs = d.querySelectorAll("button"), feito = false;
+    bs[1].addEventListener("click", function () { if (feito) return; feito = true; d.querySelector(".tj-ca").innerHTML = "<i>Cancelado. Nada foi criado.</i>"; });
+    bs[0].addEventListener("click", async function () {
+      if (feito) return; feito = true; d.querySelector(".tj-ca").innerHTML = "<i>Criando…</i>"; estado("executando");
+      var r; try {
+        r = await chamar({ action: "atvCriar", titulo: b.titulo, tipo: b.tipo, prioridade: b.prioridade, ini: b.ini, fim: b.fim, resp: b.resp, obraId: "", blocos: b.blocos,
+          opId: typeof novoOpId === "function" ? novoOpId() : Date.now() + "_" + Math.random().toString(36).slice(2) }, 90000, true);
+      } catch (x) { r = { ok: false, erro: String(x.message || x) }; }
+      if (r && r.ok) { d.querySelector(".tj-ca").innerHTML = "<i>✓ Atividade criada. Ela aparece na aba Atividades.</i>"; delete _c.a_atvMinhas; delete _c.a_atvEquipe; VISTA.push({ t: "feito", x: "✓ Atividade criada: " + b.titulo + " (" + b.nomes + ", até " + dataBr(b.fim) + ")" }); salvar(); festa(); }
+      else { d.querySelector(".tj-ca").innerHTML = "<i class='tj-x'>Não criou: " + e(String((r && r.erro) || "erro").slice(0, 120)) + "</i>"; estado(CONVERSA ? "ouvindo" : "parado"); }
     });
     c.appendChild(d); c.scrollTop = c.scrollHeight;
   }
@@ -563,15 +799,29 @@
       ".tj-pe{display:flex;gap:6px;align-items:flex-end;padding:8px;border-top:1px solid var(--border2,#d0e4ec);background:var(--sup,#fff)}#tj-tx{flex:1;min-width:0;min-height:44px;max-height:120px;resize:none;border:1px solid var(--border,#b8d0da);border-radius:12px;padding:10px 12px;font:16px Inter,system-ui,sans-serif;background:var(--bg2,#F5F9FA);color:var(--text,#1a3347)}" +
       ".tj-pe .tj-ic{color:#295778;background:var(--bg3,#dceaef);flex:0 0 44px}.tj-pe .tj-ic.on{background:#c0392b;color:#fff;animation:tjp 1s infinite}#tj-env{background:#295778;color:#fff}#tj-env:disabled{opacity:.5}@keyframes tjp{50%{opacity:.55}}" +
       ".tj-av{display:inline-block;flex:0 0 auto;line-height:0;position:relative}.tj-av svg{display:block;overflow:visible}" +
-      ".tj-olhos,.tj-boca,.tj-pu{transform-box:fill-box;transform-origin:center}.tj-olhos{animation:tjpisca 4.6s infinite}.tj-boca{display:none}" +
-      ".tj-av[data-e=falando] .tj-boca{display:block;animation:tjfala .32s infinite alternate ease-in-out}.tj-av[data-e=falando] .tj-sor{display:none}" +
-      ".tj-av[data-e=pensando] .tj-pu{transform:translate(0,-1.6px)}.tj-av[data-e=pensando] svg{animation:tjpensa 1.3s infinite ease-in-out}" +
-      ".tj-av[data-e=ouvindo]:after{content:'';position:absolute;inset:-5%;border-radius:50%;border:3px solid #8FDCD2;animation:tjouve 1.5s infinite ease-out;pointer-events:none}" +
+      ".tj-olhos,.tj-boca,.tj-pu{transform-box:fill-box;transform-origin:center}.tj-olhos{animation:tjpisca 4.6s infinite}.tj-boca,.tj-x{display:none}" +
+      ".tj-tudo{transform-origin:32px 73px;animation:tjresp 3.2s infinite ease-in-out}.tj-be{transform-origin:12px 40px}.tj-bd,.tj-x-ouve,.tj-x-lupa,.tj-x-mart{transform-origin:52px 40px}.tj-p1{transform-origin:24px 56px}.tj-p2{transform-origin:40px 56px}" +
+      ".tj-av[data-e=ouvindo] .tj-bd{display:none}.tj-av[data-e=ouvindo] .tj-x-ouve{display:block}.tj-av[data-e=ouvindo] .tj-tudo{animation:tjinclina 2.4s infinite ease-in-out}" +
+      ".tj-av[data-e=ouvindo]:after{content:'';position:absolute;inset:6%;border-radius:50%;border:3px solid #8FDCD2;animation:tjouve 1.5s infinite ease-out;pointer-events:none}" +
+      ".tj-av[data-e=pensando] .tj-be,.tj-av[data-e=preparando] .tj-be{display:none}.tj-av[data-e=pensando] .tj-x-pensa,.tj-av[data-e=preparando] .tj-x-pensa,.tj-av[data-e=pensando] .tj-x-pts,.tj-av[data-e=preparando] .tj-x-pts{display:block}" +
+      ".tj-av[data-e=pensando] .tj-pu,.tj-av[data-e=preparando] .tj-pu{transform:translate(1px,-1.8px)}.tj-av[data-e=pensando] .tj-tudo,.tj-av[data-e=preparando] .tj-tudo{animation:tjpensa 1.6s infinite ease-in-out}" +
+      ".tj-x-pts circle{animation:tjpts 1.2s infinite}.tj-x-pts circle:nth-child(2){animation-delay:.2s}.tj-x-pts circle:nth-child(3){animation-delay:.4s}" +
+      ".tj-av[data-e=procurando] .tj-bd{display:none}.tj-av[data-e=procurando] .tj-x-lupa{display:block;animation:tjlupa 1.1s infinite ease-in-out}.tj-av[data-e=procurando] .tj-pu{animation:tjolha 1.1s infinite ease-in-out}" +
+      ".tj-av[data-e=procurando] .tj-p1{animation:tjanda .5s infinite alternate ease-in-out}.tj-av[data-e=procurando] .tj-p2{animation:tjanda .5s infinite alternate-reverse ease-in-out}.tj-av[data-e=procurando] .tj-tudo{animation:tjpula .5s infinite alternate ease-in-out}" +
+      ".tj-av[data-e=executando] .tj-bd{display:none}.tj-av[data-e=executando] .tj-x-mart{display:block;animation:tjmart .42s infinite ease-in}.tj-av[data-e=executando] .tj-tudo{animation:tjpula .42s infinite alternate ease-in-out}.tj-av[data-e=executando] .tj-pu{transform:translate(1.4px,.6px)}" +
+      ".tj-av[data-e=falando] .tj-boca{display:block;animation:tjfala .32s infinite alternate ease-in-out}.tj-av[data-e=falando] .tj-sor{display:none}.tj-av[data-e=falando] .tj-be{animation:tjgesto 1.3s infinite ease-in-out}.tj-av[data-e=falando] .tj-bd{animation:tjgesto 1.7s infinite reverse ease-in-out}" +
+      ".tj-av[data-e=feito] .tj-be,.tj-av[data-e=feito] .tj-bd{display:none}.tj-av[data-e=feito] .tj-x-festa{display:block}.tj-av[data-e=feito] .tj-tudo{animation:tjfesta .45s infinite alternate ease-out}.tj-av[data-e=feito] .tj-so{animation:tjsombra .45s infinite alternate ease-out;transform-box:fill-box;transform-origin:center}" +
       "@keyframes tjpisca{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}@keyframes tjfala{from{transform:scaleY(.2)}to{transform:scaleY(1.15)}}" +
-      "@keyframes tjpensa{50%{transform:translateY(-3%) rotate(-4deg)}}@keyframes tjouve{from{transform:scale(.86);opacity:.95}to{transform:scale(1.22);opacity:0}}" +
+      "@keyframes tjresp{50%{transform:scale(1.015,.985)}}@keyframes tjinclina{50%{transform:rotate(5deg)}}@keyframes tjpensa{50%{transform:translateY(-1.5px) rotate(-4deg)}}" +
+      "@keyframes tjpts{0%,100%{opacity:.25}40%{opacity:1}}@keyframes tjlupa{0%,100%{transform:rotate(-16deg)}50%{transform:rotate(14deg)}}@keyframes tjolha{0%,100%{transform:translateX(-1.8px)}50%{transform:translateX(1.8px)}}" +
+      "@keyframes tjanda{from{transform:rotate(-13deg)}to{transform:rotate(13deg)}}@keyframes tjpula{from{transform:translateY(0)}to{transform:translateY(-2.2px)}}@keyframes tjmart{0%{transform:rotate(-30deg)}70%{transform:rotate(22deg)}100%{transform:rotate(-30deg)}}" +
+      "@keyframes tjgesto{50%{transform:rotate(-16deg)}}@keyframes tjfesta{from{transform:translateY(0)}to{transform:translateY(-9px)}}@keyframes tjsombra{to{transform:scale(.7);opacity:.6}}" +
+      "@keyframes tjouve{from{transform:scale(.86);opacity:.95}to{transform:scale(1.18);opacity:0}}" +
       "#tj-pal{display:none;flex-direction:column;align-items:center;gap:6px;padding:16px 12px 10px;background:linear-gradient(#295778,#1e3f58);color:#fff;text-align:center}#tj-pn.cv #tj-pal{display:flex}" +
       "#tj-leg{min-height:40px;max-height:60px;overflow:hidden;font-size:14.5px;line-height:1.35;max-width:100%;overflow-wrap:anywhere}#tj-pal .tj-bt{margin-top:0;background:transparent;color:#fff;border-color:rgba(255,255,255,.55)}" +
-      "#tj-pal small{font-size:11.5px;opacity:.8}@media(max-height:560px){#tj-pal .tj-av{width:64px!important;height:64px!important}#tj-pal small{display:none}}" +
+      "#tj-vb{display:none;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;background:var(--bg3,#dceaef);border-bottom:1px solid var(--border2,#d0e4ec);font-size:13px}#tj-pn.vz #tj-vb,#tj-pn.cv #tj-vb{display:flex}" +
+      "#tj-vsel{flex:1;min-width:0;min-height:44px;font:16px Inter,system-ui,sans-serif;border:1px solid var(--border,#b8d0da);border-radius:10px;padding:6px 8px;background:var(--sup,#fff);color:var(--text,#1a3347)}#tj-vav{flex:1 1 100%;font-size:12.5px;color:var(--text3,#5a8099)}#tj-vav:empty{display:none}" +
+      "#tj-pal small{font-size:11.5px;opacity:.8}@media(max-height:560px){#tj-pal .tj-av{width:64px!important;height:64px!important}#tj-pal small{display:none}#tj-pn.cv #tj-vb{display:none}}" +
       "@media(prefers-reduced-motion:reduce){.tj-av svg,.tj-av svg *,.tj-av:after{animation:none!important}}" +
       "@media(max-width:480px){#tj-pn{right:0;bottom:0;width:100vw;height:100dvh;border-radius:0;border:0}}@media print{#tj-fab,#tj-pn{display:none!important}}";
     document.head.appendChild(s);
@@ -585,7 +835,7 @@
   function boasVindas() {
     var c = document.getElementById("tj-msgs"), d = document.createElement("div"); d.className = "tj-b tj-tj"; d.id = "tj-oi";
     d.innerHTML = "Oi! Eu sou o <b>" + NOME + "</b>. Pergunte por texto, pelo microfone, ou toque em 🎧 para <b>conversar por voz</b> sem clicar. Por exemplo:<div class='tj-sug'></div>";
-    ["Qual a situação do lote … ?", "Como está o orçado x realizado da obra … ?", "Como faço para … ? (manuais dos Processos)", "Algum robô falhou hoje?"].forEach(function (t) {
+    ["Qual a situação do lote … ?", "O que está em atraso?", "Crie uma atividade para … até …", "Como está o orçado x realizado da obra … ?", "Como faço para … ? (manuais dos Processos)", "Algum robô falhou hoje?"].forEach(function (t) {
       var b = document.createElement("button"); b.type = "button"; b.textContent = t;
       b.addEventListener("click", function () { var x = document.getElementById("tj-tx"); if (/…/.test(t)) { x.value = t.replace(/\s*\(.*\)$/, "").replace(" ?", "?"); x.focus(); var i = x.value.indexOf("…"); x.setSelectionRange(i, i + 1); } else enviar(t); });
       d.querySelector(".tj-sug").appendChild(b);
@@ -602,7 +852,8 @@
       '<button type="button" class="tj-ic" id="tj-voz" title="Ler as respostas em voz alta" aria-label="Ler as respostas em voz alta">🔊</button>' +
       '<button type="button" class="tj-ic" id="tj-novo" title="Nova conversa" aria-label="Nova conversa">🗑</button>' +
       '<button type="button" class="tj-ic" id="tj-fx" title="Fechar" aria-label="Fechar">✕</button></div>' +
-      '<div id="tj-pal">' + avatar(92) + '<div id="tj-leg" aria-live="polite"></div><button type="button" class="tj-bt" id="tj-cvx">Encerrar conversa</button><small>Microfone aberto. Fale por cima para interromper. Com fone fica melhor.</small></div>' +
+      '<div id="tj-pal">' + avatar(108) + '<div id="tj-leg" aria-live="polite"></div><button type="button" class="tj-bt" id="tj-cvx">Encerrar conversa</button><small>Microfone aberto. Fale por cima para interromper. Com fone fica melhor.</small></div>' +
+      '<div id="tj-vb"><label for="tj-vsel">Voz</label><select id="tj-vsel"><option value="nav">Do navegador (fala na hora)</option><option value="pf_dora">Dora (mais natural, demora a começar)</option><option value="pm_alex">Alex (mais natural, demora a começar)</option></select><span id="tj-vav" aria-live="polite"></span></div>' +
       '<div id="tj-msgs" aria-live="polite"></div><div id="tj-st"></div>' +
       '<div class="tj-pe"><button type="button" class="tj-ic" id="tj-mic" title="Falar" aria-label="Falar">🎤</button>' +
       '<textarea id="tj-tx" rows="1" placeholder="Pergunte ao ' + NOME + '…" aria-label="Mensagem"></textarea>' +
@@ -625,9 +876,16 @@
     document.getElementById("tj-fx").addEventListener("click", function () { abrir(false); });
     document.getElementById("tj-novo").addEventListener("click", function () { if (ocupado) return; API = []; VISTA = []; INICIO = 0; c.innerHTML = ""; boasVindas(); salvar(); });
     var vz = document.getElementById("tj-voz"); vz.classList.toggle("on", vozLigada());
-    vz.addEventListener("click", function () { var on = !vozLigada(); try { localStorage.setItem(K_VOZ, on ? "1" : "0"); } catch (x) {} vz.classList.toggle("on", on); if (!on && !CONVERSA) pararFala(); });
+    p.classList.toggle("vz", vozLigada());
+    vz.addEventListener("click", function () { var on = !vozLigada(); try { localStorage.setItem(K_VOZ, on ? "1" : "0"); } catch (x) {} vz.classList.toggle("on", on); p.classList.toggle("vz", on); if (on) { vkCtx(); if (vozNome() !== "nav") vkLigar(); } if (!on && !CONVERSA) pararFala(); });
+    var vs = document.getElementById("tj-vsel"); vs.value = vozNome();
+    vs.addEventListener("change", function () {
+      try { localStorage.setItem(K_VNOME, vs.value); } catch (x) {}
+      pararFala(); vkAviso("");
+      if (vs.value !== "nav") { VK.falhou = ""; vkCtx(); vkLigar(); if (VK.pronto) vkAviso(""); }
+    });
     document.getElementById("tj-mic").addEventListener("click", ouvir);
-    document.getElementById("tj-cv").addEventListener("click", function () { conversa(!CONVERSA); });
+    document.getElementById("tj-cv").addEventListener("click", function () { vkCtx(); if (!CONVERSA && vozNome() !== "nav") vkLigar(); conversa(!CONVERSA); });
     document.getElementById("tj-cvx").addEventListener("click", function () { conversa(false); });
     var tx = document.getElementById("tj-tx");
     function mandar() { var t = tx.value; if (!t.trim() || ocupado) return; tx.value = ""; tx.style.height = ""; var oi = document.getElementById("tj-oi"); if (oi) oi.remove(); enviar(t); }
