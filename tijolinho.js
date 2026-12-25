@@ -540,7 +540,7 @@
     PEDIDO_RECUSADO: "Esse pedido eu não posso atender.", CONVERSA_GRANDE: "A conversa ficou grande demais. Clique em Nova conversa.", CONVERSA_INVALIDA: "A conversa se perdeu. Clique em Nova conversa."
   };
   async function pedir() {
-    var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 150000);
+    var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 150000); CTLP = ctl;
     try {
       var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify({ action: "tijolinho", inicio: INICIO, mensagens: API }), signal: ctl.signal });
       var j = null; try { j = await r.json(); } catch (x) {}
@@ -552,19 +552,20 @@
     listar_atividades: "juntando as atividades", consultar_planilha: "varrendo a planilha inteira", custos_obras: "somando os custos das obras", indicadores_obra: "calculando os indicadores da obra", propor_atividade: "montando a atividade" };
   /* o que o boneco faz enquanto cada ferramenta roda */
   var GESTO = { propor_baixa: "executando", propor_atividade: "executando", abrir_tela: "executando", mostrar_trecho: "executando" };
-  async function enviar(texto) {
+  async function enviar(texto, ditado) {
     texto = String(texto || "").trim(); if (!texto || ocupado) return;
-    ocupado = true; pararFala(); estado("pensando");
+    ocupado = true; PEND = { t: texto, d: ditado || null }; pararFala(); estado("pensando");
     /* conversa longa: guarda só o fim, sempre começando numa fala da pessoa (nunca num resultado de ferramenta solto) */
     if (!API.length || !INICIO || Date.now() - INICIO > 12 * 3600e3) { API = []; INICIO = Date.now(); }   /* conversa nova (ou de ontem): começa do zero */
     aparar();
     var ini = API.length, repetiu = false;
-    bolha("eu", texto); API.push({ role: "user", content: inteiro(limpar(texto).slice(0, 4000)) + (CONVERSA ? "\n\n(Estamos em conversa por voz: responda curto, em fala natural, sem listas, tabelas nem símbolos, com valores arredondados. Ofereça detalhar se fizer sentido.)" : "") });
+    bolha("eu", texto); API.push({ role: "user", content: inteiro(limpar(texto).slice(0, ditado ? 2600 : 4000)) + (ditado ? limpar(notaDitado(ditado.alt)) + (ditado.antes ? "\n\n(Interrompi a pergunta anterior, que ficou sem resposta: “" + inteiro(limpar(ditado.antes).slice(0, 600)) + "”. Se esta fala corrige ou completa aquela, junte as duas; senão, responda só esta.)" : "") : "") + (CONVERSA ? "\n\n(Estamos em conversa por voz: responda curto, em fala natural, sem listas, tabelas nem símbolos, com valores arredondados. Ofereça detalhar se fizer sentido.)" : "") });
     var falaFinal = "";
     try {
       for (var volta = 0; volta < MAX_VOLTAS; volta++) {
         estado("pensando"); status("pensando…");
         var r = await pedir();
+        if (CORTADO !== null) { API.length = ini; falaFinal = ""; break; }
         /* a IA achou que a conversa mudou (instruções novas depois de uma atualização, perfil alterado): repete uma vez sem os pensamentos */
         if (!r.ok && !repetiu && (r.erro === "CONVERSA_MUDOU" || r.erro === "API_INVALID_REQUEST_ERROR")) { repetiu = true; API = semPensar(API); r = await pedir(); }
         if (!r.ok) {
@@ -590,7 +591,7 @@
         if (volta === MAX_VOLTAS - 1) bolha("erro", "Parei por aqui para não ficar rodando sem fim. Diga como quer continuar.");
       }
     } finally {
-      ocupado = false; status(""); salvar(); CV.ultimo = Date.now();
+      ocupado = false; PEND = null; CORTADO = null; status(""); salvar(); CV.ultimo = Date.now();
       if (falaFinal && vozLigada()) falar(falaFinal);
       if (!FALA.ativa) estado(CONVERSA ? "ouvindo" : "parado");
     }
@@ -690,19 +691,23 @@
      A voz natural é a neural da Microsoft (Azure), pedida ao NOSSO servidor (a chave fica lá). Ele fala a primeira frase
      assim que ela chega e vai buscando o resto enquanto fala. Sem a chave no servidor, sem cota ou sem rede, usa a voz
      do navegador (no Edge ela também é natural). O texto já sai sem CPF, telefone e e-mail. ---- */
-  var K_VNOME = "morais_tj_voznome_v1", K_VNUV = "morais_tj_voznuvem_v1";
+  var K_VNOME = "morais_tj_voznome_v2", K_VNUV = "morais_tj_voznuvem_v1";
   /* as vozes gratuitas da galeria da Microsoft (speech.microsoft.com/portal/voicegallery); a lista tem par no servidor */
   var NUVEM = { macerio: "Macério", thalita: "Thalita", francisca: "Francisca", antonio: "Antônio", brenda: "Brenda", donato: "Donato", elza: "Elza", fabio: "Fábio", giovanna: "Giovanna", humberto: "Humberto", julio: "Júlio", leila: "Leila", leticia: "Letícia (criança)", manuela: "Manuela", nicolau: "Nicolau", valerio: "Valério", yara: "Yara" };
-  var NV = { on: false, ctx: null, tocando: null, fila: {}, prox: 0, total: 0, resto: [], ctl: null, id: 0 };
+  var NV = { on: false, visto: 0, ctx: null, tocando: null, fila: {}, prox: 0, total: 0, resto: [], ctl: null, id: 0 };
   function vozNome() { var v = ""; try { v = localStorage.getItem(K_VNOME) || ""; } catch (x) {} if (v === "nav") return "nav"; return NV.on ? (NUVEM[v] ? v : "macerio") : "nav"; }
   async function pedirVoz(corpo, ctl) {
     var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify({ action: "tijolinho", falar: corpo }), signal: ctl && ctl.signal });
     return r.json();
   }
+  /* 25/12/2026 (dono: "uai, cadê a voz?"): só o "ligada" fica guardado. O "desligada" ficava 10 minutos na memória da
+     aba e escondia as vozes de quem já estava com o portal aberto; agora pergunta de novo ao abrir o painel e antes de falar. */
   async function verVoz() {
-    try { var g = JSON.parse(sessionStorage.getItem(K_VNUV) || "null"); if (g && Date.now() - g.em < 600000) { NV.on = g.on; listaVoz(); return; } } catch (x) {}
-    try { var j = await pedirVoz({ teste: true }); NV.on = !!(j && j.ok && j.ligada); sessionStorage.setItem(K_VNUV, JSON.stringify({ em: Date.now(), on: NV.on })); } catch (x) {}
-    listaVoz();
+    if (NV.on) return;
+    try { var g = JSON.parse(sessionStorage.getItem(K_VNUV) || "null"); if (g && g.on && Date.now() - g.em < 600000) { NV.on = true; listaVoz(); return; } } catch (x) {}
+    if (Date.now() - NV.visto < 20000) return; NV.visto = Date.now();
+    try { var j = await pedirVoz({ teste: true }); NV.on = !!(j && j.ok && j.ligada); if (NV.on) sessionStorage.setItem(K_VNUV, JSON.stringify({ em: Date.now(), on: true })); } catch (x) {}
+    listaVoz(); if (NV.on) vkAviso("");
   }
   function listaVoz() {
     var s = document.getElementById("tj-vsel"); if (!s) return;
@@ -719,10 +724,10 @@
     fr.forEach(function (f) { var lim = out.length ? 850 : 110; if (at && (at + f).length > lim) { out.push(at.trim()); at = ""; } while (f.length > 850) { var c = f.lastIndexOf(" ", 800); if (c < 1) c = 800; out.push(f.slice(0, c)); f = f.slice(c); } at += f; });
     if (at.trim()) out.push(at.trim()); return out;
   }
-  function falarNuvem(txt, voz) {
+  function falarNuvem(txt, voz, pronto, pulo) {
     pararFala();
-    var ps = pedacos(txt), meu = ++FALA.n, ctl = new AbortController(); if (!ps.length) return;
-    FALA.ativa = true; FALA.palavras = palavras(txt); NV.id = meu; NV.fila = {}; NV.prox = 0; NV.ctl = ctl; estado("preparando");
+    var ps = pronto || pedacos(txt), meu = ++FALA.n, ctl = new AbortController(); if (!ps.length) return;
+    FALA.ativa = true; FALA.palavras = palavras(ps.join(" ")); FALA.dito = norm(ps.join(" ")); FALA.nav = null; NV.id = meu; NV.fila = {}; NV.prox = 0; NV.ctl = ctl; NV.ps = ps; NV.voz = voz; estado("preparando");
     var fim = function () { if (meu !== FALA.n) return; NV.id = 0; FALA.ativa = false; FALA.fim = Date.now(); estado(CONVERSA ? "ouvindo" : "parado"); };
     var buscar = async function (i) {
       if (i >= ps.length || meu !== FALA.n) return;
@@ -740,13 +745,41 @@
       var b = NV.fila[NV.prox]; if (!b) return;
       if (b === "erro") { var r = ps.slice(NV.prox).join(" "); falarNav(r); return; }
       delete NV.fila[NV.prox]; NV.prox++; buscar(NV.prox + 1);
-      var s = NV.ctx.createBufferSource(); s.buffer = b; s.connect(NV.ctx.destination); NV.tocando = s; estado("falando");
-      s.onended = function () { if (NV.tocando === s) NV.tocando = null; tocar(); }; s.start();
+      var s = NV.ctx.createBufferSource(); s.buffer = b; s.connect(NV.ctx.destination); NV.tocando = s; estado("falando"); var de = NV.prox === 1 && pulo > 0 && pulo < b.duration ? pulo : 0; NV.ini = NV.ctx.currentTime - de;
+      s.onended = function () { if (NV.tocando === s) NV.tocando = null; tocar(); }; s.start(0, de);
     };
     buscar(0); buscar(1);
   }
-  function falar(t) {
+  /* 25/12/2026 (dono: "não interromper o que o Tijolinho está falando se mudar de aba ou entrar em nova aba"): ao ir
+     para outra tela do portal na mesma aba, guarda o que falta (e o segundo em que estava) e a tela nova continua. */
+  var K_CONT = "morais_tj_continua_v1", PEND = null;   /* PEND: pergunta ainda sem resposta; a tela nova refaz */
+  function guardarFala() {
+    try {
+      var g = { em: Date.now(), cv: CONVERSA, pend: PEND };
+      if (FALA.ativa && NV.id === FALA.n && NV.ps) { var i = NV.tocando ? NV.prox - 1 : NV.prox; g.ps = NV.ps.slice(i); g.voz = NV.voz; g.pulo = NV.tocando ? Math.max(0, NV.ctx.currentTime - NV.ini - 0.3) : 0; }
+      else if (FALA.ativa && FALA.nav) g.ps = FALA.nav.partes.slice(FALA.nav.i);
+      if ((g.ps && g.ps.length) || g.cv || g.pend) sessionStorage.setItem(K_CONT, JSON.stringify(g)); else sessionStorage.removeItem(K_CONT);
+    } catch (x) {}
+    pararFala();
+  }
+  function temContinuacao() { try { var g = JSON.parse(sessionStorage.getItem(K_CONT) || "null"); return g && Date.now() - g.em < 20000 ? g : null; } catch (x) { return null; } }
+  async function continuarFala() {
+    var g = temContinuacao(); try { sessionStorage.removeItem(K_CONT); } catch (x) {} if (!g) return;
+    if (g.cv && document.getElementById("tj-pn").classList.contains("on")) conversa(true);
+    if (g.pend) { nvCtx(); enviar(g.pend.t, g.pend.d); return; }
+    if (!g.ps || !g.ps.length) return;
+    var vai = function () { if (g.voz) falarNuvem("", g.voz, g.ps, g.pulo); else falarNav(g.ps.join(" ")); };
+    if (!g.voz || !nvCtx()) { vai(); return; }
+    /* o navegador pode exigir um toque na tela nova antes de soltar o som: aí continua no primeiro toque */
+    for (var i = 0; i < 6 && NV.ctx.state !== "running"; i++) await new Promise(function (ok) { setTimeout(ok, 100); });
+    if (NV.ctx.state === "running") { vai(); return; }
+    var foi = false, um = function () { if (foi) return; foi = true; document.removeEventListener("pointerdown", um, true); document.removeEventListener("keydown", um, true); if (Date.now() - g.em < 60000 && !FALA.ativa && !ocupado) { nvCtx(); vai(); } };
+    document.addEventListener("pointerdown", um, true); document.addEventListener("keydown", um, true);
+  }
+  window.addEventListener("pagehide", guardarFala);
+  async function falar(t) {
     var txt = textoFalado(t); if (!txt) return;
+    if (!NV.on) { var nn = FALA.n; FALA.ativa = true; await verVoz(); if (nn !== FALA.n) return; FALA.ativa = false; }
     var v = vozNome();
     if (v !== "nav" && nvCtx() && NV.ctx.decodeAudioData) { falarNuvem(txt, v); return; }
     falarNav(t);
@@ -764,26 +797,65 @@
       at += f;
     });
     if (at.trim()) partes.push(at);
-    var meu = ++FALA.n; FALA.ativa = true; FALA.palavras = palavras(txt); estado("falando");
+    var meu = ++FALA.n; FALA.ativa = true; FALA.palavras = palavras(txt); FALA.dito = norm(txt); FALA.nav = { partes: partes, i: 0 }; estado("falando");
     var acabou = function () { if (meu !== FALA.n) return; FALA.ativa = false; FALA.fim = Date.now(); estado(CONVERSA ? "ouvindo" : "parado"); };
     partes.forEach(function (p, i) {
       var u = new SpeechSynthesisUtterance(p.trim()); u.lang = (v && v.lang) || "pt-BR"; u.rate = natural ? 1.03 : 1; u.pitch = 1; u.volume = 1;
       if (v) u.voice = v;
+      u.onstart = function () { if (meu === FALA.n && FALA.nav) FALA.nav.i = i; };
       if (i === partes.length - 1) { u.onend = acabou; u.onerror = acabou; }
       window.speechSynthesis.speak(u);
     });
+  }
+  /* 25/12/2026 (dono: "ele está entendendo algumas palavras erradas quando falo"):
+     1. o navegador devolve várias versões do que ouviu: fica a que tem mais palavra do portal;
+     2. siglas e quadra/lote são arrumadas; 3. trecho repetido (o Android manda a frase crescendo) não entra duas vezes;
+     4. a IA fica sabendo que foi ditado e recebe as outras versões, para entender pelo som e pelo assunto. */
+  var TERMOS = {}; ("QUADRA LOTE LOTES CASA CASAS OBRA OBRAS TIJOLINHO EQUATORIAL SANEAGO SANESC LIGACAO LIGACOES AGUA ENERGIA ESGOTO ORCADO REALIZADO ORCAMENTO ESTOURADA ESTOURADO ESTOUROU ETAPA SUBETAPA INSUMO COMPOSICAO INFRAESTRUTURA SUPRAESTRUTURA ALVENARIA LAJE CIMENTO CONCRETO REBOCO HABITE ALVARA ESCRITURA ITBI CARTORIO CAIXA FGTS SIMULACAO SIMULACOES PROPOSTA PROPOSTAS VENDA VENDAS LEAD LEADS CORRETOR CORRETORES CAMPANHA CONDOMINIO IPES RESERVA FERROVIARIOS BURITIS IPANEMA APOLO LYKEIOS GOIANIA SENADOR CANEDO ATIVIDADE ATIVIDADES ATRASO ATRASADA ATRASADAS RESPONSAVEL PRAZO ROBO ROBOS BOLETO BOLETOS PAGAMENTO PAGAMENTOS MARGEM LUCRO TIR VPL TERRENO TB RPB RR SV QD LT MURAL PROCESSO PROCESSOS VISTORIA GARANTIA PROJETO PROJETOS").split(" ").forEach(function (w) { TERMOS[w] = 1; });
+  function arrumarFala(t) {
+    return String(t || "").replace(/(^|\s)(?:t[eê]\s?b[eê]|t\s?b|tb[eê])\s?(?=\d)/gi, "$1TB ").replace(/(^|\s)(?:erre\s?p[eê]\s?b[eê]|r\s?p\s?b)\s?(?=\d)/gi, "$1RPB ").replace(/(^|\s)(?:esse\s?v[eê]|s\s?v)\s?(?=\d)/gi, "$1SV ")
+      .replace(/(^|\s)(?:cuadra|quadro|quadras)\s(?=\d)/gi, "$1quadra ").replace(/(quadra\s\d+\w?,?\s(?:e\s)?)(?:note|bote|lotes|pote|lott|nota|dote)\s(?=\d)/gi, "$1lote ")
+      .replace(/(^|\s)(?:habite|abite|hábito)[\s-]?se(?=\s|$|[?.,])/gi, "$1habite-se").replace(/(^|\s)(?:sane\s?ago|sanea\s?go)(?=\s|$|[?.,])/gi, "$1Saneago").replace(/\s{2,}/g, " ").trim();
+  }
+  /* devolve o melhor texto de um resultado e guarda os outros (para a IA) */
+  function melhorOuvido(r) {
+    var v = []; for (var i = 0; i < r.length; i++) { var x = arrumarFala(r[i].transcript); if (x && v.indexOf(x) < 0) v.push(x); }
+    if (!v.length) return { t: "", alt: [] };
+    var nota = function (x, i) { var s = -0.7 * i, vistos = {}; norm(x).split(" ").forEach(function (w) { if (TERMOS[w] && !vistos[w]) { vistos[w] = 1; s++; } }); return s; }, m = 0;
+    for (var k = 1; k < v.length; k++) if (nota(v[k], k) > nota(v[m], m)) m = k;
+    return { t: v[m], alt: v.filter(function (x, i) { return i !== m; }).slice(0, 3) };
+  }
+  function juntarFala(a, b) {
+    if (!a) return b; var x = norm(a), y = norm(b); if (!y) return a;
+    if (y === x || y.indexOf(x + " ") === 0) return b;                      /* a mesma frase, mais comprida */
+    if (x.slice(-y.length - 1) === " " + y) return a;                       /* repetiu só o fim */
+    return a + " " + b;
+  }
+  /* quem interrompe vem com um pedaço do eco na frente ("...ligações em atraso quero só água"): tira o que é eco */
+  function semEco(t, dito) {
+    if (!dito) return t; var w = t.split(/\s+/), c = 0;
+    for (var i = 3; i <= w.length; i++) { var p = norm(w.slice(0, i).join(" ")); if (p && (" " + dito + " ").indexOf(" " + p + " ") >= 0) c = i; else break; }
+    return c ? w.slice(c).join(" ") : t;
+  }
+  function notaDitado(alt) {
+    alt = (alt || []).filter(Boolean).slice(0, 6);
+    return "\n\n(Mensagem ditada por voz: o reconhecimento pode ter trocado palavras por outras de som parecido. Entenda pelo som e pelo assunto do portal: quadra, lote, casa, siglas de setor como TB, RPB, RR e SV, etapas de obra, insumos, vendas, leads, água e energia. Se der para entender, responda direto, sem comentar a troca. Se ficar dúvida sobre qual lote, pessoa ou valor, confirme antes." + (alt.length ? " Outras versões do que foi ouvido: " + alt.map(function (x) { return "“" + x.slice(0, 200) + "”"; }).join("; ") + "." : "") + ")";
   }
   function ouvir() {
     var R = window.SpeechRecognition || window.webkitSpeechRecognition, bt = document.getElementById("tj-mic");
     if (CONVERSA) { conversa(false); return; }
     if (!R) { bolha("erro", "Este navegador não entende voz. Use o Chrome ou o Edge, ou digite."); return; }
     if (falando) { try { falando.stop(); } catch (x) {} return; }
-    var r = new R(); r.lang = "pt-BR"; r.interimResults = true; r.continuous = false; falando = r;
-    var cx = document.getElementById("tj-tx"), fim = "";
+    var r = new R(); r.lang = "pt-BR"; r.interimResults = true; r.maxAlternatives = 5; r.continuous = !/Android/i.test(navigator.userAgent); falando = r;   /* no computador espera uma pausa de verdade; antes cortava no primeiro respiro */
+    var cx = document.getElementById("tj-tx"), alts = [], pausa = null;
     bt.classList.add("on"); pararFala(); estado("ouvindo");
-    r.onresult = function (ev) { var t = ""; for (var i = 0; i < ev.results.length; i++) { t += ev.results[i][0].transcript; if (ev.results[i].isFinal) fim = t; } cx.value = t; };
+    r.onresult = function (ev) {
+      var t = ""; alts = [];
+      for (var i = 0; i < ev.results.length; i++) { var o = melhorOuvido(ev.results[i]); t = juntarFala(t, o.t); if (ev.results[i].isFinal) alts = alts.concat(o.alt); }
+      cx.value = t; clearTimeout(pausa); pausa = setTimeout(function () { try { r.stop(); } catch (x) {} }, 1800);
+    };
     r.onerror = function (ev) { if (ev.error === "not-allowed" || ev.error === "service-not-allowed") bolha("erro", "O navegador bloqueou o microfone. Libere o microfone para o portal no cadeado ao lado do endereço."); };
-    r.onend = function () { falando = null; bt.classList.remove("on"); if (!ocupado && !CONVERSA) estado("parado"); var t = (fim || cx.value).trim(); if (t) { cx.value = ""; enviar(t); } };
+    r.onend = function () { falando = null; bt.classList.remove("on"); if (!ocupado && !CONVERSA) estado("parado"); clearTimeout(pausa); var t = cx.value.trim(); if (t) { cx.value = ""; enviar(t, { alt: alts }); } };
     try { r.start(); } catch (x) { falando = null; bt.classList.remove("on"); estado("parado"); }
   }
 
@@ -794,40 +866,49 @@
      COMO ELE SABE QUE É A PESSOA E NÃO O ECO: o microfone também escuta a caixa de som. Tudo o que for ouvido
      enquanto ele fala é comparado com o texto que ele está dizendo; só palavra que NÃO está nesse texto conta
      como interrupção (ou "pare", "espera", "chega", "Tijolinho"). Com fone de ouvido não há eco e fica perfeito.
-     O microfone fecha sozinho: ao encerrar, ao fechar o painel, ao sair da aba ou após 3 minutos de silêncio. */
-  var CONVERSA = false, REC = null, CV = { buf: "", t: null, ultimo: 0, vigia: null, erro: 0 };
+     O microfone fecha sozinho: ao encerrar, ao fechar o painel, enquanto a aba está escondida ou após 3 minutos de silêncio. */
+  var CONVERSA = false, REC = null, CV = { buf: "", alt: [], dito: "", t: null, ultimo: 0, vigia: null, erro: 0 };
   var PARE = { PARA: 1, PARE: 1, PERA: 1, ESPERA: 1, ESPERE: 1, CHEGA: 1, SILENCIO: 1, TIJOLINHO: 1, CALMA: 1 };
+  /* só para cortar a fala dele: "não" e "olha" sozinhas também podem ser resposta, então não entram em PARE */
+  var CORTA = { NAO: 1, OLHA: 1, ESCUTA: 1, ESCUTE: 1, EI: 1, OPA: 1, PAROU: 1, QUIETO: 1, OUTRA: 1, DEIXA: 1, PERAI: 1, AGUARDA: 1 };
+  var CORTADO = null, CTLP = null;   /* CORTADO: a pessoa falou enquanto ele ainda pensava; larga a pergunta antiga */
   var TCHAU = { "ENCERRAR CONVERSA": 1, "ENCERRA CONVERSA": 1, "ENCERRAR A CONVERSA": 1, "FIM DA CONVERSA": 1, "TCHAU TIJOLINHO": 1, "PODE ENCERRAR": 1 };
   function soComando(t) { var w = norm(t).split(" ").filter(Boolean); return !w.length || w.every(function (x) { return PARE[x] || x.length < 3; }); }
   function interrompe(t) {
     var w = norm(t).split(" ").filter(Boolean), dito = FALA.palavras || {};
-    var fora = w.filter(function (x) { return x.length >= 3 && !dito[x]; });
-    return fora.some(function (x) { return PARE[x]; }) || (fora.length >= 2 && fora.length >= w.length * 0.4);
+    var fora = w.filter(function (x) { return (x.length >= 3 || CORTA[x]) && !dito[x]; });
+    return fora.some(function (x) { return PARE[x] || CORTA[x]; }) || (fora.length >= 2 && fora.length >= w.length * 0.34);
   }
   function cvMandar() {
-    var t = CV.buf.trim(); CV.buf = "";
+    if (ocupado && CORTADO !== null) { clearTimeout(CV.t); CV.t = setTimeout(cvMandar, 150); return; }   /* espera largar a pergunta antiga */
+    var t = CV.buf.trim(), alt = CV.alt; CV.buf = ""; CV.alt = []; CV.dito = "";
     t = t.replace(/^(?:(?:para|pare|pera|espera|espere|chega|calma|tijolinho)[\s,.!]+)+/i, "").trim();   /* "espera, quero saber…" → "quero saber…" */
     if (!t || !CONVERSA || ocupado) return;
     if (TCHAU[norm(t)]) { conversa(false); return; }
     var oi = document.getElementById("tj-oi"); if (oi) oi.remove();
-    enviar(t);
+    var antes = CV.antes; CV.antes = ""; enviar(t, { alt: alt, antes: antes });
   }
   function cvResultado(ev) {
     for (var i = ev.resultIndex; i < ev.results.length; i++) {
-      var r = ev.results[i], t = String(r[0].transcript || "").trim(); if (!t) continue;
-      if (ocupado) continue;                                               /* pensando: ainda não escuta */
-      if (FALA.ativa || Date.now() - FALA.fim < 900) {
-        if (!interrompe(t)) continue;                                      /* é o eco da voz dele */
-        pararFala(); FALA.fim = 0; FALA.palavras = null;                   /* a pessoa falou por cima: cala e ouve */
+      var r = ev.results[i], o = melhorOuvido(r), t = o.t; if (!t) continue;
+      if (ocupado) {                                                        /* pensando: se a pessoa fala de novo, larga a pergunta e ouve */
+        if (!r.isFinal || norm(t).split(" ").filter(function (x) { return x.length >= 3; }).length < (soComando(t) ? 1 : 2)) continue;
+        CORTADO = PEND && PEND.t; CV.antes = soComando(t) ? "" : CORTADO; if (CTLP) CTLP.abort();
+        if (soComando(t)) continue;
       }
+      if (FALA.ativa || Date.now() - FALA.fim < 900) {
+        if (!interrompe(semEco(t, FALA.dito))) continue;                                      /* é o eco da voz dele */
+        CV.dito = FALA.dito || ""; CV.di = i; pararFala(); FALA.fim = 0; FALA.palavras = null;   /* a pessoa falou por cima: cala e ouve */
+      }
+      if (CV.dito && i === CV.di) { t = semEco(t, CV.dito); if (!t) continue; }
       CV.ultimo = Date.now(); legenda(soComando(t) ? "" : "“" + t + "”");
       clearTimeout(CV.t);
-      if (r.isFinal) { if (!soComando(t)) CV.buf += (CV.buf ? " " : "") + t; CV.t = setTimeout(cvMandar, 900); }
+      if (r.isFinal) { if (!soComando(t)) { CV.buf = juntarFala(CV.buf, t); CV.alt = CV.alt.concat(o.alt); } CV.t = setTimeout(cvMandar, 1300); }
     }
   }
   function cvLigarRec() {
-    var R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R || !CONVERSA || REC) return;
-    var r = new R(); r.lang = "pt-BR"; r.interimResults = true; r.continuous = true; REC = r;
+    var R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R || !CONVERSA || REC || document.hidden) return;
+    var r = new R(); r.lang = "pt-BR"; r.interimResults = true; r.continuous = true; r.maxAlternatives = 5; REC = r;
     r.onresult = cvResultado;
     r.onerror = function (ev) {
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { bolha("erro", "O navegador bloqueou o microfone. Libere o microfone para o portal no cadeado ao lado do endereço."); conversa(false); }
@@ -844,7 +925,7 @@
     var R = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (on && !R) { bolha("erro", "Este navegador não tem conversa por voz. Use o Chrome ou o Edge."); return; }
     if (!!on === CONVERSA) return;
-    CONVERSA = !!on; CV.buf = ""; CV.erro = 0; CV.ultimo = Date.now(); clearTimeout(CV.t); clearInterval(CV.vigia);
+    CONVERSA = !!on; CV.buf = ""; CV.alt = []; CV.dito = ""; CV.erro = 0; CV.ultimo = Date.now(); clearTimeout(CV.t); clearInterval(CV.vigia);
     var p = document.getElementById("tj-pn"), b = document.getElementById("tj-cv");
     if (p) p.classList.toggle("cv", CONVERSA);
     if (b) { b.classList.toggle("on", CONVERSA); b.setAttribute("aria-pressed", CONVERSA ? "true" : "false"); }
@@ -861,7 +942,11 @@
     }
     var c = document.getElementById("tj-msgs"); if (c) c.scrollTop = c.scrollHeight;
   }
-  document.addEventListener("visibilitychange", function () { if (document.hidden && CONVERSA) conversa(false); });
+  /* saiu para outra aba: ele termina de falar, só o microfone fecha (não escuta o que não é com ele); voltou, ouve de novo */
+  document.addEventListener("visibilitychange", function () {
+    if (!CONVERSA) return;
+    if (document.hidden) { var r = REC; REC = null; if (r) { try { r.abort(); } catch (x) {} } } else { CV.ultimo = Date.now(); cvLigarRec(); }
+  });
 
   /* ------------------------------ tela ------------------------------ */
   function fmt(t) {
@@ -973,7 +1058,7 @@
     var p = document.getElementById("tj-pn"), f = document.getElementById("tj-fab"); if (!p) return;
     p.classList.toggle("on", on); f.style.display = on ? "none" : "flex";
     try { sessionStorage.setItem(K_ABERTO, on ? "1" : "0"); } catch (x) {}
-    if (on) { var c = document.getElementById("tj-msgs"); c.scrollTop = c.scrollHeight; if (window.innerWidth > 700) document.getElementById("tj-tx").focus(); } else { conversa(false); pararFala(); }
+    if (on) { verVoz(); var c = document.getElementById("tj-msgs"); c.scrollTop = c.scrollHeight; if (window.innerWidth > 700) document.getElementById("tj-tx").focus(); } else { conversa(false); pararFala(); }
   }
   function boasVindas() {
     var c = document.getElementById("tj-msgs"), d = document.createElement("div"); d.className = "tj-b tj-tj"; d.id = "tj-oi";
@@ -1032,6 +1117,7 @@
     tx.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); mandar(); } if (ev.key === "Escape") abrir(false); });
     tx.addEventListener("input", function () { tx.style.height = ""; tx.style.height = Math.min(120, tx.scrollHeight) + "px"; });
     try { if (sessionStorage.getItem(K_ABERTO) === "1" && window.innerWidth > 700) abrir(true); } catch (x) {}
+    continuarFala();
   }
   async function liberado() {
     try { var g = JSON.parse(sessionStorage.getItem(K_LIG) || "null"); if (g && Date.now() - g.em < 600000) return g.on; } catch (x) {}
@@ -1046,5 +1132,5 @@
     liberado().then(function (on) { if (on) montar(); });
   }
   window.tijolinhoAbrir = function () { abrir(true); };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(iniciar, 900); }); else setTimeout(iniciar, 900);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(iniciar, temContinuacao() ? 50 : 900); }); else setTimeout(iniciar, temContinuacao() ? 50 : 900);
 })();
