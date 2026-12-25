@@ -1,7 +1,7 @@
 /* Avisos do portal no celular e no computador (24/12/2026, pedido do Felipe: "notificação como o WhatsApp").
    Põe um botão 🔔 no cabeçalho (ao lado do nome). A pessoa clica em "Ativar avisos neste aparelho", o navegador pede a
    permissão e o portal passa a avisar de atividade nova, menção e comentário, mesmo com o portal fechado.
-   Uso, no fim do <body>:  <script src="avisos-push.js?v=4" defer></script>
+   Uso, no fim do <body>:  <script src="avisos-push.js?v=5" defer></script>
    Fala direto com o servidor (/api/acao/push...), com a sessão do app.js. Enquanto o servidor estiver com os avisos
    desligados, o botão não aparece. Não tem chave nem dado de cliente (repositório público): a chave pública do envio vem
    do servidor. Quem mostra o aviso é o sw.js (eventos "push" e "notificationclick"). */
@@ -9,6 +9,10 @@
   "use strict";
   if (typeof document === "undefined" || !("fetch" in window)) return;
   var est = null, bt = null, cx = null, ocupado = false;
+  /* v5 (25/12): chave pessoal para ligar um assistente (Claude, Muse). mcp = o que o servidor diz; mcpNova = a chave recém-gerada,
+     que só existe aqui na tela até a caixa fechar (o servidor guarda só o embaralhado). */
+  var mcp = null, mcpNova = "";
+  var MCP_END = location.protocol + "//" + location.hostname.replace(/^portal\./, "mapas.") + "/api/publico/mcp";
   var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   var INSTALADO = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
   var SAMSUNG = /SamsungBrowser/i.test(navigator.userAgent);   // v3 (24/12): no navegador da Samsung a ativação não respondeu; no Chrome sim
@@ -60,6 +64,7 @@
       ".ap-cx .ap-s{background:rgba(127,127,127,.18);color:inherit}" +
       ".ap-cx label{display:flex;gap:8px;align-items:center;padding:5px 0;cursor:pointer}" +
       ".ap-cx .ap-hr{border:0;border-top:1px solid var(--border2,#d0e4ec);margin:12px 0 8px}.ap-cx .ap-peq{font-size:12px;color:var(--text3,#5a8099)}" +
+      ".ap-cx .ap-in{width:100%;box-sizing:border-box;font:12px ui-monospace,Consolas,monospace;padding:7px 8px;border:1px solid var(--border2,#d0e4ec);border-radius:8px;background:rgba(127,127,127,.10);color:inherit;margin-top:4px}" +
       ".ap-cx .ap-msg{min-height:18px;font-size:12.5px;color:var(--text3,#5a8099)}";
     document.head.appendChild(s);
   }
@@ -73,9 +78,9 @@
     bt.addEventListener("click", function (ev) {
       ev.stopPropagation(); var r = bt.getBoundingClientRect();
       cx.style.top = (r.bottom + 8) + "px"; cx.style.right = Math.max(8, innerWidth - r.right) + "px"; cx.classList.toggle("on");
-      if (cx.classList.contains("on")) pintar("");
+      if (cx.classList.contains("on")) pintar(""); else mcpNova = "";
     });
-    document.addEventListener("click", function (ev) { if (cx && !cx.contains(ev.target)) cx.classList.remove("on"); });
+    document.addEventListener("click", function (ev) { if (cx && !cx.contains(ev.target)) { cx.classList.remove("on"); mcpNova = ""; } });
     return true;
   }
   function pintar(msg) {
@@ -107,6 +112,22 @@
       h += '<hr class="ap-hr"><p><b>Receber também por e-mail:</b><br><span class="ap-peq">Vai para o seu e-mail de login. Só o que você marcar.</span></p>';
       (est.tipos || []).forEach(function (t) { h += '<label><input type="checkbox" data-tipo="' + esc(t.tipo) + '" data-canal="email"' + (t.email ? " checked" : "") + "> " + esc(t.nome) + "</label>"; });
       h += '<button type="button" class="ap-s" data-a="testemail">Enviar um e-mail de teste</button>';
+    }
+    /* v5 (25/12): ligar um assistente. Só aparece quando o servidor liberou para esta pessoa. */
+    if (mcp && mcp.ok && !mcp.desligado) {
+      h += '<hr class="ap-hr"><p><b>Ligar um assistente (Claude, Muse):</b><br><span class="ap-peq">Ele consulta as suas atividades por você. Só lê: não cria nem muda nada.</span></p>';
+      if (mcpNova) {
+        h += '<p class="ap-aviso">Copie agora. A chave aparece <b>uma vez só</b> e vale como você no portal: não mande para ninguém.</p>';
+        h += '<p class="ap-peq">Endereço para colar no assistente (já com a chave):</p><input class="ap-in" readonly data-copia="url" value="' + esc(MCP_END + "/" + mcpNova) + '">';
+        h += '<button type="button" class="ap-p" data-a="copiaurl">Copiar o endereço</button>';
+        h += '<p class="ap-peq">Se o assistente pedir endereço e chave separados: endereço <b>' + esc(MCP_END) + '</b> e a chave abaixo.</p><input class="ap-in" readonly data-copia="chave" value="' + esc(mcpNova) + '">';
+        h += '<button type="button" class="ap-s" data-a="copiachave">Copiar só a chave</button>';
+      } else if (mcp.ativa) {
+        h += '<p class="ap-ok">✔ Assistente ligado.</p><p class="ap-peq">Chave que termina em <b>' + esc(mcp.fim) + "</b>" + (mcp.usos ? " · usada " + esc(mcp.usos) + (mcp.usos === 1 ? " vez" : " vezes") : " · ainda não usada") + ".</p>";
+        h += '<button type="button" class="ap-s" data-a="mcpnova">Gerar chave nova</button><button type="button" class="ap-s" data-a="mcpsair">Desligar o assistente</button>';
+      } else {
+        h += '<button type="button" class="ap-s" data-a="mcpnova">Gerar a minha chave</button>';
+      }
     }
     h += '<p class="ap-msg" aria-live="polite">' + esc(msg || "") + "</p>";
     cx.innerHTML = h;
@@ -177,7 +198,28 @@
       var ep = sub.endpoint;
       return sub.unsubscribe().catch(function () { return false; }).then(function () { return api("pushSair", { endpoint: ep }); }).then(function () { est.este = false; pintar("Avisos desativados neste aparelho."); });
     });
+    else if (qual === "copiaurl" || qual === "copiachave") p = copiar(qual === "copiaurl" ? "url" : "chave");
+    else if (qual === "mcpnova") {
+      if (mcp && mcp.ativa && !confirm("Gerar uma chave nova cancela a chave atual. O assistente que usa a chave antiga para de funcionar até você colar a nova. Continuar?")) { ocupado = false; dizer(""); return; }
+      p = comPrazo(api("mcpChaveCriar", {}), 25000, "servidor").then(function (r) {
+        if (r && r.ok && r.chave) { mcpNova = r.chave; mcp = { ok: true, ativa: true, fim: r.fim, usos: 0 }; pintar("Chave gerada. Copie e cole no assistente."); }
+        else dizer(erroDe(r));
+      });
+    }
+    else if (qual === "mcpsair") {
+      if (!confirm("Desligar o assistente? A chave atual para de funcionar na hora.")) { ocupado = false; dizer(""); return; }
+      p = comPrazo(api("mcpChaveRevogar", {}), 25000, "servidor").then(function (r) {
+        if (r && r.ok) { mcpNova = ""; mcp = { ok: true, ativa: false }; pintar("Assistente desligado. A chave não funciona mais."); }
+        else dizer(erroDe(r));
+      });
+    }
     Promise.resolve(p).catch(function (e) { pintar(motivoDe(e)); }).then(function () { ocupado = false; });
+  }
+  function copiar(qual) {
+    var campo = cx && cx.querySelector('input[data-copia="' + qual + '"]'); if (!campo) return null;
+    var feito = function () { dizer("Copiado. Cole no assistente."); }, naMao = function () { campo.focus(); campo.select(); dizer("Selecionei o texto: aperte Ctrl+C para copiar."); };
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(campo.value).then(feito, naMao);
+    naMao(); return null;
   }
 
   function iniciar() {
@@ -190,6 +232,7 @@
         if (sub && !r.este && SUPORTA && Notification.permission === "granted" && mesmaChave(sub, r.chave))
           api("pushInscrever", dadosDe(sub)).then(function (x) { if (x && x.ok) { est.este = true; pintar(""); } });
         if (montar()) pintar("");
+        api("mcpChaveEstado", {}).then(function (m) { if (m && m.ok && !m.desligado) { mcp = m; pintar(""); } });
       });
     });
   }
