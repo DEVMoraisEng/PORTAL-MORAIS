@@ -35,34 +35,34 @@
     var s = document.createElement("style"); s.id = "cg-css";
     s.textContent = [
       ".tab .cg-novo{display:inline-block;margin-left:6px;font-size:9px;font-weight:800;letter-spacing:.4px;padding:2px 6px;border-radius:20px;background:var(--azul-esc);color:#fff;vertical-align:middle}",
-      "#tab-custos .cg-nota{font-size:13px;color:var(--text3);margin:-4px 0 16px;line-height:1.5}",
-      "#tab-custos .cg-kpis2{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:-8px 0 22px}",
-      "#tab-custos .cg-mini{min-width:0;background:var(--sup);border:1px solid var(--border2);border-radius:12px;padding:12px 14px}",
-      "#tab-custos .cg-mini .lab{font-size:10px;letter-spacing:.4px;text-transform:uppercase;color:var(--text3);font-weight:700}",
-      "#tab-custos .cg-mini .v{font-size:17px;font-weight:800;color:var(--azul-esc);margin-top:5px;overflow-wrap:anywhere}",
-      "#tab-custos .cg-mini .s{font-size:11px;color:var(--text4);margin-top:3px}",
-      "#tab-custos .cg-bar{position:relative;height:9px;border-radius:9px;background:rgba(90,128,153,.22);overflow:hidden;min-width:70px}",
-      "#tab-custos .cg-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:9px;background:var(--verde-esc)}",
-      "#tab-custos .cg-bar i.at{background:var(--laranja)}#tab-custos .cg-bar i.es{background:var(--vermelho)}",
-      "#tab-custos .cg-bar b{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--azul-esc)}",
-      "#tab-custos .cg-pc{display:flex;align-items:center;gap:8px;justify-content:flex-end}#tab-custos .cg-pc span{min-width:52px;text-align:right;font-variant-numeric:tabular-nums}",
-      "#tab-custos .cg-filtros{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:14px}",
-      "#tab-custos .cg-filtros .fcampo{min-width:200px;flex:1 1 220px}#tab-custos .cg-filtros input,#tab-custos .cg-filtros select{font-size:16px;min-height:44px}",
-      "#tab-custos tr.cg-l{cursor:pointer}#tab-custos tr.cg-l:hover td{background:var(--bg3)}",
-      "#tab-custos tr.cg-sub td{background:var(--bg3);font-size:12px;color:var(--text3)}#tab-custos tr.cg-sub td:first-child{padding-left:38px}",
-      "#tab-custos tr.cg-fora td{font-style:italic}#tab-custos tr.cg-tot td{font-weight:800;border-top:2px solid var(--border)}",
-      "#tab-custos td.cg-neg{color:var(--vermelho);font-weight:700}#tab-custos td.cg-pos{color:var(--verde-esc);font-weight:600}",
-      "#tab-custos .cg-seta{display:inline-block;width:18px;color:var(--text3);font-size:11px}",
-      "#tab-custos .cg-tag{display:inline-block;font-size:10px;font-weight:800;padding:2px 7px;border-radius:20px;margin-left:6px;vertical-align:middle;white-space:nowrap}",
-      "#tab-custos .cg-tag.v{background:rgba(192,57,43,.14);color:var(--vermelho)}#tab-custos .cg-tag.l{background:rgba(212,106,26,.16);color:var(--laranja)}#tab-custos .cg-tag.c{background:rgba(90,128,153,.18);color:var(--text3)}",
-      "#tab-custos .cg-volta{min-height:44px;padding:0 16px;border-radius:9px;border:2px solid var(--border);background:var(--sup);color:var(--azul-esc);font-weight:800;font-size:13px;cursor:pointer}",
-      "#tab-custos .cg-volta:hover{border-color:var(--azul)}",
-      "#tab-custos .cg-avisos{display:grid;gap:8px;margin:0 0 18px}",
-      "#tab-custos .cg-aviso{border-left:4px solid var(--laranja);background:var(--sup);border-radius:8px;padding:10px 14px;font-size:13px;line-height:1.45;border-top:1px solid var(--border2);border-right:1px solid var(--border2);border-bottom:1px solid var(--border2)}",
-      "#tab-custos .cg-aviso.v{border-left-color:var(--vermelho)}#tab-custos .cg-aviso.ok{border-left-color:var(--verde-esc)}",
-      "#tab-custos .cg-cab{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}#tab-custos .cg-cab h3{margin:0;font-size:20px;color:var(--azul-esc);flex:1 1 240px;overflow-wrap:anywhere}",
-      "#tab-custos .cg-seg{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--bg3);border:1px solid var(--border2);margin:0 0 16px;max-width:100%}",
-      "#tab-custos .cg-seg button{min-height:44px;padding:0 18px;border:0;border-radius:9px;background:transparent;color:var(--text2,var(--text3));font-weight:800;font-size:14px;cursor:pointer}#tab-custos .cg-seg button.on{background:var(--azul-esc);color:#fff}",
+      ":is(#tab-custos,#tab-obra) .cg-nota{font-size:13px;color:var(--text3);margin:-4px 0 16px;line-height:1.5}",
+      ":is(#tab-custos,#tab-obra) .cg-kpis2{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:-8px 0 22px}",
+      ":is(#tab-custos,#tab-obra) .cg-mini{min-width:0;background:var(--sup);border:1px solid var(--border2);border-radius:12px;padding:12px 14px}",
+      ":is(#tab-custos,#tab-obra) .cg-mini .lab{font-size:10px;letter-spacing:.4px;text-transform:uppercase;color:var(--text3);font-weight:700}",
+      ":is(#tab-custos,#tab-obra) .cg-mini .v{font-size:17px;font-weight:800;color:var(--azul-esc);margin-top:5px;overflow-wrap:anywhere}",
+      ":is(#tab-custos,#tab-obra) .cg-mini .s{font-size:11px;color:var(--text4);margin-top:3px}",
+      ":is(#tab-custos,#tab-obra) .cg-bar{position:relative;height:9px;border-radius:9px;background:rgba(90,128,153,.22);overflow:hidden;min-width:70px}",
+      ":is(#tab-custos,#tab-obra) .cg-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:9px;background:var(--verde-esc)}",
+      ":is(#tab-custos,#tab-obra) .cg-bar i.at{background:var(--laranja)}:is(#tab-custos,#tab-obra) .cg-bar i.es{background:var(--vermelho)}",
+      ":is(#tab-custos,#tab-obra) .cg-bar b{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--azul-esc)}",
+      ":is(#tab-custos,#tab-obra) .cg-pc{display:flex;align-items:center;gap:8px;justify-content:flex-end}:is(#tab-custos,#tab-obra) .cg-pc span{min-width:52px;text-align:right;font-variant-numeric:tabular-nums}",
+      ":is(#tab-custos,#tab-obra) .cg-filtros{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:14px}",
+      ":is(#tab-custos,#tab-obra) .cg-filtros .fcampo{min-width:200px;flex:1 1 220px}:is(#tab-custos,#tab-obra) .cg-filtros input,:is(#tab-custos,#tab-obra) .cg-filtros select{font-size:16px;min-height:44px}",
+      ":is(#tab-custos,#tab-obra) tr.cg-l{cursor:pointer}:is(#tab-custos,#tab-obra) tr.cg-l:hover td{background:var(--bg3)}",
+      ":is(#tab-custos,#tab-obra) tr.cg-sub td{background:var(--bg3);font-size:12px;color:var(--text3)}:is(#tab-custos,#tab-obra) tr.cg-sub td:first-child{padding-left:38px}",
+      ":is(#tab-custos,#tab-obra) tr.cg-fora td{font-style:italic}:is(#tab-custos,#tab-obra) tr.cg-tot td{font-weight:800;border-top:2px solid var(--border)}",
+      ":is(#tab-custos,#tab-obra) td.cg-neg{color:var(--vermelho);font-weight:700}:is(#tab-custos,#tab-obra) td.cg-pos{color:var(--verde-esc);font-weight:600}",
+      ":is(#tab-custos,#tab-obra) .cg-seta{display:inline-block;width:18px;color:var(--text3);font-size:11px}",
+      ":is(#tab-custos,#tab-obra) .cg-tag{display:inline-block;font-size:10px;font-weight:800;padding:2px 7px;border-radius:20px;margin-left:6px;vertical-align:middle;white-space:nowrap}",
+      ":is(#tab-custos,#tab-obra) .cg-tag.v{background:rgba(192,57,43,.14);color:var(--vermelho)}:is(#tab-custos,#tab-obra) .cg-tag.l{background:rgba(212,106,26,.16);color:var(--laranja)}:is(#tab-custos,#tab-obra) .cg-tag.c{background:rgba(90,128,153,.18);color:var(--text3)}",
+      ":is(#tab-custos,#tab-obra) .cg-volta{min-height:44px;padding:0 16px;border-radius:9px;border:2px solid var(--border);background:var(--sup);color:var(--azul-esc);font-weight:800;font-size:13px;cursor:pointer}",
+      ":is(#tab-custos,#tab-obra) .cg-volta:hover{border-color:var(--azul)}",
+      ":is(#tab-custos,#tab-obra) .cg-avisos{display:grid;gap:8px;margin:0 0 18px}",
+      ":is(#tab-custos,#tab-obra) .cg-aviso{border-left:4px solid var(--laranja);background:var(--sup);border-radius:8px;padding:10px 14px;font-size:13px;line-height:1.45;border-top:1px solid var(--border2);border-right:1px solid var(--border2);border-bottom:1px solid var(--border2)}",
+      ":is(#tab-custos,#tab-obra) .cg-aviso.v{border-left-color:var(--vermelho)}:is(#tab-custos,#tab-obra) .cg-aviso.ok{border-left-color:var(--verde-esc)}",
+      ":is(#tab-custos,#tab-obra) .cg-cab{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}:is(#tab-custos,#tab-obra) .cg-cab h3{margin:0;font-size:20px;color:var(--azul-esc);flex:1 1 240px;overflow-wrap:anywhere}",
+      ":is(#tab-custos,#tab-obra) .cg-seg{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--bg3);border:1px solid var(--border2);margin:0 0 16px;max-width:100%}",
+      ":is(#tab-custos,#tab-obra) .cg-seg button{min-height:44px;padding:0 18px;border:0;border-radius:9px;background:transparent;color:var(--text2,var(--text3));font-weight:800;font-size:14px;cursor:pointer}:is(#tab-custos,#tab-obra) .cg-seg button.on{background:var(--azul-esc);color:#fff}",
       /* 25/12/2026 (dono: "melhora as separações, fica tudo muito embolado"): cada nível com fundo, linha-guia e etiqueta próprios */
       "#cg-tet.tbl-wrap{max-height:78vh}#cg-tet table{border-collapse:separate;border-spacing:0}",
       "#cg-tet tbody td{border-left:0;border-right:0;border-top:0;border-bottom:1px solid var(--border2);padding-top:11px;padding-bottom:11px;vertical-align:middle;background:var(--sup)}",
@@ -78,11 +78,13 @@
       "#cg-tet tr.cg-e.ab td{background:linear-gradient(rgba(58,124,165,.22),rgba(58,124,165,.22)),var(--sup);border-bottom:2px solid var(--azul)}#cg-tet tr.cg-e.ab td:first-child{box-shadow:inset 5px 0 0 var(--azul)}",
       "#cg-tet tr.cg-n1 td{font-size:13.5px;background:linear-gradient(rgba(90,128,153,.13),rgba(90,128,153,.13)),var(--sup)}#cg-tet tr.cg-n2 td{font-size:13px;background:linear-gradient(rgba(90,128,153,.06),rgba(90,128,153,.06)),var(--sup)}#cg-tet tr.cg-n3 td{font-size:12.5px}",
       "#cg-tet tr.cg-n1.ab .cg-nm{font-weight:700}#cg-tet tr.cg-l:hover td{background:linear-gradient(rgba(58,124,165,.3),rgba(58,124,165,.3)),var(--sup)}",
+      "#cg-tet mark{background:#ffd54a;color:#1a2b38;border-radius:3px;padding:0 1px}:is(#tab-custos,#tab-obra) .cg-bq{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:flex-end;margin-bottom:14px}:is(#tab-custos,#tab-obra) .cg-bq .fcampo{flex:1 1 260px;max-width:460px;min-width:0}:is(#tab-custos,#tab-obra) .cg-bq input[type=search]{width:100%;font-size:16px;min-height:44px}#cg-ach{font-size:13px;color:var(--text3);min-height:44px;display:inline-flex;align-items:center}",
       "#cg-tet tr.cg-tot td{border-top:3px solid var(--azul);font-size:15px}",
-      "#tab-custos .cg-so{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;font-weight:700;color:var(--azul-esc);cursor:pointer}#tab-custos .cg-so input{width:20px;height:20px}",
-      "#tab-custos .cg-leg{font-size:11px;color:var(--text3);margin-top:10px;line-height:1.5}",
-      "@media(max-width:900px){#tab-custos .cg-kpis2{grid-template-columns:repeat(2,minmax(0,1fr))}}",
-      "@media(max-width:520px){#tab-custos .cg-kpis2{grid-template-columns:1fr}#tab-custos .cg-volta{width:100%}}"
+      ":is(#tab-custos,#tab-obra) .cg-so{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;font-weight:700;color:var(--azul-esc);cursor:pointer}:is(#tab-custos,#tab-obra) .cg-so input{width:20px;height:20px}",
+      ":is(#tab-custos,#tab-obra) .cg-leg{font-size:11px;color:var(--text3);margin-top:10px;line-height:1.5}",
+      "html[data-tema=escuro] :is(#tab-custos,#tab-obra) td.cg-neg{color:#ff8b7e}html[data-tema=escuro] :is(#tab-custos,#tab-obra) td.cg-pos{color:#55d392}html[data-tema=escuro] :is(#tab-custos,#tab-obra) .cg-cab h3{color:#8fd8d2}html[data-tema=escuro] :is(#tab-custos,#tab-obra) .cg-so{color:#8fd8d2}html[data-tema=escuro] :is(#tab-custos,#tab-obra) .cg-tag.v{background:rgba(255,120,105,.2);color:#ffa59b}html[data-tema=escuro] :is(#tab-custos,#tab-obra) .cg-tag.l{color:#ffb27a}#tab-obra .filtros .bt{min-height:44px}",
+      "@media(max-width:900px){:is(#tab-custos,#tab-obra) .cg-kpis2{grid-template-columns:repeat(2,minmax(0,1fr))}}",
+      "@media(max-width:520px){:is(#tab-custos,#tab-obra) .cg-kpis2{grid-template-columns:1fr}:is(#tab-custos,#tab-obra) .cg-volta{width:100%}}"
     ].join("\n");
     document.head.appendChild(s);
   }
@@ -227,11 +229,87 @@
     el("cg-corpo").innerHTML = h;
   }
 
+  /* ------------------------------ grupo de obras ------------------------------
+     25/12/2026 (dono, na aba Por Obra / Grupo: "permita visualizar conforme a gestão ou por insumos"). As obras marcadas
+     viram uma obra só: etapa, subetapa, composição e insumo somados. Etapa casa pelo NOME (o número muda de obra para obra). */
+  var GRUPO = null, NAO_ACHOU = [], MODO_G = "gestao", K_G = "orc_grupo_ver";
+  try { if (localStorage.getItem(K_G) === "insumos") MODO_G = "insumos"; } catch (x) {}
+  function daTela() { return GRUPO || POR_ID[ABERTA]; }
+  function juntarNos(listas) {
+    var g = {}, ord = [];
+    listas.forEach(function (x) { (x.l || []).forEach(function (n) {
+      var k = n.tipo + "|" + (n.tipo === "S" ? "" : n.codigo + "|" + n.un + "|") + ARV.norm(n.nome), a = g[k];
+      if (!a) { a = g[k] = { tipo: n.tipo, nome: n.nome, un: n.un, codigo: n.codigo, indice: n.indice, orc: 0, qtd: 0, real: 0, qreal: 0, subs: [] }; ord.push(a); }
+      if (a.indice !== n.indice) a.indice = "";
+      a.orc += n.orc; a.qtd += n.qtd; if (!x.sr) { a.real += n.real; a.qreal += n.qreal; } a.subs.push({ l: n.filhos, sr: x.sr });
+    }); });
+    ord.forEach(function (a) { a.filhos = juntarNos(a.subs); delete a.subs; });
+    return ord;
+  }
+  function juntarObras(l) {
+    var c = D.cols, ix = {}, g = {}, ord = [], nm = function (s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim(); };
+    c.forEach(function (n, i) { ix[n] = i; });
+    var soma = function (f) { return l.reduce(function (s, o) { return s + (Number(f(o)) || 0); }, 0); };
+    l.forEach(function (o) {
+      var T = ARV ? ARV.obra(o.obra_id) : null, sr = !!o.sem_real_etapas;
+      o.etapas.forEach(function (t, n) {
+        var k = nm(t[ix.nome]), a = g[k], E = T ? T.etapas[n] : null;
+        if (!a) { a = g[k] = { t: c.map(function (x) { return x === "indice" || x === "nome" ? t[ix[x]] : 0; }), pos: parseFloat(t[ix.indice]) || 999, ev: 0, es: [] }; ord.push(a); }
+        if (String(a.t[ix.indice]) !== String(t[ix.indice])) a.t[ix.indice] = "";
+        a.pos = Math.min(a.pos, parseFloat(t[ix.indice]) || 999);
+        c.forEach(function (x, i) { if (x !== "indice" && x !== "nome" && x !== "evolucao" && !(sr && x.indexOf("real_") === 0)) a.t[i] += Number(t[i]) || 0; });
+        a.ev += (Number(t[ix.evolucao]) || 0) * (Number(t[ix.orc_total]) || 0);
+        if (E) a.es.push({ E: E, sr: sr });
+      });
+    });
+    ord.sort(function (a, b) { return a.pos - b.pos; });
+    ord.forEach(function (a) { a.t[ix.evolucao] = a.t[ix.orc_total] > 0 ? a.ev / a.t[ix.orc_total] : 0; });
+    var orc = soma(function (o) { return o.orcado; });
+    var r = { grupo: l, obra_id: "grupo", obra_nome: l.length + " obras somadas", etapas: ord.map(function (a) { return a.t; }), orcado: orc, realizado: soma(function (o) { return o.realizado; }),
+      pago: soma(function (o) { return o.pago; }), estoque: soma(function (o) { return o.estoque; }), sem_apropriacao: { total: soma(function (o) { return o._sem; }) },
+      evolucao: orc > 0 ? soma(function (o) { return (o.evolucao || 0) * (o.orcado || 0); }) / orc : 0, sem_real_etapas: l.every(function (o) { return o.sem_real_etapas; }),
+      semEtapa: l.filter(function (o) { return o.sem_real_etapas; }).map(function (o) { return o.obra_nome; }) };
+    if (ARV) {
+      r.arvore = { etapas: ord.map(function (a) {
+        return { tipo: "E", nome: a.t[ix.nome], orc: a.t[ix.orc_total], real: a.t[ix.real_total], det: a.es.some(function (x) { return x.E.det; }),
+          filhos: juntarNos(a.es.map(function (x) { return { l: x.E.filhos, sr: x.sr }; })),
+          fora: juntarNos(a.es.filter(function (x) { return !x.sr; }).map(function (x) { return { l: x.E.fora, sr: false }; })).sort(function (x, y) { return y.real - x.real; }),
+          resto: a.es.reduce(function (s, x) { return s + (x.sr ? 0 : x.E.resto || 0); }, 0) };
+      }) };
+      var I = ARV.dados().insumos; r.insumosGrupo = [];
+      l.forEach(function (o) { if (!o.sem_real_etapas) (I[o.obra_id] || []).forEach(function (x) { r.insumosGrupo.push(Object.assign({}, x, { etapa: "" })); }); });
+    }
+    obraCalc(r);
+    if (l.every(function (o) { return o._ins !== null; })) { r._ins = soma(function (o) { return o._ins; }); r._foraIns = r.realizado - r._ins; }
+    return r;
+  }
+  function obrasDoGrupo(o) {
+    return '<div class="sec"><span class="cond">Obras do grupo</span></div><div class="card"><p class="desc">Clique numa obra para abrir só ela na Gestão de Custos.</p><div class="tbl-wrap alta"><table><thead><tr><th>Obra</th><th class="col-num">Custo orçado</th><th class="col-num">Custo realizado</th><th class="col-num">Saldo</th><th class="col-num">% custo realizado</th></tr></thead><tbody>' +
+      o.grupo.slice().sort(function (a, b) { return a._saldo - b._saldo; }).map(function (x) { return '<tr class="cg-l" data-cgobra="' + e(x.obra_id || x.obra_nome) + '"><td class="insumo"><b>' + e(x.obra_nome) + "</b>" + (x._acima ? '<span class="cg-tag l">' + x._acima + (x._acima > 1 ? " etapas estouradas" : " etapa estourada") + "</span>" : "") + '</td><td class="num">' + brl(x.orcado) + '</td><td class="num">' + brl(x.realizado) + "</td>" + saldoTd(x._saldo) + '<td class="num">' + barra(x._pct, 0) + "</td></tr>"; }).join("") + "</tbody></table></div></div>";
+  }
+  function escolherModo() {
+    var s = el("cg-gsel"), g = MODO_G === "gestao", r = el("resultado-obra"), v = el("visao-bar"), noObra = !el("tab-obra").classList.contains("hide");
+    if (s) s.innerHTML = '<div class="cg-seg" role="group" aria-label="Como ver as obras marcadas"><button type="button" data-cggr="gestao" aria-pressed="' + g + '" class="' + (g ? "on" : "") + '">Por gestão de custos</button><button type="button" data-cggr="insumos" aria-pressed="' + !g + '" class="' + (g ? "" : "on") + '">Por insumos</button></div><p class="cg-nota" style="margin:0 0 14px">' + (g ? "Tudo o que foi gasto nas obras marcadas, etapa por etapa, abrindo até o insumo." : "Só a compra de insumos das obras marcadas, com quantidade e preço.") + "</p>";
+    if (noObra && v) v.style.display = g ? "none" : "";
+    el("cg-grupo").classList.toggle("hide", !g); if (g && r) r.classList.add("hide");
+  }
+  function pintarGrupo(ids, mesma) {
+    var h = el("cg-grupo"); el("cg-corpo").innerHTML = "";
+    h.innerHTML = '<div class="vazio"><span class="load"></span> Somando as obras…</div>';
+    return carregar().then(function () { return ARV || !window.custosArvore ? null : window.custosArvore.carregar().then(function () { ARV = window.custosArvore; }).catch(function () { ARV = false; }); }).then(function () {
+      if (MODO_G !== "gestao" || el("tab-obra").classList.contains("hide")) return;
+      var l = ids.map(function (i) { return POR_ID[i]; }).filter(Boolean);
+      NAO_ACHOU = ids.filter(function (i) { return !POR_ID[i]; }).map(function (i) { var o = (typeof OBRAS !== "undefined" && OBRAS || []).filter(function (x) { return x.obra_id === i; })[0]; return o ? o.obra_nome : i; });
+      if (!l.length) { h.innerHTML = '<div class="vazio">Estas obras não estão na Gestão de custos publicada. Veja em “Por insumos”.</div>'; return; }
+      GRUPO = l.length === 1 ? l[0] : juntarObras(l); pintarObra(GRUPO, mesma);
+    }).catch(function () { h.innerHTML = '<div class="vazio">A gestão de custos não abriu agora. Recarregue a página ou veja “Por insumos”.</div>'; });
+  }
+
   /* ------------------------------ uma obra ------------------------------ */
   function pintarObra(o, mesma) {
     var c = D.cols, ix = {}; c.forEach(function (n, i) { ix[n] = i; });
     var avisos = [];
-    if (o._saldo < -0.5) avisos.push(["v", "<b>Obra acima do orçado em " + brl(-o._saldo) + "</b> (" + pctTxt(o._pct) + " do orçado)."]);
+    if (o._saldo < -0.5) avisos.push(["v", "<b>" + (o.grupo ? "Grupo" : "Obra") + " acima do orçado em " + brl(-o._saldo) + "</b> (" + pctTxt(o._pct) + " do orçado)."]);
     else if (o._pct >= 90 && o._pct !== Infinity) avisos.push(["", "<b>Perto do limite:</b> " + pctTxt(o._pct) + " do orçado já foi gasto. Saldo de " + brl(o._saldo) + "."]);
     var SE = !!o.sem_real_etapas;
     if (SE) avisos.push(["", "<b>Realizado por etapa indisponível nesta rodada.</b> O Mais Controle não respondeu a consulta por etapa desta obra; o total da obra e a divisão por tipo de custo estão completos. O robô tenta de novo na próxima rodada."]);
@@ -243,28 +321,48 @@
     var fr = SE ? [] : o.etapas.filter(function (t) { var ev = t[ix.evolucao], orc = t[ix.orc_total]; return ev > 0 && ev < 100 && orc > 0 && t[ix.real_total] / orc * 100 - ev >= 20; });
     if (fr.length) avisos.push(["", "<b>Custo andando na frente da obra:</b> " + fr.slice(0, 3).map(function (t) { return e(t[ix.nome]) + " (" + pctTxt(t[ix.real_total] / t[ix.orc_total] * 100) + " do custo com " + pctTxt(t[ix.evolucao]) + " de execução)"; }).join("; ") + "."]);
     if (o._foraIns !== null && o._foraIns > 0.5) avisos.push(["ok", "<b>" + brl(o._foraIns) + " não é compra de insumo</b> (" + pctTxt(pct(o._foraIns, o.realizado)) + " do realizado): taxas, documentação, mão de obra empreitada e outros."]);
-    if (!avisos.length) avisos.push(["ok", "Nenhum alerta: a obra está dentro do orçado em todas as etapas."]);
+    if (!avisos.length) avisos.push(["ok", "Nenhum alerta: " + (o.grupo ? "o grupo" : "a obra") + " está dentro do orçado em todas as etapas."]);
 
-    var h = '<div class="cg-cab"><button class="cg-volta" type="button" id="cg-voltar">← Todas as obras</button><h3>' + e(o.obra_nome) + "</h3></div>" +
+    if (o.grupo && o.semEtapa.length && !SE) avisos.push(["", "<b>Realizado por etapa indisponível em " + o.semEtapa.map(e).join(", ") + ".</b> Entra no total, mas não no realizado de cada etapa."]);
+    if (NAO_ACHOU.length && GRUPO) avisos.push(["", "<b>Fora desta soma:</b> " + NAO_ACHOU.map(e).join(", ") + " não está na Gestão de custos publicada."]);
+    var h = '<div class="cg-cab">' + (GRUPO ? "" : '<button class="cg-volta" type="button" id="cg-voltar">← Todas as obras</button>') + "<h3>" + e(o.obra_nome) + "</h3></div>" +
       '<div class="kpis">' + kpi("Custo orçado", brl0(o.orcado), o.etapas.length + " etapas", "", true) + kpi("Custo realizado", brl0(o.realizado), pctTxt(o._pct) + " do orçado") +
       kpi("Saldo", (o._saldo < 0 ? "− " : "") + brl0(Math.abs(o._saldo)), o._saldo < 0 ? "acima do orçado" : "ainda disponível", o._saldo < 0 ? "vermelho" : "verde") +
       kpi("Evolução física", o._temEvol ? pctTxt(o.evolucao) : "—", o._temEvol ? "média das etapas pelo peso do orçado" : "não preenchida no Mais Controle") + "</div>" +
       '<div class="cg-avisos">' + avisos.map(function (a) { return '<div class="cg-aviso ' + a[0] + '">' + a[1] + "</div>"; }).join("") + "</div>" +
+      (o.grupo ? obrasDoGrupo(o) : "") +
       '<div class="sec"><span class="cond">Etapa por etapa</span></div><div class="card"><p class="desc">Clique numa etapa para abrir as <b>subetapas</b>; na subetapa, para ver as <b>composições e insumos</b>; na composição, para ver os <b>insumos dela</b>. O que passou do orçado fica marcado.</p>' +
-      '<label class="cg-so"><input type="checkbox" id="cg-so"' + (SO_EST ? " checked" : "") + '> Mostrar só o que estourou</label>' +
+      '<div class="cg-bq"><div class="fcampo"><label for="cg-qi">Pesquisar ' + (o.grupo ? "neste grupo" : "nesta obra") + '</label><input id="cg-qi" type="search" placeholder="Etapa, subetapa, composição ou insumo…" value="' + e(QI) + '" autocomplete="off"></div>' +
+      '<label class="cg-so"><input type="checkbox" id="cg-so"' + (SO_EST ? " checked" : "") + '> Mostrar só o que estourou</label><span id="cg-ach" aria-live="polite"></span></div>' +
       '<div class="tbl-wrap alta" id="cg-tet">' + tabelaEtapas(o) + "</div>" +
-      '<p class="cg-leg"><b>Como o realizado chega na subetapa:</b> o Mais Controle só registra o gasto por <b>etapa</b>. O portal pega o que foi gasto de cada insumo na etapa e divide entre as subetapas onde ele foi orçado, na proporção do orçado de cada uma. O total da etapa é exato; o da subetapa e o da composição são essa distribuição.</p></div>' +
+      '<p class="cg-leg"><b>Como o realizado chega na subetapa:</b> o Mais Controle só registra o gasto por <b>etapa</b>. O portal pega o que foi gasto de cada insumo na etapa e divide entre as subetapas onde ele foi orçado, na proporção do orçado de cada uma.' + (o.grupo ? " No grupo, as etapas são somadas pelo nome; o que está marcado passou do orçado na soma das obras." : "") + ' O total da etapa é exato; o da subetapa e o da composição são essa distribuição.</p></div>' +
       insumosDaObra(o) +
       '<div class="card"><p class="cg-leg">' + ((o.pago || 0) > 0 ? "Já pago: <b>" + brl(o.pago) + "</b> (" + pctTxt(pct(o.pago, o.realizado)) + " do realizado); a pagar: <b>" + brl(Math.max(0, (o.realizado || 0) - (o.pago || 0))) + "</b>. " : "") + (o._ins !== null ? "Realizado só de insumos: <b>" + brl(o._ins) + "</b>." : "") + "</p></div>";
-    el("cg-corpo").innerHTML = h;
-    if (!ARV && window.custosArvore) window.custosArvore.carregar().then(function () { ARV = window.custosArvore; if (ABERTA && POR_ID[ABERTA] === o) repintarEtapas(o); }).catch(function () { ARV = false; repintarEtapas(o); });
-    if (!mesma) try { el("tab-custos").scrollIntoView({ block: "start" }); } catch (x) {}
+    el(GRUPO ? "cg-grupo" : "cg-corpo").innerHTML = h;
+    if (!ARV && window.custosArvore) window.custosArvore.carregar().then(function () { ARV = window.custosArvore; if (daTela() === o) repintarEtapas(o); }).catch(function () { ARV = false; repintarEtapas(o); });
+    if (!mesma) try { el(GRUPO ? "cg-grupo" : "tab-custos").scrollIntoView({ block: "start" }); } catch (x) {}
   }
   function repintarEtapas(o) {
     var t = el("cg-tet"), i = el("cg-ins"); if (!t) return;
-    var x = t.scrollLeft, y = t.scrollTop; t.innerHTML = tabelaEtapas(o); t.scrollLeft = x; t.scrollTop = y;
+    var x = t.scrollLeft, y = t.scrollTop; t.innerHTML = tabelaEtapas(o); t.scrollLeft = x; t.scrollTop = QI ? 0 : y;
+    var ac = el("cg-ach"); if (ac) ac.textContent = QI && ACH ? ACH + (ACH > 1 ? " itens encontrados" : " item encontrado") : "";
     if (i) i.outerHTML = insumosDaObra(o);
   }
+  /* 25/12/2026 (dono: "habilita pesquisar"): busca por etapa, subetapa, composição ou insumo dentro da obra.
+     Casa pelo começo das palavras, sem acento: "cimento" não traz "fibrocimento". */
+  var QI = "", ACH = 0;
+  function semAc(s) { return Array.from(String(s || "")).map(function (c) { var x = c.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); return x.length === c.length ? x : c; }).join(""); }
+  function termos() { return semAc(QI).split(/\s+/).filter(Boolean); }
+  function acharEm(s, t) { var i = -1; while ((i = s.indexOf(t, i + 1)) >= 0) { if (i === 0 || !/[a-z0-9]/.test(s.charAt(i - 1))) return i; } return -1; }
+  function casa(nome, indice) { var T = termos(), s = semAc((indice ? indice + " " : "") + nome); return T.length > 0 && T.every(function (x) { return acharEm(s, x) >= 0; }); }
+  function temCasa(n) { return casa(n.nome, n.indice) || n.filhos.some(temCasa); }
+  function marcar(nome) {
+    var s = semAc(nome), m = []; termos().forEach(function (x) { var i = acharEm(s, x); if (i >= 0) m.push([i, i + x.length]); });
+    m.sort(function (a, b) { return a[0] - b[0]; });
+    var o = "", k = 0; m.forEach(function (x) { if (x[1] <= k) return; var a = Math.max(x[0], k); o += e(nome.slice(k, a)) + "<mark>" + e(nome.slice(a, x[1])) + "</mark>"; k = x[1]; });
+    return o + e(nome.slice(k));
+  }
+  function aberto(ch, auto) { return EXP[ch] === undefined ? !!auto : !!EXP[ch]; }
   var TIPO_NO = { S: "subetapa", C: "composição", I: "insumo" };
   function num(v) { return (Number(v) || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 }); }
   /* "50 kg" é o tamanho do saco: "17,45 x 50 kg" */
@@ -274,43 +372,49 @@
     var g = guias.map(function (t, i) { return '<span class="cg-g ' + t + '" style="left:' + (24 + i * 28) + 'px"></span>'; }).join("");
     return '<td class="insumo cg-nome" style="padding-left:' + (14 + nivel * 28) + 'px">' + g + '<div class="cg-li"><span class="cg-seta' + (seta ? " b" : "") + '">' + seta + "</span><div>" + dentro + "</div></div></td>";
   }
-  function linhaNo(n, ch, nivel, SE, guias) {
-    var A = window.custosArvore, est = !SE && A.estourou(n), abre = n.filhos.length > 0, ab = !!EXP[ch] || (SO_EST && nivel < 2), h = "";
+  function linhaNo(n, ch, nivel, SE, guias, paiCasa) {
+    var A = window.custosArvore, est = !SE && A.estourou(n), abre = n.filhos.length > 0, eu = !!QI && casa(n.nome, n.indice), desc = !!QI && n.filhos.some(temCasa), ab = aberto(ch, QI ? desc : (SO_EST && nivel < 2)), h = "";
+    if (QI && !eu && !desc && !paiCasa) return "";
     if (SO_EST && !est && !(n.filhos.length && (A.contar(n, "I") || A.contar(n, "C") || A.contar(n, "S")))) return "";
+    if (eu) ACH++;
     var tag = est ? '<span class="cg-tag v">' + (n.orc > 0 ? "estourou" : "sem orçamento") + "</span>" : "";
     var q = n.tipo !== "S" && (n.qtd || n.qreal) ? '<span class="cg-q">' + (n.qtd ? "orçado " + qtdUn(n.qtd, n.un) : "não orçado") + (n.tipo === "I" ? " · realizado " + qtdUn(n.qreal, n.un) : "") + "</span>" : "";
     var traco = '<td class="num" style="color:var(--text4)">—</td>';
     h = '<tr class="cg-n' + Math.min(3, nivel) + (abre ? " cg-l" : "") + (abre && ab ? " ab" : "") + '"' + (abre ? ' data-cgno="' + ch + '"' : "") + ">" +
-      celNome(nivel, guias, abre ? (ab ? "▼" : "▶") : "", '<span class="cg-t ' + n.tipo + '">' + TIPO_NO[n.tipo] + '</span><span class="cg-nm">' + (n.indice ? "<b>" + e(n.indice) + "</b> · " : "") + e(n.nome) + "</span>" + tag + q) + '<td class="num">' + brl(n.orc) + "</td>" +
+      celNome(nivel, guias, abre ? (ab ? "▼" : "▶") : "", '<span class="cg-t ' + n.tipo + '">' + TIPO_NO[n.tipo] + '</span><span class="cg-nm">' + (n.indice ? "<b>" + e(n.indice) + "</b> · " : "") + marcar(n.nome) + "</span>" + tag + q) + '<td class="num">' + brl(n.orc) + "</td>" +
       (SE ? traco + traco + traco : '<td class="num">' + brl(n.real) + "</td>" + saldoTd(n.orc - n.real) + '<td class="num">' + barra(pct(n.real, n.orc), 0) + "</td>") + "<td></td></tr>";
-    if (ab) n.filhos.forEach(function (f, i) { h += linhaNo(f, ch + "-" + i, nivel + 1, SE, guias.concat(n.tipo)); });
+    if (ab) n.filhos.forEach(function (f, i) { h += linhaNo(f, ch + "-" + i, nivel + 1, SE, guias.concat(n.tipo), eu || paiCasa); });
     return h;
   }
   function tabelaEtapas(o) {
     var c = D.cols, ix = {}; c.forEach(function (n, i) { ix[n] = i; });
-    var SE = !!o.sem_real_etapas, traco = '<td class="num" style="color:var(--text4)">—</td>', T = ARV ? ARV.obra(o.obra_id) : null;
+    var SE = !!o.sem_real_etapas, traco = '<td class="num" style="color:var(--text4)">—</td>', T = o.arvore || (ARV ? ARV.obra(o.obra_id) : null);
     var h = '<table><thead><tr><th>Item</th><th class="col-num">Custo orçado</th><th class="col-num">Custo realizado</th><th class="col-num">Saldo</th><th class="col-num">% custo realizado</th><th class="col-num">Evolução física</th></tr></thead><tbody>';
+    ACH = 0;
     o.etapas.forEach(function (t, n) {
       var orc = t[ix.orc_total], real = t[ix.real_total], E = T ? T.etapas[n] : null, est = !SE && real > orc + 0.5 && real > 0.5;
       var dentro = E && !SE ? [[ARV.contar(E, "S"), "subetapa", "subetapas"], [ARV.contar(E, "C"), "composição", "composições"], [ARV.contar(E, "I"), "insumo", "insumos"]].filter(function (x) { return x[0]; }) : [];
       var fora = E && !SE ? E.fora.reduce(function (s, f) { return s + f.real; }, 0) : 0;
       if (SO_EST && !est && !dentro.length && fora < 0.5) return;
-      var abre = !E || E.filhos.length || E.fora.length, ab = !!EXP[n];
+      var abre = !E || E.filhos.length || E.fora.length, eu = !!QI && casa(t[ix.nome], t[ix.indice]), desc = !!QI && !!E && (E.filhos.some(temCasa) || (!SE && E.fora.some(temCasa))), ab = aberto(n, desc);
+      if (QI && !eu && !desc) return;
+      if (eu) ACH++;
       var tag = est ? (orc > 0 ? '<span class="cg-tag v">estourou</span>' : '<span class="cg-tag c">sem orçamento</span>') : "";
       var sub = dentro.length ? '<span class="cg-q">dentro dela: ' + dentro.map(function (x) { return x[0] + " " + (x[0] > 1 ? x[2] : x[1]); }).join(", ") + (dentro.reduce(function (s, x) { return s + x[0]; }, 0) > 1 ? " estourados" : " com estouro") + "</span>" : "";
-      h += '<tr class="cg-e' + (abre ? " cg-l" : "") + (ab ? " ab" : "") + '" data-cgno="' + n + '">' + celNome(0, [], abre ? (ab ? "▼" : "▶") : "", '<span class="cg-nm">' + (t[ix.indice] ? e(t[ix.indice]) + " · " : "") + e(t[ix.nome]) + "</span>" + tag + sub) + '<td class="num">' + brl(orc) + "</td>" + (SE ? traco + traco + traco : '<td class="num">' + brl(real) + "</td>" + saldoTd(orc - real) + '<td class="num">' + barra(pct(real, orc), t[ix.evolucao]) + "</td>") + '<td class="num">' + (o._temEvol ? pctTxt(t[ix.evolucao]) : "—") + "</td></tr>";
+      h += '<tr class="cg-e' + (abre ? " cg-l" : "") + (ab ? " ab" : "") + '" data-cgno="' + n + '">' + celNome(0, [], abre ? (ab ? "▼" : "▶") : "", '<span class="cg-nm">' + (t[ix.indice] ? e(t[ix.indice]) + " · " : "") + marcar(t[ix.nome] || "") + "</span>" + tag + sub) + '<td class="num">' + brl(orc) + "</td>" + (SE ? traco + traco + traco : '<td class="num">' + brl(real) + "</td>" + saldoTd(orc - real) + '<td class="num">' + barra(pct(real, orc), t[ix.evolucao]) + "</td>") + '<td class="num">' + (o._temEvol ? pctTxt(t[ix.evolucao]) : "—") + "</td></tr>";
       if (!ab) return;
       if (!E) { h += '<tr class="cg-n1"><td colspan="6">' + (ARV === false ? "O orçamento por dentro não abriu agora. Recarregue a página." : '<span class="load"></span> Abrindo o orçamento…') + "</td></tr>"; return; }
       if (!E.det && E.filhos.length) h += '<tr class="cg-n1"><td colspan="6">As subetapas desta etapa ainda não foram lidas do Mais Controle; por enquanto, os insumos dela:</td></tr>';
-      E.filhos.forEach(function (f, i) { h += linhaNo(f, n + "-" + i, 1, SE, ["E"]); });
-      if (!SE && E.fora.length) {
-        var ck = n + "-f", af = !!EXP[ck] || SO_EST;
+      E.filhos.forEach(function (f, i) { h += linhaNo(f, n + "-" + i, 1, SE, ["E"], eu); });
+      if (!SE && E.fora.length && (!QI || eu || E.fora.some(temCasa))) {
+        var ck = n + "-f", af = aberto(ck, QI ? E.fora.some(temCasa) : SO_EST);
         h += '<tr class="cg-n1 cg-l' + (af ? " ab" : "") + '" data-cgno="' + ck + '">' + celNome(1, ["E"], af ? "▼" : "▶", '<span class="cg-nm">Comprado sem estar no orçamento desta etapa</span>' + '<span class="cg-tag v">' + E.fora.length + (E.fora.length > 1 ? " insumos" : " insumo") + "</span>") + '<td class="num">—</td><td class="num">' + brl(fora) + "</td>" + saldoTd(-fora) + "<td></td><td></td></tr>";
-        if (af) E.fora.forEach(function (f, i) { h += linhaNo(f, ck + "-" + i, 2, SE, ["E", "F"]); });
+        if (af) E.fora.forEach(function (f, i) { h += linhaNo(f, ck + "-" + i, 2, SE, ["E", "F"], eu); });
       }
-      if (!SE && Math.abs(E.resto) > 0.5) h += '<tr class="cg-n1 cg-fora">' + celNome(1, ["E"], "", 'Gasto da etapa que não é insumo<span class="cg-q">serviço, taxa ou lançamento sem insumo no Mais Controle</span>') + '<td class="num">—</td><td class="num">' + brl(E.resto) + "</td>" + saldoTd(-E.resto) + "<td></td><td></td></tr>";
+      if (!SE && !QI && Math.abs(E.resto) > 0.5) h += '<tr class="cg-n1 cg-fora">' + celNome(1, ["E"], "", 'Gasto da etapa que não é insumo<span class="cg-q">serviço, taxa ou lançamento sem insumo no Mais Controle</span>') + '<td class="num">—</td><td class="num">' + brl(E.resto) + "</td>" + saldoTd(-E.resto) + "<td></td><td></td></tr>";
     });
-    if (SO_EST && h.slice(-7) === "<tbody>") h += '<tr><td colspan="6">Nada estourou nesta obra.</td></tr>';
+    if (QI) return h + (h.slice(-7) === "<tbody>" ? '<tr><td colspan="6">Nada com “' + e(QI) + '” ' + (o.grupo ? "neste grupo" : "nesta obra") + (SO_EST ? " entre o que estourou" : "") + ".</td></tr>" : "") + "</tbody></table>";
+    if (SO_EST && h.slice(-7) === "<tbody>") h += '<tr><td colspan="6">Nada estourou ' + (o.grupo ? "neste grupo" : "nesta obra") + '.</td></tr>';
     if (Math.abs(o._sem) > 0.5) h += '<tr class="cg-fora"><td class="insumo"><span class="cg-seta"></span>Custos sem apropriação</td><td class="num">—</td><td class="num">' + brl(o._sem) + "</td>" + saldoTd(-o._sem) + '<td class="num">' + pctTxt(pct(o._sem, o.realizado)) + ' do realizado</td><td></td></tr>';
     if ((o.estoque || 0) > 0.5) h += '<tr class="cg-fora"><td class="insumo"><span class="cg-seta"></span>Estoque disponível (comprado e ainda não usado)</td><td class="num">—</td><td class="num">' + brl(o.estoque) + '</td><td></td><td></td><td></td></tr>';
     h += '<tr class="cg-tot"><td>Total</td><td class="num">' + brl(o.orcado) + '</td><td class="num">' + brl(o.realizado) + "</td>" + saldoTd(o._saldo, true) + '<td class="num">' + barra(o._pct, o.evolucao) + '</td><td class="num">' + (o._temEvol ? pctTxt(o.evolucao) : "—") + "</td></tr></tbody></table>";
@@ -318,12 +422,12 @@
   }
   /* os insumos da obra que mais passaram do orçado, somando as etapas */
   function insumosDaObra(o) {
-    var A = ARV ? ARV.dados() : null, l = A ? A.insumos[o.obra_id] : null;
+    var A = ARV ? ARV.dados() : null, l = o.insumosGrupo || (A ? A.insumos[o.obra_id] : null);
     if (!l || o.sem_real_etapas) return '<div id="cg-ins"></div>';
     var g = {};
     l.forEach(function (x) { var k = x.nome + "|" + x.un, a = g[k] || (g[k] = { nome: x.nome, un: x.un, qo: 0, qr: 0, orc: 0, real: 0, et: {} }); a.qo += x.qo; a.qr += x.qr; a.orc += x.orc; a.real += x.real; if (x.real > x.orc + 0.5) a.et[(x.etapa ? x.etapa + " " : "") + x.etapaNome] = 1; });
     var est = Object.keys(g).map(function (k) { return g[k]; }).filter(function (x) { return x.real > x.orc + 0.5; }).sort(function (a, b) { return (b.real - b.orc) - (a.real - a.orc); });
-    var h = '<div id="cg-ins"><div class="sec"><span class="cond">Insumos estourados desta obra</span></div><div class="card">';
+    var h = '<div id="cg-ins"><div class="sec"><span class="cond">Insumos estourados ' + (o.grupo ? "deste grupo" : "desta obra") + '</span></div><div class="card">';
     if (!est.length) return h + '<p class="desc">Nenhum insumo passou do orçado.</p></div></div>';
     h += '<p class="desc">' + est.length + (est.length > 1 ? " insumos passaram" : " insumo passou") + " do orçado, somando todas as etapas (+" + brl(est.reduce(function (s, x) { return s + x.real - x.orc; }, 0)) + ")." + (est.length > 40 ? " Mostrando os 40 maiores." : "") + '</p><div class="tbl-wrap alta"><table><thead><tr><th>Insumo</th><th class="col-num">Qtd orçada</th><th class="col-num">Qtd realizada</th><th class="col-num">Orçado</th><th class="col-num">Realizado</th><th class="col-num">Passou</th><th>Etapas</th></tr></thead><tbody>';
     est.slice(0, 40).forEach(function (x) { h += '<tr><td class="insumo">' + e(x.nome) + (x.orc > 0 ? "" : '<span class="cg-tag c">sem orçamento</span>') + '</td><td class="num">' + num(x.qo) + " " + e(x.un) + '</td><td class="num">' + num(x.qr) + " " + e(x.un) + '</td><td class="num">' + brl(x.orc) + '</td><td class="num">' + brl(x.real) + '</td><td class="num cg-neg">+' + brl(x.real - x.orc) + '</td><td style="font-size:12px;color:var(--text3)">' + e(Object.keys(x.et).join("; ")) + "</td></tr>"; });
@@ -368,7 +472,12 @@
       if (nome === "insumos") { VER = "insumos"; ABERTA = ""; nome = "custos"; }      /* endereço antigo */
       var meu = nome === "custos", vb = el("visao-bar");
       if (vb) vb.style.display = meu ? "none" : "";
-      if (!meu) { sec.classList.add("hide"); bt.classList.remove("on"); return antigo.call(this, nome); }
+      if (!meu) {
+        sec.classList.add("hide"); bt.classList.remove("on"); var rv = antigo.call(this, nome);
+        if (nome === "obra") { escolherModo(); if (MODO_G === "gestao" && ANTES && !GRUPO) { EXP = {}; QI = ""; pintarGrupo(ANTES, true); } }
+        return rv;
+      }
+      if (GRUPO) { GRUPO = null; EXP = {}; QI = ""; gr.innerHTML = ""; }
       document.querySelectorAll("#conteudo .tab").forEach(function (t) { t.classList.toggle("on", t.dataset.tab === "custos"); });
       ["principal", "obra", "insumos", "historico", "curva"].forEach(function (n) { var s = el("tab-" + n); if (s) s.classList.add("hide"); });
       sec.classList.remove("hide");
@@ -376,20 +485,35 @@
       pintar();
     };
 
-    sec.addEventListener("click", function (ev) {
+    var to = el("tab-obra"), gs = document.createElement("div"), gr = document.createElement("div"), ANTES = null;
+    gs.id = "cg-gsel"; gr.id = "cg-grupo"; to.insertBefore(gs, to.firstChild); to.appendChild(gr);
+    var analisar = window.analisarSelecao;
+    window.analisarSelecao = function () {
+      if (MODO_G !== "gestao") { el("cg-grupo").innerHTML = ""; GRUPO = null; ANTES = _sel.size ? Array.from(_sel) : null; return analisar.apply(this, arguments); }
+      if (!_sel.size) { alert("Marque ao menos uma obra."); return; }
+      ANTES = Array.from(_sel); EXP = {}; QI = ""; return pintarGrupo(ANTES);
+    };
+    to.addEventListener("click", function (ev) {
+      var b = ev.target.closest && ev.target.closest("[data-cggr]"); if (!b || b.dataset.cggr === MODO_G) return;
+      MODO_G = b.dataset.cggr; try { localStorage.setItem(K_G, MODO_G); } catch (x) {}
+      escolherModo(); if (ANTES && _sel.size) window.analisarSelecao();
+    });
+    escolherModo();
+    function cliques(ev) {
       var t = ev.target;
       var th = t.closest && t.closest("[data-cgord]");
       if (th) { var col = th.dataset.cgord; if (ORD.col === col) ORD.dir *= -1; else ORD = { col: col, dir: col === "obra_nome" || col === "_saldo" ? 1 : -1 }; el("cg-tobras").innerHTML = tabelaObras(); return; }
       var tv = t.closest && t.closest("[data-cgver]");
       if (tv) { VER = tv.dataset.cgver; pintar(); return; }
       var tr = t.closest && t.closest("[data-cgobra]");
-      if (tr) { ABERTA = tr.dataset.cgobra; EXP = {}; pintar(); return; }
+      if (tr) { if (GRUPO) { window.analiseCustosAbrir(tr.dataset.cgobra); return; } ABERTA = tr.dataset.cgobra; EXP = {}; QI = ""; pintar(); return; }
       var te = t.closest && t.closest("[data-cgno]");
-      if (te) { var n = te.dataset.cgno; EXP[n] = !EXP[n]; repintarEtapas(POR_ID[ABERTA]); return; }
-      if (t.id === "cg-voltar") { ABERTA = ""; pintar(); }
-    });
-    sec.addEventListener("input", function (ev) { if (ev.target.id === "cg-busca") { BUSCA = ev.target.value; el("cg-tobras").innerHTML = tabelaObras(); } });
-    sec.addEventListener("change", function (ev) { if (ev.target.id === "cg-so") { SO_EST = ev.target.checked; EXP = {}; if (SO_EST) POR_ID[ABERTA].etapas.forEach(function (t, i) { EXP[i] = true; }); repintarEtapas(POR_ID[ABERTA]); return; } if (ev.target.id === "cg-filtro") { FILTRO = ev.target.value; el("cg-tobras").innerHTML = tabelaObras(); } });
+      if (te) { var n = te.dataset.cgno; EXP[n] = !te.classList.contains("ab"); repintarEtapas(daTela()); return; }
+      if (t.id === "cg-voltar") { ABERTA = ""; QI = ""; pintar(); }
+    }
+    function digitou(ev) { if (ev.target.id === "cg-qi") { QI = ev.target.value.trim(); EXP = {}; repintarEtapas(daTela()); return; } if (ev.target.id === "cg-busca") { BUSCA = ev.target.value; el("cg-tobras").innerHTML = tabelaObras(); } }
+    function mudou(ev) { if (ev.target.id === "cg-so") { SO_EST = ev.target.checked; EXP = {}; if (SO_EST) daTela().etapas.forEach(function (t, i) { EXP[i] = true; }); repintarEtapas(daTela()); return; } if (ev.target.id === "cg-filtro") { FILTRO = ev.target.value; el("cg-tobras").innerHTML = tabelaObras(); } }
+    [sec, gr].forEach(function (x) { x.addEventListener("click", cliques); x.addEventListener("input", digitou); x.addEventListener("change", mudou); });
 
     /* aviso na Visão Geral: aqueles números são só dos insumos */
     var k = el("kpis");
@@ -409,7 +533,7 @@
     if (!el("tab-custos") && !montar()) return;
     carregar().then(function () {
       var q = String(quem || "").toLowerCase(), o = D.obras.filter(function (x) { return x.obra_id === quem || String(x.obra_nome || "").toLowerCase() === q; })[0] || D.obras.filter(function (x) { return q && String(x.obra_nome || "").toLowerCase().indexOf(q) >= 0; })[0];
-      ABERTA = o ? (o.obra_id || o.obra_nome) : ""; EXP = {}; VER = "obras"; window.trocarTab("custos");
+      ABERTA = o ? (o.obra_id || o.obra_nome) : ""; EXP = {}; QI = ""; VER = "obras"; window.trocarTab("custos");
     }).catch(function () { window.trocarTab("custos"); });
   };
 
