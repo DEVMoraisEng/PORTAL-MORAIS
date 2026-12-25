@@ -6243,6 +6243,35 @@ if(document.readyState==='loading'){
   init();
 }
 </script>
+<script>
+/* 25/12/2026 (dono: "se eu perguntar sobre indicadores financeiros de uma obra ele consegue calcular tir, vpl, lucro
+   líquido?"): o Tijolinho abre esta página escondida e lê as MESMAS contas da aba Rentabilidade (rentObra) e do VPL da
+   Análise de Desempenho (TMA = CDI do mês + 1% a.m.). Não muda nada na tela. */
+function indConta(fl,m0,cdiM,taxa){
+  const rec=fl.reduce((s,v)=>s+(v>0?v:0),0), i0=fl.findIndex(v=>Math.abs(v)>1);
+  let tir=(i0>=0&&fl[i0]<0&&fl.some(v=>v>0))?calcTIR(fl.slice(i0),0.02):null;
+  if(tir!=null){ const aa=(Math.pow(1+tir,12)-1)*100; if(!isFinite(aa)||aa<-100||aa>1000) tir=null; }
+  let vpl=0,fd=1,ac=0,exp=0; fl.forEach((f,i)=>{ if(i>0) fd*=1+(taxa!=null?taxa:tmaMes(mAdd(m0,i),cdiM))/100; vpl+=f/fd; ac+=f; if(-ac>exp) exp=-ac; });
+  return {tir_mensal:tir==null?null:tir*100,tir_anual:tir==null?null:(Math.pow(1+tir,12)-1)*100,vpl,exposicao_maxima:exp};
+}
+async function indicadoresObras(){
+  if(!document.getElementById('loading').classList.contains('hidden')) return null;
+  const cdiM=await cdiMensal(), RAT=rateioEscritorio(), base=new Set(obrasUnicas(docsSetorFiltrados(false)).map(x=>x[0]));
+  return {tma_mes_atual:cdiAtual+1, dados_de:document.getElementById('updated-at').textContent, obras:obrasUnicas(docs).map(([e,d])=>{
+    const o=rentObra(e,d); if(!o) return null; const c=indConta(o.fl,o.m0,cdiM,null), esc=Object.values(RAT[e]||{}).reduce((s,v)=>s+v,0), sit=(window._SIT||{})[e];
+    return {obra:d.endereco,setor:d.setor||'',cidade:d.cidade||'',casas:o.n,morais:o.mor,base:base.has(e),recebido:o.rec,custo_obra:o.co,terreno:o.ct,custo_venda:o.cv,custo_total:o.custo,lucro:o.lucro,margem:o.margem,roi:o.roi,
+      tir_anual:o.tir,vpl:o.mor&&o.rec>0?c.vpl:null,exposicao_maxima:o.expMax,escritorio:esc,primeiro_mes:o.m0,ultimo_mes:o.ultimo,termino:o.fim,ciclo_meses:o.ciclo,avisos:[...((sit&&sit.av)||[])]}; }).filter(Boolean)};
+}
+/* obra que ainda não vendeu: junta ao que já aconteceu os recebimentos e gastos previstos que a pessoa informou */
+async function simularObra(endereco,receber,pagar,taxa){
+  const k=normS(endereco||''), d=(obrasUnicas(docs).find(x=>x[0]===k)||[])[1]; if(!d) return null;
+  const o=rentObra(k,d), mv={}, cdiM=await cdiMensal(); let rec=o?o.rec:0, cus=o?o.custo:0;
+  if(o) o.fl.forEach((v,i)=>{ mv[mAdd(o.m0,i)]=v; });
+  receber.forEach(x=>{ mv[x.mes]=(mv[x.mes]||0)+x.valor; rec+=x.valor; }); pagar.forEach(x=>{ mv[x.mes]=(mv[x.mes]||0)-x.valor; cus+=x.valor; });
+  const ms=Object.keys(mv).sort(); if(!ms.length) return null; const fl=[]; for(let m=ms[0];m<=ms[ms.length-1];m=mAdd(m,1)) fl.push(mv[m]||0);
+  return Object.assign({obra:d.endereco,ja_gasto:o?o.custo:0,ja_recebido:o?o.rec:0,recebido_total:rec,custo_total:cus,lucro:rec-cus,margem:rec>0?(rec-cus)/rec*100:null,roi:cus>0?(rec-cus)/cus*100:null,primeiro_mes:ms[0],ultimo_mes:ms[ms.length-1]},indConta(fl,ms[0],cdiM,taxa));
+}
+</script>
 <script src="natal.js?v=4" defer></script>
 </body>
 </html>

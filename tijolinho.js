@@ -443,6 +443,47 @@
     if (nivel === "subetapa" || nivel === "composicao") out.observacao = "O Mais Controle só registra o gasto por etapa. O realizado de subetapa e composição é a distribuição do gasto de cada insumo da etapa, na proporção do orçado." + (semArv ? " " + semArv + " obra(s) sem orçamento detalhado ficaram de fora." : "");
     return out;
   };
+  /* 25/12/2026 (dono: "consegue calcular tir, vpl, lucro líquido?"): quem calcula é a página Análise de Dados, aberta
+     escondida; assim o número daqui é sempre o mesmo da tela. A IA nunca faz essa conta de cabeça. */
+  function telaIndicadores() {
+    return guardado("ind", async function () {
+      var velha = document.getElementById("tj-ind"); if (velha) velha.remove();
+      var f = document.createElement("iframe"); f.id = "tj-ind"; f.tabIndex = -1; f.setAttribute("aria-hidden", "true");
+      f.style.cssText = "position:fixed;left:-4000px;top:0;width:1280px;height:800px;visibility:hidden;border:0"; f.src = RAIZ + "analise-dados.html"; document.body.appendChild(f);
+      var t0 = Date.now();
+      while (Date.now() - t0 < 60000) {
+        await new Promise(function (r) { setTimeout(r, 400); });
+        var w = f.contentWindow, r = null; if (!w || typeof w.indicadoresObras !== "function") continue;
+        r = await w.indicadoresObras(); if (r) { r = JSON.parse(JSON.stringify(r)); r.w = w; return r; }
+      }
+      f.remove(); throw new Error("A Análise de Dados não abriu agora. Tente de novo em um minuto.");
+    });
+  }
+  F.indicadores_obra = async function (p) {
+    await exige(["ANÁLISE DE DADOS"]);
+    var D = await telaIndicadores(), to = norm(p.obra).split(" ").filter(function (x) { return x && !GENERICAS[x]; }).map(function (x) { return x.replace(/^0+(?=\d)/, ""); }), n1 = function (v) { return v == null || !isFinite(v) ? null : Math.round(v * 10) / 10; };
+    var l = D.obras.filter(function (o) { var n = " " + norm(o.obra).replace(/(^|\s)0+(?=\d)/g, "$1") + " "; return to.every(function (x) { return n.indexOf(" " + x + " ") >= 0; }); });
+    if (to.length && !l.length) return { erro: "Não achei essa obra na Análise de Dados.", dica: "Os nomes são como 'TB 19 QD 50 LT 04'." };
+    var fmt = function (o) {
+      var x = { obra: o.obra, casas: o.casas, de_quem: o.morais ? "Morais" : "investidor", recebido: r2(o.recebido), custo_obra: r2(o.custo_obra), terreno: r2(o.terreno), custo_venda: r2(o.custo_venda), custo_total: r2(o.custo_total), lucro_liquido: r2(o.lucro), margem_pct: n1(o.margem), lucro_sobre_custo_pct: n1(o.roi),
+        tir_anual_pct: n1(o.tir_anual), vpl: o.vpl == null ? null : r2(o.vpl), exposicao_maxima: r2(o.exposicao_maxima), parte_do_escritorio: r2(o.escritorio), lucro_depois_do_escritorio: r2(o.lucro - o.escritorio), periodo: o.primeiro_mes + " a " + o.ultimo_mes, termino: o.termino || "sem data", na_base_da_analise: o.base };
+      var av = o.avisos.slice(); if (!(o.recebido > 0)) av.push("sem recebimento lançado: ainda não existe lucro, margem, TIR nem VPL; use cenario com o preço e o mês previstos"); else if (o.morais && o.tir_anual == null) av.push("TIR não calculada: o fluxo não permite ou o resultado não faria sentido"); if (!o.morais) av.push("obra de investidor: recebido = aporte dele, e a TIR não se aplica"); if (o.morais && !(o.terreno > 0)) av.push("sem compra de terreno lançada: o lucro pode estar inflado");
+      if (av.length) x.avisos = av; return x;
+    };
+    if (p.cenario) {
+      if (l.length !== 1) return { erro: "Para simular, diga uma obra só.", obras_parecidas: l.slice(0, 12).map(function (o) { return o.obra; }) };
+      var lim = function (a) { return (Array.isArray(a) ? a : []).slice(0, 60).map(function (x) { return { mes: String((x && x.mes) || "").slice(0, 7), valor: Number(x && x.valor) }; }); }, rc = lim(p.cenario.receber), pg = lim(p.cenario.pagar), tx = p.cenario.taxa_mensal_pct == null ? null : Number(p.cenario.taxa_mensal_pct);
+      if (rc.concat(pg).some(function (x) { return !/^20\d{2}-(0[1-9]|1[0-2])$/.test(x.mes) || !(x.valor > 0); }) || (tx != null && !(tx > -50 && tx < 100))) return { erro: "No cenário, cada linha precisa de mes AAAA-MM e valor maior que zero." };
+      var s = await D.w.simularObra(l[0].obra, rc, pg, tx); if (!s) return { erro: "Não consegui simular esta obra." };
+      return { simulacao: true, aviso: "É uma simulação com os valores informados, não é resultado realizado.", obra: s.obra, ja_gasto: r2(s.ja_gasto), ja_recebido: r2(s.ja_recebido), recebido_total: r2(s.recebido_total), custo_total: r2(s.custo_total), lucro_liquido: r2(s.lucro), margem_pct: n1(s.margem), lucro_sobre_custo_pct: n1(s.roi), tir_mensal_pct: s.tir_mensal == null ? null : r2(s.tir_mensal), tir_anual_pct: n1(s.tir_anual), vpl: r2(s.vpl), taxa_do_vpl: tx != null ? tx + "% ao mês, informada" : "CDI do mês + 1% ao mês (hoje " + r2(D.tma_mes_atual) + "%)", exposicao_maxima: r2(s.exposicao_maxima), periodo: s.primeiro_mes + " a " + s.ultimo_mes, dados: D.dados_de };
+    }
+    var todas = l.length; if (!to.length && p.situacao !== "todas") l = l.filter(function (o) { return o.base && o.recebido > 0; });
+    if (p.de_quem === "morais" || p.de_quem === "investidor") l = l.filter(function (o) { return o.morais === (p.de_quem === "morais"); });
+    var ch = { lucro: "lucro", margem: "margem", tir: "tir_anual", vpl: "vpl", exposicao: "exposicao_maxima", retorno: "roi" }[p.ordenar_por] || "lucro", sg = p.ordem === "crescente" ? 1 : -1;
+    l.sort(function (a, b) { if (a[ch] == null) return b[ch] == null ? 0 : 1; if (b[ch] == null) return -1; return sg * (a[ch] - b[ch]); });
+    var sm = function (k) { return l.reduce(function (t, o) { return t + (o[k] || 0); }, 0); }, q = Math.max(1, Math.min(40, parseInt(p.limite, 10) || 15));
+    return { dados: D.dados_de, como_calcula: "Mesmas contas da página Análise de Dados: lucro = recebido − (obra + terreno + custo de venda), sem a parte do escritório; margem = lucro ÷ recebido; TIR pelo fluxo de caixa mês a mês; VPL com CDI do mês + 1% ao mês.", obras_na_conta: l.length, obras_no_portal: todas, total_recebido: r2(sm("recebido")), total_custo: r2(sm("custo_total")), total_lucro: r2(sm("lucro")), margem_media_pct: sm("recebido") > 0 ? n1(sm("lucro") / sm("recebido") * 100) : null, obras: l.slice(0, q).map(fmt), cortado: l.length > q ? "Mostrando " + q + " de " + l.length : undefined };
+  };
   F.propor_atividade = async function (p) {
     var s = sessao(); if (String((s && s.tipo) || "").toUpperCase() === "TESTES") return { erro: "Perfil TESTES só consulta." };
     var b = await lerAtv("atvMinhas"), pessoas = b.pessoas || [], op = b.opcoes || {}, tit = String(p.titulo || "").trim().slice(0, 200);
@@ -508,7 +549,7 @@
     } catch (x) { return { ok: false, erro: x.name === "AbortError" ? "DEMOROU" : "SEM_INTERNET" }; } finally { clearTimeout(t); }
   }
   var ROTULO = { buscar_lote: "procurando o lote", ver_lote: "lendo o histórico", orcado_realizado: "vendo o orçado x realizado", buscar_processo: "procurando nos processos", ler_processo: "lendo o manual", mostrar_trecho: "buscando o trecho", situacao_robos: "conferindo os robôs", propor_baixa: "preparando a baixa", abrir_tela: "preparando o atalho",
-    listar_atividades: "juntando as atividades", consultar_planilha: "varrendo a planilha inteira", custos_obras: "somando os custos das obras", propor_atividade: "montando a atividade" };
+    listar_atividades: "juntando as atividades", consultar_planilha: "varrendo a planilha inteira", custos_obras: "somando os custos das obras", indicadores_obra: "calculando os indicadores da obra", propor_atividade: "montando a atividade" };
   /* o que o boneco faz enquanto cada ferramenta roda */
   var GESTO = { propor_baixa: "executando", propor_atividade: "executando", abrir_tela: "executando", mostrar_trecho: "executando" };
   async function enviar(texto) {
@@ -650,7 +691,8 @@
      assim que ela chega e vai buscando o resto enquanto fala. Sem a chave no servidor, sem cota ou sem rede, usa a voz
      do navegador (no Edge ela também é natural). O texto já sai sem CPF, telefone e e-mail. ---- */
   var K_VNOME = "morais_tj_voznome_v1", K_VNUV = "morais_tj_voznuvem_v1";
-  var NUVEM = { thalita: "Thalita (natural)", francisca: "Francisca (natural)", macerio: "Macério (natural)", antonio: "Antônio (natural)" };
+  /* as vozes gratuitas da galeria da Microsoft (speech.microsoft.com/portal/voicegallery); a lista tem par no servidor */
+  var NUVEM = { thalita: "Thalita", francisca: "Francisca", macerio: "Macério", antonio: "Antônio", brenda: "Brenda", donato: "Donato", elza: "Elza", fabio: "Fábio", giovanna: "Giovanna", humberto: "Humberto", julio: "Júlio", leila: "Leila", leticia: "Letícia (criança)", manuela: "Manuela", nicolau: "Nicolau", valerio: "Valério", yara: "Yara" };
   var NV = { on: false, ctx: null, tocando: null, fila: {}, prox: 0, total: 0, resto: [], ctl: null, id: 0 };
   function vozNome() { var v = ""; try { v = localStorage.getItem(K_VNOME) || ""; } catch (x) {} if (v === "nav") return "nav"; return NV.on ? (NUVEM[v] ? v : "thalita") : "nav"; }
   async function pedirVoz(corpo, ctl) {
