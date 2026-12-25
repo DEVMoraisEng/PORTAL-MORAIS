@@ -70,20 +70,16 @@
  *  - Subpáginas e links para páginas abrem aqui mesmo, com "← Voltar"
  *    (é assim que a aba Arquivos organiza os documentos).
  * ------------------------------------------------------------------------ */
-/* v16 (17/12/26): o que fica pendente quando a página FECHA (comentário, alteração, anexo) ia sempre ao
- * Apps Script. Agora, no endereço novo e com a ação ligada, vai ao programa novo (POST /api/acao/<ação>,
- * keepalive); o Apps Script só fica de reserva (endereço antigo ou chave desligada). Usado também pela
- * atividades.html. O servidor não duplica: comentário e anexo levam opId; alteração repete o mesmo valor. */
-window._ligadasJa = window._ligadasJa || null;
-try{ if(typeof acoesLigadas==="function") acoesLigadas().then(l=>{ window._ligadasJa=l||[]; }).catch(()=>{}); }catch(e){}
+/* v18 (25/12/26): o que fica pendente quando a página FECHA (comentário, alteração, anexo) vai ao programa novo
+ * (POST /api/acao/<ação>, keepalive). O Apps Script só no endereço antigo. Usado também pela atividades.html.
+ * O servidor não duplica: comentário e anexo levam opId; alteração repete o mesmo valor. */
 window.mandarAoFechar = function(acao, corpo, token){
-  const novo = typeof HOST_PROGRAMA_NOVO!=="undefined" && location.hostname===HOST_PROGRAMA_NOVO &&
-               typeof ACOES_PROGRAMA_NOVO!=="undefined" && ACOES_PROGRAMA_NOVO.has(acao);
-  if(novo && Array.isArray(window._ligadasJa) && window._ligadasJa.indexOf(acao)>=0){
+  if(typeof HOST_PROGRAMA_NOVO!=="undefined" && location.hostname===HOST_PROGRAMA_NOVO){
     try{ fetch("/api/acao/"+encodeURIComponent(acao),{ method:"POST", keepalive:true, credentials:"same-origin",
       headers:{ "Content-Type":"application/json", "X-Sessao":token }, body:JSON.stringify(corpo) }); }catch(e){}
     return;
   }
+  if(typeof SEM_APPS_SCRIPT!=="undefined" && SEM_APPS_SCRIPT) return;
   if(typeof API_ESCRITA==="undefined" || !API_ESCRITA) return;
   if(typeof _temIdProvisorio==="function" && _temIdProvisorio(corpo)) return;   // o Apps Script não conhece id provisório
   try{ fetch(API_ESCRITA,{ method:"POST", keepalive:true, headers:{ "Content-Type":"text/plain;charset=utf-8" },

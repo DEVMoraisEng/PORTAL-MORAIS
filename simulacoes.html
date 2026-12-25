@@ -878,13 +878,13 @@ html[data-tema="escuro"] .sim-tot td{background:var(--azul-esc)}
   </div>
 
 <script src="/SIMULADOR-RESERVA-DO-IP-S/reserva-api.js"></script><!-- 22/12: anexar documento na proposta passa pelo servidor do portal quando a chave estiver ligada; desligada, segue no Apps Script -->
-<script src="app.js?v=66"></script>
+<script src="app.js?v=734"></script>
 <script src="venda/ambiente-teste.js?v=1"></script><!-- 18/12: ambiente de teste da reserva (só com ?teste=1; sem ele não faz nada) -->
 <script src="venda/FluxoLivre.js?v=33" defer></script><!-- 29/10: Alterar fluxo -->
 <script src="venda/visor-pdf.js?v=1" defer></script>
 <script src="venda/fluxo-personalizado.js?v=8" defer></script><!-- 14/11: fluxo personalizado sem proposta (só no portal) -->
 <script src="venda/fluxos-simulados.js?v=1" defer></script><!-- 18/12: fluxos simulados registrados na proposta (PORTAL-API 0143) -->
-<script src="venda-dossie.js?v=134" defer></script><!-- 28/10: termo de reserva pela proposta (VendaBlocos.montarPreReserva) -->
+<script src="venda-dossie.js?v=135" defer></script><!-- 28/10: termo de reserva pela proposta (VendaBlocos.montarPreReserva) -->
 <script src="venda/contrato-vendida.js?v=4" defer></script>
 <script src="venda/atualizar-venda.js?v=2"></script><!-- 07/11: Atualizar venda pela proposta -->
 <script src="venda/docs-reserva-ui.js?v=1"></script><script src="venda/esteira-cond.js?v=1"></script><script src="venda/reserva-prazo-ui.js?v=1"></script><script src="venda/qrcode.js?v=1" defer></script><script src="venda/pix-sicoob-ui.js?v=6" defer></script><!-- 18/12: Pix dinâmico do Sicoob na proposta --><!-- 12/11: Adiar / Reabrir reserva e faixa "cai amanhã" -->
@@ -1050,17 +1050,12 @@ const SIM_TTL = 10*60*1000;
    enquanto ela não volta, o ↻ Atualizar, o envio ao correspondente e o detalhe esperavam atrás —
    e o "forçar" ainda reaproveitava a leitura velha que estava presa. Agora o que a pessoa CLICA e o
    detalhe da proposta vão direto ao servidor, sem fila, e o botão mostra que está trabalhando. */
-/* 05/10 (item 11) — ABA SERVIDORES. 23/12: lê do programa novo (simsServidores, o sinal que os PCs mandam ao portal).
-   O Apps Script do simulador (ação "workers") fica só de reserva, se o programa novo falhar, e para o quadro da nuvem
-   enquanto a rotina dela rodar lá (nuvem.noAntigo). */
+/* 05/10 (item 11) — ABA SERVIDORES: lê do programa novo (simsServidores, o sinal que os PCs mandam ao portal).
+   25/12: sem reserva no Apps Script. O SRV_URL continua aqui só como nome: o reserva-api.js (carregado nesta página)
+   pega todo pedido feito a ele e manda ao servidor do portal (anexar documento na proposta). */
 const SRV_URL = "https://script.google.com/macros/s/AKfycbzwUIApU5nKXi1vG3cEs_V2DWCdkLDwY_vo0zBxO59ZBLbEihIxuOqbHdNLm-8pVVwVJQ/exec";
 function srvTempo(seg){ seg=Math.max(0,Number(seg)||0); if(seg<60) return seg+" s"; if(seg<3600) return Math.round(seg/60)+" min"; if(seg<86400) return (seg/3600).toFixed(1).replace(".",",")+" h"; return Math.round(seg/86400)+" dia(s)"; }
 function srvHora(iso){ if(!iso) return "—"; const d=new Date(iso); return isNaN(d)?esc(iso):d.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"}); }
-async function srvAntigo(){
-  const ctrl=new AbortController(), t=setTimeout(()=>ctrl.abort(),30000);
-  try{ return await fetch(SRV_URL+"?acao=workers&_="+Date.now(),{signal:ctrl.signal}).then(x=>x.json()); }
-  catch(e){ return null; } finally{ clearTimeout(t); }
-}
 async function srvNovo(){
   const s=sessao(); if(!s||!s.token) return null;
   const ctrl=new AbortController(), t=setTimeout(()=>ctrl.abort(),15000);
@@ -1078,7 +1073,7 @@ function srvNuvem(n, aviso){
 async function srvCarregar(bt){
   const res=document.getElementById("srv-resumo"); if(!res) return;
   simBotao(bt, true);
-  const r = (await srvNovo()) || (await srvAntigo());
+  const r = await srvNovo();
   simBotao(bt, false);
   if(!r || !r.ok){
     res.innerHTML='<div class="sim-aviso err">Não consegui ler o status dos servidores agora. '+
@@ -1103,10 +1098,7 @@ async function srvCarregar(bt){
         '<td>'+(w.online?'<b style="color:#1D7A45">● online</b>':'<b style="color:#C0392B">● fora</b>')+'</td>'+
         '<td>há '+srvTempo(w.segundosSemSinal)+'</td><td>'+srvHora(w.ligadoEm)+'</td><td>'+esc(w.versao||"—")+'</td></tr>').join("")+'</tbody>'
     : '<tbody><tr><td style="padding:14px;text-align:left">Nenhum PC registrado ainda. Os PCs aparecem aqui depois do primeiro sinal de um worker r46 ou mais novo.</td></tr></tbody>';
-  if(!(r.nuvem&&r.nuvem.noAntigo)) return srvNuvem(r.nuvem);
-  if(!document.getElementById("srv-nuvem").innerHTML) srvNuvem(null, "Lendo…");
-  const a=await srvAntigo();
-  if(a&&a.ok) srvNuvem(a.nuvem); else srvNuvem(null, "Não consegui ler a situação da nuvem agora.");
+  srvNuvem(r.nuvem, r.nuvem&&r.nuvem.noAntigo ? "Não consegui ler a situação da nuvem agora." : "");
 }
 
 async function simDireto(payload, ms){
@@ -2761,20 +2753,18 @@ async function simCarregarUnidades(forcar, bt){
     const a=document.getElementById("sim-avisoUn"); a.className="sim-aviso err";
     a.innerHTML = (String(r&&r.erro||"")==="ERRO_API")
       ? '<b>O servidor respondeu, mas não em JSON (ERRO_API).</b><br>' +
-        'Isso é implantação, não Notion. Clique em <b>🩺 Diagnóstico</b> aqui do lado para ver a resposta crua.'
+        'Clique em <b>🩺 Diagnóstico</b> aqui do lado para ver a resposta crua.'
       : simErroAmigavel(r&&r.erro);
   }
 }
 
-/* Mostra status HTTP + começo do corpo da resposta. É o que separa
-   "Apps Script devolveu página de login" de "Notion recusou a base". */
+/* Mostra status HTTP + começo do corpo da resposta do servidor do portal. */
 async function simDiagRede(){
   const a=document.getElementById("sim-avisoUn");
-  a.className="sim-aviso ok"; a.textContent="Perguntando direto ao Apps Script…";
+  a.className="sim-aviso ok"; a.textContent="Perguntando direto ao servidor…";
   const sess=sessao()||{};
   try{
-    const resp=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
-      body:JSON.stringify({action:"simsUnidades", token:sess.token})});
+    const resp=await fetch("/api/acao/simsUnidades",{method:"POST",headers:{"Content-Type":"application/json","X-Sessao":sess.token||""},body:"{}"});
     const txt=await resp.text();
     /* O painel só fica vermelho quando há problema de verdade. Antes ele
        pintava de erro mesmo quando a resposta estava perfeita, e dava a
@@ -2789,20 +2779,20 @@ async function simDiagRede(){
         'Amostra da unidade '+esc(String(un.unidade||"—"))+': avaliação '+simBRL(un.avaliacao||0)+
         ' · planta '+(un.planta?'ok':'vazia')+' · '+
         (un.vendido?'VENDIDA':(un.reservado?'RESERVADA':(un.disponivel?'DISPONÍVEL':'EM BREVE')))+'.<br>'+
-        '<span style="font-size:11px;color:var(--text4)">Se algum desses valores não bate com o Notion, '+
-        'é nome de coluna. Me manda este texto.</span>';
+        '<span style="font-size:11px;color:var(--text4)">Se algum desses valores estiver errado, '+
+        'mande este texto para a TI.</span>';
       return;
     }
     const tipo = obj ? "JSON, mas com erro: "+esc(String(obj.erro||obj.mensagem||""))
-                     : (/<html/i.test(txt) ? "HTML (página do Google, não é resposta do seu código)" : "texto não-JSON");
+                     : (/<html/i.test(txt) ? "HTML (página de login ou de erro)" : "texto não-JSON");
     a.className="sim-aviso err";
-    a.innerHTML='<b>Diagnóstico</b><br>URL: <code style="font-size:11px">'+esc(API)+'</code><br>'+
+    a.innerHTML='<b>Diagnóstico</b><br>'+
       'HTTP '+resp.status+' · '+tipo+'<br>'+
       '<span style="font-size:11px;color:var(--text4);white-space:pre-wrap;display:block;margin-top:6px">'+
       esc(txt.slice(0,400))+'</span>';
   }catch(err){
     a.className="sim-aviso err";
-    a.innerHTML='<b>Diagnóstico</b><br>O navegador nem conseguiu falar com <code style="font-size:11px">'+esc(API)+'</code>.<br>'+esc(String(err));
+    a.innerHTML='<b>Diagnóstico</b><br>O navegador nem conseguiu falar com o servidor do portal.<br>'+esc(String(err));
   }
 }
 function simAvisoUn(t,m){

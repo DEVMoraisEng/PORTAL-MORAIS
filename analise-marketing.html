@@ -294,7 +294,7 @@ footer{max-width:1480px;margin:0 auto;padding:0 16px 24px;color:var(--text4);fon
 <footer id="rodape"></footer>
 <div class="tip hide" id="tip" role="tooltip"></div>
 
-<script src="app.js?v=716"></script>
+<script src="app.js?v=734"></script>
 <script src="leads-ipes.js?v=4"></script>
 <script src="analise-ipes.js?v=1"></script>
 <script>
@@ -335,7 +335,7 @@ const ERROS = {
   APENAS_ADM:"Só ADM/MASTER pode fazer isso.",
   LINK_INVALIDO:"Este link venceu ou foi cancelado. Peça um link novo à Morais Engenharia.",
   PUBLICO:"Não disponível no link compartilhado.",
-  ACAO_DESCONHECIDA:"O servidor ainda não tem a Análise de Marketing (Apps Script sem o MarketingLeads.gs ou sem publicar nova versão).",
+  ACAO_DESCONHECIDA:"O servidor não conhece esta ação da Análise de Marketing. Avise a TI.",
   JA_ENVIADO:"Esse lead já foi enviado",
   JA_ESTA_NA_PLANILHA:"Esse telefone já está na planilha",
   LEAD_NAO_ENCONTRADO:"Lead não encontrado na planilha de atendimentos (a planilha mudou?) — atualize a tela.",
@@ -352,16 +352,16 @@ async function api(payload){
   if(PUB){   /* modo link: só a leitura das campanhas e os totais do cruzamento, pela chave do link */
     const op = payload.action==="mkCampanhas"? "campanhas" : payload.action==="mkCruzPub"? "cruz" : "";
     if(!op) return { ok:false, erro:"PUBLICO" };
-    /* v6.11: tenta antes o programa novo (endereço público, sem login). Só leitura: se ele disser "ainda no antigo"
-       (404 enquanto a chave mkPublico não for ligada) ou não responder, segue para o Apps Script como sempre. */
+    /* 25/12: só o programa novo (endereço público, sem login); sem reserva no Apps Script */
     try{
       const ctl = new AbortController(); const tm = setTimeout(()=>ctl.abort(), 60000);
       const rn = await fetch(MK_PUBLICO_NOVO, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" },
         body: JSON.stringify({ op, link:LINK }), credentials:"omit", cache:"no-store", signal: ctl.signal });
       clearTimeout(tm);
-      if(rn.ok){ const j = await rn.json(); if(j && typeof j==="object" && j.erro!=="USAR_ANTIGO") return j; }
+      const j = await rn.json();
+      if(j && typeof j==="object" && j.erro!=="USAR_ANTIGO") return j;
     }catch(e){}
-    payload = { action:"mkPublico", link:LINK, op };
+    return { ok:false, erro:"Sem conexão com o servidor — tente de novo." };
   }
   let r;
   try{ r = await chamar(payload, 120000, true); }

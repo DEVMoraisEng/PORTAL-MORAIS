@@ -554,12 +554,12 @@ main.wrap{padding-bottom:90px}
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=66"></script>
+<script src="app.js?v=734"></script>
 <script src="atv-contadores.js?v=1"></script>
 <script src="rf-rotas.js?v=11"></script>
 <script src="conteudo-atv.js?v=4"></script>
 <script src="alertas-docs.js?v=1"></script>
-<script src="editor-blocos.js?v=17"></script>
+<script src="editor-blocos.js?v=18"></script>
 <script src="atv-alertas.js?v=9"></script>
 <script>
 /*POLL-INI*/
@@ -1850,12 +1850,10 @@ function falhou(msg,repetir){
   f.querySelector(".fx").onclick=()=>f.remove();
 }
 async function criarEmSegundoPlano(payload,extra){
-  /* 11/12/26: o comentário/anexo da criação vai ao programa novo com o id provisório (atvComentarioNovo ligado).
-     O anexo da DESCRIÇÃO vai direto ao Notion e precisa do id de lá; com ele (ou com o comentário ainda no Apps
-     Script), a criação inteira fica no Apps Script (o programa novo recusa com comExtras) */
+  /* o comentário/anexo da criação vai ao programa novo com o id provisório. 25/12: sempre, no endereço novo; o comExtras
+     (que mandava a criação inteira ao Apps Script) só no endereço antigo */
   const temCom=!!(extra&&(extra.texto||(extra.arquivos&&extra.arquivos.length)));
-  let comNoNovo=false;
-  if(temCom&&typeof acoesLigadas==="function"){ try{ comNoNovo=(await acoesLigadas()).indexOf("atvComentarioNovo")>=0; }catch(e){} }
+  const comNoNovo=typeof HOST_PROGRAMA_NOVO!=="undefined"&&location.hostname===HOST_PROGRAMA_NOVO;
   if(temCom&&!comNoNovo) payload.comExtras=true;
   const tmp=temporaria(payload);
   const r=await criarRF(Object.assign({},payload));
@@ -2115,7 +2113,7 @@ async function gravarOutra(k,valor,el){
     toast("Gravado ✓ — atividade concluída, saiu da sua lista"); fecharOutra(); pintar(); return;
   }
   try{ cacheSet("atv_outras",OUT); }catch(e){}
-  toast("Gravado no Notion ✓"); pintarOutra(); pintar();
+  toast("Gravado ✓"); pintarOutra(); pintar();
 }
 carregar(false).then(()=>{ const h=location.hash.slice(1); if(h.indexOf("outra=")===0) abrirOutra(h.slice(6)); else if(h) abrirAtv(h); });
 /* página fechando: comentário (sem arquivo por subir) e alteração ainda não
@@ -2123,11 +2121,9 @@ carregar(false).then(()=>{ const h=location.hash.slice(1); if(h.indexOf("outra="
    mesmo depois de a página fechar (keepalive). O servidor não duplica (opId). */
 window.addEventListener("pagehide",()=>{
   const s0=sessao(); if(!s0||!s0.token) return;
-  /* 17/12 (v609): vai ao programa novo pelo mandarAoFechar (editor-blocos.js v16); Apps Script só de reserva */
+  /* vai ao programa novo pelo mandarAoFechar (editor-blocos.js) */
   const manda=corpo=>{ const c=Object.assign({},corpo), a=c.action; delete c.action;
-    if(typeof mandarAoFechar==="function") return mandarAoFechar(a,c,s0.token);
-    if(typeof API_ESCRITA==="undefined") return;
-    try{ fetch(API_ESCRITA,{method:"POST",keepalive:true,headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({token:s0.token},corpo))}); }catch(e){} };
+    if(typeof mandarAoFechar==="function") mandarAoFechar(a,c,s0.token); };
   Object.values(_PEND).forEach(m=>{ if(m._ok||m._falhou) return; if(m.nArq&&!m.prontos) return;
     manda({action:"atvComentarioNovo",pageId:m.atv,texto:m.texto,anexosProntos:m.prontos||[],opId:m.opId,retomada:true}); });
   const ed=editPend(); Object.keys(ed).forEach(k=>{ const p=ed[k]; if(p.ok) return; manda({action:"atvUpdate",pageId:p.id,campo:p.campo,valor:p.valor}); });
