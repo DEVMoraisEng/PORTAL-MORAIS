@@ -61,6 +61,22 @@
     return "";
   }
 
+  /* 25/12/2026: a tarefa dos boletos não manda relatório, só o código de saída. Os códigos são os do robo_mc_boletos.py. */
+  function explicarBoletos(cod, t, D) {
+    var prox = dt(t.proxima), vem = prox ? "A próxima rodada é " + p2(prox.getDate()) + "/" + p2(prox.getMonth() + 1) + " às " + p2(prox.getHours()) + ":" + p2(prox.getMinutes()) + "." : "Ele tenta de novo no próximo dia útil.";
+    var ok = D.porteiro && D.porteiro.estado === "ok";
+    if (cod === 3) return { oque: "O robô parou porque o Mais Controle não respondeu. O que faltar emitir fica para a próxima rodada.",
+      motivo: "O Mais Controle estava fora do ar ou deslogado na hora da rodada." + (ok ? " Agora o servidor já está logado de novo." : " O servidor ainda não aparece logado."),
+      fazer: (ok ? "Nada agora. " : "No servidor, entrar no Mais Controle pela janela do Chrome central. ") + vem + " Se houver boleto vencendo antes disso, emitir pelo Mais Controle." };
+    if (cod === 2) return { oque: "O robô não emitiu porque uma trava de segurança segurou a rodada.",
+      motivo: "Falta crédito de boleto, passou do limite por rodada, a emissão está desligada ou os índices do mês não foram lançados.",
+      fazer: "Conferir no Mais Controle o saldo de créditos e os índices do mês (INCC-M e IPCA). " + vem };
+    if (cod === 1) return { oque: "Um ou mais boletos foram recusados ou ficaram sem confirmação.",
+      motivo: "O Mais Controle recusou a emissão ou não confirmou que ela aconteceu.",
+      fazer: "Conferir na Cobrança Fácil antes de emitir de novo, para não sair boleto em dobro." };
+    return null;
+  }
+
   /* motivo provável + o que fazer, pela linha do erro */
   function explicar(texto, chave) {
     var t = String(texto || "");
@@ -128,6 +144,8 @@
       }).sort(function (a, b) { return String(b.ultima).localeCompare(String(a.ultima)); })[0];
       if (ruim && (!ult || ult.ok || !dt(ult.inicio) || dt(ruim.ultima) - dt(ult.inicio) > 10 * 60000)) {
         var txt = String(ruim.resultado_texto || "terminou com código " + ruim.resultado);
+        var bo = ch === "boletos" ? explicarBoletos(Number(ruim.resultado), ruim, D) : null;
+        if (bo) { por(ch + "|" + String(ruim.ultima).slice(0, 16), nome[0], nome[1], quando(ruim.ultima), bo.oque, bo, []); return; }
         por(ch + "|" + String(ruim.ultima).slice(0, 16), nome[0], nome[1], quando(ruim.ultima),
           "A tarefa “" + (ruim.titulo || ruim.nome || ch) + "” " + txt.replace(/^NÃO COMEÇOU: /, "não começou: ") + ".",
           explicar(/NÃO COMEÇOU/.test(txt) ? "NÃO COMEÇOU" : txt), []);
@@ -159,9 +177,14 @@
 
     var A = D.agua || {}, ua = (A.rodadas || [])[0];
     if (ua) {
-      var est = ua.estados || {};
+      /* 25/12/2026: vale a última rodada em que o passo RODOU. Em feriado os passos ficam de fora e a falha do dia
+         anterior sumia do aviso sem estar resolvida. */
+      var primeira = ua;
       Object.keys(AGUA).forEach(function (k) {
         var e = null;
+        ua = primeira;
+        if (k !== "email") for (var i = 0, rs = A.rodadas.slice(0, 6); i < rs.length; i++) { var x = (rs[i].estados || {})[k]; if (x && x.st !== "off") { ua = rs[i]; break; } }
+        var est = ua.estados || {};
         if (k === "email") { var m = String(ua.email || ""); if (!ua.email_enviado && /N[ÃA]O enviado/i.test(m)) e = { st: "erro", texto: m }; }
         else e = est[k];
         var te = String((e && e.texto) || "");
