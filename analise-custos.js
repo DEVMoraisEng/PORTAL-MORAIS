@@ -83,6 +83,10 @@
       ":is(#tab-custos,#tab-obra) .cg-so{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;font-weight:700;color:var(--azul-esc);cursor:pointer}:is(#tab-custos,#tab-obra) .cg-so input{width:20px;height:20px}",
       ":is(#tab-custos,#tab-obra) .cg-leg{font-size:11px;color:var(--text3);margin-top:10px;line-height:1.5}",
       "html[data-tema=escuro] :is(#tab-custos,#tab-obra) td.cg-neg{color:#ff8b7e}html[data-tema=escuro] :is(#tab-custos,#tab-obra) td.cg-pos{color:#55d392}html[data-tema=escuro] :is(#tab-custos,#tab-obra) .cg-cab h3{color:#8fd8d2}html[data-tema=escuro] :is(#tab-custos,#tab-obra) .cg-so{color:#8fd8d2}html[data-tema=escuro] :is(#tab-custos,#tab-obra) .cg-tag.v{background:rgba(255,120,105,.2);color:#ffa59b}html[data-tema=escuro] :is(#tab-custos,#tab-obra) .cg-tag.l{color:#ffb27a}#tab-obra .filtros .bt{min-height:44px}",
+      /* 25/12/2026 (dono: "põe as divisórias naquele verde do site, talvez um pouco mais claro/opaco") */
+      "#cg-tet{--cg-dv:rgba(42,157,92,.38);--cg-dg:rgba(42,157,92,.55);--cg-df:#2a9d5c}html[data-tema=escuro] #cg-tet{--cg-dv:rgba(125,226,154,.34);--cg-dg:rgba(125,226,154,.55);--cg-df:#6fd08c}",
+      "#cg-tet tbody tr td,html[data-tema=escuro] #cg-tet tbody tr td{border-bottom-color:var(--cg-dv)}#cg-tet .cg-g,#cg-tet .cg-g.S,#cg-tet .cg-g.C{width:0;background:none;border-left:2px solid var(--cg-dg)}",
+      "#cg-tet tbody tr.cg-e.ab td,html[data-tema=escuro] #cg-tet tbody tr.cg-e.ab td{border-bottom-color:var(--cg-df)}#cg-tet tbody tr.cg-e.ab td:first-child,html[data-tema=escuro] #cg-tet tbody tr.cg-e.ab td:first-child{box-shadow:inset 5px 0 0 var(--cg-df)}#cg-tet tbody tr.cg-tot td{border-top-color:var(--cg-df)}",
       "@media(max-width:900px){:is(#tab-custos,#tab-obra) .cg-kpis2{grid-template-columns:repeat(2,minmax(0,1fr))}}",
       "@media(max-width:520px){:is(#tab-custos,#tab-obra) .cg-kpis2{grid-template-columns:1fr}:is(#tab-custos,#tab-obra) .cg-volta{width:100%}}"
     ].join("\n");

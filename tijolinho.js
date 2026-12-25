@@ -692,9 +692,9 @@
      do navegador (no Edge ela também é natural). O texto já sai sem CPF, telefone e e-mail. ---- */
   var K_VNOME = "morais_tj_voznome_v1", K_VNUV = "morais_tj_voznuvem_v1";
   /* as vozes gratuitas da galeria da Microsoft (speech.microsoft.com/portal/voicegallery); a lista tem par no servidor */
-  var NUVEM = { thalita: "Thalita", francisca: "Francisca", macerio: "Macério", antonio: "Antônio", brenda: "Brenda", donato: "Donato", elza: "Elza", fabio: "Fábio", giovanna: "Giovanna", humberto: "Humberto", julio: "Júlio", leila: "Leila", leticia: "Letícia (criança)", manuela: "Manuela", nicolau: "Nicolau", valerio: "Valério", yara: "Yara" };
+  var NUVEM = { macerio: "Macério", thalita: "Thalita", francisca: "Francisca", antonio: "Antônio", brenda: "Brenda", donato: "Donato", elza: "Elza", fabio: "Fábio", giovanna: "Giovanna", humberto: "Humberto", julio: "Júlio", leila: "Leila", leticia: "Letícia (criança)", manuela: "Manuela", nicolau: "Nicolau", valerio: "Valério", yara: "Yara" };
   var NV = { on: false, ctx: null, tocando: null, fila: {}, prox: 0, total: 0, resto: [], ctl: null, id: 0 };
-  function vozNome() { var v = ""; try { v = localStorage.getItem(K_VNOME) || ""; } catch (x) {} if (v === "nav") return "nav"; return NV.on ? (NUVEM[v] ? v : "thalita") : "nav"; }
+  function vozNome() { var v = ""; try { v = localStorage.getItem(K_VNOME) || ""; } catch (x) {} if (v === "nav") return "nav"; return NV.on ? (NUVEM[v] ? v : "macerio") : "nav"; }
   async function pedirVoz(corpo, ctl) {
     var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify({ action: "tijolinho", falar: corpo }), signal: ctl && ctl.signal });
     return r.json();
