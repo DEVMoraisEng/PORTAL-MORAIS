@@ -8,6 +8,11 @@
    equipamento e outros, mais a linha "Custos sem apropriação".
    DE ONDE VEM: dist/analise/analise_custos.json, publicado pelo robô do OR-ADO-REALIZADO (src/custos.py) na
    mesma rodada dos insumos. Só totais por etapa e por obra: nenhum dado de cliente.
+   25/12/2026 (dono): "acho que você pode juntar tudo numa aba só" e "não queria ver pelo tipo mão de obra, material,
+   equipamento; queria ver as subetapas, e dentro delas os insumos ou composições estourados, e dentro da composição os
+   insumos dela". Então: (1) "Todos os Insumos" deixou de ser aba e virou o botão "Por insumo" daqui; (2) a etapa abre em
+   subetapa > composição > insumo. A conta do orçamento por dentro está em custos-arvore.js (leia lá o porquê de o
+   realizado da subetapa ser distribuído: o Mais Controle só registra gasto por etapa).
    COMO ENTRA NA TELA: este arquivo cria a aba e a seção sozinho (o analise.html só o carrega) e embrulha o
    trocarTab() de lá. As outras abas continuam iguais: elas são o relatório de INSUMOS. */
 (function () {
@@ -15,8 +20,7 @@
   if (window.__custosAba) return; window.__custosAba = 1;
 
   var ARQ = "dist/analise/analise_custos.json";
-  var TIPOS = ["Mão de obra", "Material", "Equipamento", "Outros"];
-  var D = null, POR_ID = {}, INS = {}, carregando = null, ABERTA = "", ORD = { col: "saldo", dir: 1 }, FILTRO = "", BUSCA = "", EXP = {};
+  var D = null, POR_ID = {}, INS = {}, carregando = null, ABERTA = "", ORD = { col: "saldo", dir: 1 }, FILTRO = "", BUSCA = "", EXP = {}, VER = "obras", SO_EST = false, ARV = null;
 
   var brl = function (v) { return (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); };
   var brl0 = function (v) { return (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }); };
@@ -57,6 +61,12 @@
       "#tab-custos .cg-aviso{border-left:4px solid var(--laranja);background:var(--sup);border-radius:8px;padding:10px 14px;font-size:13px;line-height:1.45;border-top:1px solid var(--border2);border-right:1px solid var(--border2);border-bottom:1px solid var(--border2)}",
       "#tab-custos .cg-aviso.v{border-left-color:var(--vermelho)}#tab-custos .cg-aviso.ok{border-left-color:var(--verde-esc)}",
       "#tab-custos .cg-cab{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}#tab-custos .cg-cab h3{margin:0;font-size:20px;color:var(--azul-esc);flex:1 1 240px;overflow-wrap:anywhere}",
+      "#tab-custos .cg-seg{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--bg3);border:1px solid var(--border2);margin:0 0 16px;max-width:100%}",
+      "#tab-custos .cg-seg button{min-height:44px;padding:0 18px;border:0;border-radius:9px;background:transparent;color:var(--text2,var(--text3));font-weight:800;font-size:14px;cursor:pointer}#tab-custos .cg-seg button.on{background:var(--azul-esc);color:#fff}",
+      "#tab-custos tr.cg-n1 td{background:var(--bg3)}#tab-custos tr.cg-n2 td{background:var(--bg3);font-size:12.5px}#tab-custos tr.cg-n3 td{background:var(--bg3);font-size:12px;color:var(--text3)}",
+      "#tab-custos td.cg-nome{white-space:normal;min-width:290px;max-width:520px}#tab-custos .cg-q{display:block;font-size:11px;color:var(--text3);font-weight:400;margin-top:2px}",
+      "#tab-custos .cg-t{display:inline-block;font-size:9.5px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;color:var(--text3);border:1px solid var(--border2);border-radius:5px;padding:1px 5px;margin-right:6px;vertical-align:middle}",
+      "#tab-custos .cg-so{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;font-weight:700;color:var(--azul-esc);cursor:pointer}#tab-custos .cg-so input{width:20px;height:20px}",
       "#tab-custos .cg-leg{font-size:11px;color:var(--text3);margin-top:10px;line-height:1.5}",
       "@media(max-width:900px){#tab-custos .cg-kpis2{grid-template-columns:repeat(2,minmax(0,1fr))}}",
       "@media(max-width:520px){#tab-custos .cg-kpis2{grid-template-columns:1fr}#tab-custos .cg-volta{width:100%}}"
@@ -117,15 +127,15 @@
   }
   function mini(lab, v, s) { return '<div class="cg-mini"><div class="lab">' + lab + '</div><div class="v">' + v + '</div><div class="s">' + (s || "") + "</div></div>"; }
 
-  function tiposTabela(orc, real) {
-    var h = '<div class="tbl-wrap"><table><thead><tr><th>Tipo de custo</th><th class="col-num">Orçado</th><th class="col-num">Realizado</th><th class="col-num">Saldo</th><th class="col-num">% realizado</th><th class="col-num">Peso no realizado</th></tr></thead><tbody>';
-    var tr = real.reduce(function (a, b) { return a + (b || 0); }, 0), to = orc.reduce(function (a, b) { return a + (b || 0); }, 0);
-    TIPOS.forEach(function (n, i) {
-      var o = orc[i] || 0, r = real[i] || 0;
-      h += "<tr><td><b>" + n + '</b></td><td class="num">' + brl(o) + '</td><td class="num">' + brl(r) + "</td>" + saldoTd(o - r) + '<td class="num">' + barra(pct(r, o), 0) + '</td><td class="num">' + (tr ? (r / tr * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%" : "—") + "</td></tr>";
-    });
-    h += '<tr class="cg-tot"><td>Total</td><td class="num">' + brl(to) + '</td><td class="num">' + brl(tr) + "</td>" + saldoTd(to - tr, true) + '<td class="num">' + barra(pct(tr, to), 0) + '</td><td class="num">100%</td></tr>';
-    return h + "</tbody></table></div>";
+  /* 25/12: Por obra | Por insumo, no alto da aba */
+  function seletor() {
+    return '<div class="cg-seg" role="group" aria-label="Como ver os custos"><button type="button" data-cgver="obras" class="' + (VER === "obras" ? "on" : "") + '">Por obra e etapa</button><button type="button" data-cgver="insumos" class="' + (VER === "insumos" ? "on" : "") + '">Por insumo</button></div>';
+  }
+  function mostrarInsumos(on) {
+    var s = el("tab-insumos"), vb = el("visao-bar"); if (!s) return;
+    s.classList.toggle("hide", !on); el("cg-corpo").classList.toggle("hide", on); el("cg-topo").innerHTML = ABERTA && !on ? "" : seletor();
+    if (vb) vb.style.display = on ? "" : "none";
+    if (on && typeof carregarInsumos === "function") carregarInsumos();
   }
 
   /* ------------------------------ visão de todas as obras ------------------------------ */
@@ -169,14 +179,13 @@
     return h + "</tbody></table>";
   }
   function pintarGeral() {
-    var o = D.obras, tot = { orc: 0, real: 0, sem: 0, nSem: 0, acima: 0, ins: 0, temIns: false, orcT: [0, 0, 0, 0], realT: [0, 0, 0, 0], pago: 0, etapasAcima: 0, estoque: 0 };
+    var o = D.obras, tot = { orc: 0, real: 0, sem: 0, nSem: 0, acima: 0, ins: 0, temIns: false, pago: 0, etapasAcima: 0, estoque: 0 };
     o.forEach(function (x) {
       tot.orc += x.orcado || 0; tot.real += x.realizado || 0; tot.pago += x.pago || 0; tot.estoque += x.estoque || 0;
       if (Math.abs(x._sem) > 0.5) { tot.sem += x._sem; tot.nSem++; }
       if (x._saldo < -0.5) tot.acima++;
       tot.etapasAcima += x._acima;
       if (x._ins !== null) { tot.ins += x._ins; tot.temIns = true; }
-      for (var i = 0; i < 4; i++) { tot.orcT[i] += (x.orc_tipos || [])[i] || 0; tot.realT[i] += (x.real_tipos || [])[i] || 0; }
     });
     var saldo = tot.orc - tot.real, fora = tot.real - tot.ins;
     var data = D.data_extracao ? String(D.data_extracao).split("-").reverse().join("/") : "";
@@ -189,14 +198,13 @@
       kpi("Saldo", (saldo < 0 ? "− " : "") + brl0(Math.abs(saldo)), saldo < 0 ? "gastou além do orçado" : "ainda dentro do orçado", saldo < 0 ? "vermelho" : "verde") +
       "</div>" +
       '<div class="cg-kpis2">' +
-      mini("Fora do relatório de insumos", tot.temIns ? brl0(fora) : "—", tot.temIns ? "custo que as outras abas não mostram (" + pctTxt(pct(fora, tot.real)) + " do realizado)" : "abra a Visão Geral uma vez para comparar") +
+      mini("Fora do relatório de insumos", tot.temIns ? brl0(fora) : "—", tot.temIns ? "custo que não é compra de insumo (" + pctTxt(pct(fora, tot.real)) + " do realizado)" : "abra a Visão Geral uma vez para comparar") +
       mini("Custos sem apropriação", brl0(tot.sem), tot.nSem + (tot.nSem === 1 ? " obra tem" : " obras têm") + " custo lançado sem etapa") +
       mini("Etapas acima do orçado", String(tot.etapasAcima), "somando todas as obras") +
       mini("Já pago", brl0(tot.pago), tot.real ? pctTxt(pct(tot.pago, tot.real)) + " do realizado" + (tot.estoque > 0.5 ? " · estoque parado " + brl0(tot.estoque) : "") : "") +
       "</div>" +
-      '<div class="sec"><span class="cond">Por tipo de custo</span></div><div class="card"><p class="desc">Todas as obras somadas. Mostra onde o dinheiro está indo e qual tipo está estourando.</p>' + tiposTabela(tot.orcT, tot.realT) + "</div>" +
       '<div class="sec"><span class="cond">Obra por obra</span></div><div class="card">' +
-      '<p class="desc">Clique numa obra para abrir as etapas. A barra é o quanto do orçado já foi gasto; o risco azul é a evolução física, quando ela está preenchida no Mais Controle. Clique no título de uma coluna para ordenar.</p>' +
+      '<p class="desc">Clique numa obra para abrir as etapas, as subetapas, as composições e os insumos. A barra é o quanto do orçado já foi gasto; o risco azul é a evolução física, quando ela está preenchida no Mais Controle. Clique no título de uma coluna para ordenar.</p>' +
       '<div class="cg-filtros"><div class="fcampo"><label for="cg-busca">Buscar obra</label><input id="cg-busca" type="search" placeholder="Quadra, lote, setor…" value="' + e(BUSCA) + '" autocomplete="off"></div>' +
       '<div class="fcampo"><label for="cg-filtro">Mostrar</label><select id="cg-filtro">' +
       [["", "Todas as obras"], ["acima", "Acima do orçado"], ["quase", "Perto do limite (90% ou mais)"], ["etapas", "Com etapa estourada"], ["sem", "Com custo sem apropriação"], ["fora", "Com custo em etapa fora do orçamento"], ["frente", "Custo à frente da evolução física"]].map(function (x) { return '<option value="' + x[0] + '"' + (FILTRO === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") +
@@ -207,7 +215,7 @@
   }
 
   /* ------------------------------ uma obra ------------------------------ */
-  function pintarObra(o) {
+  function pintarObra(o, mesma) {
     var c = D.cols, ix = {}; c.forEach(function (n, i) { ix[n] = i; });
     var avisos = [];
     if (o._saldo < -0.5) avisos.push(["v", "<b>Obra acima do orçado em " + brl(-o._saldo) + "</b> (" + pctTxt(o._pct) + " do orçado)."]);
@@ -221,33 +229,84 @@
     if (Math.abs(o._sem) > 0.5) avisos.push(["", "<b>" + brl(o._sem) + " sem apropriação:</b> custo lançado na obra sem etapa. Enquanto não for apropriado no Mais Controle, ele não aparece em nenhuma etapa."]);
     var fr = SE ? [] : o.etapas.filter(function (t) { var ev = t[ix.evolucao], orc = t[ix.orc_total]; return ev > 0 && ev < 100 && orc > 0 && t[ix.real_total] / orc * 100 - ev >= 20; });
     if (fr.length) avisos.push(["", "<b>Custo andando na frente da obra:</b> " + fr.slice(0, 3).map(function (t) { return e(t[ix.nome]) + " (" + pctTxt(t[ix.real_total] / t[ix.orc_total] * 100) + " do custo com " + pctTxt(t[ix.evolucao]) + " de execução)"; }).join("; ") + "."]);
-    if (o._foraIns !== null && o._foraIns > 0.5) avisos.push(["ok", "<b>" + brl(o._foraIns) + " não é compra de insumo</b> (" + pctTxt(pct(o._foraIns, o.realizado)) + " do realizado): é o que as outras abas desta tela não mostram."]);
+    if (o._foraIns !== null && o._foraIns > 0.5) avisos.push(["ok", "<b>" + brl(o._foraIns) + " não é compra de insumo</b> (" + pctTxt(pct(o._foraIns, o.realizado)) + " do realizado): taxas, documentação, mão de obra empreitada e outros."]);
     if (!avisos.length) avisos.push(["ok", "Nenhum alerta: a obra está dentro do orçado em todas as etapas."]);
-    var traco = '<td class="num" style="color:var(--text4)">—</td>';
 
     var h = '<div class="cg-cab"><button class="cg-volta" type="button" id="cg-voltar">← Todas as obras</button><h3>' + e(o.obra_nome) + "</h3></div>" +
       '<div class="kpis">' + kpi("Custo orçado", brl0(o.orcado), o.etapas.length + " etapas", "", true) + kpi("Custo realizado", brl0(o.realizado), pctTxt(o._pct) + " do orçado") +
       kpi("Saldo", (o._saldo < 0 ? "− " : "") + brl0(Math.abs(o._saldo)), o._saldo < 0 ? "acima do orçado" : "ainda disponível", o._saldo < 0 ? "vermelho" : "verde") +
       kpi("Evolução física", o._temEvol ? pctTxt(o.evolucao) : "—", o._temEvol ? "média das etapas pelo peso do orçado" : "não preenchida no Mais Controle") + "</div>" +
       '<div class="cg-avisos">' + avisos.map(function (a) { return '<div class="cg-aviso ' + a[0] + '">' + a[1] + "</div>"; }).join("") + "</div>" +
-      '<div class="sec"><span class="cond">Etapa por etapa</span></div><div class="card"><p class="desc">A mesma tabela da Gestão de custos do Mais Controle. Clique numa etapa para abrir em mão de obra, material, equipamento e outros.</p><div class="tbl-wrap alta"><table><thead><tr><th>Item</th><th class="col-num">Custo orçado</th><th class="col-num">Custo realizado</th><th class="col-num">Saldo</th><th class="col-num">% custo realizado</th><th class="col-num">Evolução física</th></tr></thead><tbody>';
+      '<div class="sec"><span class="cond">Etapa por etapa</span></div><div class="card"><p class="desc">Clique numa etapa para abrir as <b>subetapas</b>; na subetapa, para ver as <b>composições e insumos</b>; na composição, para ver os <b>insumos dela</b>. O que passou do orçado fica marcado.</p>' +
+      '<label class="cg-so"><input type="checkbox" id="cg-so"' + (SO_EST ? " checked" : "") + '> Mostrar só o que estourou</label>' +
+      '<div class="tbl-wrap alta" id="cg-tet">' + tabelaEtapas(o) + "</div>" +
+      '<p class="cg-leg"><b>Como o realizado chega na subetapa:</b> o Mais Controle só registra o gasto por <b>etapa</b>. O portal pega o que foi gasto de cada insumo na etapa e divide entre as subetapas onde ele foi orçado, na proporção do orçado de cada uma. O total da etapa é exato; o da subetapa e o da composição são essa distribuição.</p></div>' +
+      insumosDaObra(o) +
+      '<div class="card"><p class="cg-leg">' + ((o.pago || 0) > 0 ? "Já pago: <b>" + brl(o.pago) + "</b> (" + pctTxt(pct(o.pago, o.realizado)) + " do realizado); a pagar: <b>" + brl(Math.max(0, (o.realizado || 0) - (o.pago || 0))) + "</b>. " : "") + (o._ins !== null ? "Realizado só de insumos: <b>" + brl(o._ins) + "</b>." : "") + "</p></div>";
+    el("cg-corpo").innerHTML = h;
+    if (!ARV && window.custosArvore) window.custosArvore.carregar().then(function () { ARV = window.custosArvore; if (ABERTA && POR_ID[ABERTA] === o) repintarEtapas(o); }).catch(function () { ARV = false; repintarEtapas(o); });
+    if (!mesma) try { el("tab-custos").scrollIntoView({ block: "start" }); } catch (x) {}
+  }
+  function repintarEtapas(o) {
+    var t = el("cg-tet"), i = el("cg-ins"); if (!t) return;
+    var x = t.scrollLeft, y = t.scrollTop; t.innerHTML = tabelaEtapas(o); t.scrollLeft = x; t.scrollTop = y;
+    if (i) i.outerHTML = insumosDaObra(o);
+  }
+  var TIPO_NO = { S: "subetapa", C: "composição", I: "insumo" };
+  function num(v) { return (Number(v) || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 }); }
+  function linhaNo(n, ch, nivel, SE) {
+    var A = window.custosArvore, est = !SE && A.estourou(n), abre = n.filhos.length > 0, ab = !!EXP[ch] || (SO_EST && nivel < 2), h = "";
+    if (SO_EST && !est && !(n.filhos.length && (A.contar(n, "I") || A.contar(n, "C") || A.contar(n, "S")))) return "";
+    var tag = est ? '<span class="cg-tag v">' + (n.orc > 0 ? "estourou" : "sem orçamento") + "</span>" : "";
+    var q = n.tipo !== "S" && (n.qtd || n.qreal) ? '<span class="cg-q">' + (n.qtd ? "orçado " + num(n.qtd) + " " + e(n.un) : "não orçado") + (n.tipo === "I" ? " · realizado " + num(n.qreal) + " " + e(n.un) : "") + "</span>" : "";
+    var traco = '<td class="num" style="color:var(--text4)">—</td>';
+    h = '<tr class="cg-n' + Math.min(3, nivel) + (abre ? " cg-l" : "") + '"' + (abre ? ' data-cgno="' + ch + '"' : "") + '><td class="insumo cg-nome" style="padding-left:' + (14 + nivel * 20) + 'px"><span class="cg-seta">' + (abre ? (ab ? "▼" : "▶") : "") + '</span><span class="cg-t">' + TIPO_NO[n.tipo] + "</span>" + (n.indice ? "<b>" + e(n.indice) + "</b> · " : "") + e(n.nome) + tag + q + '</td><td class="num">' + brl(n.orc) + "</td>" +
+      (SE ? traco + traco + traco : '<td class="num">' + brl(n.real) + "</td>" + saldoTd(n.orc - n.real) + '<td class="num">' + barra(pct(n.real, n.orc), 0) + "</td>") + "<td></td></tr>";
+    if (ab) n.filhos.forEach(function (f, i) { h += linhaNo(f, ch + "-" + i, nivel + 1, SE); });
+    return h;
+  }
+  function tabelaEtapas(o) {
+    var c = D.cols, ix = {}; c.forEach(function (n, i) { ix[n] = i; });
+    var SE = !!o.sem_real_etapas, traco = '<td class="num" style="color:var(--text4)">—</td>', T = ARV ? ARV.obra(o.obra_id) : null;
+    var h = '<table><thead><tr><th>Item</th><th class="col-num">Custo orçado</th><th class="col-num">Custo realizado</th><th class="col-num">Saldo</th><th class="col-num">% custo realizado</th><th class="col-num">Evolução física</th></tr></thead><tbody>';
     o.etapas.forEach(function (t, n) {
-      var orc = t[ix.orc_total], real = t[ix.real_total], ab = !!EXP[n];
-      var tag = (orc > 0 && real > orc + 0.5) ? '<span class="cg-tag v">estourou</span>' : (!(orc > 0) && real > 0.5 ? '<span class="cg-tag c">sem orçamento</span>' : "");
-      h += '<tr class="cg-l" data-cgetapa="' + n + '"><td class="insumo"><span class="cg-seta">' + (ab ? "▼" : "▶") + "</span>" + (t[ix.indice] ? "<b>" + e(t[ix.indice]) + "</b> · " : "") + e(t[ix.nome]) + tag + '</td><td class="num">' + brl(orc) + "</td>" + (SE ? traco + traco + traco : '<td class="num">' + brl(real) + "</td>" + saldoTd(orc - real) + '<td class="num">' + barra(pct(real, orc), t[ix.evolucao]) + "</td>") + '<td class="num">' + (o._temEvol ? pctTxt(t[ix.evolucao]) : "—") + "</td></tr>";
-      if (ab) ["mo", "mat", "eq", "out"].forEach(function (k, i) {
-        var a = t[ix["orc_" + k]] || 0, b = t[ix["real_" + k]] || 0;
-        if (!a && !b) return;
-        h += '<tr class="cg-sub"><td>' + TIPOS[i] + '</td><td class="num">' + brl(a) + "</td>" + (SE ? traco + traco + traco : '<td class="num">' + brl(b) + "</td>" + saldoTd(a - b) + '<td class="num">' + pctTxt(pct(b, a)) + "</td>") + "<td></td></tr>";
-      });
+      var orc = t[ix.orc_total], real = t[ix.real_total], E = T ? T.etapas[n] : null, est = !SE && real > orc + 0.5 && real > 0.5;
+      var dentro = E && !SE ? [[ARV.contar(E, "S"), "subetapa", "subetapas"], [ARV.contar(E, "C"), "composição", "composições"], [ARV.contar(E, "I"), "insumo", "insumos"]].filter(function (x) { return x[0]; }) : [];
+      var fora = E && !SE ? E.fora.reduce(function (s, f) { return s + f.real; }, 0) : 0;
+      if (SO_EST && !est && !dentro.length && fora < 0.5) return;
+      var abre = !E || E.filhos.length || E.fora.length, ab = !!EXP[n];
+      var tag = est ? (orc > 0 ? '<span class="cg-tag v">estourou</span>' : '<span class="cg-tag c">sem orçamento</span>') : "";
+      var sub = dentro.length ? '<span class="cg-q">dentro dela: ' + dentro.map(function (x) { return x[0] + " " + (x[0] > 1 ? x[2] : x[1]); }).join(", ") + (dentro.reduce(function (s, x) { return s + x[0]; }, 0) > 1 ? " estourados" : " com estouro") + "</span>" : "";
+      h += '<tr class="' + (abre ? "cg-l" : "") + '" data-cgno="' + n + '"><td class="insumo cg-nome"><span class="cg-seta">' + (abre ? (ab ? "▼" : "▶") : "") + "</span>" + (t[ix.indice] ? "<b>" + e(t[ix.indice]) + "</b> · " : "") + e(t[ix.nome]) + tag + sub + '</td><td class="num">' + brl(orc) + "</td>" + (SE ? traco + traco + traco : '<td class="num">' + brl(real) + "</td>" + saldoTd(orc - real) + '<td class="num">' + barra(pct(real, orc), t[ix.evolucao]) + "</td>") + '<td class="num">' + (o._temEvol ? pctTxt(t[ix.evolucao]) : "—") + "</td></tr>";
+      if (!ab) return;
+      if (!E) { h += '<tr class="cg-n1"><td colspan="6">' + (ARV === false ? "O orçamento por dentro não abriu agora. Recarregue a página." : '<span class="load"></span> Abrindo o orçamento…') + "</td></tr>"; return; }
+      if (!E.det && E.filhos.length) h += '<tr class="cg-n1"><td colspan="6">As subetapas desta etapa ainda não foram lidas do Mais Controle; por enquanto, os insumos dela:</td></tr>';
+      E.filhos.forEach(function (f, i) { h += linhaNo(f, n + "-" + i, 1, SE); });
+      if (!SE && E.fora.length) {
+        var ck = n + "-f", af = !!EXP[ck] || SO_EST;
+        h += '<tr class="cg-n1 cg-l" data-cgno="' + ck + '"><td class="insumo cg-nome" style="padding-left:34px"><span class="cg-seta">' + (af ? "▼" : "▶") + "</span>Comprado sem estar no orçamento desta etapa" + '<span class="cg-tag v">' + E.fora.length + (E.fora.length > 1 ? " insumos" : " insumo") + '</span></td><td class="num">—</td><td class="num">' + brl(fora) + "</td>" + saldoTd(-fora) + "<td></td><td></td></tr>";
+        if (af) E.fora.forEach(function (f, i) { h += linhaNo(f, ck + "-" + i, 2, SE); });
+      }
+      if (!SE && Math.abs(E.resto) > 0.5) h += '<tr class="cg-n1 cg-fora"><td class="insumo cg-nome" style="padding-left:52px">Gasto da etapa que não é insumo<span class="cg-q">serviço, taxa ou lançamento sem insumo no Mais Controle</span></td><td class="num">—</td><td class="num">' + brl(E.resto) + "</td>" + saldoTd(-E.resto) + "<td></td><td></td></tr>";
     });
+    if (SO_EST && h.slice(-7) === "<tbody>") h += '<tr><td colspan="6">Nada estourou nesta obra.</td></tr>';
     if (Math.abs(o._sem) > 0.5) h += '<tr class="cg-fora"><td class="insumo"><span class="cg-seta"></span>Custos sem apropriação</td><td class="num">—</td><td class="num">' + brl(o._sem) + "</td>" + saldoTd(-o._sem) + '<td class="num">' + pctTxt(pct(o._sem, o.realizado)) + ' do realizado</td><td></td></tr>';
     if ((o.estoque || 0) > 0.5) h += '<tr class="cg-fora"><td class="insumo"><span class="cg-seta"></span>Estoque disponível (comprado e ainda não usado)</td><td class="num">—</td><td class="num">' + brl(o.estoque) + '</td><td></td><td></td><td></td></tr>';
-    h += '<tr class="cg-tot"><td>Total</td><td class="num">' + brl(o.orcado) + '</td><td class="num">' + brl(o.realizado) + "</td>" + saldoTd(o._saldo, true) + '<td class="num">' + barra(o._pct, o.evolucao) + '</td><td class="num">' + (o._temEvol ? pctTxt(o.evolucao) : "—") + "</td></tr></tbody></table></div></div>" +
-      '<div class="sec"><span class="cond">Por tipo de custo</span></div><div class="card">' + tiposTabela(o.orc_tipos || [], o.real_tipos || []) +
-      '<p class="cg-leg">' + ((o.pago || 0) > 0 ? "Já pago: <b>" + brl(o.pago) + "</b> (" + pctTxt(pct(o.pago, o.realizado)) + " do realizado); a pagar: <b>" + brl(Math.max(0, (o.realizado || 0) - (o.pago || 0))) + "</b>. " : "") + (o._ins !== null ? "Realizado só de insumos (outras abas): <b>" + brl(o._ins) + "</b>." : "") + "</p></div>";
-    el("cg-corpo").innerHTML = h;
-    try { el("tab-custos").scrollIntoView({ block: "start" }); } catch (x) {}
+    h += '<tr class="cg-tot"><td>Total</td><td class="num">' + brl(o.orcado) + '</td><td class="num">' + brl(o.realizado) + "</td>" + saldoTd(o._saldo, true) + '<td class="num">' + barra(o._pct, o.evolucao) + '</td><td class="num">' + (o._temEvol ? pctTxt(o.evolucao) : "—") + "</td></tr></tbody></table>";
+    return h;
+  }
+  /* os insumos da obra que mais passaram do orçado, somando as etapas */
+  function insumosDaObra(o) {
+    var A = ARV ? ARV.dados() : null, l = A ? A.insumos[o.obra_id] : null;
+    if (!l || o.sem_real_etapas) return '<div id="cg-ins"></div>';
+    var g = {};
+    l.forEach(function (x) { var k = x.nome + "|" + x.un, a = g[k] || (g[k] = { nome: x.nome, un: x.un, qo: 0, qr: 0, orc: 0, real: 0, et: {} }); a.qo += x.qo; a.qr += x.qr; a.orc += x.orc; a.real += x.real; if (x.real > x.orc + 0.5) a.et[(x.etapa ? x.etapa + " " : "") + x.etapaNome] = 1; });
+    var est = Object.keys(g).map(function (k) { return g[k]; }).filter(function (x) { return x.real > x.orc + 0.5; }).sort(function (a, b) { return (b.real - b.orc) - (a.real - a.orc); });
+    var h = '<div id="cg-ins"><div class="sec"><span class="cond">Insumos estourados desta obra</span></div><div class="card">';
+    if (!est.length) return h + '<p class="desc">Nenhum insumo passou do orçado.</p></div></div>';
+    h += '<p class="desc">' + est.length + (est.length > 1 ? " insumos passaram" : " insumo passou") + " do orçado, somando todas as etapas (+" + brl(est.reduce(function (s, x) { return s + x.real - x.orc; }, 0)) + ")." + (est.length > 40 ? " Mostrando os 40 maiores." : "") + '</p><div class="tbl-wrap alta"><table><thead><tr><th>Insumo</th><th class="col-num">Qtd orçada</th><th class="col-num">Qtd realizada</th><th class="col-num">Orçado</th><th class="col-num">Realizado</th><th class="col-num">Passou</th><th>Etapas</th></tr></thead><tbody>';
+    est.slice(0, 40).forEach(function (x) { h += '<tr><td class="insumo">' + e(x.nome) + (x.orc > 0 ? "" : '<span class="cg-tag c">sem orçamento</span>') + '</td><td class="num">' + num(x.qo) + " " + e(x.un) + '</td><td class="num">' + num(x.qr) + " " + e(x.un) + '</td><td class="num">' + brl(x.orc) + '</td><td class="num">' + brl(x.real) + '</td><td class="num cg-neg">+' + brl(x.real - x.orc) + '</td><td style="font-size:12px;color:var(--text3)">' + e(Object.keys(x.et).join("; ")) + "</td></tr>"; });
+    return h + "</tbody></table></div></div></div>";
   }
 
   function pintar() {
@@ -260,7 +319,9 @@
       return;
     }
     var o = ABERTA ? POR_ID[ABERTA] : null;
-    if (o) pintarObra(o); else { ABERTA = ""; pintarGeral(); }
+    if (!o) ABERTA = "";
+    mostrarInsumos(!o && VER === "insumos");
+    if (o) pintarObra(o); else if (VER !== "insumos") pintarGeral();
   }
 
   /* ------------------------------ montagem e eventos ------------------------------ */
@@ -270,19 +331,23 @@
     estilo();
     var bt = document.createElement("button");
     bt.className = "tab"; bt.dataset.tab = "custos"; bt.type = "button";
-    bt.innerHTML = 'Gestão de Custos <span class="cg-novo">COMPLETO</span>';
+    bt.innerHTML = 'Gestão de Custos';
     bt.addEventListener("click", function () { window.trocarTab("custos"); });
     var seg = tabs.querySelector('.tab[data-tab="obra"]');
     tabs.insertBefore(bt, seg || null);
     var sec = document.createElement("section");
-    sec.id = "tab-custos"; sec.className = "hide"; sec.innerHTML = '<div id="cg-corpo"></div>';
+    sec.id = "tab-custos"; sec.className = "hide"; sec.innerHTML = '<div id="cg-topo"></div><div id="cg-corpo"></div>';
     ref.parentNode.insertBefore(sec, ref.nextSibling);
+    var ti = el("tab-insumos"), fi = el("filtro-status-insumo");
+    if (ti) sec.appendChild(ti);                       /* a antiga aba "Todos os Insumos" mora aqui dentro */
+    if (fi) fi.value = "estouro";                      /* abre já nos estourados; "Todos" continua na lista */
 
     var antigo = window.trocarTab;
     window.trocarTab = function (nome) {
+      if (nome === "insumos") { VER = "insumos"; ABERTA = ""; nome = "custos"; }      /* endereço antigo */
       var meu = nome === "custos", vb = el("visao-bar");
       if (vb) vb.style.display = meu ? "none" : "";
-      if (!meu) { sec.classList.add("hide"); bt.classList.remove("on"); return antigo.apply(this, arguments); }
+      if (!meu) { sec.classList.add("hide"); bt.classList.remove("on"); return antigo.call(this, nome); }
       document.querySelectorAll("#conteudo .tab").forEach(function (t) { t.classList.toggle("on", t.dataset.tab === "custos"); });
       ["principal", "obra", "insumos", "historico", "curva"].forEach(function (n) { var s = el("tab-" + n); if (s) s.classList.add("hide"); });
       sec.classList.remove("hide");
@@ -294,14 +359,16 @@
       var t = ev.target;
       var th = t.closest && t.closest("[data-cgord]");
       if (th) { var col = th.dataset.cgord; if (ORD.col === col) ORD.dir *= -1; else ORD = { col: col, dir: col === "obra_nome" || col === "_saldo" ? 1 : -1 }; el("cg-tobras").innerHTML = tabelaObras(); return; }
+      var tv = t.closest && t.closest("[data-cgver]");
+      if (tv) { VER = tv.dataset.cgver; pintar(); return; }
       var tr = t.closest && t.closest("[data-cgobra]");
       if (tr) { ABERTA = tr.dataset.cgobra; EXP = {}; pintar(); return; }
-      var te = t.closest && t.closest("[data-cgetapa]");
-      if (te) { var n = te.dataset.cgetapa; EXP[n] = !EXP[n]; var y = window.scrollY; pintarObra(POR_ID[ABERTA]); window.scrollTo(0, y); return; }
+      var te = t.closest && t.closest("[data-cgno]");
+      if (te) { var n = te.dataset.cgno; EXP[n] = !EXP[n]; repintarEtapas(POR_ID[ABERTA]); return; }
       if (t.id === "cg-voltar") { ABERTA = ""; pintar(); }
     });
     sec.addEventListener("input", function (ev) { if (ev.target.id === "cg-busca") { BUSCA = ev.target.value; el("cg-tobras").innerHTML = tabelaObras(); } });
-    sec.addEventListener("change", function (ev) { if (ev.target.id === "cg-filtro") { FILTRO = ev.target.value; el("cg-tobras").innerHTML = tabelaObras(); } });
+    sec.addEventListener("change", function (ev) { if (ev.target.id === "cg-so") { SO_EST = ev.target.checked; EXP = {}; if (SO_EST) POR_ID[ABERTA].etapas.forEach(function (t, i) { EXP[i] = true; }); repintarEtapas(POR_ID[ABERTA]); return; } if (ev.target.id === "cg-filtro") { FILTRO = ev.target.value; el("cg-tobras").innerHTML = tabelaObras(); } });
 
     /* aviso na Visão Geral: aqueles números são só dos insumos */
     var k = el("kpis");
@@ -312,15 +379,16 @@
       k.parentNode.insertBefore(d, k.nextSibling);
       d.addEventListener("click", function (ev) { if (ev.target.id === "cg-ir") { ev.preventDefault(); window.trocarTab("custos"); } });
     }
-    if (location.hash === "#custos") window.trocarTab("custos");
+    if (location.hash === "#custos" || location.hash === "#insumos") window.trocarTab(location.hash.slice(1));
     return true;
   }
   /* abre direto numa obra (o Tijolinho e outras telas usam): analiseCustosAbrir("nome ou id") */
+  window.custosVendoInsumos = function () { return VER === "insumos" && !ABERTA; };
   window.analiseCustosAbrir = function (quem) {
     if (!el("tab-custos") && !montar()) return;
     carregar().then(function () {
       var q = String(quem || "").toLowerCase(), o = D.obras.filter(function (x) { return x.obra_id === quem || String(x.obra_nome || "").toLowerCase() === q; })[0] || D.obras.filter(function (x) { return q && String(x.obra_nome || "").toLowerCase().indexOf(q) >= 0; })[0];
-      ABERTA = o ? (o.obra_id || o.obra_nome) : ""; EXP = {}; window.trocarTab("custos");
+      ABERTA = o ? (o.obra_id || o.obra_nome) : ""; EXP = {}; VER = "obras"; window.trocarTab("custos");
     }).catch(function () { window.trocarTab("custos"); });
   };
 
