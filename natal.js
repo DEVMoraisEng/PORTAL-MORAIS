@@ -370,7 +370,7 @@
       "#natal-sax .ns-volta i{position:absolute;right:-6px;bottom:-4px;font-style:normal;font-size:16px}" +
       "#natal-sax .ns-volta:hover{transform:scale(1.08)}" +
       "#natal-sax.mini .ns-bal,#natal-sax.mini .ns-noel{display:none}#natal-sax.mini .ns-volta{display:block}" +
-      "@media(max-width:600px){#natal-sax{right:8px}#natal-sax .ns-noel{width:66px;height:80px}#natal-sax .ns-bal{margin-bottom:12px;font-size:12px}}";
+      "@media(max-width:600px){#natal-sax{right:8px}#natal-sax .ns-noel{width:66px;height:80px}#natal-sax .ns-bal{margin-bottom:12px;font-size:12px}#natal-sax .ns-volta{width:44px;height:44px}}";
     document.head.appendChild(s);
   }
   function saxofone(){
@@ -389,14 +389,16 @@
     document.body.appendChild(box);
     /* 25/12/2026 (dono: "o botão do Papai Noel fica em cima do de enviar, muda para superior direito"): logo abaixo do
        cabeçalho, rola junto com a página e fica atrás do painel do Tijolinho */
-    function subir(){ var h = document.querySelector("header"), r = h && h.getBoundingClientRect(); box.style.top = Math.round((r ? r.bottom + window.pageYOffset : 0) + 16) + "px"; }
+    function subir(){ var h = document.querySelector("header"), r = h && h.getBoundingClientRect(); box.style.top = Math.round((r ? r.bottom + window.pageYOffset : 0) + (window.innerWidth > 600 ? 16 : 0)) + "px"; }
     subir(); window.addEventListener("resize", subir); setTimeout(subir, 1500);
+    /* no celular o cabeçalho cresce quando chegam o nome e as atrasadas: acompanha, senão fica em cima do "Sair" */
+    if(window.ResizeObserver && document.querySelector("header")) new ResizeObserver(subir).observe(document.querySelector("header"));
     /* 03/12/26: o ✕ não some com ele — recolhe num botãozinho 🎅 no canto, que traz de volta (lembrado neste navegador) */
     function recolhido(sim){
       box.classList.toggle("mini", !!sim);
-      try{ if(sim) localStorage.setItem("morais_natal_sax", "mini"); else localStorage.removeItem("morais_natal_sax"); }catch(e){}
+      try{ if(sim) localStorage.setItem("morais_natal_sax", "mini"); else localStorage.setItem("morais_natal_sax", "aberto"); }catch(e){}
     }
-    try{ if(localStorage.getItem("morais_natal_sax") === "mini") box.classList.add("mini"); }catch(e){}
+    try{ var g = localStorage.getItem("morais_natal_sax"); if(g === "mini" || (!g && window.innerWidth <= 600)) box.classList.add("mini"); }catch(e){}   /* no celular começa recolhido, para não cobrir os setores */
     box.querySelector(".ns-volta").addEventListener("click", function(){ recolhido(false); });
     var bt = box.querySelector(".ns-noel"), txt = box.querySelector(".ns-txt"), prox = box.querySelector(".ns-prox"), notasT = null;
     function rotulo(nome){
@@ -532,7 +534,7 @@
         "background:#14283a;font-size:23px;line-height:1;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.35);padding:0}" +
       "#anov-canto.mini .an-bal,#anov-canto.mini .an-garrafa{display:none}#anov-canto.mini .an-volta{display:block}" +
       "@media(max-width:600px){#anov-canto{right:8px}#anov-canto .an-garrafa{width:52px;height:76px}" +
-        "#anov-canto .an-bal{margin-bottom:18px;font-size:13px}}";
+        "#anov-canto .an-bal{margin-bottom:18px;font-size:13px}#anov-canto .an-volta{width:44px;height:44px}}";
     document.head.appendChild(s);
   }
 
@@ -728,8 +730,10 @@
     document.body.appendChild(box);
     /* 25/12/2026 (dono: "o botão do Papai Noel fica em cima do de enviar, muda para superior direito"): logo abaixo do
        cabeçalho, rola junto com a página e fica atrás do painel do Tijolinho */
-    function subir(){ var h = document.querySelector("header"), r = h && h.getBoundingClientRect(); box.style.top = Math.round((r ? r.bottom + window.pageYOffset : 0) + 16) + "px"; }
+    function subir(){ var h = document.querySelector("header"), r = h && h.getBoundingClientRect(); box.style.top = Math.round((r ? r.bottom + window.pageYOffset : 0) + (window.innerWidth > 600 ? 16 : 0)) + "px"; }
     subir(); window.addEventListener("resize", subir); setTimeout(subir, 1500);
+    /* no celular o cabeçalho cresce quando chegam o nome e as atrasadas: acompanha, senão fica em cima do "Sair" */
+    if(window.ResizeObserver && document.querySelector("header")) new ResizeObserver(subir).observe(document.querySelector("header"));
     var bt = box.querySelector(".an-garrafa"), dica = box.querySelector("small");
     function estado(tocando){
       box.classList.toggle("tocando", tocando);
@@ -738,10 +742,10 @@
     }
     function recolher(sim){
       box.classList.toggle("mini", sim);
-      try{ if(sim) localStorage.setItem("morais_ano_novo_canto", "mini"); else localStorage.removeItem("morais_ano_novo_canto"); }catch(e){}
+      try{ if(sim) localStorage.setItem("morais_ano_novo_canto", "mini"); else localStorage.setItem("morais_ano_novo_canto", "aberto"); }catch(e){}
     }
     estado(false);
-    try{ if(localStorage.getItem("morais_ano_novo_canto") === "mini") box.classList.add("mini"); }catch(e){}
+    try{ var g = localStorage.getItem("morais_ano_novo_canto"); if(g === "mini" || (!g && window.innerWidth <= 600)) box.classList.add("mini"); }catch(e){}   /* no celular começa recolhido, para não cobrir os setores */
     bt.addEventListener("click", function(){
       if(som){ fimFogos = 0; parar(); return; }
       if(tocar(function(){ estado(false); })) estado(true);
