@@ -23,7 +23,7 @@ Uso:
 
 Configuração (nada de senha aqui):
   chave do robô: _chaves\\mk-robo.txt (o dono cola a chave que o mkGerarChaveRobo do Apps Script mostra) ou MK_ROBO_CHAVE
-  URL do Apps Script: MK_ROBO_URL (padrão: a URL de produção do portal)
+  endereço: MK_ROBO_URL (padrão, desde 25/12/2026: o programa novo do portal; o Apps Script só se ele recusar antes de gravar)
 """
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ import os
 import pathlib
 import sys
 import time
+import urllib.error
 import urllib.request
 
 AQUI = pathlib.Path(__file__).resolve().parent
@@ -42,7 +43,8 @@ CHAVES = CENTRAL.parent / "_chaves"
 PERFIL = CENTRAL / "chrome-hyperflow"
 ESTADO = CENTRAL / "hyperflow-robo.json"
 EXTRATOR = AQUI / "hyperflow_extrator.js"
-URL_PADRAO = ("https://script.google.com/macros/s/"
+URL_NOVA = "https://gwzljvb5a2feafqdxyqo5kav5e0skhvr.lambda-url.sa-east-1.on.aws/api/publico/marketing/robo"   # 25/12: programa novo
+URL_ANTIGA = ("https://script.google.com/macros/s/"
               "AKfycbwvMnVHZd7y5k-GP8_Dg9zkWyD2fqqH8UI4gaXsQ0iJnm9QNSsyyUhODFMyMW6BfAk/exec")
 CONVERSAS = "https://conversas.hyperflow.global/all-chats/all?sort=-createdAt"
 OPORTUNIDADES = "https://conversas.hyperflow.global/opportunities/pipeline/leads-morais-engenharia-e-construcap-1"
@@ -82,14 +84,25 @@ def ler_chave() -> str:
     return k
 
 
+def _postar(url: str, corpo: bytes) -> dict:
+    req = urllib.request.Request(url, data=corpo, headers={"Content-Type": "text/plain;charset=utf-8", "User-Agent": "MoraisEng-robo-hyperflow"})
+    with urllib.request.urlopen(req, timeout=180) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
 def apps_script(op: str, **dados) -> dict:
     corpo = json.dumps(dict(action="mkRobo", op=op, chave=ler_chave(), **dados)).encode("utf-8")
-    req = urllib.request.Request(os.environ.get("MK_ROBO_URL") or URL_PADRAO, data=corpo,
-                                 headers={"Content-Type": "text/plain;charset=utf-8"})
-    with urllib.request.urlopen(req, timeout=180) as r:
-        resp = json.loads(r.read().decode("utf-8"))
+    fixa = os.environ.get("MK_ROBO_URL")
+    try:
+        resp = _postar(fixa or URL_NOVA, corpo)
+    except urllib.error.HTTPError as e:
+        # recusado na porta (chave, endereço ou ação desligada) = nada foi gravado: só aí vale o caminho antigo
+        if fixa or e.code not in (401, 403, 404, 409):
+            raise
+        log("programa novo recusou (HTTP %s): usando o Apps Script nesta rodada" % e.code)
+        resp = _postar(URL_ANTIGA, corpo)
     if not resp.get("ok"):
-        raise RuntimeError("Apps Script (%s): %s" % (op, resp.get("erro")))
+        raise RuntimeError("Marketing (%s): %s" % (op, resp.get("erro")))
     return resp
 
 
