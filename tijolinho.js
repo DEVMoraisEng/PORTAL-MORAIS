@@ -831,11 +831,36 @@
     if (x.slice(-y.length - 1) === " " + y) return a;                       /* repetiu só o fim */
     return a + " " + b;
   }
+  /* 25/12/2026 (dono: "ele está se escutando e parando"): ele disse "quer que eu ABRA algum deles", o microfone ouviu
+     "eu ABRO algum deles" e contou como fala da pessoa. Agora palavra PARECIDA com o que ele está dizendo também é eco. */
+  var NUMERAL = {}; "ZERO UM UMA DOIS DUAS TRES QUATRO CINCO SEIS SETE OITO NOVE DEZ ONZE DOZE TREZE QUATORZE CATORZE QUINZE DEZESSEIS DEZESSETE DEZOITO DEZENOVE VINTE TRINTA QUARENTA CINQUENTA SESSENTA SETENTA OITENTA NOVENTA CEM CENTO DUZENTOS TREZENTOS QUATROCENTOS QUINHENTOS SEISCENTOS SETECENTOS OITOCENTOS NOVECENTOS MIL MILHAO MILHOES REAIS REAL CENTAVOS VIRGULA PONTO PORCENTO".split(" ").forEach(function (w) { NUMERAL[w] = 1; });
+  function ehNumero(w) { return /\d/.test(w) || NUMERAL[w] === 1; }
+  function parecida(a, b) {
+    if (a === b) return true; if (ehNumero(a) && ehNumero(b)) return true;
+    var m = Math.min(a.length, b.length), lim = m < 4 ? 0 : m < 6 ? 1 : 2; if (!lim || Math.abs(a.length - b.length) > lim) return false;
+    var p = []; for (var j = 0; j <= b.length; j++) p[j] = j;
+    for (var i = 1; i <= a.length; i++) { var d = p[0]; p[0] = i; for (j = 1; j <= b.length; j++) { var x = p[j]; p[j] = Math.min(p[j] + 1, p[j - 1] + 1, d + (a[i - 1] === b[j - 1] ? 0 : 1)); d = x; } }
+    return p[b.length] <= lim;
+  }
+  function lista(t) { return norm(t).split(" ").filter(Boolean); }
+  /* quantas palavras do começo de w seguem, em ordem, o que ele disse (tolera palavra trocada ou engolida no meio) */
+  function trechoEco(w, dito) {
+    var melhor = 0;
+    for (var s = 0; s < dito.length; s++) {
+      if (!parecida(w[0], dito[s]) && !(w[1] && dito[s + 1] && parecida(w[1], dito[s + 1]))) continue;
+      var j = s, certo = 0, fim = 0;
+      for (var i = 0; i < w.length; i++) {
+        var a = -1; for (var k = j; k < Math.min(dito.length, j + 4); k++) if (parecida(w[i], dito[k])) { a = k; break; }
+        if (a >= 0) { certo++; j = a + 1; if (certo >= (i + 1) * 0.6) fim = i + 1; } else { j++; if (i + 1 - fim > 3) break; }
+      }
+      if (fim > melhor) melhor = fim;
+    }
+    return melhor;
+  }
   /* quem interrompe vem com um pedaço do eco na frente ("...ligações em atraso quero só água"): tira o que é eco */
   function semEco(t, dito) {
-    if (!dito) return t; var w = t.split(/\s+/), c = 0;
-    for (var i = 3; i <= w.length; i++) { var p = norm(w.slice(0, i).join(" ")); if (p && (" " + dito + " ").indexOf(" " + p + " ") >= 0) c = i; else break; }
-    return c ? w.slice(c).join(" ") : t;
+    if (!dito) return t; var w = String(t).split(/\s+/).filter(function (x) { return norm(x); }), c = trechoEco(w.map(norm), dito.split(" "));
+    return c >= 2 || c === w.length ? w.slice(c).join(" ") : t;
   }
   function notaDitado(alt) {
     alt = (alt || []).filter(Boolean).slice(0, 6);
@@ -867,21 +892,33 @@
      enquanto ele fala é comparado com o texto que ele está dizendo; só palavra que NÃO está nesse texto conta
      como interrupção (ou "pare", "espera", "chega", "Tijolinho"). Com fone de ouvido não há eco e fica perfeito.
      O microfone fecha sozinho: ao encerrar, ao fechar o painel, enquanto a aba está escondida ou após 3 minutos de silêncio. */
-  var CONVERSA = false, REC = null, CV = { buf: "", alt: [], dito: "", t: null, ultimo: 0, vigia: null, erro: 0 };
+  var CONVERSA = false, REC = null, CV = { buf: "", alt: [], eco: {}, visto: {}, t: null, ultimo: 0, vigia: null, erro: 0, mudo: 0 };
   var PARE = { PARA: 1, PARE: 1, PERA: 1, ESPERA: 1, ESPERE: 1, CHEGA: 1, SILENCIO: 1, TIJOLINHO: 1, CALMA: 1 };
   /* só para cortar a fala dele: "não" e "olha" sozinhas também podem ser resposta, então não entram em PARE */
   var CORTA = { NAO: 1, OLHA: 1, ESCUTA: 1, ESCUTE: 1, EI: 1, OPA: 1, PAROU: 1, QUIETO: 1, OUTRA: 1, DEIXA: 1, PERAI: 1, AGUARDA: 1 };
+  var RESPOSTA = { SIM: 1, NAO: 1, PODE: 1, ISSO: 1, QUERO: 1, CLARO: 1, OK: 1, BELEZA: 1, BORA: 1, VAI: 1, TUDO: 1, OBRIGADO: 1, OBRIGADA: 1 };
   var CORTADO = null, CTLP = null;   /* CORTADO: a pessoa falou enquanto ele ainda pensava; larga a pergunta antiga */
   var TCHAU = { "ENCERRAR CONVERSA": 1, "ENCERRA CONVERSA": 1, "ENCERRAR A CONVERSA": 1, "FIM DA CONVERSA": 1, "TCHAU TIJOLINHO": 1, "PODE ENCERRAR": 1 };
-  function soComando(t) { var w = norm(t).split(" ").filter(Boolean); return !w.length || w.every(function (x) { return PARE[x] || x.length < 3; }); }
-  function interrompe(t) {
-    var w = norm(t).split(" ").filter(Boolean), dito = FALA.palavras || {};
-    var fora = w.filter(function (x) { return (x.length >= 3 || CORTA[x]) && !dito[x]; });
-    return fora.some(function (x) { return PARE[x] || CORTA[x]; }) || (fora.length >= 2 && fora.length >= w.length * 0.34);
+  function soComando(t) { var w = norm(t).split(" ").filter(Boolean); return !w.length || w.every(function (x) { return PARE[x] || (x.length < 3 && !ehNumero(x)); }); }   /* "o 06" é resposta, não comando */
+  /* a pessoa falou por cima? Conta só palavra de verdade que não se parece com nada do que ele está dizendo */
+  function interrompe(t, final) {
+    var w = lista(t), d = lista(FALA.dito);
+    var nova = function (x) { return !d.some(function (y) { return parecida(x, y); }); };
+    if (w.some(function (x) { return PARE[x] && nova(x); })) return true;
+    if (w.length && w.length <= 3 && CORTA[w[0]] && nova(w[0])) return true;
+    var fora = w.filter(function (x) { return x.length >= 3 && !ehNumero(x) && nova(x); }).length;
+    return final ? fora >= 2 && fora >= w.length * 0.5 : fora >= 3 && fora >= w.length * 0.5;
+  }
+  /* todas as versões do que foi ouvido têm de ser fala da pessoa; se uma delas é o que ele disse, é eco */
+  function falouPorCima(r, t) {
+    if (!interrompe(semEco(t, FALA.dito), r.isFinal)) return false;
+    if (lista(t).some(function (x) { return PARE[x]; })) return true;
+    for (var i = 0; i < Math.min(3, r.length); i++) if (!interrompe(semEco(arrumarFala(r[i].transcript), FALA.dito), r.isFinal)) return false;
+    return true;
   }
   function cvMandar() {
     if (ocupado && CORTADO !== null) { clearTimeout(CV.t); CV.t = setTimeout(cvMandar, 150); return; }   /* espera largar a pergunta antiga */
-    var t = CV.buf.trim(), alt = CV.alt; CV.buf = ""; CV.alt = []; CV.dito = "";
+    var t = CV.buf.trim(), alt = CV.alt; CV.buf = ""; CV.alt = [];
     t = t.replace(/^(?:(?:para|pare|pera|espera|espere|chega|calma|tijolinho)[\s,.!]+)+/i, "").trim();   /* "espera, quero saber…" → "quero saber…" */
     if (!t || !CONVERSA || ocupado) return;
     if (TCHAU[norm(t)]) { conversa(false); return; }
@@ -896,21 +933,47 @@
         CORTADO = PEND && PEND.t; CV.antes = soComando(t) ? "" : CORTADO; if (CTLP) CTLP.abort();
         if (soComando(t)) continue;
       }
-      if (FALA.ativa || Date.now() - FALA.fim < 900) {
-        if (!interrompe(semEco(t, FALA.dito))) continue;                                      /* é o eco da voz dele */
-        CV.dito = FALA.dito || ""; CV.di = i; pararFala(); FALA.fim = 0; FALA.palavras = null;   /* a pessoa falou por cima: cala e ouve */
+      if (FALA.ativa) {
+        CV.eco[i] = FALA.dito || " ";                                       /* este trecho começou com ele falando */
+        if (!falouPorCima(r, t)) continue;                                  /* é o eco da voz dele */
+        pararFala(); FALA.fim = Date.now();                                 /* a pessoa falou por cima: cala e ouve */
+      } else if (!CV.eco[i] && !CV.visto[i] && Date.now() - FALA.fim < 1500) {
+        /* o fim da fala dele chega atrasado, num trecho novo: só é eco se for igual ao FIM do que ele disse */
+        var w = lista(t), rabo = lista(FALA.dito).slice(-12);
+        if (w.length && rabo.length && trechoEco(w, rabo) === w.length && !(w.length <= 3 && RESPOSTA[w[0]])) { CV.eco[i] = FALA.dito; continue; }
       }
-      if (CV.dito && i === CV.di) { t = semEco(t, CV.dito); if (!t) continue; }
+      CV.visto[i] = 1;
+      if (CV.eco[i]) {
+        t = semEco(t, CV.eco[i]); var sobra = lista(t); if (!sobra.length) continue;
+        var ref = lista(CV.eco[i]), novas = sobra.filter(function (x) { return x.length >= 3 && !ehNumero(x) && !ref.some(function (y) { return parecida(x, y); }); }).length;
+        if (!soComando(t) && !RESPOSTA[sobra[0]] && novas < 2) continue;    /* sobrou só um caco do eco */
+      }
       CV.ultimo = Date.now(); legenda(soComando(t) ? "" : "“" + t + "”");
       clearTimeout(CV.t);
       if (r.isFinal) { if (!soComando(t)) { CV.buf = juntarFala(CV.buf, t); CV.alt = CV.alt.concat(o.alt); } CV.t = setTimeout(cvMandar, 1300); }
     }
   }
+  /* no computador, o microfone é aberto com o CANCELAMENTO DE ECO do navegador (ele desconta o que sai da caixa de som)
+     e essa trilha limpa vai para o reconhecimento. Navegador que não aceita a trilha usa o microfone comum. No celular
+     não: dois usos do microfone ao mesmo tempo brigam. */
+  function cvTrilha() {
+    var m = navigator.mediaDevices; if (CV.trilha !== undefined) return true;
+    if (CV.semTrilha || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || !m || !m.getUserMedia) return true;
+    if (CV.pedindo) return false; CV.pedindo = true;
+    m.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (s) {
+      CV.pedindo = false; var x = s.getAudioTracks()[0];
+      if (!CONVERSA || document.hidden) { x.stop(); return; }
+      CV.trilha = x; x.onended = function () { if (CV.trilha === x) CV.trilha = undefined; }; cvLigarRec();
+    }, function () { CV.pedindo = false; CV.semTrilha = true; cvLigarRec(); });
+    return false;
+  }
+  function cvSoltar() { var x = CV.trilha; CV.trilha = undefined; if (x) { try { x.stop(); } catch (y) {} } }
   function cvLigarRec() {
-    var R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R || !CONVERSA || REC || document.hidden) return;
-    var r = new R(); r.lang = "pt-BR"; r.interimResults = true; r.continuous = true; r.maxAlternatives = 5; REC = r;
-    r.onresult = cvResultado;
+    var R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R || !CONVERSA || REC || document.hidden || !cvTrilha()) return;
+    var r = new R(), trilha = CV.trilha; CV.eco = {}; CV.visto = {}; r.lang = "pt-BR"; r.interimResults = true; r.continuous = true; r.maxAlternatives = 5; REC = r;
+    r.onresult = function (ev) { if (REC !== r) return; if (trilha) CV.trilhaOk = true; cvResultado(ev); };
     r.onerror = function (ev) {
+      if (trilha && !CV.trilhaOk && ev.error !== "aborted" && (ev.error !== "no-speech" || ++CV.mudo > 1)) { CV.semTrilha = true; cvSoltar(); return; }   /* não aceitou a trilha: microfone comum */
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { bolha("erro", "O navegador bloqueou o microfone. Libere o microfone para o portal no cadeado ao lado do endereço."); conversa(false); }
       else if (ev.error !== "no-speech" && ev.error !== "aborted") CV.erro++;
     };
@@ -919,13 +982,13 @@
       if (CV.erro > 5) { bolha("erro", "O reconhecimento de voz parou de responder. Ligue a conversa de novo."); conversa(false); return; }
       setTimeout(cvLigarRec, 250);
     };
-    try { r.start(); } catch (x) { REC = null; }
+    try { if (trilha) r.start(trilha); else r.start(); } catch (x) { REC = null; if (trilha) { CV.semTrilha = true; cvSoltar(); cvLigarRec(); } }
   }
   function conversa(on) {
     var R = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (on && !R) { bolha("erro", "Este navegador não tem conversa por voz. Use o Chrome ou o Edge."); return; }
     if (!!on === CONVERSA) return;
-    CONVERSA = !!on; CV.buf = ""; CV.alt = []; CV.dito = ""; CV.erro = 0; CV.ultimo = Date.now(); clearTimeout(CV.t); clearInterval(CV.vigia);
+    CONVERSA = !!on; CV.buf = ""; CV.alt = []; CV.erro = 0; CV.ultimo = Date.now(); clearTimeout(CV.t); clearInterval(CV.vigia);
     var p = document.getElementById("tj-pn"), b = document.getElementById("tj-cv");
     if (p) p.classList.toggle("cv", CONVERSA);
     if (b) { b.classList.toggle("on", CONVERSA); b.setAttribute("aria-pressed", CONVERSA ? "true" : "false"); }
@@ -938,14 +1001,14 @@
       }, 15000);
     } else {
       var r = REC; REC = null; if (r) { try { r.abort(); } catch (x) {} }
-      pararFala(); if (!ocupado) estado("parado");
+      cvSoltar(); pararFala(); if (!ocupado) estado("parado");
     }
     var c = document.getElementById("tj-msgs"); if (c) c.scrollTop = c.scrollHeight;
   }
   /* saiu para outra aba: ele termina de falar, só o microfone fecha (não escuta o que não é com ele); voltou, ouve de novo */
   document.addEventListener("visibilitychange", function () {
     if (!CONVERSA) return;
-    if (document.hidden) { var r = REC; REC = null; if (r) { try { r.abort(); } catch (x) {} } } else { CV.ultimo = Date.now(); cvLigarRec(); }
+    if (document.hidden) { var r = REC; REC = null; if (r) { try { r.abort(); } catch (x) {} } cvSoltar(); } else { CV.ultimo = Date.now(); cvLigarRec(); }
   });
 
   /* ------------------------------ tela ------------------------------ */
