@@ -14,6 +14,7 @@
  *     "acesso por pessoa"); consultar_planilha passou a cobrir o portal inteiro (obras, pós-obra, simulações, propostas,
  *     leads, campanhas, financeiro do Mais Controle...); custos_obras olha o orçado x realizado de todas as obras por
  *     dentro; e a voz natural vem do servidor (Azure), no lugar de Dora e Alex, que eram lentas e robóticas.
+ *   - v10 (26/12/26): mais_controle_ao_vivo lê os custos de uma obra na hora, pelo robô do servidor (chave tijolinhoMc).
  *   - Só aparece para quem o servidor liberar (chave "tijolinho": teste = ADM e MASTER).
  * ============================================================================================ */
 (function () {
@@ -511,6 +512,37 @@
     return { cartao_na_tela: true, aviso: "Nada foi criado. A pessoa precisa clicar em Criar no cartão." };
   };
 
+  /* ------------------------------ Mais Controle na hora (26/12/2026) ------------------------------
+     Felipe: "Pelo robô, sem senha". A tela deixa o pedido no portal e espera; quem lê é o robô do servidor, só leitura.
+     Ninguém digita login de outro sistema aqui. Só aparece com a chave tijolinhoMc ligada (o servidor decide). */
+  var MCV = false, MCV_ESPERA = 170000, MCV_PASSO = 4000;
+  var MCV_ERRO = { FILA_CHEIA: "Já há leituras demais na fila. Tente em alguns minutos.", TETO_DO_DIA: "Chegou ao limite de leituras na hora por hoje. Use a cópia do portal.", OBRA_INVALIDA: "Falta dizer qual obra.",
+    FILA_FECHADA: "A fila do robô está fechada agora.", OBRA_NAO_ACHADA: "Não achei essa obra no Mais Controle.", PORTEIRO_FORA: "O Mais Controle não está aberto no servidor do escritório.", DEMOROU: "O Mais Controle demorou demais para responder.",
+    SEM_RESPOSTA: "O robô não respondeu.", PEDIDO_NAO_EXISTE: "Esse pedido não existe mais. Peça de novo.", ACAO_DESLIGADA: "A leitura na hora está desligada." };
+  async function mcv(corpo) {
+    var r = await fetch("/api/acao/tijolinhoMc", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify(Object.assign({ action: "tijolinhoMc" }, corpo)) });
+    var j = null; try { j = await r.json(); } catch (x) {}
+    return j || { ok: false, erro: "HTTP_" + r.status };
+  }
+  function mcvErro(c) {
+    if (c === "SEM_PERMISSAO") throw new Error(c);
+    return { erro: MCV_ERRO[c] || "Não consegui ler o Mais Controle agora (" + String(c || "erro").slice(0, 40) + ").", dica: "Ofereça a cópia do dia: orcado_realizado." };
+  }
+  F.mais_controle_ao_vivo = async function (p) {
+    await exige(["ANÁLISES"]);
+    var id = Number(p.pedido) || 0, aviso = "", t0 = Date.now(), falhas = 0;
+    if (!id) { var a = await mcv({ op: "pedir", obra: String(p.obra || "") }); if (!a.ok) return mcvErro(a.erro); id = a.id; aviso = a.aviso || ""; }
+    for (;;) {
+      var v; try { v = await mcv({ op: "ver", id: id }); falhas = v.ok ? 0 : falhas; } catch (x) { v = { ok: false, erro: "SEM_INTERNET", rede: true }; }
+      if (v.ok && v.situacao === "FEITO") return v.doc && v.doc.varias ? { varias: v.doc.varias, aviso: "Mais de uma obra parecida; pergunte qual." } : Object.assign({ fonte: "Mais Controle, lido agora" }, v.doc);
+      if (v.ok && v.situacao === "ERRO") return mcvErro(v.erro);
+      if (!v.ok && !((v.rede || /^HTTP_5/.test(v.erro)) && ++falhas < 5)) return mcvErro(v.erro);
+      if (CORTADO !== null || Date.now() - t0 > MCV_ESPERA) return { ainda_lendo: true, pedido: id, aviso: "O robô ainda está lendo" + (aviso || ".") };
+      status("lendo o Mais Controle agora (" + Math.round((Date.now() - t0) / 1000) + " s)…");
+      await new Promise(function (ok) { setTimeout(ok, MCV_PASSO); });
+    }
+  };
+
   /* ------------------------------ conversa ------------------------------ */
   /* A IA confere se a conversa que volta é a mesma em que ela pensou: se algo antes de um "pensamento" mudou, ela recusa.
      Então: nunca mexer no que já foi; e quando for preciso cortar o começo (conversa longa), tirar os pensamentos. */
@@ -542,14 +574,14 @@
   async function pedir() {
     var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 150000); CTLP = ctl;
     try {
-      var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify({ action: "tijolinho", inicio: INICIO, mensagens: API }), signal: ctl.signal });
+      var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify(MCV ? { action: "tijolinho", inicio: INICIO, mc: true, mensagens: API } : { action: "tijolinho", inicio: INICIO, mensagens: API }), signal: ctl.signal });
       var j = null; try { j = await r.json(); } catch (x) {}
       if (!j) return { ok: false, erro: "HTTP_" + r.status };
       return j;
     } catch (x) { return { ok: false, erro: x.name === "AbortError" ? "DEMOROU" : "SEM_INTERNET" }; } finally { clearTimeout(t); }
   }
   var ROTULO = { buscar_lote: "procurando o lote", ver_lote: "lendo o histórico", orcado_realizado: "vendo o orçado x realizado", buscar_processo: "procurando nos processos", ler_processo: "lendo o manual", mostrar_trecho: "buscando o trecho", situacao_robos: "conferindo os robôs", propor_baixa: "preparando a baixa", abrir_tela: "preparando o atalho",
-    listar_atividades: "juntando as atividades", consultar_planilha: "varrendo a planilha inteira", custos_obras: "somando os custos das obras", indicadores_obra: "calculando os indicadores da obra", propor_atividade: "montando a atividade" };
+    listar_atividades: "juntando as atividades", consultar_planilha: "varrendo a planilha inteira", custos_obras: "somando os custos das obras", indicadores_obra: "calculando os indicadores da obra", propor_atividade: "montando a atividade", mais_controle_ao_vivo: "lendo o Mais Controle agora" };
   /* o que o boneco faz enquanto cada ferramenta roda */
   var GESTO = { propor_baixa: "executando", propor_atividade: "executando", abrir_tela: "executando", mostrar_trecho: "executando" };
   async function enviar(texto, ditado) {
@@ -1183,10 +1215,10 @@
     continuarFala();
   }
   async function liberado() {
-    try { var g = JSON.parse(sessionStorage.getItem(K_LIG) || "null"); if (g && Date.now() - g.em < 600000) return g.on; } catch (x) {}
+    try { var g = JSON.parse(sessionStorage.getItem(K_LIG) || "null"); if (g && Date.now() - g.em < 600000) { MCV = g.mc === true; return g.on; } } catch (x) {}
     var on = false;
-    try { var r = await fetch("/api/acoes/ligadas", { headers: { "X-Sessao": tok() }, cache: "no-store" }); if (r.ok) { var j = await r.json(); on = !!(j && j.ok && (j.acoes || []).indexOf("tijolinho") >= 0); } else return false; } catch (x) { return false; }
-    try { sessionStorage.setItem(K_LIG, JSON.stringify({ em: Date.now(), on: on })); } catch (x) {}
+    try { var r = await fetch("/api/acoes/ligadas", { headers: { "X-Sessao": tok() }, cache: "no-store" }); if (r.ok) { var j = await r.json(); on = !!(j && j.ok && (j.acoes || []).indexOf("tijolinho") >= 0); MCV = !!(j && j.ok && (j.acoes || []).indexOf("tijolinhoMc") >= 0); } else return false; } catch (x) { return false; }
+    try { sessionStorage.setItem(K_LIG, JSON.stringify({ em: Date.now(), on: on, mc: MCV })); } catch (x) {}
     return on;
   }
   function iniciar() {

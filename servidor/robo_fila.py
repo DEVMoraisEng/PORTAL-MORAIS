@@ -144,6 +144,11 @@ def argumentos(tipo: str, p: dict, pode_gravar: bool) -> tuple[list, dict] | Non
         if not re.fullmatch(r"[1-9]\d{0,15}", busca) or not re.fullmatch(r"[1-9]\d{0,11}", numero):
             return None
         return (["robo_mc_oc_buscar.py", "--busca", busca, "--numero", numero], {})
+    if tipo == "mc-ao-vivo":   # 26/12: o Tijolinho pergunta os custos de uma obra na hora (só LÊ o ERP)
+        busca, obra = str(p.get("busca") or ""), str(p.get("obra") or "")
+        if not re.fullmatch(r"[1-9]\d{0,15}", busca) or not re.fullmatch(r"[A-Z0-9][A-Z0-9 ]{1,79}", obra):
+            return None
+        return (["robo_mc_ao_vivo.py", "--busca", busca, "--obra", obra], {})
     if tipo == "mc-recebimento":   # 05/11: pode_gravar aqui é a trava PRÓPRIA dos recebimentos (Fila.pode_gravar_recebimento)
         pagina = str(p.get("pageId") or "")
         if not RE_ID.match(pagina):
