@@ -18,6 +18,18 @@
   if (window.custosArvore) return;
   var RAIZ = (function () { var s = document.currentScript && document.currentScript.src; return s ? s.replace(/[^/]*$/, "") : ""; })();
   var pr = null, D = null, feitas = {};
+  /* 26/12/2026: os arquivos de custo saíram do repositório público. O servidor (ação analiseArquivo) confere o acesso
+     ANÁLISES e dá um link de 2 minutos do depósito privado. Se não der, tenta o arquivo antigo do site (reserva, até ele sair). */
+  async function arquivo(nome) {
+    try {
+      if (typeof chamar === "function") {
+        var j = await chamar({ action: "analiseArquivo", arquivo: nome }, 30000);
+        if (j && j.ok && j.url) { var rp = await fetch(j.url); if (rp.ok) return rp; }
+      }
+    } catch (x) {}
+    return fetch(RAIZ + "dist/analise/" + nome + "?h=" + new Date().toISOString().slice(0, 13), { cache: "no-cache" });
+  }
+  window.arquivoAnalise = arquivo;
 
   function norm(s) { return String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim(); }
   function ordem(a, b) {
@@ -26,7 +38,7 @@
     return 0;
   }
   async function ler(nome, obrigatorio) {
-    var r = await fetch(RAIZ + "dist/analise/" + nome + "?h=" + new Date().toISOString().slice(0, 13), { cache: "no-cache" });
+    var r = await arquivo(nome);
     if (!r.ok) { if (obrigatorio) throw new Error(nome + " HTTP " + r.status); return null; }
     try { return await r.json(); } catch (x) { if (obrigatorio) throw x; return null; }
   }

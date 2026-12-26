@@ -118,7 +118,7 @@
     if (D) return Promise.resolve(D);
     if (carregando) return carregando;
     var hora = new Date().toISOString().slice(0, 13);
-    carregando = fetch(ARQ + "?h=" + hora, { cache: "no-cache" }).then(function (r) {
+    carregando = (window.arquivoAnalise ? window.arquivoAnalise("analise_custos.json") : fetch(ARQ + "?h=" + hora, { cache: "no-cache" })).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
     }).then(function (j) {

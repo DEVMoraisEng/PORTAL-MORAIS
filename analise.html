@@ -767,12 +767,20 @@ const TTL = RECARGA_MIN*60*1000;
  * em branco por causa disso.
  * =================================================================== */
 const ANALISE_DIST = "dist/analise/";
+/* 26/12/2026: os arquivos de custo saíram do repositório público. O servidor (ação analiseArquivo) confere o acesso
+   ANÁLISES e dá um link de 2 minutos do depósito privado. Se não der, tenta o arquivo antigo do site (reserva, até ele sair). */
+async function buscarAnalise(arquivo, cache){
+  try{
+    const j = await chamar({action:"analiseArquivo", arquivo:arquivo}, 30000);
+    if(j && j.ok && j.url){ const rp = await fetch(j.url); if(rp.ok) return rp; }
+  }catch(e){}
+  return fetch(ANALISE_DIST + arquivo + "?v=" + Math.floor(Date.now()/3600000), {cache:cache||"no-cache"});
+}
 
 async function lerAnalise(arquivo, acao, chaveCache, opcoes){
   opcoes = opcoes || {};
   try{
-    const r = await fetch(ANALISE_DIST + arquivo + "?v=" + Math.floor(Date.now()/3600000),
-                          {cache:"no-cache"});
+    const r = await buscarAnalise(arquivo);
     if(!r.ok) throw new Error("HTTP "+r.status);
     const j = await r.json();
     if(j && j.ok !== false){
@@ -828,8 +836,7 @@ async function carregarDetalheEstatico(){
       /* cache:"default" de propósito (e não "no-cache" como nas outras três):
          o arquivo é grande e muda uma vez por dia. O ?v= por hora já força a
          revalidação, e o resto do tempo o navegador serve do disco. */
-      const r = await fetch(ANALISE_DIST + "analise_detalhe.json?v=" + Math.floor(Date.now()/3600000),
-                            {cache:"default"});
+      const r = await buscarAnalise("analise_detalhe.json", "default");
       if(!r.ok) throw new Error("HTTP "+r.status);
       const j = await r.json();
       if(!j || j.ok===false || !j.linhas || !j.obras) throw new Error("arquivo sem dados");
@@ -1638,7 +1645,7 @@ async function carregarEtapas(){
   if(_etpProm) return _etpProm;
   _etpProm = (async ()=>{
     try{
-      const r = await fetch(ANALISE_DIST + "analise_etapas.json?v=" + Math.floor(Date.now()/3600000), {cache:"default"});
+      const r = await buscarAnalise("analise_etapas.json", "default");
       if(!r.ok) throw new Error("HTTP "+r.status);
       const j = await r.json();
       if(!j || j.ok===false || !j.linhas || !j.obras || !j.etapas) throw new Error("arquivo sem dados");
@@ -2049,8 +2056,8 @@ function trocarTab(nome){
 iniciar();
 </script>
 <!-- 24/12/2026: aba Gestão de Custos (orçado x realizado completo, do Mais Controle). Ver analise-custos.js -->
-<script src="custos-arvore.js?v=1"></script>
-<script src="analise-custos.js?v=5"></script>
+<script src="custos-arvore.js?v=2"></script>
+<script src="analise-custos.js?v=6"></script>
 <script src="natal.js?v=4" defer></script>
 </body>
 </html>
