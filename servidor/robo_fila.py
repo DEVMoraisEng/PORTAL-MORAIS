@@ -149,6 +149,14 @@ def argumentos(tipo: str, p: dict, pode_gravar: bool) -> tuple[list, dict] | Non
         if not re.fullmatch(r"[1-9]\d{0,15}", busca) or not re.fullmatch(r"[A-Z0-9][A-Z0-9 ]{1,79}", obra):
             return None
         return (["robo_mc_ao_vivo.py", "--busca", busca, "--obra", obra], {})
+    if tipo == "mc-comprovante":   # 26/12: o Tijolinho busca o comprovante de um pagamento (só LÊ o ERP)
+        busca, tp, parcelas = str(p.get("busca") or ""), str(p.get("tp") or ""), p.get("parcelas") or []
+        uuid = r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+        if (not re.fullmatch(r"[1-9]\d{0,15}", busca) or not isinstance(parcelas, list) or len(parcelas) > 6 or not (tp or parcelas)
+                or not all(re.fullmatch(uuid, str(x)) for x in parcelas + ([tp] if tp else []))):
+            return None
+        return (["robo_mc_comprovante.py", "--busca", busca] + (["--tp", tp] if tp else []) +
+                (["--parcelas", ",".join(map(str, parcelas))] if parcelas else []) + (["--tudo"] if p.get("tudo") is True else []), {})
     if tipo == "mc-recebimento":   # 05/11: pode_gravar aqui é a trava PRÓPRIA dos recebimentos (Fila.pode_gravar_recebimento)
         pagina = str(p.get("pageId") or "")
         if not RE_ID.match(pagina):

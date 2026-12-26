@@ -15,6 +15,7 @@
  *     leads, campanhas, financeiro do Mais Controle...); custos_obras olha o orçado x realizado de todas as obras por
  *     dentro; e a voz natural vem do servidor (Azure), no lugar de Dora e Alex, que eram lentas e robóticas.
  *   - v10 (26/12/26): mais_controle_ao_vivo lê os custos de uma obra na hora, pelo robô do servidor (chave tijolinhoMc).
+ *   - v12 (26/12/26): comprovante_pagamento mostra o comprovante num cartão, pelo robô do servidor (chave tijolinhoComprovante).
  *   - Só aparece para quem o servidor liberar (chave "tijolinho": teste = ADM e MASTER).
  * ============================================================================================ */
 (function () {
@@ -548,6 +549,89 @@
     }
   };
 
+  /* ------------------------------ comprovante de pagamento (26/12/2026) ------------------------------
+     A pessoa pede, a tela acha o pagamento na cópia do Financeiro e deixa o pedido; o robô do servidor busca o arquivo no
+     Mais Controle (só leitura). O arquivo aparece num cartão, com link de 2 minutos. A IA NÃO recebe arquivo, nome nem
+     link: só fica sabendo quantos apareceram. Só com a chave tijolinhoComprovante ligada (o servidor decide). */
+  var CPV = false, CPV_ESPERA = 230000, CPV_PASSO = 4000;
+  var CPV_ERRO = { FILA_CHEIA: "Já há buscas demais na fila. Tente em alguns minutos.", TETO_DO_DIA: "Chegou ao limite de buscas de hoje.", FILA_FECHADA: "A fila do robô está fechada agora.",
+    PORTEIRO_FORA: "O Mais Controle não está aberto no servidor do escritório.", DEMOROU: "O Mais Controle demorou demais para responder.", MC_FALHOU: "O Mais Controle não deixou ler os anexos agora. Isso não quer dizer que o comprovante não existe.",
+    SEM_RESPOSTA: "O robô não respondeu.", PEDIDO_NAO_EXISTE: "Esse arquivo não está mais guardado (a cópia vale 24 horas). Peça de novo.", ACAO_DESLIGADA: "A busca de comprovante está desligada.",
+    ARQUIVO_GRANDE_DEMAIS: "O arquivo passa de 15 MB: abra direto no Mais Controle.", LANCAMENTO_INVALIDO: "Não consegui identificar esse lançamento.", SEM_PERMISSAO: "Seu perfil não tem acesso a essa parte.", MODO_TESTE: "O perfil de testes não busca comprovante." };
+  async function cpv(corpo) {
+    var r = await fetch("/api/acao/tijolinhoComprovante", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify(Object.assign({ action: "tijolinhoComprovante" }, corpo)) });
+    var j = null; try { j = await r.json(); } catch (x) {}
+    return j || { ok: false, erro: "HTTP_" + r.status };
+  }
+  function cpvMsg(c) { return CPV_ERRO[c] || "Não consegui buscar o arquivo agora (" + String(c || "erro").slice(0, 40) + ")."; }
+  function cpvErro(c) { if (c === "SEM_PERMISSAO") throw new Error(c); return { erro: cpvMsg(c) }; }
+  function cpvPal(s) { return norm(s).toUpperCase().replace(/[^A-Z0-9]+/g, " ").replace(/\bQUADRA\b/g, "QD").replace(/\bLOTE\b/g, "LT").replace(/\b(QD|LT)(?=\d)/g, "$1 ").replace(/\b0+(?=\d)/g, "").trim(); }
+  function cpvTem(texto, busca) { var t = " " + cpvPal(texto) + " "; return cpvPal(busca).replace(/\b(QD|LT) (?=\d)/g, "$1_").split(" ").every(function (w) { w = w.replace("_", " "); return !w || (/^((QD|LT) )?\d/.test(w) ? t.indexOf(" " + w + " ") >= 0 : t.indexOf(w) >= 0); }); }
+  /* os pagamentos que servem para o que a pessoa disse: um por lançamento, do mais novo para o mais velho */
+  function cpvAchar(d, p) {
+    var c = d.cols, k = d.dict, out = {}, valor = p.valor == null || p.valor === "" ? null : numero(p.valor), alvo = Number(p.lancamento) || 0;
+    for (var i = 0; i < c.id.length; i++) {
+      if (!c.id[i]) continue;
+      if (alvo ? Number(c.id[i]) !== alvo : false) continue;
+      if (!alvo) {
+        if (p.data && c.dp[i] !== p.data) continue;
+        if (valor !== null && Math.abs((c.vp[i] || 0) - valor) > 0.005 && Math.abs((c.v[i] || 0) - valor) > 0.005) continue;
+        if (p.obra && !cpvTem((k.cc[c.cc[i]] || "") + " " + (c.d[i] || ""), p.obra)) continue;
+        if (p.fornecedor && !cpvTem(k.f[c.f[i]] || "", p.fornecedor)) continue;
+        if (p.descricao && !cpvTem((c.d[i] || "") + " " + (c.nd[i] || ""), p.descricao)) continue;
+      }
+      var l = { lancamento: Number(c.id[i]), pago_em: c.dp[i], valor: c.vp[i], fornecedor: k.f[c.f[i]] || "", obra: k.cc[c.cc[i]] || "", descricao: String(c.d[i] || "").slice(0, 120) }, ja = out[l.lancamento];
+      if (!ja || String(l.pago_em || "") > String(ja.pago_em || "")) out[l.lancamento] = l;
+    }
+    return Object.keys(out).map(function (x) { return out[x]; }).sort(function (a, b) { return String(b.pago_em || "").localeCompare(String(a.pago_em || "")); });
+  }
+  F.comprovante_pagamento = async function (p) {
+    await exige(FIN);
+    var id = Number(p.pedido) || 0, aviso = "", t0 = Date.now(), falhas = 0;
+    if (!id) {
+      if (!p.lancamento && !p.obra && !p.fornecedor && !p.descricao && !p.data && !p.valor) return { erro: "Falta dizer qual pagamento: obra, fornecedor, valor ou data." };
+      var d = (await lerFin()).d, l = cpvAchar(d, p);
+      if (!l.length) return { achados: 0, aviso: "Não achei esse pagamento na cópia do Financeiro, que é do fim da última madrugada: o que foi pago hoje ainda não aparece. Confira valor, data e obra com a pessoa." };
+      if (l.length > 1) return { varios: l.slice(0, 8), total: l.length, aviso: "Mais de um pagamento serve; pergunte qual e chame de novo com o lancamento." };
+      var it = ((d.anexos || {}).itens || {})[l[0].lancamento] || {}, mc = it.mc || {};
+      if (!mc.tp && !(mc.parcelas || []).length) return { erro: "O robô dos anexos ainda não localizou esse lançamento no Mais Controle. Tente amanhã ou abra direto no Mais Controle." };
+      var a = await cpv({ op: "pedir", lancamento: l[0].lancamento, tp: mc.tp || "", parcelas: (mc.parcelas || []).slice(0, 6), tudo: p.tudo === true });
+      if (!a.ok) return cpvErro(a.erro); id = a.id; aviso = a.aviso || "";
+    }
+    for (;;) {
+      var v; try { v = await cpv({ op: "ver", id: id }); falhas = v.ok ? 0 : falhas; } catch (x) { v = { ok: false, erro: "SEM_INTERNET", rede: true }; }
+      if (v.ok && v.situacao === "FEITO") {
+        var ar = v.arquivos || [], comp = ar.filter(function (y) { return y.comprovante; }).length;
+        if (!ar.length) return { mostrado: false, aviso: v.outros ? "Ainda não há comprovante nesse pagamento, mas há " + v.outros + " outro(s) arquivo(s) (boleto, nota ou recibo). Ofereça mostrar: chame de novo com tudo = true." : "Ainda não há arquivo nesse pagamento no Mais Controle. O financeiro costuma anexar no dia útil seguinte ao pagamento." };
+        bolha("arquivos", "", { efemero: true, id: id, arquivos: ar });
+        return { mostrado: true, comprovantes: comp, outros_arquivos: ar.length - comp, nao_mostrados: v.outros || 0, aviso: "O cartão está na tela da pessoa. Você não recebeu o arquivo; não descreva o conteúdo." };
+      }
+      if (v.ok && v.situacao === "ERRO") return cpvErro(v.erro);
+      if (!v.ok && !((v.rede || /^HTTP_5/.test(v.erro)) && ++falhas < 5)) return cpvErro(v.erro);
+      if (CORTADO !== null || Date.now() - t0 > CPV_ESPERA) return { ainda_buscando: true, pedido: id, aviso: "O robô ainda está buscando" + (aviso || ".") };
+      status("buscando o comprovante no Mais Controle (" + Math.round((Date.now() - t0) / 1000) + " s)…");
+      await new Promise(function (ok) { setTimeout(ok, CPV_PASSO); });
+    }
+  };
+  function cpvCartao(d, o) {
+    d.className = "tj-b tj-cd"; d.innerHTML = "<b>Arquivos do Mais Controle</b><small style='display:block;margin:2px 0 6px'>Só você vê. A cópia vale 24 horas.</small>";
+    (o.arquivos || []).forEach(function (a, i) {
+      var li = document.createElement("div"), nm = document.createElement("div"), b = document.createElement("button"), av = document.createElement("div");
+      li.style.cssText = "padding:6px 0;border-top:1px solid rgba(128,128,128,.3)"; nm.style.cssText = "overflow-wrap:anywhere;margin-bottom:4px";
+      nm.textContent = (a.comprovante ? "Comprovante: " : "Outro arquivo: ") + a.nome + " (" + Math.max(1, Math.round((a.bytes || 0) / 1024)) + " KB)";
+      b.type = "button"; b.className = "tj-bt p"; b.textContent = "Abrir"; b.setAttribute("aria-label", "Abrir " + a.nome); av.style.color = "#c0392b"; av.setAttribute("role", "status");
+      b.addEventListener("click", async function () {
+        if (b.disabled) return; b.disabled = true; av.textContent = "";
+        var w = window.open("about:blank", "_blank"); if (w) w.opener = null;   /* aberta no clique: depois da espera o navegador barraria */
+        var r; try { r = await cpv({ op: "abrir", id: o.id, n: i + 1 }); } catch (x) { r = { ok: false, erro: "SEM_INTERNET" }; }
+        b.disabled = false;
+        if (r.ok && /^https:\/\//.test(r.url || "")) { if (w) w.location.replace(r.url); else av.textContent = "O navegador barrou a janela. Libere as janelas do portal e toque em Abrir de novo."; }
+        else { if (w) w.close(); av.textContent = cpvMsg(r.erro); }
+      });
+      li.appendChild(nm); li.appendChild(b); li.appendChild(av); d.appendChild(li);
+    });
+  }
+
   /* ------------------------------ conversa ------------------------------ */
   /* A IA confere se a conversa que volta é a mesma em que ela pensou: se algo antes de um "pensamento" mudou, ela recusa.
      Então: nunca mexer no que já foi; e quando for preciso cortar o começo (conversa longa), tirar os pensamentos. */
@@ -579,14 +663,14 @@
   async function pedir() {
     var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 150000); CTLP = ctl;
     try {
-      var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify(MCV ? { action: "tijolinho", inicio: INICIO, mc: true, mensagens: API } : { action: "tijolinho", inicio: INICIO, mensagens: API }), signal: ctl.signal });
+      var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify(Object.assign({ action: "tijolinho", inicio: INICIO }, MCV ? { mc: true } : {}, CPV ? { cp: true } : {}, { mensagens: API })), signal: ctl.signal });
       var j = null; try { j = await r.json(); } catch (x) {}
       if (!j) return { ok: false, erro: "HTTP_" + r.status };
       return j;
     } catch (x) { return { ok: false, erro: x.name === "AbortError" ? "DEMOROU" : "SEM_INTERNET" }; } finally { clearTimeout(t); }
   }
   var ROTULO = { buscar_lote: "procurando o lote", ver_lote: "lendo o histórico", orcado_realizado: "vendo o orçado x realizado", buscar_processo: "procurando nos processos", ler_processo: "lendo o manual", mostrar_trecho: "buscando o trecho", situacao_robos: "conferindo os robôs", propor_baixa: "preparando a baixa", abrir_tela: "preparando o atalho",
-    listar_atividades: "juntando as atividades", consultar_planilha: "varrendo a planilha inteira", custos_obras: "somando os custos das obras", indicadores_obra: "calculando os indicadores da obra", propor_atividade: "montando a atividade", mais_controle_ao_vivo: "lendo o Mais Controle agora" };
+    listar_atividades: "juntando as atividades", consultar_planilha: "varrendo a planilha inteira", custos_obras: "somando os custos das obras", indicadores_obra: "calculando os indicadores da obra", propor_atividade: "montando a atividade", mais_controle_ao_vivo: "lendo o Mais Controle agora", comprovante_pagamento: "procurando o pagamento" };
   /* o que o boneco faz enquanto cada ferramenta roda */
   var GESTO = { propor_baixa: "executando", propor_atividade: "executando", abrir_tela: "executando", mostrar_trecho: "executando" };
   async function enviar(texto, ditado) {
@@ -1060,6 +1144,7 @@
     else if (v.t === "erro") { d.className = "tj-b tj-er"; d.textContent = v.x; }
     else if (v.t === "trecho") { d.className = "tj-b tj-tr"; d.innerHTML = '<small>Trecho do processo (só você vê; não fica guardado)</small><pre></pre>'; d.querySelector("pre").textContent = v.x; }
     else if (v.t === "link") { d.className = "tj-b tj-tj"; d.innerHTML = (v.o && v.o.motivo ? e(v.o.motivo) + "<br>" : "") + '<a class="tj-bt" href="' + e(RAIZ + (/^[a-z-]+$/.test(v.x) ? v.x : "index") + ".html") + '">Abrir ' + e(v.x) + "</a>"; }
+    else if (v.t === "arquivos") cpvCartao(d, v.o || {});
     else if (v.t === "feito") { d.className = "tj-b tj-ok"; d.textContent = v.x; }
     return d;
   }
@@ -1220,10 +1305,10 @@
     continuarFala();
   }
   async function liberado() {
-    try { var g = JSON.parse(sessionStorage.getItem(K_LIG) || "null"); if (g && Date.now() - g.em < 600000) { MCV = g.mc === true; return g.on; } } catch (x) {}
+    try { var g = JSON.parse(sessionStorage.getItem(K_LIG) || "null"); if (g && Date.now() - g.em < 600000) { MCV = g.mc === true; CPV = g.cp === true; return g.on; } } catch (x) {}
     var on = false;
-    try { var r = await fetch("/api/acoes/ligadas", { headers: { "X-Sessao": tok() }, cache: "no-store" }); if (r.ok) { var j = await r.json(); on = !!(j && j.ok && (j.acoes || []).indexOf("tijolinho") >= 0); MCV = !!(j && j.ok && (j.acoes || []).indexOf("tijolinhoMc") >= 0); } else return false; } catch (x) { return false; }
-    try { sessionStorage.setItem(K_LIG, JSON.stringify({ em: Date.now(), on: on, mc: MCV })); } catch (x) {}
+    try { var r = await fetch("/api/acoes/ligadas", { headers: { "X-Sessao": tok() }, cache: "no-store" }); if (r.ok) { var j = await r.json(); on = !!(j && j.ok && (j.acoes || []).indexOf("tijolinho") >= 0); MCV = !!(j && j.ok && (j.acoes || []).indexOf("tijolinhoMc") >= 0); CPV = !!(j && j.ok && (j.acoes || []).indexOf("tijolinhoComprovante") >= 0); } else return false; } catch (x) { return false; }
+    try { sessionStorage.setItem(K_LIG, JSON.stringify({ em: Date.now(), on: on, mc: MCV, cp: CPV })); } catch (x) {}
     return on;
   }
   function iniciar() {
