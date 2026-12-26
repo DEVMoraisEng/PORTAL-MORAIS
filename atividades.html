@@ -761,10 +761,10 @@ let _lotePronto=false;
 async function preCarregar(){
   if(_lotePronto) return; _lotePronto=true;
   const ids=D.atividades.filter(a=>aberta(a)&&!a._criando).map(a=>a.id);
-  for(let i=0;i<ids.length;i+=40){
-    let r=null; try{ r=await chamar({action:"atvLote",ids:ids.slice(i,i+40)},60000,false); }catch(e){}
+  for(let i=0;i<ids.length;i+=10){   // 26/12: de 10 em 10; com 40 o servidor passava do limite e falhava
+    let r=null; try{ r=await chamar({action:"atvLote",ids:ids.slice(i,i+10)},60000,false); }catch(e){}
     if(!(r&&r.ok)) break;
-    ids.slice(i,i+40).forEach(id=>{
+    ids.slice(i,i+10).forEach(id=>{
       const g=guardadaAtv(id)||{ok:true,pageId:id};
       if(r.conteudos&&r.conteudos[id]) g.conteudo=r.conteudos[id];
       if(r.comentarios&&r.comentarios[id]) g.comentarios=r.comentarios[id];
