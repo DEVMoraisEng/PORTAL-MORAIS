@@ -1581,7 +1581,9 @@ def puxar(rodar):
     if amb:
         r = rodar(cmd, cwd=RAIZ, capture_output=True, text=True, timeout=180, env=amb)
         if not r.returncode:
-            return r, "com chave"
+            # git anterior ao 2.31 ignora a chave do ambiente sem avisar: só diz "com chave" se ele a enxergou
+            viu = rodar(["git", "config", "--get", amb["GIT_CONFIG_KEY_0"]], cwd=RAIZ, capture_output=True, text=True, timeout=60, env=amb)
+            return r, "com chave" if not viu.returncode else "SEM CHAVE: atualizar o git deste servidor"
         log("[atualizar] git pull com a chave FALHOU (tento sem): %s" % (
             (r.stderr or r.stdout or "").strip().splitlines() or [""])[-1][:200])
     sem = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")     # privado sem chave: falha, não fica esperando
