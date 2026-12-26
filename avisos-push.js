@@ -115,7 +115,7 @@
     }
     /* v5 (25/12): ligar um assistente. Só aparece quando o servidor liberou para esta pessoa. */
     if (mcp && mcp.ok && !mcp.desligado) {
-      h += '<hr class="ap-hr"><p><b>Ligar um assistente (Claude, Muse):</b><br><span class="ap-peq">Ele consulta as suas atividades por você. Só lê: não cria nem muda nada.</span></p>';
+      h += '<hr class="ap-hr"><p><b>Ligar um assistente (Claude, Muse):</b><br><span class="ap-peq">Ele consulta o portal por você (atividades, alertas e as bases do seu acesso) e cria atividades, sempre perguntando antes de criar. Não muda nem apaga nada.</span></p>';
       if (mcpNova) {
         h += '<p class="ap-aviso">Copie agora. A chave aparece <b>uma vez só</b> e vale como você no portal: não mande para ninguém.</p>';
         h += '<p class="ap-peq">Endereço para colar no assistente (já com a chave):</p><input class="ap-in" readonly data-copia="url" value="' + esc(MCP_END + "/" + mcpNova) + '">';
