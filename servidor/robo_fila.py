@@ -1556,6 +1556,38 @@ MARCA_PULL = CENTRAL / "ultimo-git-pull.txt"
 URL_REPO = "https://github.com/DEVMoraisEng/PORTAL-MORAIS.git"
 
 
+def ambiente_git(cfg: dict | None = None) -> dict | None:
+    """26/12: o repositório do portal vai ficar privado. O git usa a MESMA chave que já publica as medições
+    (github_token_arquivo), passada pelo ambiente: não fica no .git/config, na linha de comando nem no log.
+    None = sem chave (baixa como antes, só com o repositório público)."""
+    import base64
+    try:
+        if cfg is None:
+            cfg = json.loads(CONFIG.read_text(encoding="utf-8")).get("robos") or {}
+        tok = pathlib.Path(cfg["github_token_arquivo"]).read_text(encoding="utf-8").strip()
+    except Exception:
+        return None
+    if not tok:
+        return None
+    cab = base64.b64encode(("x-access-token:" + tok).encode()).decode()
+    return dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.https://github.com/.extraheader",
+                GIT_CONFIG_VALUE_0="AUTHORIZATION: basic " + cab, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
+
+
+def puxar(rodar):
+    """git pull com a chave; se falhar, tenta sem ela (repositório público). Devolve (resultado, "com chave" | "sem chave")."""
+    cmd = ["git", "pull", "--ff-only", URL_REPO, "main"]
+    amb = ambiente_git()
+    if amb:
+        r = rodar(cmd, cwd=RAIZ, capture_output=True, text=True, timeout=180, env=amb)
+        if not r.returncode:
+            return r, "com chave"
+        log("[atualizar] git pull com a chave FALHOU (tento sem): %s" % (
+            (r.stderr or r.stdout or "").strip().splitlines() or [""])[-1][:200])
+    sem = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")     # privado sem chave: falha, não fica esperando
+    return rodar(cmd, cwd=RAIZ, capture_output=True, text=True, timeout=180, env=sem), "sem chave"
+
+
 def atualizar_codigo(agora=time.time, rodar=subprocess.run) -> str | None:
     try:
         if MARCA_PULL.exists() and agora() - MARCA_PULL.stat().st_mtime < ATUALIZAR_MIN * 60:
@@ -1575,13 +1607,14 @@ def atualizar_codigo(agora=time.time, rodar=subprocess.run) -> str | None:
             log("[atualizar] clone com mudança local, não puxei: %s" % (st.stdout or "").strip().replace("\n", " | ")[:200])
             return "clone sujo"
         antes = rodar(["git", "rev-parse", "--short", "HEAD"], cwd=RAIZ, capture_output=True, text=True, timeout=60)
-        r = rodar(["git", "pull", "--ff-only", URL_REPO, "main"], cwd=RAIZ, capture_output=True, text=True, timeout=180)
+        r, como = puxar(rodar)
         depois = rodar(["git", "rev-parse", "--short", "HEAD"], cwd=RAIZ, capture_output=True, text=True, timeout=60)
         if r.returncode:
             log("[atualizar] git pull FALHOU: %s" % ((r.stderr or r.stdout or "").strip().splitlines() or [""])[-1][:200])
             return "falhou"
         if (antes.stdout or "").strip() != (depois.stdout or "").strip():
-            log("[atualizar] código novo: %s → %s" % ((antes.stdout or "").strip(), (depois.stdout or "").strip()))
+            log("[atualizar] código novo: %s → %s (%s)" % (
+                (antes.stdout or "").strip(), (depois.stdout or "").strip(), como))
             return "atualizado"
         return "em dia"
     except Exception as e:
