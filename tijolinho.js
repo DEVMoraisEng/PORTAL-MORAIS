@@ -78,6 +78,11 @@
     return _eu;
   }
   async function pode(chaves) { if (!chaves || !chaves.length) return true; var q = await quemSou(); return q.tipo === "ADM" || q.tipo === "MASTER" || chaves.some(function (c) { return q.acessos.indexOf(norm(c)) >= 0; }); }
+  /* 26/12/2026: custos pelo depósito privado (o servidor confere o acesso ANÁLISES); o arquivo antigo do site fica de reserva até sair */
+  async function arqAnalise(nome) {
+    try { var j = await chamar({ action: "analiseArquivo", arquivo: nome }, 30000); if (j && j.ok && j.url) { var rp = await fetch(j.url); if (rp.ok) return rp; } } catch (x) {}
+    return fetch(RAIZ + "dist/analise/" + nome + "?v=" + Math.floor(Date.now() / 3600000));
+  }
   async function exige(chaves) { if (!(await pode(chaves))) throw new Error("SEM_PERMISSAO"); }
 
   /* ------------------------------ leituras (com cópia de 3 min) ------------------------------ */
@@ -140,7 +145,7 @@
   F.orcado_realizado = async function (p) {
     await exige(["ANÁLISES"]);
     var alvo = norm(p.obra).split(" ").filter(function (t) { return t && !GENERICAS[t]; });
-    var rb = await fetch(RAIZ + "dist/analise/analise_obras.json?v=" + Math.floor(Date.now() / 3600000));
+    var rb = await arqAnalise("analise_obras.json");
     if (!rb.ok) return { erro: "O arquivo do orçado x realizado não abriu (HTTP " + rb.status + ")." };
     var jo = await rb.json(), cand = (jo.obras || []).map(function (o) {
       var n = " " + norm(o.obra_nome) + " ", k = 0; alvo.forEach(function (t) { if (n.indexOf(" " + t + " ") >= 0) k++; }); return { o: o, k: k };
@@ -151,7 +156,7 @@
       observacao: "Vem da aba de insumos do Mais Controle: custo apropriado que não é compra de insumo ainda pode faltar." };
     /* 24/12/2026: o custo COMPLETO (aba Gestão de custos do Mais Controle), quando o robô já publicou */
     try {
-      var rc = await fetch(RAIZ + "dist/analise/analise_custos.json?v=" + Math.floor(Date.now() / 3600000));
+      var rc = await arqAnalise("analise_custos.json");
       if (rc.ok) {
         var jc = await rc.json(), oc = (jc.obras || []).filter(function (x) { return x.obra_id === o.obra_id; })[0], cx = {};
         (jc.cols || []).forEach(function (c, i) { cx[c] = i; });
@@ -165,7 +170,7 @@
       }
     } catch (x) {}
     try {
-      var re = await fetch(RAIZ + "dist/analise/analise_etapas.json?v=" + Math.floor(Date.now() / 3600000));
+      var re = await arqAnalise("analise_etapas.json");
       if (re.ok) {
         var je = await re.json(), ix = {}; (je.cols || []).forEach(function (c, i) { ix[c] = i; });
         var io = -1; (je.obras || []).forEach(function (x, i) { if (x[0] === o.obra_id) io = i; });
@@ -398,7 +403,7 @@
   /* ---- 25/12/2026 (dono): "qual é a média de cimento gasto em todas as obras... quais obras estão com tal etapa, ou tal
      insumo, ou tal subetapa estourado, relatório completo". Usa custos-arvore.js, o mesmo da aba Gestão de Custos. ---- */
   async function arvoreCustos() {
-    if (!window.custosArvore) await new Promise(function (ok, er) { var sc = document.createElement("script"); sc.src = RAIZ + "custos-arvore.js?v=1"; sc.onload = ok; sc.onerror = function () { er(new Error("não carregou o leitor de custos")); }; document.head.appendChild(sc); });
+    if (!window.custosArvore) await new Promise(function (ok, er) { var sc = document.createElement("script"); sc.src = RAIZ + "custos-arvore.js?v=2"; sc.onload = ok; sc.onerror = function () { er(new Error("não carregou o leitor de custos")); }; document.head.appendChild(sc); });
     await window.custosArvore.carregar(); return window.custosArvore;
   }
   F.custos_obras = async function (p) {
