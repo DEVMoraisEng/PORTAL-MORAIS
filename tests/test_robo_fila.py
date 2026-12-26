@@ -376,7 +376,7 @@ def test_atualizar_codigo_so_com_clone_limpo_e_sem_robo(tmp_path, monkeypatch):
 
 
 # ---- 26/12/2026: git pull com a chave do servidor (repositório do portal privado) ----
-def _pull(tmp_path, monkeypatch, com_chave, codigos):
+def _pull(tmp_path, monkeypatch, com_chave, codigos, git_velho=False):
     _central(tmp_path, monkeypatch)
     monkeypatch.setattr(R, "MARCA_PULL", tmp_path / "pull.txt")
     monkeypatch.setattr(R, "CONFIG", tmp_path / "robos-portal.json")
@@ -393,6 +393,8 @@ def _pull(tmp_path, monkeypatch, com_chave, codigos):
         if cmd[1] == "pull":
             pulls.append((cmd, k["env"]))
             return Res(code=next(cods))
+        if cmd[1] == "config":
+            return Res(code=1 if git_velho else 0)
         return Res(next(heads)) if cmd[1] == "rev-parse" else Res()
     res = R.atualizar_codigo(rodar=rodar)
     log = "".join(p.read_text(encoding="utf-8") for p in (tmp_path / "logs").glob("*.log"))
@@ -409,6 +411,11 @@ def test_git_pull_usa_a_chave_sem_mostrar(tmp_path, monkeypatch):
     assert env["GIT_CONFIG_KEY_0"] == "http.https://github.com/.extraheader"          # só para o github.com
     for texto in (" ".join(cmd), log):
         assert "SEGREDO" not in texto and b64 not in texto
+
+
+def test_git_pull_git_antigo_nao_finge_que_usou_a_chave(tmp_path, monkeypatch):
+    res, pulls, log = _pull(tmp_path, monkeypatch, True, [0], git_velho=True)
+    assert res == "atualizado" and len(pulls) == 1 and "SEM CHAVE" in log and "(com chave)" not in log
 
 
 def test_git_pull_chave_recusada_cai_para_sem_chave(tmp_path, monkeypatch):
