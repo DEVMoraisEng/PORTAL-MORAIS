@@ -375,6 +375,58 @@ def test_atualizar_codigo_so_com_clone_limpo_e_sem_robo(tmp_path, monkeypatch):
     assert R.atualizar_codigo(rodar=lambda cmd, **k: Res(" M x.py") if cmd[1] == "status" else Res()) == "clone sujo"
 
 
+# ---- 26/12/2026: git pull com a chave do servidor (repositório do portal privado) ----
+def _pull(tmp_path, monkeypatch, com_chave, codigos):
+    _central(tmp_path, monkeypatch)
+    monkeypatch.setattr(R, "MARCA_PULL", tmp_path / "pull.txt")
+    monkeypatch.setattr(R, "CONFIG", tmp_path / "robos-portal.json")
+    tok = tmp_path / "gh.txt"
+    tok.write_text("SEGREDO-DE-TESTE\n", encoding="utf-8")
+    R.CONFIG.write_text(json.dumps({"robos": {"github_token_arquivo": str(tok)} if com_chave else {}}), encoding="utf-8")
+    pulls, heads, cods = [], iter(["aaa", "bbb"]), iter(codigos)
+
+    class Res:
+        def __init__(self, out="", code=0):
+            self.stdout, self.stderr, self.returncode = out, "fatal: recusado" if code else "", code
+
+    def rodar(cmd, **k):
+        if cmd[1] == "pull":
+            pulls.append((cmd, k["env"]))
+            return Res(code=next(cods))
+        return Res(next(heads)) if cmd[1] == "rev-parse" else Res()
+    res = R.atualizar_codigo(rodar=rodar)
+    log = "".join(p.read_text(encoding="utf-8") for p in (tmp_path / "logs").glob("*.log"))
+    return res, pulls, log
+
+
+def test_git_pull_usa_a_chave_sem_mostrar(tmp_path, monkeypatch):
+    import base64
+    res, pulls, log = _pull(tmp_path, monkeypatch, True, [0])
+    assert res == "atualizado" and len(pulls) == 1 and "(com chave)" in log
+    cmd, env = pulls[0]
+    b64 = base64.b64encode(b"x-access-token:SEGREDO-DE-TESTE").decode()
+    assert env["GIT_CONFIG_VALUE_0"] == "AUTHORIZATION: basic " + b64 and env["GIT_TERMINAL_PROMPT"] == "0"
+    assert env["GIT_CONFIG_KEY_0"] == "http.https://github.com/.extraheader"          # só para o github.com
+    for texto in (" ".join(cmd), log):
+        assert "SEGREDO" not in texto and b64 not in texto
+
+
+def test_git_pull_chave_recusada_cai_para_sem_chave(tmp_path, monkeypatch):
+    res, pulls, log = _pull(tmp_path, monkeypatch, True, [1, 0])
+    assert res == "atualizado" and len(pulls) == 2 and "GIT_CONFIG_VALUE_0" not in pulls[1][1]
+    assert "com a chave FALHOU" in log and "(sem chave)" in log
+
+
+def test_git_pull_sem_chave_na_configuracao_segue_como_antes(tmp_path, monkeypatch):
+    res, pulls, _ = _pull(tmp_path, monkeypatch, False, [0])
+    assert res == "atualizado" and len(pulls) == 1 and "GIT_CONFIG_VALUE_0" not in pulls[0][1]
+
+
+def test_git_pull_privado_e_sem_chave_avisa(tmp_path, monkeypatch):
+    res, _, log = _pull(tmp_path, monkeypatch, False, [1])
+    assert res == "falhou" and "git pull FALHOU" in log
+
+
 # ---- 05/11/2026: recebimentos da casa de rua (venda/mc/recebimentos.py) ----
 def test_mc_recebimento_trava_propria_e_marcar_erro_sem_retratos():
     assert R.argumentos("mc-recebimento", {"pageId": PG, "aplicar": True}, True) == \
