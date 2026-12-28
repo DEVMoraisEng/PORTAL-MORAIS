@@ -35,7 +35,7 @@ def test_pagamento(cat, desc, item):
 
 @pytest.mark.parametrize("nome,item", [
     ("ESCRITURA - RB 24.pdf", "escritura"), ("MINUTA ESCRITURA.pdf", ""), ("CERTIDÃO LOTE - RB 24.pdf", "certidao_lote"), ("CERTIDÃO - RB 24.pdf", ""), ("RCPM CS1 - RB 24.pdf", "rcpm"),
-    ("ALVARÁ.pdf", "alvara"), ("TAXA ALVARÁ.pdf", ""), ("HABITE-SE.pdf", "habite"), ("USO DO SOLO.pdf", "uso_solo_emitido"), ("CONTRATO DE COMPRA E VENDA CS1.pdf", "contrato_cv"),
+    ("ALVARÁ.pdf", "alvara"), ("TAXA ALVARÁ.pdf", ""), ("HABITE-SE.pdf", "habite"), ("ISSQN.pdf", "issqn"), ("ISS - CASA 1.pdf", "issqn"), ("CERTIDÃO ISSQN CASA 1.pdf", "issqn"), ("GUIA ISSQN.pdf", ""), ("COMPROVANTE ISSQN.pdf", ""), ("MISSAO.pdf", ""), ("USO DO SOLO.pdf", "uso_solo_emitido"), ("CONTRATO DE COMPRA E VENDA CS1.pdf", "contrato_cv"),
     ("CONTRATO CAIXA CS2.pdf", "contrato_banco"), ("CERTIDÃO MATRICULA CS1.pdf", "certidoes"), ("ARQ EXECUTIVO.pdf", ""), ("DARF RET.pdf", ""), ("RET.pdf", "ret")])
 def test_arquivo(nome, item):
     assert B.item_do_arquivo(nome) == item

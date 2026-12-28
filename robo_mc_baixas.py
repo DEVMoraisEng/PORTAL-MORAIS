@@ -83,7 +83,7 @@ def item_do_arquivo(nome) -> str:
     for item, padrao in (
             ("rcpm", r"\bRCPM\b"), ("entrega", r"\bTERMO DE ENTREGA\b"), ("contrato_cv", r"\bCONTRATO DE COMPRA E VENDA\b"),
             ("contrato_banco", r"\bCONTRATO\b.*\b(?:CAIXA|BANCO|ITAU|FINANCIAMENTO)\b"), ("uso_solo_emitido", r"\bUSO DO SOLO\b"),
-            ("habite", r"\bHABITE ?SE\b"), ("alvara", r"\bALVARA\b"), ("escritura", r"^ESCRITURA\b"), ("certidao_lote", r"\bCERTIDAO (?:DO |DE )?LOTE\b"),
+            ("habite", r"\bHABITE ?SE\b"), ("alvara", r"\bALVARA\b"), ("issqn", r"\bISS(?:QN)?\b"), ("escritura", r"^ESCRITURA\b"), ("certidao_lote", r"\bCERTIDAO (?:DO |DE )?LOTE\b"),
             ("certidoes", r"\bCERTID(?:AO|OES)\b.*\b(?:MATRICULAS?|CS ?\d+|CASA ?\d+)\b|\bMATRICULAS? INDIVIDUA"), ("cnd", r"\bCN[DO]\b"), ("ret", r"\bRET\b")):
         if re.search(padrao, n):
             return item
