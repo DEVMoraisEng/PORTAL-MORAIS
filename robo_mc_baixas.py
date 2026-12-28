@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import collections
 import datetime as dt
+import difflib
 import re
 import sys
 
@@ -23,6 +24,9 @@ import robo_mc_indice_docs as I
 MAX_FATOS, MAX_POR_ITEM = 1900, 3
 MAX_AUTO = 100      # por rodada: regra errada não pode marcar a planilha inteira; o resto fica para o dia seguinte
 AVISO_HABITE = "Achei só: %s. Faltam no pagamento: %s. Confira as três taxas antes de confirmar."
+AVISO_BANCO = "Falta preencher a data de assinatura do contrato na venda."
+AVISO_MESTRE = "O contrato não diz que é de empreita e o nome não bate com o mestre da obra. Confira de quem é."
+FOLGA_VENDA = 5      # dias que o contrato pode ser mais antigo que a DATA DA VENDA
 AVISO_INSS = "O pagamento é da regularização da obra no INSS. Confirme só se o CNO e a CND já saíram."
 
 
@@ -85,11 +89,69 @@ def item_do_arquivo(nome) -> str:
     for item, padrao in (
             ("rcpm", r"\bRCPM\b"), ("entrega", r"\bTERMO DE ENTREGA\b"), ("contrato_cv", r"\bCONTRATO DE COMPRA E VENDA\b"),
             ("contrato_banco", r"\bCONTRATO\b.*\b(?:CAIXA|BANCO|ITAU|FINANCIAMENTO)\b"), ("uso_solo_emitido", r"\bUSO DO SOLO\b"),
-            ("habite", r"\bHABITE ?SE\b"), ("alvara", r"\bALVARA\b"), ("issqn", r"\bISS(?:QN)?\b"), ("escritura", r"^ESCRITURA\b"), ("certidao_lote", r"\bCERTIDAO (?:DO |DE )?LOTE\b"),
+            ("habite", r"\bHABITE ?SE\b"), ("alvara", r"\bALVARA\b"), ("issqn", r"\bISS(?:QN)?\b"), ("scpo", r"\bSCPO\b"), ("escritura", r"^ESCRITURA\b"), ("certidao_lote", r"\bCERTIDAO (?:DO |DE )?LOTE\b"),
             ("certidoes", r"\bCERTID(?:AO|OES)\b.*\b(?:MATRICULAS?|CS ?\d+|CASA ?\d+)\b|\bMATRICULAS? INDIVIDUA"), ("cnd", r"\bCN[DO]\b"), ("ret", r"\bRET\b")):
         if re.search(padrao, n):
             return item
+    # 28/12 (Felipe: "se projeto anexado então está feito"): o arquitetônico da obra; o executivo costuma ser o modelo padrão da casa
+    if re.search(r"^ARQ\b|\bARQUITET|^PROJETO (?:APROVADO|SIMPLIFICADO|ARQ)\b", n) and not re.search(r"\bEXECUTIVO\b|\bPADRAO\b|\bQUANTITATIVO\b", n):
+        return "projeto"
     return ""
+
+
+def numeros(t, marca) -> set:
+    """Números da quadra ou do lote escritos no nome: "QD 01 LT 33 34 CS 2", LT -> {33, 34}; "LT40" -> {40}."""
+    m = re.search(r"\b%s ?(\d.*?)(?=\b(?:QD|LT|CS|CASA)|$)" % marca, t)
+    return {int(x) for x in re.findall(r"\d+", m.group(1))} if m else set()
+
+
+def de_outro_lote(nome, lote) -> bool:
+    """Arquivo anexado na obra errada: o nome diz outra quadra ou outro lote."""
+    n = limpo(nome)
+    for marca in ("QD", "LT"):
+        a, b = numeros(n, marca), numeros(lote, marca)
+        if a and b and not a & b:
+            return True
+    return False
+
+
+#: palavras do nome do contrato que não são nome de gente
+DO_ENDERECO = {"RUA", "AV", "AVENIDA", "ESQ", "ESQUINA", "SETOR", "RES", "RESIDENCIAL", "DE", "DA", "DO", "DOS", "DAS", "E"}
+
+
+def item_do_contrato(nome, lote) -> str:
+    """Contratos da obra e da casa, pelos nomes usados no Mais Controle (levantados em 28/12):
+    "CONTRATO DE COMPRA E VENDA ... CS 1", "CONTRATO TB 14 QD 43 LT 48 CS 01" (o do banco: só o endereço e a casa),
+    "CONTRATO INVESTIDOR - ...", "CONTRATO EMPREITA - ..." e "CONTRATO FULANO - ..." (o do mestre)."""
+    n = limpo(re.sub(r"\.[A-Za-z0-9]{1,5}$", "", str(nome)))
+    if re.search(NAO_PRONTO, n) or "ADITIVO" in n or not re.search(r"\bCONTRATO\b", n):
+        return ""
+    if re.search(r"\bCOMPRA (?:E )?VENDA\b", n):
+        return "contrato_cv"
+    if re.search(r"\bINVESTIDOR(?:A|ES)?\b", n):
+        return "contrato_investidor"
+    if re.search(r"\b(?:CAIXA|BANCO|ITAU|FINANCIAMENTO)\b", n):
+        return "contrato_banco"
+    if re.search(r"\b(?:EMPREITA|EMPREITEIRO|EMPREITADA|MESTRE)\b", n):
+        return "contrato_mestre"
+    casa = re.search(r"\b(?:CS|CASA) ?\d", n)
+    m = re.match(r"CONTRATO\b(.*?)(?:\bQD ?\w*\d|$)", n)
+    if not m:
+        return ""
+    da_obra = set(re.findall(r"[A-Z]+", lote))
+    gente = [p for p in m.group(1).split() if p.isalpha() and len(p) > 2 and p not in da_obra and p not in DO_ENDERECO]
+    if not gente:
+        return "contrato_banco" if casa else ""
+    return "contrato_mestre" if len(gente) > 1 and not casa else ""
+
+
+def mestre_bate(mestre, nome) -> bool:
+    """O contrato diz que é de empreita, ou traz o nome do mestre da obra (MATEUS e MATHEUS contam como o mesmo)."""
+    n = limpo(nome)
+    if re.search(r"\b(?:EMPREITA|EMPREITEIRO|EMPREITADA|MESTRE)\b", n):
+        return True
+    m = limpo(mestre).split()
+    return bool(m) and any(difflib.SequenceMatcher(None, m[0], p).ratio() >= 0.85 for p in n.split())
 
 
 def pagamentos(aud) -> list:
@@ -113,8 +175,11 @@ def arquivos(indice) -> list:
     for o in (indice or {}).values():
         lote, _ = chave(o.get("nome"))
         for a in o.get("arquivos") or []:
-            item = item_do_arquivo(a.get("nome"))
-            if item:
+            if de_outro_lote(a.get("nome"), lote):
+                continue
+            nome = limpo(a.get("nome"))
+            item = "distrato" if re.search(r"\bDISTRATO\b", nome) else item_do_contrato(a["nome"], lote) if re.search(r"\bCONTRATO\b", nome) else item_do_arquivo(a.get("nome"))
+            for item in ([item, "escritura_assinada"] if item == "escritura" else [item] if item else []):
                 out.append((lote, casa_no_texto(a["nome"]), item, "a%s" % a["f"], a.get("data") or a.get("visto") or "", a.get("pasta") or "", a["nome"]))
     return sorted(out, key=lambda x: (x[4] or "9999", x[3]))
 
@@ -123,7 +188,21 @@ def br(dia) -> str:
     return "%s/%s/%s" % (dia[8:10], dia[5:7], dia[:4]) if dia else ""
 
 
+def aviso_do_contrato(pag, casa, dia, distratos) -> str:
+    """O lote guarda os contratos de todos os compradores que a casa já teve: só vale o da venda de agora."""
+    if any(c in ("", casa) and (not d or not dia or d >= dia) for c, d in distratos):
+        return "Há um distrato anexado depois deste contrato. Confira se é o da venda de agora e dê a baixa na planilha."
+    if not dia or dia < (dt.date.fromisoformat(pag["venda"]) - dt.timedelta(days=FOLGA_VENDA)).isoformat():
+        return "O arquivo é mais antigo que a data da venda. Confira se é o contrato do comprador de agora e dê a baixa na planilha."
+    return ""
+
+
 def montar(linhas, pags, arqs) -> tuple:
+    distratos = collections.defaultdict(list)
+    for x in arqs:
+        if x[2] == "distrato":
+            distratos[x[0]].append((x[1], x[4]))
+    arqs = [x for x in arqs if x[2] != "distrato"]
     docs, vendas = collections.defaultdict(list), collections.defaultdict(list)
     for x in linhas:
         (docs if x["b"] == "documentos" else vendas)[chave(x["nome"])[0]].append(x)
@@ -168,6 +247,16 @@ def montar(linhas, pags, arqs) -> tuple:
                     pag, so_aviso, aviso = abertas[0], True, "O lote tem mais de uma casa e o lançamento não diz qual. Confira e dê a baixa na planilha."
             if pag is None or cont[pag["id"]] >= MAX_POR_ITEM:
                 continue
+            if item in ("contrato_cv", "contrato_banco") and not so_aviso:
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(pag.get("venda") or "")):
+                    n["contrato_sem_venda"] += 1      # casa sem venda agora: o contrato é de um comprador que saiu
+                    continue
+                aviso = aviso_do_contrato(pag, casa, dia, distratos[lote])
+                so_aviso = bool(aviso)
+                if item == "contrato_banco" and not aviso:
+                    aviso = AVISO_BANCO
+            elif item == "contrato_mestre" and not mestre_bate(pag.get("mestre"), texto):
+                aviso = AVISO_MESTRE
             cont[pag["id"]] += 1
             if item == "habite_taxas":
                 tem = taxas[lote]
