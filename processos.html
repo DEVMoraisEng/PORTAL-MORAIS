@@ -9,7 +9,7 @@
   if(t!=="claro"&&t!=="escuro") t="claro";
   document.documentElement.dataset.tema=t;}catch(e){}})();</script>
 <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
-<title>Processos · Morais</title>
+<title>Manuais e acessos · Morais</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -305,7 +305,7 @@ html[data-tema="escuro"] .pc .t,html[data-tema="escuro"] .gtit{color:var(--teal)
 <header>
   <div class="wrap hbar">
     <span class="logo"><img src="img/logo.png" alt="Morais"></span>
-    <div><div class="htitle">Processos</div><div class="hsub">Morais Engenharia</div></div>
+    <div><div class="htitle">Manuais e acessos</div><div class="hsub">Morais Engenharia</div></div>
     <div class="hspace"></div>
     <span class="hupd updated" id="updated"></span>
     <div class="user">
@@ -369,7 +369,10 @@ if(S){ document.getElementById("u-nome").textContent=S.nome||S.login;
   if(String(S.tipo).toUpperCase()==="TESTES") document.getElementById("tarja-teste").classList.add("on"); }
 
 const BASE=/arquivos/.test(location.pathname)?"arq":"proc";
-const TXT=BASE==="arq"?{um:"arquivo",Um:"Arquivo",uns:"arquivos",tit:"Arquivos",ck:"arquivos"}:{um:"processo",Um:"Processo",uns:"processos",tit:"Processos",ck:"processos"};
+const TXT=BASE==="arq"?{um:"arquivo",Um:"Arquivo",uns:"arquivos",tit:"Arquivos",ck:"arquivos"}:{um:"acesso",Um:"Acesso",uns:"acessos",tit:"Manuais e acessos",ck:"processos"};
+/* 28/12/26 (dono): os manuais antigos saíram; da lista do Notion ficam só as senhas e os acessos. Os manuais estão no manuais.js. */
+const ACESSO=/acesso|celular/i;
+function soAcessos(d){ if(BASE==="arq") return d; return Object.assign({},d,{processos:(d.processos||[]).filter(p=>(p.categorias||[]).some(c=>ACESSO.test(c))),categorias:(d.categorias||[]).filter(c=>ACESSO.test(c))}); }
 document.title=TXT.tit+" · Morais";
 document.querySelector(".htitle").textContent=TXT.tit;
 let D={processos:[],categorias:[],status:[],catMulti:true}, CAT="__todas", BUSCA="", FST="", ABERTO=null, CARREGOU=false;
@@ -381,9 +384,9 @@ function clsStatus(s){ const n=N(s); return n.indexOf("ATUALIZADO")===0?"st-ok":
 function tagStatus(s){ if(!s) return ""; const c=clsStatus(s); return `<span class="tag ${c==="st-ok"?"sim":c==="st-rev"?"nao":""}">${esc(s)}</span>`; }
 
 async function carregar(fresco){
-  const c=cacheGet(TXT.ck); if(c&&c.v&&!fresco){ D=c.v; CARREGOU=true; pintar(); }
+  const c=cacheGet(TXT.ck); if(c&&c.v&&!fresco){ D=soAcessos(c.v); CARREGOU=true; pintar(); }
   const r=await ler(Object.assign({action:"procLista",base:BASE},fresco?{fresco:true}:{}),TXT.ck);
-  if(r&&r.ok){ D=r; CARREGOU=true; pintar(); if(ABERTO) cabecalho(); preCarregar(); }
+  if(r&&r.ok){ D=soAcessos(r); CARREGOU=true; pintar(); if(ABERTO) cabecalho(); preCarregar(); }
   else if(!D.processos.length){ document.getElementById("tabs").innerHTML=""; }
   if(!(r&&r.ok)&&!D.processos.length) document.getElementById("view").innerHTML=`<div class="vazio">Não consegui carregar os ${TXT.uns} (${esc(/data sources accessible|Could not find/i.test(String(r&&r.erro))?"a integração SITES MORAIS ainda não tem acesso a este banco no Notion — ••• › Conexões › SITES MORAIS":erroTexto(r&&r.erro))}). <a href="#" onclick="carregar(true);return false">Tentar de novo</a></div>`;
 }
@@ -491,7 +494,7 @@ async function arquivar(){
 async function novoProcesso(){
   if(ehSomenteLeitura(S)){ toast("Modo teste: não grava."); return; }
   const t=prompt("Nome do novo "+TXT.um+":"); if(!t||!t.trim()) return;
-  const cat=(CAT!=="__todas"&&CAT!==SEM)?[CAT]:[];
+  const cat=(CAT!=="__todas"&&CAT!==SEM)?[CAT]:BASE==="proc"&&D.categorias.length?[D.categorias.indexOf("Acessos")>=0?"Acessos":D.categorias[0]]:[];
   toast("Criando…");
   const r=await chamar({action:"procCriar",base:BASE,titulo:t.trim(),categorias:cat,status:D.status[0]||""},60000,true);
   if(!(r&&r.ok)){ toast("Não criou: "+((r&&r.erro)||"erro")); return; }
@@ -507,7 +510,7 @@ pintar();
 carregar(false).then(()=>{ const h=location.hash.slice(1); if(h&&proc(h)) abrir(h); });
 
 </script>
-<script src="manuais.js?v=2" defer></script>
+<script src="manuais.js?v=3" defer></script>
 <script src="natal.js?v=4" defer></script>
 </body>
 </html>
