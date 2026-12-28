@@ -28,7 +28,8 @@ def test_chave(nome, vai):
     ("ART / TAXAS CREA DE OBRA", "ART de substituição", ""), ("REGISTRO DE LOTE", "Certidões", ""), ("REGISTRO DE LOTE", "Registro/Incorporação", ""), ("REGISTRO DE LOTE", "Registro", "registro"),
     ("MATERIAIS (OBRAS)", "bacia sanitária e acabamento registro", ""), ("HONORÁRIOS CONTÁBEIS DE OBRA", "Constituição SCP RET", ""), ("DARF RET (INCORPORAÇÃO)", "DARF RET - casa 1", ""),
     ("HONORÁRIOS CONTÁBEIS", "Honorário GCAP set 25 casa 1", ""), ("GANHO DE CAPITAL", "GCAP ref jul 25 casa 2", "gcap"), ("SEGURO RCPM (OBRA)", "RCPM CS2", "rcpm"),
-    ("DESPACHANTE / SERVIÇOS", "Reconhecimento de firma", ""), ("DESPACHANTE / SERVIÇOS", "Despachante", "despachante"), ("ITBI", "Taxa de avaliação ITSI", "")])
+    ("DESPACHANTE / SERVIÇOS", "Reconhecimento de firma", ""), ("DESPACHANTE / SERVIÇOS", "Despachante", "despachante"), ("ITBI", "Taxa de avaliação ITSI", ""),
+    ("ISSQN Retido s/ Serviços de Obra", "ISSQN", "issqn"), ("ISSQN Retido s/ Serviços de Obra", "ISSQN demolição", ""), ("ISSQN Retido s/ Serviços de Obra", "Multa ISSQN", ""), ("COMISSÕES", "ISSQN", "")])
 def test_pagamento(cat, desc, item):
     assert B.item_do_pagamento(cat, desc) == item
 
