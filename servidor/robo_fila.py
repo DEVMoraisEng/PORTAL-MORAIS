@@ -920,7 +920,8 @@ ROBOS = {
     "medidores": ["robo_mc_medidores.py"],
     # 05/11: documentos do Orçamento (matrícula, certidão mãe, alvará, habite-se) -> dossiê do imóvel das casas de rua
     # com venda. Só lê o ERP; grava no Notion só com ROBOS_APLICAR.txt. Precisa de "vars": {"DB_VENDAS": ...}.
-    "documentos": ["robo_mc_documentos.py"],
+    # 28/12: junto, a lista dos arquivos de cada obra (só nome, pasta e data) para o portal sugerir baixas; só lê.
+    "documentos": ["robo_mc_documentos.py", "robo_mc_indice_docs.py"],
     # 06/11: boletos do mês do Reserva dos Ipês pela Cobrança Fácil (venda/mc/boletos.py).
     # Dias úteis 10:00; já emite, mas só com _central\BOLETOS_APLICAR.txt (o dono cria). Sem ele, só a lista.
     "boletos": [["robo_mc_boletos.py", "--emitir"]],
