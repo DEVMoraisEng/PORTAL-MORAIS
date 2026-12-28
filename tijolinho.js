@@ -695,7 +695,7 @@
     MC_SEM_BAIXA: "O pagamento está marcado como pago, mas não achei a baixa dele no Mais Controle. Abra direto no Mais Controle.",
     PORTEIRO_FORA: "O Mais Controle não está aberto no servidor do escritório.", DEMOROU: "O Mais Controle demorou demais para responder.", MC_FALHOU: "O Mais Controle não deixou ler os anexos agora. Isso não quer dizer que o comprovante não existe.",
     SEM_RESPOSTA: "O robô não respondeu.", PEDIDO_NAO_EXISTE: "Esse arquivo não está mais guardado (a cópia vale 24 horas). Peça de novo.", ACAO_DESLIGADA: "A busca de comprovante está desligada.",
-    ARQUIVO_GRANDE_DEMAIS: "O arquivo passa de 15 MB: abra direto no Mais Controle.", LANCAMENTO_INVALIDO: "Não consegui identificar esse lançamento.", SEM_PERMISSAO: "Seu perfil não tem acesso a essa parte.", MODO_TESTE: "O perfil de testes não busca comprovante." };
+    ARQUIVO_GRANDE_DEMAIS: "O arquivo passa de 15 MB: abra direto no Mais Controle.", LANCAMENTO_INVALIDO: "Não consegui identificar esse lançamento.", OBRA_NAO_ACHADA: "Não achei essa obra no Mais Controle. Confira a quadra e o lote.", ARQUIVO_SAIU: "Esse arquivo não está mais na obra. Peça de novo.", DOCUMENTO_INVALIDO: "Diga a obra e qual documento, sem símbolos.", SEM_PERMISSAO: "Seu perfil não tem acesso a essa parte.", MODO_TESTE: "O perfil de testes não busca comprovante." };
   async function cpv(corpo) {
     var r = await fetch("/api/acao/tijolinhoComprovante", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify(Object.assign({ action: "tijolinhoComprovante" }, corpo)) });
     var j = null; try { j = await r.json(); } catch (x) {}
@@ -752,6 +752,46 @@
       await new Promise(function (ok) { setTimeout(ok, CPV_PASSO); });
     }
   };
+  /* v16 (28/12/26, dono: "igual é os comprovantes, mas também com os documentos de obra") — documento da obra (projeto, certidão,
+     escritura, ART...), lido AGORA em Orçamento > obra > Arquivos do Mais Controle. Mesma fila, mesmo cartão e mesmas travas do comprovante. */
+  F.documento_obra = async function (p) {
+    var id = Number(p.pedido) || 0, t0 = Date.now(), falhas = 0, aviso = "";
+    if (!id) {
+      var esc = [].concat(p.escolha || []).slice(0, 3);
+      if (!p.obra || (!p.documento && !esc.length)) return { erro: "Falta dizer a obra e qual documento." };
+      var a = await cpv({ op: "pedirDoc", obra: p.obra, documento: p.documento || "", ids: esc });
+      if (!a.ok) return cpvErro(a.erro); id = a.id; aviso = a.aviso || "";
+    }
+    for (;;) {
+      var v; try { v = await cpv({ op: "ver", id: id }); falhas = v.ok ? 0 : falhas; } catch (x) { v = { ok: false, erro: "SEM_INTERNET", rede: true }; }
+      if (v.ok && v.situacao === "FEITO") {
+        var ar = v.arquivos || [];
+        if (v.obras && v.obras.length) return { varias_obras: v.obras, total: v.total, aviso: "Mais de uma obra serve; pergunte qual e chame de novo com o nome completo dela." };
+        if (!ar.length) return { achou: v.achou === true, obra: v.obra, opcoes: v.opcoes || [], total: v.total || 0, aviso: !(v.opcoes || []).length ? "Não há nenhum arquivo em Orçamento › Arquivos dessa obra no Mais Controle." :
+          v.achou ? "Vários arquivos servem; mostre as opções (nome, pasta, data) e pergunte qual. Depois chame com a mesma obra e o f dela em escolha." : "Nenhum arquivo tem esse nome. Diga isso e mostre o que há na obra: pode estar com outro nome." };
+        bolha("arquivos", "", { efemero: true, id: id, arquivos: ar, doc: v.obra || "" });
+        return { mostrado: true, obra: v.obra, arquivos: ar.map(function (y) { return y.reservado ? "documento do comprador" : y.nome; }), outros_formatos: v.outros || 0, aviso: "O cartão está na tela da pessoa. Você não recebeu o conteúdo; não descreva." };
+      }
+      if (v.ok && v.situacao === "ERRO") return cpvErro(v.erro);
+      if (!v.ok && !((v.rede || /^HTTP_5/.test(v.erro)) && ++falhas < 5)) return cpvErro(v.erro);
+      if (CORTADO !== null || Date.now() - t0 > CPV_ESPERA) return { ainda_buscando: true, pedido: id, aviso: "O robô ainda está buscando" + (aviso || ".") };
+      status("buscando o documento no Mais Controle (" + Math.round((Date.now() - t0) / 1000) + " s)…");
+      await new Promise(function (ok) { setTimeout(ok, CPV_PASSO); });
+    }
+  };
+  async function docDireto(p, base) {
+    if (ocupado) return; ocupado = true; base = base || p; estado("procurando"); status("procurando o documento…");
+    var r, achou = false; try { r = await F.documento_obra(p); } catch (x) { r = { erro: String((x && x.message) || x) === "SEM_PERMISSAO" ? CPV_ERRO.SEM_PERMISSAO : "Não consegui procurar agora. Tente de novo em instantes." }; }
+    ocupado = false; status("");
+    if (r.erro) bolha("erro", r.erro, { efemero: true });
+    else if (r.varias_obras) cpvEscolha("Mais de uma obra serve. Qual é?", r.varias_obras.map(function (n) { return { x: n, p: Object.assign({}, base, { obra: n }), vai: docDireto }; }));
+    else if (r.ainda_buscando) cpvEscolha("O robô ainda está buscando no Mais Controle.", [{ x: "Ver de novo", p: { pedido: r.pedido }, base: base, vai: docDireto }]);
+    else if (r.mostrado) { achou = true; bolha("tj", "Pronto. Toque em **Abrir** no cartão acima.", { efemero: true }); }
+    else if (r.opcoes && r.opcoes.length) cpvEscolha(r.achou ? "Achei mais de um. Qual é?" : "Não achei com esse nome. É algum destes?", r.opcoes.map(function (o) {
+      return { x: [o.nome, o.pasta, o.data ? dataBr(o.data) : ""].filter(Boolean).join(" · "), p: { obra: r.obra, escolha: [o.f] }, base: base, vai: docDireto }; }));
+    else bolha("tj", "Não há nenhum arquivo dessa obra em Orçamento › Arquivos, no Mais Controle.", { efemero: true });
+    if (achou) festa(); else estado("parado");
+  }
   /* v15 (28/12/26, dono: "PODE SEGUIR COM O MUSE COM O LINK") — link do assistente (?tjcp=..., guardado pelo app.js antes do login):
      o pedido veio fechado no endereço e o servidor só abre para a mesma pessoa. Busca sem gastar IA. Tudo aqui é "efêmero":
      nome de fornecedor e valor não ficam guardados na conversa. */
@@ -762,7 +802,7 @@
     var c = document.getElementById("tj-msgs"), d = document.createElement("div"), t = document.createElement("div"); d.className = "tj-b tj-cd"; t.textContent = texto; d.appendChild(t);
     opcoes.forEach(function (o) {
       var b = document.createElement("button"); b.type = "button"; b.className = "tj-bt"; b.style.cssText = "width:100%;justify-content:flex-start;text-align:left;overflow-wrap:anywhere"; b.textContent = o.x;
-      b.addEventListener("click", function () { if (ocupado) return; d.querySelectorAll("button").forEach(function (y) { y.disabled = true; y.style.opacity = y === b ? "1" : ".5"; }); cpvDireto(o.p, o.base); });
+      b.addEventListener("click", function () { if (ocupado) return; d.querySelectorAll("button").forEach(function (y) { y.disabled = true; y.style.opacity = y === b ? "1" : ".5"; }); (o.vai || cpvDireto)(o.p, o.base); });
       d.appendChild(b);
     });
     c.appendChild(d); c.scrollTop = c.scrollHeight;
@@ -787,11 +827,13 @@
     abrir(true); var oi = document.getElementById("tj-oi"); if (oi) oi.remove();
     var r; try { r = await cpv({ op: "link", t: t }); } catch (x) { r = { ok: false, erro: "SEM_INTERNET" }; }
     if (!r.ok || !r.busca) { bolha("erro", cpvMsg(r.erro), { efemero: true }); return; }
+    if (r.busca.documento) { bolha("tj", "Documento pedido pelo assistente: **" + r.busca.documento + " · " + (r.busca.obra || "") + "**", { efemero: true }); docDireto({ obra: r.busca.obra, documento: r.busca.documento }); return; }
     var b = r.busca; bolha("tj", "Comprovante pedido pelo assistente: **" + [b.obra, b.fornecedor, b.descricao, b.valor ? brl(b.valor) : "", b.data ? dataBr(b.data) : ""].filter(Boolean).join(" · ") + "**", { efemero: true });
     cpvDireto(b);
   }
   function cpvCartao(d, o) {
     d.className = "tj-b tj-cd"; d.innerHTML = "<b>Arquivos do Mais Controle</b><small style='display:block;margin:2px 0 6px'>Só você vê. A cópia vale 24 horas.</small>";
+    if (o.doc) { var qd = document.createElement("div"), od = document.createElement("b"); qd.style.cssText = "margin:0 0 6px;overflow-wrap:anywhere"; od.textContent = "Obra: " + o.doc; qd.appendChild(od); d.appendChild(qd); }
     if (o.de) {
       var q = document.createElement("div"), ob = document.createElement("b"), li2 = document.createElement("div"); q.style.cssText = "margin:0 0 6px;overflow-wrap:anywhere";
       ob.textContent = "Obra: " + (o.de.obra || "não informada"); li2.textContent = [o.de.fornecedor, brl(o.de.valor), o.de.pago_em ? "pago em " + dataBr(o.de.pago_em) : "", o.de.descricao].filter(Boolean).join(" · ");
@@ -800,7 +842,7 @@
     (o.arquivos || []).forEach(function (a, i) {
       var li = document.createElement("div"), nm = document.createElement("div"), b = document.createElement("button"), av = document.createElement("div");
       li.style.cssText = "padding:6px 0;border-top:1px solid rgba(128,128,128,.3)"; nm.style.cssText = "overflow-wrap:anywhere;margin-bottom:4px";
-      nm.textContent = (a.comprovante ? "Comprovante: " : "Outro arquivo: ") + a.nome + " (" + Math.max(1, Math.round((a.bytes || 0) / 1024)) + " KB)";
+      nm.textContent = (a.comprovante ? "Comprovante: " : o.doc !== undefined ? "" : "Outro arquivo: ") + a.nome + (a.data ? ", de " + dataBr(a.data) : "") + " (" + Math.max(1, Math.round((a.bytes || 0) / 1024)) + " KB)";
       b.type = "button"; b.className = "tj-bt p"; b.textContent = "Abrir"; b.setAttribute("aria-label", "Abrir " + a.nome); av.style.color = "#c0392b"; av.setAttribute("role", "status");
       b.addEventListener("click", async function () {
         if (b.disabled) return; b.disabled = true; av.textContent = "";
@@ -845,14 +887,14 @@
   async function pedir() {
     var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 150000); CTLP = ctl;
     try {
-      var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify(Object.assign({ action: "tijolinho", inicio: INICIO, rel: true }, CONVERSA ? { voz: true } : {}, MCV ? { mc: true } : {}, CPV ? { cp: true } : {}, { mensagens: API })), signal: ctl.signal });
+      var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify(Object.assign({ action: "tijolinho", inicio: INICIO, rel: true }, CONVERSA ? { voz: true } : {}, MCV ? { mc: true } : {}, CPV ? { cp: true, doc: true } : {}, { mensagens: API })), signal: ctl.signal });
       var j = null; try { j = await r.json(); } catch (x) {}
       if (!j) return { ok: false, erro: "HTTP_" + r.status };
       return j;
     } catch (x) { return { ok: false, erro: x.name === "AbortError" ? "DEMOROU" : "SEM_INTERNET" }; } finally { clearTimeout(t); }
   }
   var ROTULO = { buscar_lote: "procurando o lote", ver_lote: "lendo o histórico", orcado_realizado: "vendo o orçado x realizado", buscar_processo: "procurando nos processos", ler_processo: "lendo o manual", mostrar_trecho: "buscando o trecho", situacao_robos: "conferindo os robôs", propor_baixa: "preparando a baixa", abrir_tela: "preparando o atalho",
-    listar_atividades: "juntando as atividades", consultar_planilha: "varrendo a planilha inteira", custos_obras: "somando os custos das obras", indicadores_obra: "calculando os indicadores da obra", propor_atividade: "montando a atividade", mais_controle_ao_vivo: "lendo o Mais Controle agora", comprovante_pagamento: "procurando o pagamento", pesquisar_portal: "procurando em todas as bases", gerar_relatorio: "montando o relatório em PDF", aprender_palavra: "guardando a palavra certa" };
+    listar_atividades: "juntando as atividades", consultar_planilha: "varrendo a planilha inteira", custos_obras: "somando os custos das obras", indicadores_obra: "calculando os indicadores da obra", propor_atividade: "montando a atividade", mais_controle_ao_vivo: "lendo o Mais Controle agora", comprovante_pagamento: "procurando o pagamento", documento_obra: "procurando o documento da obra", pesquisar_portal: "procurando em todas as bases", gerar_relatorio: "montando o relatório em PDF", aprender_palavra: "guardando a palavra certa" };
   /* o que o boneco faz enquanto cada ferramenta roda */
   var GESTO = { propor_baixa: "executando", propor_atividade: "executando", abrir_tela: "executando", mostrar_trecho: "executando", gerar_relatorio: "executando" };
   async function enviar(texto, ditado) {
