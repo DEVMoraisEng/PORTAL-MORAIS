@@ -125,7 +125,79 @@ def test_leitura_pela_metade_nao_vira_nao_tem():
         roda("ESCRITURA", erp=Erp("/folder"))
 
 
+# ---------- aba Clientes (nomes e documentos inventados)
+GENTE = [{"id": u(300), "name": "João da Silva Prado", "cpf": "111"}, {"id": u(301), "name": "JOAO SILVA PRADO NETO", "cpf": "222"},
+         {"id": u(302), "name": "Maria Teste", "cpf": "333"}, {"id": u(303), "name": "MARIA TESTE", "cpf": "444"},
+         {"id": u(304), "name": "Ana Dupla", "cpf": "555"}, {"id": u(305), "name": "Ana  Dupla", "cpf": "555"}, {"id": u(306), "name": "Sem Pasta", "cpf": "666"}]
+PASTA_CLIENTE = {u(300): [{"id": "c1", "name": "Documentos", "files": [arq(21, "RG e CPF João.pdf"), arq(22, "Comp. residência.pdf"), arq(23, "Certidão casamento.pdf"), arq(24, "IRPF 2025.pdf")]}],
+                 u(304): [{"id": "c2", "name": "", "files": [arq(25, "CNH.jpg")]}], u(305): [{"id": "c3", "name": "", "files": [arq(26, "Comprovante de endereço.pdf")]}]}
+
+
+class ErpCliente(Erp):
+    def pedir(self, metodo, caminho, corpo=None, params=None):
+        if caminho == "/participants":
+            self.pedidos.append((metodo, caminho, params))
+            assert params["role"] == "CUSTOMER"
+            n = params["page"]
+            return {"content": GENTE[n * 4:n * 4 + 4], "totalPages": 2}
+        if caminho == "/folder" and not self.falha:
+            self.pedidos.append((metodo, caminho, params))
+            assert params["origin"] == "CUSTOMER"
+            return PASTA_CLIENTE.get(params["id"], [])
+        return super().pedir(metodo, caminho, corpo, params)
+
+    def pedir_core(self, metodo, caminho, corpo=None, params=None):
+        self.pedidos.append((metodo, caminho, params))
+        assert caminho == "/attachments/v2" and params["entityOrigin"] == "CUSTOMER"
+        if self.falha == "/folder2":
+            raise RuntimeError("HTTP 500")
+        return [arq(31, None, filename="CNH nova", extension=".pdf")] if self.falha else []
+
+
+def cli(nome, quer="", erp=None, ids=()):
+    return roda(quer, obra="CLIENTE " + nome, ids=ids, erp=erp or ErpCliente())
+
+
+@pytest.mark.parametrize("quer, nomes", [
+    ("RG", ["RG e CPF João.pdf"]), ("CPF", ["RG e CPF João.pdf"]), ("CARTEIRA DE IDENTIDADE", ["RG e CPF João.pdf"]), ("COMPROVANTE DE ENDERECO", ["Comp. residência.pdf"]),
+    ("CERTIDAO DE CASAMENTO", ["Certidão casamento.pdf"]), ("IMPOSTO DE RENDA", ["IRPF 2025.pdf"]),
+])
+def test_cliente_acha_o_documento_e_sai_tudo_reservado(quer, nomes):
+    r, _, _ = cli("JOAO DA SILVA PRADO", quer)
+    assert [a["nome"] for a in r["arquivos"]] == nomes and all(a["reservado"] is True for a in r["arquivos"])
+    assert r["obra"] == "CLIENTE JOAO DA SILVA PRADO"
+
+
+def test_cliente_em_duvida_nunca_chuta():
+    r, http, _ = cli("JOAO SILVA", "RG")
+    assert r["obras"] == ["CLIENTE JOAO DA SILVA PRADO", "CLIENTE JOAO SILVA PRADO NETO"] and not http.subiu
+    with pytest.raises(D.ErroLeitura, match="CLIENTE_REPETIDO"):
+        cli("MARIA TESTE", "RG")
+    for ruim in ("FULANO", "DA"):
+        with pytest.raises(D.ErroLeitura, match="CLIENTE_NAO_ACHADO"):
+            cli(ruim, "RG")
+
+
+def test_cliente_todos_os_documentos_e_cadastro_duplicado_da_mesma_pessoa():
+    r, http, _ = cli("JOAO DA SILVA PRADO", "DOCUMENTOS PESSOAIS")
+    assert r["achou"] is True and r["total"] == 4 and not http.subiu
+    assert sorted(a["nome"] for a in cli("ANA DUPLA", "DOCUMENTOS")[0]["arquivos"]) == ["CNH.jpg", "Comprovante de endereço.pdf"]
+    r = cli("SEM PASTA", "RG")[0]
+    assert r["achou"] is False and r["total"] == 0 and r["opcoes"] == []
+
+
+def test_cliente_pela_rota_nova_e_falha_nao_vira_nao_tem():
+    assert cli("SEM PASTA", "CNH", erp=ErpCliente("/folder"))[0]["arquivos"][0]["nome"].startswith("CNH nova")
+    with pytest.raises(D.ErroLeitura, match="MC_FALHOU"):
+        cli("SEM PASTA", "CNH", erp=ErpCliente("/folder2"))
+
+
+def test_busca_de_obra_nao_usa_as_palavras_de_cliente():
+    assert not D.pistas("RG")[0].search("CNH") and D.pistas("RG", True)[0].search("CNH")
+
+
 def test_pedido_da_fila():
+    assert F.argumentos("mc-documento", {"busca": 7, "obra": "CLIENTE JOAO DA SILVA", "quer": "RG", "ids": []}, False)[0][4] == "CLIENTE JOAO DA SILVA"
     p = {"busca": 7, "obra": "RB 24 QD 6 LT 26", "quer": "ESCRITURA", "ids": []}
     assert F.argumentos("mc-documento", p, False) == (["robo_mc_documento.py", "--busca", "7", "--obra", "RB 24 QD 6 LT 26", "--quer", "ESCRITURA"], {})
     assert F.argumentos("mc-documento", dict(p, quer="", ids=[u(1)]), False)[0][-2:] == ["--ids", u(1)]
