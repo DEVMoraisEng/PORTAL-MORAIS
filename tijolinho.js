@@ -691,6 +691,8 @@
      link: só fica sabendo quantos apareceram. Só com a chave tijolinhoComprovante ligada (o servidor decide). */
   var CPV = false, CPV_ESPERA = 230000, CPV_PASSO = 4000;
   var CPV_ERRO = { FILA_CHEIA: "Já há buscas demais na fila. Tente em alguns minutos.", TETO_DO_DIA: "Chegou ao limite de buscas de hoje.", FILA_FECHADA: "A fila do robô está fechada agora.",
+    LINK_INVALIDO: "Esse link não vale para o seu login. Peça outro ao assistente.", LINK_VENCIDO: "Esse link venceu (vale 24 horas). Peça outro ao assistente.",
+    MC_SEM_BAIXA: "O pagamento está marcado como pago, mas não achei a baixa dele no Mais Controle. Abra direto no Mais Controle.",
     PORTEIRO_FORA: "O Mais Controle não está aberto no servidor do escritório.", DEMOROU: "O Mais Controle demorou demais para responder.", MC_FALHOU: "O Mais Controle não deixou ler os anexos agora. Isso não quer dizer que o comprovante não existe.",
     SEM_RESPOSTA: "O robô não respondeu.", PEDIDO_NAO_EXISTE: "Esse arquivo não está mais guardado (a cópia vale 24 horas). Peça de novo.", ACAO_DESLIGADA: "A busca de comprovante está desligada.",
     ARQUIVO_GRANDE_DEMAIS: "O arquivo passa de 15 MB: abra direto no Mais Controle.", LANCAMENTO_INVALIDO: "Não consegui identificar esse lançamento.", SEM_PERMISSAO: "Seu perfil não tem acesso a essa parte.", MODO_TESTE: "O perfil de testes não busca comprovante." };
@@ -699,6 +701,7 @@
     var j = null; try { j = await r.json(); } catch (x) {}
     return j || { ok: false, erro: "HTTP_" + r.status };
   }
+  var CPV_DE = {};   /* 28/12 (dono: "seria bom falar de qual obra é"): de qual pagamento é cada pedido; só na memória da tela */
   function cpvMsg(c) { return CPV_ERRO[c] || "Não consegui buscar o arquivo agora (" + String(c || "erro").slice(0, 40) + ")."; }
   function cpvErro(c) { if (c === "SEM_PERMISSAO") throw new Error(c); return { erro: cpvMsg(c) }; }
   function cpvPal(s) { return norm(s).toUpperCase().replace(/[^A-Z0-9]+/g, " ").replace(/\bQUADRA\b/g, "QD").replace(/\bLOTE\b/g, "LT").replace(/\b(QD|LT)(?=\d)/g, "$1 ").replace(/\b0+(?=\d)/g, "").trim(); }
@@ -732,14 +735,14 @@
       var it = ((d.anexos || {}).itens || {})[l[0].lancamento] || {}, mc = it.mc || {};
       if (!mc.tp && !(mc.parcelas || []).length) return { erro: "O robô dos anexos ainda não localizou esse lançamento no Mais Controle. Tente amanhã ou abra direto no Mais Controle." };
       var a = await cpv({ op: "pedir", lancamento: l[0].lancamento, tp: mc.tp || "", parcelas: (mc.parcelas || []).slice(0, 6), tudo: p.tudo === true });
-      if (!a.ok) return cpvErro(a.erro); id = a.id; aviso = a.aviso || "";
+      if (!a.ok) return cpvErro(a.erro); id = a.id; CPV_DE[id] = l[0]; aviso = a.aviso || "";
     }
     for (;;) {
       var v; try { v = await cpv({ op: "ver", id: id }); falhas = v.ok ? 0 : falhas; } catch (x) { v = { ok: false, erro: "SEM_INTERNET", rede: true }; }
       if (v.ok && v.situacao === "FEITO") {
         var ar = v.arquivos || [], comp = ar.filter(function (y) { return y.comprovante; }).length;
-        if (!ar.length) return { mostrado: false, aviso: v.outros ? "Ainda não há comprovante nesse pagamento, mas há " + v.outros + " outro(s) arquivo(s) (boleto, nota ou recibo). Ofereça mostrar: chame de novo com tudo = true." : "Ainda não há arquivo nesse pagamento no Mais Controle. O financeiro costuma anexar no dia útil seguinte ao pagamento." };
-        bolha("arquivos", "", { efemero: true, id: id, arquivos: ar });
+        if (!ar.length) return { mostrado: false, outros: v.outros || 0, aviso: v.outros ? "Ainda não há comprovante nesse pagamento, mas há " + v.outros + " outro(s) arquivo(s) (boleto, nota ou recibo). Ofereça mostrar: chame de novo com tudo = true." : "Ainda não há arquivo nesse pagamento no Mais Controle. O financeiro costuma anexar no dia útil seguinte ao pagamento." };
+        bolha("arquivos", "", { efemero: true, id: id, arquivos: ar, de: CPV_DE[id] || null });
         return { mostrado: true, comprovantes: comp, outros_arquivos: ar.length - comp, nao_mostrados: v.outros || 0, aviso: "O cartão está na tela da pessoa. Você não recebeu o arquivo; não descreva o conteúdo." };
       }
       if (v.ok && v.situacao === "ERRO") return cpvErro(v.erro);
@@ -749,8 +752,51 @@
       await new Promise(function (ok) { setTimeout(ok, CPV_PASSO); });
     }
   };
+  /* v15 (28/12/26, dono: "PODE SEGUIR COM O MUSE COM O LINK") — link do assistente (?tjcp=..., guardado pelo app.js antes do login):
+     o pedido veio fechado no endereço e o servidor só abre para a mesma pessoa. Busca sem gastar IA. Tudo aqui é "efêmero":
+     nome de fornecedor e valor não ficam guardados na conversa. */
+  var K_LINK = "morais_tj_link_v1";
+  function linkGuardado() { try { return sessionStorage.getItem(K_LINK) || ""; } catch (x) { return ""; } }
+  function brl(n) { return (Number(n) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); }
+  function cpvEscolha(texto, opcoes) {
+    var c = document.getElementById("tj-msgs"), d = document.createElement("div"), t = document.createElement("div"); d.className = "tj-b tj-cd"; t.textContent = texto; d.appendChild(t);
+    opcoes.forEach(function (o) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "tj-bt"; b.style.cssText = "width:100%;justify-content:flex-start;text-align:left;overflow-wrap:anywhere"; b.textContent = o.x;
+      b.addEventListener("click", function () { if (ocupado) return; d.querySelectorAll("button").forEach(function (y) { y.disabled = true; y.style.opacity = y === b ? "1" : ".5"; }); cpvDireto(o.p, o.base); });
+      d.appendChild(b);
+    });
+    c.appendChild(d); c.scrollTop = c.scrollHeight;
+  }
+  async function cpvDireto(p, base) {
+    if (ocupado) return; ocupado = true; base = base || p; estado("procurando"); status("procurando o pagamento…");
+    var r, achou = false; try { r = await F.comprovante_pagamento(p); } catch (x) { var m = String((x && x.message) || x); r = { erro: m === "SEM_PERMISSAO" ? CPV_ERRO.SEM_PERMISSAO : "Não consegui procurar agora. Tente de novo em instantes." }; }
+    ocupado = false; status("");
+    var diz = function (x) { bolha("tj", x, { efemero: true }); };
+    if (r.erro) bolha("erro", r.erro, { efemero: true });
+    else if (r.achados === 0) diz("Não achei esse pagamento. O que foi pago hoje só aparece amanhã. Confira o valor, o dia e a obra e peça de novo.");
+    else if (r.varios) cpvEscolha("Achei mais de um pagamento parecido. Qual é?", r.varios.map(function (v) {
+      return { x: [dataBr(v.pago_em), brl(v.valor), v.fornecedor, v.obra, v.descricao].filter(Boolean).join(" · "), p: { lancamento: v.lancamento, tudo: base.tudo === true } }; }));
+    else if (r.ainda_buscando) cpvEscolha("O robô ainda está buscando no Mais Controle.", [{ x: "Ver de novo", p: { pedido: r.pedido }, base: base }]);
+    else if (r.mostrado) { achou = true; diz("Pronto. Toque em **Abrir** no cartão acima."); }
+    else if (r.outros) cpvEscolha("Ainda não há comprovante nesse pagamento, mas há " + r.outros + " outro(s) arquivo(s), como boleto ou nota.", [{ x: "Mostrar os outros arquivos", p: Object.assign({}, base, { tudo: true }) }]);
+    else diz("Ainda não há arquivo nesse pagamento. O financeiro costuma anexar no dia útil seguinte.");
+    if (achou) festa(); else estado("parado");
+  }
+  async function abrirLink() {
+    var t = linkGuardado(); if (!t) return; try { sessionStorage.removeItem(K_LINK); } catch (x) {}
+    abrir(true); var oi = document.getElementById("tj-oi"); if (oi) oi.remove();
+    var r; try { r = await cpv({ op: "link", t: t }); } catch (x) { r = { ok: false, erro: "SEM_INTERNET" }; }
+    if (!r.ok || !r.busca) { bolha("erro", cpvMsg(r.erro), { efemero: true }); return; }
+    var b = r.busca; bolha("tj", "Comprovante pedido pelo assistente: **" + [b.obra, b.fornecedor, b.descricao, b.valor ? brl(b.valor) : "", b.data ? dataBr(b.data) : ""].filter(Boolean).join(" · ") + "**", { efemero: true });
+    cpvDireto(b);
+  }
   function cpvCartao(d, o) {
     d.className = "tj-b tj-cd"; d.innerHTML = "<b>Arquivos do Mais Controle</b><small style='display:block;margin:2px 0 6px'>Só você vê. A cópia vale 24 horas.</small>";
+    if (o.de) {
+      var q = document.createElement("div"), ob = document.createElement("b"), li2 = document.createElement("div"); q.style.cssText = "margin:0 0 6px;overflow-wrap:anywhere";
+      ob.textContent = "Obra: " + (o.de.obra || "não informada"); li2.textContent = [o.de.fornecedor, brl(o.de.valor), o.de.pago_em ? "pago em " + dataBr(o.de.pago_em) : "", o.de.descricao].filter(Boolean).join(" · ");
+      q.appendChild(ob); q.appendChild(li2); d.appendChild(q);
+    }
     (o.arquivos || []).forEach(function (a, i) {
       var li = document.createElement("div"), nm = document.createElement("div"), b = document.createElement("button"), av = document.createElement("div");
       li.style.cssText = "padding:6px 0;border-top:1px solid rgba(128,128,128,.3)"; nm.style.cssText = "overflow-wrap:anywhere;margin-bottom:4px";
@@ -1535,9 +1581,10 @@
     tx.addEventListener("input", function () { tx.style.height = ""; tx.style.height = Math.min(120, tx.scrollHeight) + "px"; });
     try { if (sessionStorage.getItem(K_ABERTO) === "1" && window.innerWidth > 700) abrir(true); } catch (x) {}
     continuarFala();
+    abrirLink();
   }
   async function liberado() {
-    try { var g = JSON.parse(sessionStorage.getItem(K_LIG) || "null"); if (g && Date.now() - g.em < 600000) { MCV = g.mc === true; CPV = g.cp === true; return g.on; } } catch (x) {}
+    if (!linkGuardado()) try { var g = JSON.parse(sessionStorage.getItem(K_LIG) || "null"); if (g && Date.now() - g.em < 600000) { MCV = g.mc === true; CPV = g.cp === true; return g.on; } } catch (x) {}
     var on = false;
     try { var r = await fetch("/api/acoes/ligadas", { headers: { "X-Sessao": tok() }, cache: "no-store" }); if (r.ok) { var j = await r.json(); on = !!(j && j.ok && (j.acoes || []).indexOf("tijolinho") >= 0); MCV = !!(j && j.ok && (j.acoes || []).indexOf("tijolinhoMc") >= 0); CPV = !!(j && j.ok && (j.acoes || []).indexOf("tijolinhoComprovante") >= 0); } else return false; } catch (x) { return false; }
     try { sessionStorage.setItem(K_LIG, JSON.stringify({ em: Date.now(), on: on, mc: MCV, cp: CPV })); } catch (x) {}
