@@ -12,6 +12,9 @@ servidor/robo_fila.py roda:
 3. pede ao portal um lugar no depósito privado para cada arquivo e põe o arquivo lá (o robô não tem chave do depósito);
 4. avisa o portal (POST /api/servico/base/tj-cp, com o token de serviço que os robôs da fila já usam).
 
+28/12/2026: a tela resumida da parcela (/overview) não traz as baixas; sem elas o robô dizia "não tem comprovante" com o
+comprovante lá. Agora, sem arquivo de baixa, abre o título (GET /trade-payables/{id}) e procura nas baixas dele.
+
 SÓ LÊ o Mais Controle (GET). Sem --tudo traz só o comprovante; com --tudo, também boleto, nota e recibo.
 A saída vai para o log público: só o código e a quantidade, nunca nome de arquivo, fornecedor, valor ou link."""
 from __future__ import annotations
@@ -59,9 +62,58 @@ def escolher(anexos: list, tudo: bool) -> tuple:
     return servem[:MAX_ARQUIVOS], len(anexos) - len(servem[:MAX_ARQUIVOS])
 
 
+def baixas_do_titulo(titulo, parcelas: list) -> tuple:
+    """(ids das baixas, há parcela paga?). Só das parcelas pedidas: o comprovante de outra parcela não serve."""
+    todas = [x for x in (titulo or {}).get("installments") or [] if isinstance(x, dict)]
+    minhas = [x for x in todas if x.get("id") in parcelas] or ([] if parcelas and len(todas) > 1 else todas)
+    ids, paga = [], bool(todas) and not minhas          # não deu para saber qual parcela é: não pode dizer "não tem"
+    for x in minhas:
+        pagos = [b for b in x.get("paids") or [] if isinstance(b, dict)]
+        paga = paga or bool(pagos) or x.get("paid") is True or x.get("markedAsPaid") is True
+        ids += [b["id"] for b in pagos if b.get("id") and b["id"] not in ids]
+    return ids, paga
+
+
+def pelo_titulo(leitor, tp: str, parcelas: list, ja: list) -> list:
+    """Os anexos das baixas que a leitura da parcela não trouxe."""
+    try:
+        titulo = leitor._get("/trade-payables/%s" % tp)
+    except Exception as e:      # noqa: BLE001 - _erro anota e sobe se a sessão caiu
+        leitor._erro("/trade-payables/{uuid}", e)
+        return []
+    ids, paga = baixas_do_titulo(titulo, parcelas)
+    if paga and not ids:
+        raise ErroLeitura("MC_SEM_BAIXA")
+    vistos = {a["id"] for _, a in ja}
+    out = []
+    for b in ids:
+        for p in leitor.pastas("PAID", b):
+            for a in leitor.arquivos_da_pasta(p):
+                if a["id"] not in vistos:
+                    vistos.add(a["id"])
+                    out.append(("PAID", a))
+    log("baixas pelo título: %d, arquivos: %d" % (len(ids), len(out)))
+    return out
+
+
+def com_extensao(nome, dados: bytes) -> str:
+    """O Mais Controle guarda nomes sem ".pdf"; sem ela o portal só deixa baixar. O tipo sai do começo do arquivo."""
+    nome = str(nome or "arquivo")
+    if re.search(r"\.(pdf|jpe?g|png|webp)$", nome, re.I):
+        return nome[-120:]
+    ext = (".pdf" if dados[:5] == b"%PDF-" else ".jpg" if dados[:3] == b"\xff\xd8\xff" else ".png" if dados[:8] == b"\x89PNG\r\n\x1a\n"
+           else ".webp" if dados[:4] == b"RIFF" and dados[8:12] == b"WEBP" else "")
+    return nome[:120 - len(ext)] + ext
+
+
 def listar(leitor, tp: str, parcelas: list) -> list:
     try:
-        anexos, _, _ = leitor.anexos(0, {"tp": tp or None, "parcelas": parcelas, "baixas": []})
+        anexos, tp_lido, _ = leitor.anexos(0, {"tp": tp or None, "parcelas": parcelas, "baixas": []})
+        if (tp or tp_lido) and not any(o == "PAID" for o, _ in anexos):
+            anexos = anexos + pelo_titulo(leitor, tp or tp_lido, parcelas, anexos)
+    except ErroLeitura:
+        if not any(eh_comprovante(*x) for x in anexos):
+            raise
     except RuntimeError as e:
         raise ErroLeitura("PORTEIRO_FORA" if "não está logado" in str(e) else "MC_FALHOU") from None
     # o leitor engole a falha de uma rota e segue: a lista pode estar incompleta. Só pode dizer "não tem" quem leu tudo.
@@ -101,7 +153,7 @@ def atender(leitor, portal, http, busca: int, tp: str, parcelas: list, tudo: boo
             prontos.append((origem, a, dados))
     if escolhidos and not prontos:
         raise ErroLeitura("ARQUIVO_GRANDE_DEMAIS" if grandes else "ARQUIVO_VAZIO")
-    lista = [{"nome": str(a.get("name") or "arquivo")[:120], "bytes": len(d), "comprovante": eh_comprovante(o, a)} for o, a, d in prontos]
+    lista = [{"nome": com_extensao(a.get("name"), d), "bytes": len(d), "comprovante": eh_comprovante(o, a)} for o, a, d in prontos]
     if lista:
         lugares = portal({"id": busca, "op": "lugares", "arquivos": lista}).get("lugares") or []
         if len(lugares) != len(lista):
