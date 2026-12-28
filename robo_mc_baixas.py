@@ -63,6 +63,8 @@ def item_do_pagamento(cat, desc) -> str:
         return "registro" if re.search(r"\bREGISTROS?\b", d) and not re.search(r"INCORPORACAO|CERTID|MEMBRAMENTO", d) else ""
     if c.startswith("DESPACHANTE"):
         return "despachante" if "DESPACHANTE" in d and not re.search(r"MEMBRAMENTO|DEMOLI", d) else ""
+    if c.startswith("ISS") and re.search(r"\bISS(?:QN)?\b", d):      # 28/12: 76 obras com ISSQN pago em 2026, as 76 com SIM na planilha
+        return "" if re.search(r"DEMOLI|MULTA|HONORARIO|PARCEL|ESTORN", d) else "issqn"
     if re.search(r"^REGULARIZACAO\b|\bCND\b|\bCNO\b", tudo) and not re.search(r"\bMULTA\b|HONORARIO", tudo):
         return "cnd"
     if re.search(r"\bGCAP\b", tudo) and "HONORARIO" not in tudo:
