@@ -19,8 +19,8 @@ COMP = {"id": "c1", "name": "1.000,00 - Fulano.pdf", "sizeInBytes": 10}
 
 
 class Erp:
-    def __init__(self, pastas, falha=None):
-        self.pastas, self.falha, self.pedidos = pastas, falha, []
+    def __init__(self, pastas, falha=None, titulo=None):
+        self.pastas, self.falha, self.pedidos, self.titulo = pastas, falha, [], titulo
 
     def pedir(self, metodo, caminho, corpo=None, params=None):
         self.pedidos.append((metodo, caminho))
@@ -28,6 +28,10 @@ class Erp:
             raise RuntimeError(self.falha[1])
         if caminho == "/folder":
             return [{"id": "p", "files": self.pastas.get((params["origin"], params["id"]), [])}] if (params["origin"], params["id"]) in self.pastas else []
+        if caminho.endswith("/overview") and self.titulo:      # como o Mais Controle de verdade: sem as baixas
+            return {"tradePayableOverview": {"id": TP}}
+        if caminho.startswith("/trade-payables/"):
+            return self.titulo or {"installments": []}
         if caminho.endswith("/overview"):
             return {"tradePayableOverview": {"id": TP}, "paids": [{"id": BAIXA, "payingDate": "2026-12-23"}]}
         if caminho.startswith("/folder/"):
@@ -83,8 +87,8 @@ def sem_pausa(monkeypatch):
 CHEIO = {("TRADE_PAYABLE", TP): [NOTA], ("PAID", BAIXA): [COMP]}
 
 
-def rodar(pastas=CHEIO, tudo=False, http=None, falha=None):
-    erp, portal, http = Erp(pastas, falha), Portal(), http or Http()
+def rodar(pastas=CHEIO, tudo=False, http=None, falha=None, titulo=None):
+    erp, portal, http = Erp(pastas, falha, titulo), Portal(), http or Http()
     r = R.atender(A.LeitorMC(erp), portal, http, 7, TP, [PARC], tudo)
     return r, erp, portal, http
 
@@ -95,6 +99,37 @@ def test_so_o_comprovante_e_conta_o_resto():
     assert r["outros"] == 1 and http.subiu == [("https://dep/0", b"%PDF", "application/pdf")]
     assert {m for m, _ in erp.pedidos} == {"GET"}
     assert "SEGREDO" not in json.dumps([portal.idas, r])
+
+
+def _titulo(*parcelas):
+    return {"id": TP, "installments": [dict(id=i, paid=bool(b), paids=[{"id": x, "payingDate": "2026-12-23"} for x in b]) for i, b in parcelas]}
+
+
+def test_a_baixa_que_so_aparece_no_titulo():
+    OUTRA, B2 = "outra", "b2"
+    pastas = {**CHEIO, ("PAID", B2): [dict(COMP, id="c9", name="de outra parcela.pdf")]}
+    r, erp, *_ = rodar(pastas, titulo=_titulo((PARC, [BAIXA]), (OUTRA, [B2])))
+    assert [a["nome"] for a in r["arquivos"]] == [COMP["name"]] and r["outros"] == 1
+    assert {m for m, _ in erp.pedidos} == {"GET"}
+
+
+def test_pago_sem_achar_a_baixa_nunca_vira_nao_tem():
+    pago = {"installments": [{"id": PARC, "paid": True, "paids": []}]}
+    for titulo in (pago, _titulo(("x", [BAIXA]), ("y", []))):
+        with pytest.raises(R.ErroLeitura) as e:
+            rodar({("TRADE_PAYABLE", TP): [NOTA]}, titulo=titulo)
+        assert e.value.codigo == "MC_SEM_BAIXA"
+    r, *_ = rodar({("TRADE_PAYABLE", TP): [dict(COMP, name="COMPROVANTE.pdf")]}, titulo=pago)     # já tem no lançamento
+    assert len(r["arquivos"]) == 1
+    r, *_ = rodar({("TRADE_PAYABLE", TP): [NOTA]}, titulo=_titulo((PARC, [])))                     # em aberto: não tem mesmo
+    assert r["arquivos"] == [] and r["outros"] == 1
+
+
+def test_nome_sem_extensao_ganha_a_do_arquivo():
+    f = R.com_extensao
+    assert f("Pix 23.12.26", b"%PDF-1.7") == "Pix 23.12.26.pdf" and f("Pix", b"\xff\xd8\xff\xe0") == "Pix.jpg"
+    assert f("a.PDF", b"x") == "a.PDF" and f("a", b"<html>") == "a" and f("", b"\x89PNG\r\n\x1a\n") == "arquivo.png"
+    assert len(f("n" * 300, b"%PDF-")) == 120
 
 
 def test_com_tudo_vem_o_comprovante_primeiro():
