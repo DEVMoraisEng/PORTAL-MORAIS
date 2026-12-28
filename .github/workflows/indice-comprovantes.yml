@@ -1,0 +1,33 @@
+name: Indice dos comprovantes (assistente)
+
+# Separa os pagamentos por mes, num arquivo pequeno e PRIVADO, para o assistente (Muse) achar um comprovante.
+# Roda sozinho quando a Auditoria Financeira da madrugada termina, e a mao. Nao abre o Mais Controle.
+on:
+  workflow_run:
+    workflows: ["Auditoria Financeira (madrugada)"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: indice-comprovantes
+  cancel-in-progress: false
+
+jobs:
+  indice:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - name: Gravar o indice
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: python robo_cp_indice.py

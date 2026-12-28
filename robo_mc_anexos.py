@@ -1044,6 +1044,11 @@ def main():
         atual["anexos"] = {"em": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"),
                            "dias": DIAS, "dias_fiscal": DIAS_FISCAL, "escopo": ESCOPO, "itens": itens}
         tam = sb_gravar_json(atual)
+        try:                                    # 28/12: índice por mês, para o assistente achar o comprovante
+            import robo_cp_indice
+            robo_cp_indice.gravar(atual, sb_subir)
+        except Exception as e:  # noqa: BLE001 — sem o índice o assistente manda o link do portal
+            log(f"  (índice dos comprovantes: {type(e).__name__})")
         com = sum(1 for x in itens.values() if x.get("a"))
         log(f"anexos: {len(itens)} lançamentos ({com} com arquivo) · " + " · ".join(f"{k} {v}" for k, v in est.items())
             + f" · auditoria.json {tam // 1024} KB")
