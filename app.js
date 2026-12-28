@@ -88,6 +88,9 @@ function ehAcaoDeEscrita(action){ return ACOES_NA_ESCRITA.indexOf(action) >= 0; 
 function urlDe(action){
   return (API_ESCRITA && ehAcaoDeEscrita(action)) ? API_ESCRITA : API;
 }
+/* 28/12/26 — link do assistente (?tjcp=...): guarda antes de qualquer ida ao login e tira do endereço. Quem usa é o tijolinho.js. */
+(function(){ try{ const m=/[?&]tjcp=([A-Za-z0-9_-]{40,1500})(?:&|$)/.exec(location.search); if(!m) return;
+  sessionStorage.setItem("morais_tj_link_v1",m[1]); history.replaceState(null,"",location.pathname+location.hash); }catch(e){} })();
 const LOGIN = "login.html";
 const KEY   = "morais_sessao";
 const FILA  = "morais_fila";
@@ -2834,7 +2837,7 @@ if("serviceWorker" in navigator){
   try{
     if(window.__tjCarga) return; window.__tjCarga=1;
     var eu=document.currentScript&&document.currentScript.src, base=eu?eu.replace(/[^\/]*$/,""):"";
-    var s=document.createElement("script"); s.src=base+"tijolinho.js?v=14"; s.defer=true;
+    var s=document.createElement("script"); s.src=base+"tijolinho.js?v=15"; s.defer=true;
     (document.head||document.documentElement).appendChild(s);
   }catch(e){}
 })();
