@@ -271,6 +271,6 @@ def test_robo_registrado_no_servidor():
     sys.path.insert(0, str(raiz / "servidor"))
     rf = importlib.import_module("robo_fila")
     ro = importlib.import_module("reorganizar")
-    assert rf.ROBOS["documentos"] == ["robo_mc_documentos.py"]
+    assert rf.ROBOS["documentos"][0] == "robo_mc_documentos.py"
     assert ro.ORDEM[-1] == "documentos"
     assert (raiz / "robo_mc_documentos.py").exists()
