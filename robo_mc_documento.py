@@ -12,6 +12,10 @@ O portal põe "mc-documento" na FILA ROBÔ (ação tijolinhoComprovante op pedir
 3. escolhe pelo nome do arquivo e, sem pista nele, pelo nome da pasta. Até 3 servem: traz. Mais: devolve as opções;
 4. põe os arquivos no depósito privado (cópia de 24 h) e avisa o portal, pelo mesmo caminho do robo_mc_comprovante.py.
 
+28/12/2026, Felipe: "tem a aba clientes do mais controle que vai ser útil para pegar os documentos pessoais". Com --obra "CLIENTE <nome>"
+o robô procura em Contatos > Clientes e lê os arquivos do cadastro. Tudo que sai dali vai marcado como reservado: na tela aparece,
+mas no assistente de fora vira link do portal. Nome em dúvida devolve a lista; dois cadastros iguais com CPF diferente = não escolhe.
+
 SÓ LÊ o Mais Controle (GET). A saída vai para o log público: só código e quantidade, nunca nome de obra ou de arquivo."""
 from __future__ import annotations
 
@@ -53,17 +57,34 @@ RE_CLIENTE = re.compile(r"\bCONTRATOS?\b|\bFINANCIAMENTOS?\b|\bCLIENTES?\b|\bCOM
                         r"\bIMPOSTO DE RENDA\b|\bIRPF\b|\bPROPOSTAS?\b|\bDISTRATOS?\b|\bEXTRATOS?\b|\bCASAMENTO\b|\bNASCIMENTO\b")
 
 
+# documentos pessoais: só valem na busca por cliente
+CLIENTE = "CLIENTE "
+CONCEITOS_CLIENTE = [
+    (r"RG|IDENTIDADE", r"\bRG\b|\bIDENTIDADE\b|\bCNH\b|\bCIN\b"),
+    (r"CNH|HABILITACAO|MOTORISTA", r"\bCNH\b|\bHABILITACAO\b|\bMOTORISTA\b"),
+    (r"CPF", r"\bCPF\b|\bRG\b|\bCNH\b|\bCIN\b"),
+    (r"COMPROVANTE\w*", r"\bCOMP\w*"),
+    (r"RESIDENCIA|ENDERECO", r"\bRESID\w*|\bENDERECO\b|\bEND\b"),
+    (r"RENDA|HOLERITE\w*|CONTRACHEQUE\w*", r"\bRENDA\b|\bHOLERITE\w*|\bCONTRA ?CHEQUE\w*|\bIRPF\b"),
+    (r"IMPOSTO|IRPF|IR", r"\bIMPOSTO\b|\bIRPF\b|\bIR\b"),
+    (r"CERTIDAO|CERTIDOES", r"\bCERT\w*"),
+]
+SOBRA_CLIENTE = {"PESSOAL", "PESSOAIS", "CLIENTE", "COMPRADOR", "COMPRADORA", "CARTEIRA", "TUDO", "PASTA"}
+LIGA = {"DE", "DA", "DO", "DAS", "DOS", "E"}
+
+
 def limpo(s) -> str:
     return " ".join(re.sub(r"[^A-Z0-9]+", " ", C.sem_acento(s)).split())
 
 
-def pistas(quer: str) -> list:
+def pistas(quer: str, cliente: bool = False) -> list:
     """O pedido vira uma lista de buscas; o nome tem de atender a TODAS. Só "projeto" = qualquer projeto."""
     palavras = limpo(quer).split()
-    uteis = [p for p in palavras if p not in SOBRA] or (["PROJETOS"] if "PROJETO" in palavras else [])
+    conceitos = (CONCEITOS_CLIENTE if cliente else []) + CONCEITOS
+    uteis = [p for p in palavras if p not in SOBRA and not (cliente and p in SOBRA_CLIENTE)] or (["PROJETOS"] if "PROJETO" in palavras else [])
     out = []
     for p in uteis:
-        c = next((alvo for diz, alvo in CONCEITOS if re.fullmatch(diz, p)), None)
+        c = next((alvo for diz, alvo in conceitos if re.fullmatch(diz, p)), None)
         out.append(re.compile(c or (r"\b%s\b" if len(p) <= 3 or p.isdigit() else r"\b%s") % re.escape(p)))
     return out
 
@@ -85,9 +106,11 @@ def abre_facil(arq: dict) -> bool:
     return not re.search(r"\.(?:dwg|rvt|rfa|dxf|ifc|zip|rar|skp|bak|docx?|xlsx?|msg|eml)$", nome_de(arq), re.I)
 
 
-def escolher(todos: list, quer: str) -> tuple:
+def escolher(todos: list, quer: str, cliente: bool = False) -> tuple:
     """todos = [(pasta, arquivo)]. ([os que servem], quantos parecidos ficaram de fora por serem DWG, Revit, Word...)."""
-    ps = pistas(quer)
+    ps = pistas(quer, cliente)
+    if not ps and cliente:                      # "os documentos pessoais do Fulano" = tudo que há no cadastro
+        return sorted(todos, key=lambda x: data_de(x[1]), reverse=True), 0
     if not ps:
         return [], 0
     def serve(texto):
@@ -118,6 +141,71 @@ def obras(erp) -> list:
     return out
 
 
+def clientes(erp) -> list:
+    """Todos os clientes do Mais Controle. A busca do site pode não achar nome com acento; por isso compara aqui."""
+    out = []
+    for pagina in range(MAX_PAGINAS * 2):
+        corpo = erp.pedir("GET", "/participants", params={"role": "CUSTOMER", "keyword": "", "page": pagina, "size": 100, "sort": "name"})
+        try:
+            itens = V._lista(corpo)
+        except V.ErroLeitura as e:
+            raise ErroLeitura(e.codigo) from None
+        out += [{"id": x["id"], "nome": " ".join(str(x["name"]).split()), "doc": re.sub(r"\D", "", str(x.get("cpf") or x.get("cnpj") or ""))}
+                for x in itens if x.get("id") and x.get("name")]
+        total = corpo.get("totalPages") if isinstance(corpo, dict) else None
+        if not itens or (pagina + 1 >= total if isinstance(total, int) else len(itens) < 100):
+            break
+    else:                                       # não leu até o fim: não pode dizer "só tem um"
+        raise ErroLeitura("MC_LISTA_GRANDE")
+    if not out:
+        raise ErroLeitura("MC_SEM_LISTA_DE_CLIENTES")
+    return out
+
+
+def achar_cliente(todos: list, pedido: str) -> tuple:
+    """([cadastros da pessoa], [nomes parecidos]). Todas as palavras ditas têm de estar no nome; o nome completo ganha."""
+    def palavras(s):
+        return [p for p in limpo(s).split() if p not in LIGA]
+    quer = palavras(pedido)
+    if not quer:
+        return [], []
+    iguais = [c for c in todos if palavras(c["nome"]) == quer]
+    servem = iguais or [c for c in todos if set(quer) <= set(palavras(c["nome"]))]
+    nomes = sorted({limpo(c["nome"]) for c in servem})
+    if len(nomes) != 1:
+        return [], nomes
+    if len(servem) > 1 and (len({c["doc"] for c in servem}) > 1 or not servem[0]["doc"]):
+        raise ErroLeitura("CLIENTE_REPETIDO")   # mesmo nome, CPF diferente ou em branco: pode ser outra pessoa
+    return servem, []
+
+
+def listar_cliente(leitor, cadastros: list) -> list:
+    """Arquivos do cadastro: pastas da rota antiga e, sem nada nela, a rota nova que a tela de Clientes usa."""
+    vistos, out = set(), []
+
+    def junta(pasta, a):
+        if a["id"] not in vistos:
+            vistos.add(a["id"])
+            out.append((pasta, a))
+    try:
+        for c in cadastros:
+            for p in leitor.pastas("CUSTOMER", c["id"]):
+                for a in leitor.arquivos_da_pasta(p):
+                    junta(str((p or {}).get("name") or ""), a)
+    except RuntimeError as e:
+        raise ErroLeitura("PORTEIRO_FORA" if "não está logado" in str(e) else "MC_FALHOU") from None
+    if out and not leitor.erros_rota:
+        return out
+    try:
+        for c in cadastros:
+            for a in V._lista(leitor.erp.pedir_core("GET", "/attachments/v2", params={"entityIds": c["id"], "entityOrigin": "CUSTOMER"})):
+                if a.get("id") and a.get("temporary") is not True:
+                    junta("", dict(a, name=a.get("name") or a.get("filename") or a.get("fileName")))
+    except Exception:       # noqa: BLE001 — lista pela metade não pode virar "não tem"
+        raise ErroLeitura("MC_FALHOU") from None
+    return out
+
+
 def listar(leitor, obra_id: str) -> list:
     vistos, out = set(), []
     try:
@@ -134,19 +222,29 @@ def listar(leitor, obra_id: str) -> list:
 
 
 def atender(leitor, portal, http, busca: int, obra: str, quer: str, ids: list) -> dict:
-    achada, varias = V.achar_obra(obras(leitor.erp), obra)
-    if achada is None:
-        if not varias:
-            raise ErroLeitura("OBRA_NAO_ACHADA")
-        return {"ok": True, "arquivos": [], "obras": varias[:12], "total": len(varias)}
-    todos = listar(leitor, achada["id"])
-    base = {"ok": True, "obra": achada["nome"][:100]}
+    cliente = obra.startswith(CLIENTE)
+    if cliente:
+        cads, varias = achar_cliente(clientes(leitor.erp), obra[len(CLIENTE):])
+        if not cads:
+            if not varias:
+                raise ErroLeitura("CLIENTE_NAO_ACHADO")
+            return {"ok": True, "arquivos": [], "obras": [(CLIENTE + n)[:80] for n in varias[:12]], "total": len(varias)}
+        todos = listar_cliente(leitor, cads)
+        base = {"ok": True, "obra": (CLIENTE + limpo(cads[0]["nome"]))[:80]}
+    else:
+        achada, varias = V.achar_obra(obras(leitor.erp), obra)
+        if achada is None:
+            if not varias:
+                raise ErroLeitura("OBRA_NAO_ACHADA")
+            return {"ok": True, "arquivos": [], "obras": varias[:12], "total": len(varias)}
+        todos = listar(leitor, achada["id"])
+        base = {"ok": True, "obra": achada["nome"][:100]}
     if ids:
         servem, fora = [x for x in todos if x[1]["id"] in ids], 0
         if not servem:
             raise ErroLeitura("ARQUIVO_SAIU")
     else:
-        servem, fora = escolher(todos, quer)
+        servem, fora = escolher(todos, quer, cliente)
     if not servem or len(servem) > MAX_JUNTO:   # nenhum: mostra o que há; muitos: pergunta qual
         lista = servem or sorted(todos, key=lambda x: data_de(x[1]), reverse=True)
         return dict(base, arquivos=[], achou=bool(servem), total=len(lista), opcoes=[
@@ -161,7 +259,7 @@ def atender(leitor, portal, http, busca: int, obra: str, quer: str, ids: list) -
     if not prontos:
         raise ErroLeitura("ARQUIVO_GRANDE_DEMAIS" if grandes else "ARQUIVO_VAZIO")
     arquivos = [{"nome": C.com_extensao(nome_de(a), d), "bytes": len(d), "comprovante": False, "pasta": p[:60], "data": data_de(a),
-                 "reservado": bool(RE_CLIENTE.search(limpo(p + " " + nome_de(a))))} for p, a, d in prontos]
+                 "reservado": cliente or bool(RE_CLIENTE.search(limpo(p + " " + nome_de(a))))} for p, a, d in prontos]
     lugares = portal({"id": busca, "op": "lugares", "arquivos": arquivos}).get("lugares") or []
     if len(lugares) != len(arquivos):
         raise ErroLeitura("PORTAL_SEM_LUGAR")
