@@ -679,13 +679,20 @@ function render(){
 }
 
 /* ---------- OBRAS ---------- */
+const semAc=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const obChave=o=>semAc([o.nome,o.end,o.setor,o.cidade,uNome(o.resp)].join(" "));
+const obOk=(k,q)=>semAc(q).split(/\s+/).filter(Boolean).every(t=>k.includes(t));
+function obFiltra(){let n=0;document.querySelectorAll("#obL>.card").forEach(c=>{const ok=obOk(c.dataset.q||"",VIEW.obQ||"");c.style.display=ok?"grid":"none";if(ok)n++});const e=$("#obN"),v=$("#obVz");if(e)e.textContent=n;if(v){v.style.display=n?"none":"block";if(!n)v.textContent="Nenhuma obra com esse nome nesta aba."}}
 function vObras(){
  if(VIEW.obra&&obra())return vObra();
  const vis=S.obras.filter(o=>S.usuarios[eu()].obras==="todas"||o.resp===eu()||o.rt===eu()||(o.equipe||[]).includes(eu()));
- return`<div class="sec tit">Obras em acompanhamento <span class="pill">${vis.length}</span></div>
- <div class="grid g3">${vis.map(o=>{const pg=unidades(o).map(u=>progresso(o,u.k));const t=pg.reduce((a,b)=>a+b.t,0),d=pg.reduce((a,b)=>a+b.d,0),ab=o.apont.filter(x=>x.st==="novo"||x.st==="retrabalho").length;
- return`<button class="card" style="text-align:start;display:grid;gap:8px" data-act="abrir" data-id="${o.id}">
-  <div class="row"><b class="bc" style="font-size:22px">${esc(o.nome)}</b>${o.id==="teste"?'<span class="pill warn">teste</span>':""}</div>
+ const fim=VIEW.obF==="fim",nA=vis.filter(o=>!o.fim).length,L=vis.filter(o=>!!o.fim===fim),q=VIEW.obQ||"",nQ=L.filter(o=>obOk(obChave(o),q)).length;
+ return`<div class="sec tit">${fim?"Obras finalizadas":"Obras em andamento"} <span class="pill" id="obN">${nQ}</span></div>
+ <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:12px;align-items:center"><div class="segs" style="margin:0"><button class="${fim?"":"on"}" data-act="obF" data-m="">Em andamento · ${nA}</button><button class="${fim?"on":""}" data-act="obF" data-m="fim">Finalizadas · ${vis.length-nA}</button></div><input type="search" id="obQ" data-act="obQ" value="${esc(q)}" placeholder="Pesquisar obra: nome, cidade ou responsável" aria-label="Pesquisar obra" style="flex:1;min-width:220px;min-height:44px;font-size:16px"></div>
+ <p class="sm mut" id="obVz" style="display:${nQ?"none":"block"}">${L.length?"Nenhuma obra com esse nome nesta aba.":fim?"Nenhuma obra finalizada ainda. Para finalizar, abra a obra e vá em Dados.":"Nenhuma obra em andamento."}</p>
+ <div class="grid g3" id="obL">${L.map(o=>{const pg=unidades(o).map(u=>progresso(o,u.k));const t=pg.reduce((a,b)=>a+b.t,0),d=pg.reduce((a,b)=>a+b.d,0),ab=o.apont.filter(x=>x.st==="novo"||x.st==="retrabalho").length,k=obChave(o);
+ return`<button class="card" style="text-align:start;display:${obOk(k,q)?"grid":"none"};gap:8px" data-act="abrir" data-id="${o.id}" data-q="${esc(k)}">
+  <div class="row"><b class="bc" style="font-size:22px">${esc(o.nome)}</b>${o.id==="teste"?'<span class="pill warn">teste</span>':""}${o.fim?`<span class="pill ok">finalizada em ${esc(o.fim)}</span>`:""}</div>
   <div class="sm mut">${esc(o.end)} · ${esc(o.cidade)}</div>
   <div class="sm">Responsável: <b>${esc(uNome(o.resp))}</b></div>
   <div class="bar"><i style="width:${t?Math.round(d*100/t):0}%"></i></div>
@@ -759,7 +766,36 @@ function vResposta(o,n){
  if(n.qtd)return`<label class="f">Quantidade<input type="number" min="0" value="${esc(v)}" data-act="resp" data-id="${n.id}"></label>`;
  return`<label class="f">Resposta<textarea data-act="resp" data-id="${n.id}">${esc(v)}</textarea></label>`}
 
-function vPedidos(o){
+/* Pedido avulso de material. O catálogo (S.catPed) e o orçamento da obra (o.orc = {insumo:[orçado, já comprado]}) vêm do servidor: nada disso fica escrito na página. */
+const pdNum=v=>Number(v||0).toLocaleString("pt-BR",{maximumFractionDigits:2});
+const pdIns=c=>((S.catPed||{}).insumos||{})[c]||["Insumo "+c,""];
+function pdSaldo(o,c){const r=(o.orc||{})[c];if(!r)return null;const ped=(o.sols||[]).reduce((a,s)=>a+s.itens.filter(i=>i.c===c).reduce((b,i)=>b+(+i.q||0),0),0);return{orc:r[0],comp:r[1],ped,saldo:Math.max(0,Math.round((r[0]-r[1]-ped)*100)/100)}}
+const pdD=()=>VIEW.pdD||(VIEW.pdD={pp:"",itens:[],obs:"",ate:"",motivo:""});
+function pdAdd(o,c,q){const d=pdD();if(d.itens.some(i=>i.c===c))return false;const[n,u]=pdIns(c),s=pdSaldo(o,c);d.itens.push({c,n,u,q:q==null?(s?s.saldo:0):q,fora:!s});return true}
+const pdAcima=(o,i)=>i.fora||(+i.q||0)>(pdSaldo(o,i.c)||{saldo:0}).saldo+.001;
+function pdAchados(o){const ts=semAc(VIEW.pdQ||"").split(/\s+/).filter(Boolean);if(!ts.length||ts.join("").length<2)return"";
+ const L=Object.entries((S.catPed||{}).insumos||{}).filter(([c,v])=>{const k=semAc(v[0]);return ts.every(t=>k.includes(t))}).map(([c,v])=>({c,n:v[0],u:v[1],s:pdSaldo(o,c)})).sort((a,b)=>(!!b.s-!!a.s)||a.n.localeCompare(b.n)).slice(0,14);
+ return L.length?L.map(x=>`<div class="it" style="margin-bottom:6px"><div style="flex:1"><div class="t">${esc(x.n)}</div><div class="meta sm mut">${esc(x.u)} · ${x.s?`orçado ${pdNum(x.s.orc)} · já comprado ${pdNum(x.s.comp)} · saldo <b>${pdNum(x.s.saldo)}</b>`:'<span class="pill warn">fora do orçamento desta obra</span>'}</div></div><button class="bt" data-act="pdMais" data-c="${x.c}">+ Colocar no pedido</button></div>`).join(""):'<p class="sm mut">Nenhum insumo com esse nome. Use "Outro item" logo abaixo.</p>'}
+function vPedir(o){const d=pdD(),cat=S.catPed,X=VIEW.pdX||{},tem=d.itens.length,ac=d.itens.some(i=>(+i.q||0)>0&&pdAcima(o,i));
+ return`<div class="note" style="margin-bottom:10px"><b>Teste:</b> o pedido fica registrado só aqui. Nada é enviado ao Mais Controle.</div>
+ ${cat?"":'<div class="note" style="margin-bottom:10px">A lista de insumos ainda não foi carregada nesta página. Por enquanto dá para pedir por "Outro item".</div>'}
+ <div class="card" style="margin-bottom:12px"><b class="bc" style="font-size:20px">1. Escolha o que pedir</b>
+ <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-top:8px">
+ <label class="f">Começar por um pedido padrão (opcional)<select data-act="pdPP"><option value="">Nenhum: vou escolher os itens</option>${((cat||{}).pedidos||[]).map(p=>`<option value="${esc(p.cod)}" ${d.pp===p.cod?"selected":""}>${esc(p.cod)} · ${esc(p.nome)}</option>`).join("")}</select></label>
+ <label class="f">Buscar insumo<input type="search" id="pdQ" data-act="pdQ" value="${esc(VIEW.pdQ||"")}" placeholder="Ex.: cimento, tubo 100, disco" ${cat?"":"disabled"}></label></div>
+ <div id="pdRes" style="margin-top:8px">${pdAchados(o)}</div>
+ <details style="margin-top:8px" ${X.n?"open":""}><summary class="sm" style="cursor:pointer;min-height:32px">Outro item (digitar): não achei na busca</summary><div class="grid" style="grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:end;margin-top:6px"><label class="f">Nome do item<input type="text" data-act="pdX" data-k="n" value="${esc(X.n||"")}"></label><label class="f">Unidade<input type="text" data-act="pdX" data-k="u" value="${esc(X.u||"")}" placeholder="un, m, kg"></label><label class="f">Quantidade<input type="number" min="0" step="any" inputmode="decimal" data-act="pdX" data-k="q" value="${esc(X.q||"")}"></label><button class="bt" data-act="pdOutro">+ Colocar</button></div></details></div>
+ <div class="card"><b class="bc" style="font-size:20px">2. Confira o pedido</b>
+ ${tem?`<div style="overflow-x:auto;margin-top:8px"><table class="sm" style="min-width:640px"><thead><tr><th style="text-align:start">Item</th><th>Un.</th><th>Orçado</th><th>Já comprado</th><th>Saldo</th><th>Pedir</th><th></th></tr></thead><tbody>${d.itens.map((i,k)=>{const s=pdSaldo(o,i.c),a=(+i.q||0)>0&&pdAcima(o,i);return`<tr><td>${esc(i.n)}${i.fora?' <span class="pill warn">fora do orçamento</span>':a?' <span class="pill bad">acima do saldo</span>':""}</td><td>${esc(i.u)}</td><td>${s?pdNum(s.orc):"–"}</td><td>${s?pdNum(s.comp+s.ped):"–"}</td><td><b>${s?pdNum(s.saldo):"–"}</b></td><td><input type="number" min="0" step="any" inputmode="decimal" value="${esc(i.q)}" data-act="pdQt" data-i="${k}" aria-label="Quantidade de ${esc(i.n)}" style="width:110px;min-height:44px;font-size:16px"></td><td><button class="bt" data-act="pdTira" data-i="${k}" aria-label="Tirar ${esc(i.n)}">Tirar</button></td></tr>`}).join("")}</tbody></table></div>
+ ${ac?`<div class="note" style="margin:10px 0;border-color:var(--bad,#c0392b)">Tem item <b>acima do saldo</b> ou <b>fora do orçamento</b>. Escreva o motivo. Na versão final, só o engenheiro da obra libera, com a senha do portal.</div><label class="f">Motivo<textarea data-act="pdTx" data-k="motivo" rows="2">${esc(d.motivo)}</textarea></label>`:""}
+ <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-top:8px"><label class="f">Receber até<input type="date" data-act="pdTx" data-k="ate" value="${esc(d.ate)}"></label><label class="f">Observação<input type="text" data-act="pdTx" data-k="obs" value="${esc(d.obs)}" placeholder="Ex.: entregar pela manhã"></label></div>
+ <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="bt p" data-act="pdReg">Registrar pedido</button><button class="bt" data-act="pdLimpa">Limpar</button></div>`:'<p class="sm mut" style="margin-top:8px">Nenhum item ainda. Escolha um pedido padrão, busque um insumo ou digite outro item.</p>'}</div>`}
+function vPedFeitos(o){const L=(o.sols||[]).slice().reverse();
+ return L.length?L.map(s=>`<div class="card" style="margin-bottom:10px"><div class="row" style="gap:8px;flex-wrap:wrap"><b>${esc(s.pp||"Pedido avulso")}</b><span class="pill az">registrado · ${esc(uNome(s.por))} · ${esc(s.em)}</span>${s.acima?'<span class="pill bad">acima do saldo: falta liberar</span>':""}${s.ate?`<span class="pill">receber até ${esc(s.ate.split("-").reverse().join("/"))}</span>`:""}<span style="flex:1"></span>${s.por===eu()||podeAjustar(o)?`<button class="bt" data-act="pdCanc" data-id="${s.id}">Cancelar pedido</button>`:""}</div>
+ <table class="sm" style="margin-top:8px"><tbody>${s.itens.map(i=>`<tr><td>${esc(i.n)}${i.fora?' <span class="pill warn">fora do orçamento</span>':""}</td><td style="text-align:end"><b>${pdNum(i.q)}</b> ${esc(i.u)}</td></tr>`).join("")}</tbody></table>${s.motivo?`<p class="sm" style="margin-top:6px"><b>Motivo:</b> ${esc(s.motivo)}</p>`:""}${s.obs?`<p class="sm mut" style="margin-top:4px">${esc(s.obs)}</p>`:""}</div>`).join(""):'<p class="sm mut">Nenhum pedido de material registrado nesta obra.</p>'}
+function vPedidos(o){const m=VIEW.pdM||"fluxo",n=(o.sols||[]).length;
+ return`<div class="segs">${[["fluxo","Pedidos do fluxo"],["pedir","Pedir material"],["feitos","Pedidos feitos"+(n?" · "+n:"")]].map(([k,t])=>`<button class="${m===k?"on":""}" data-act="pdM" data-m="${k}">${t}</button>`).join("")}</div>`+(m==="pedir"?vPedir(o):m==="feitos"?vPedFeitos(o):vPedFluxo(o))}
+function vPedFluxo(o){
  const ps=F.nodes.filter(n=>n.pedido);
  return`<div class="note" style="margin-bottom:10px">Pedidos de compra são da obra inteira. Cada um abre quando o item anterior do fluxo é conferido.</div>`+ps.map(n=>{const k="L|"+n.id,f=o.feitos[k];return`<div class="it ${f?"done":""}" style="margin-bottom:6px"><span class="ck">${f?"✓":""}</span><div><div class="t">${esc(n.titulo)}</div>${f?`<div class="meta"><span class="pill ok">${esc(uNome(f.por))} · ${esc(f.em)}</span></div>`:""}</div><button class="bt open" data-act="${f?"desfazer":"pedido"}" data-k="${k}">${f?"Desfazer":"Pedido feito"}</button></div>`}).join("")}
 
@@ -776,7 +812,7 @@ function vDados(o){
  return`<div class="grid g2"><div class="card"><b class="bc" style="font-size:20px">Cadastro (vem do portal)</b><table class="sm"><tbody>
  <tr><td>Endereço</td><td>${esc(o.end)}</td></tr><tr><td>Setor</td><td>${esc(o.setor)}</td></tr><tr><td>Cidade</td><td>${esc(o.cidade)}</td></tr><tr><td>Nº de casas</td><td>${esc(o.casas)}</td></tr><tr><td>Responsável pela obra</td><td>${esc(uNome(o.resp))}</td></tr><tr><td>Engenheiro RT</td><td>${esc(uNome(o.rt))}</td></tr><tr><td>Criada</td><td>${esc(o.criada)}</td></tr></tbody></table></div>
  <div class="card"><b class="bc" style="font-size:20px">O que liga ou desliga itens do fluxo</b><div class="grid" style="gap:6px;margin-top:8px">${chk("limpeza","Precisa de limpeza / terraplanagem")}${chk("aterro","Tem aterro")}${chk("corte","Tem corte")}${chk("arrimo","Tem muro de arrimo")}${chk("esgoto","Tem rede de esgoto na rua")}${chk("escav","Escavação de estacas na máquina")}${chk("grafiato","Grafiato interno")}</div>
- <p class="sm mut">Vêm do briefing e do formulário de obra. Mudar aqui mostra ou esconde os itens condicionados do modelo.</p></div><div class="card" style="grid-column:1/-1"><b class="bc" style="font-size:20px">Empreiteiros desta obra</b><p class="sm mut" style="margin:4px 0 10px">Quem pegou cada empreita. No portal, o mestre vem da aba Documentos da obra; os outros são preenchidos aqui.</p><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">${EMPS().map(c=>`<label class="f">${esc(c)}<input type="text" value="${esc(quemE(o,c))}" data-act="empN" data-o="${o.id}" data-c="${esc(c)}" placeholder="Nome" ${podeAjustar(o)?"":"disabled"}></label>`).join("")}</div></div></div>`}
+ <p class="sm mut">Vêm do briefing e do formulário de obra. Mudar aqui mostra ou esconde os itens condicionados do modelo.</p></div><div class="card" style="grid-column:1/-1"><b class="bc" style="font-size:20px">Situação da obra</b><div class="row" style="gap:12px;flex-wrap:wrap;margin-top:8px"><span class="pill ${o.fim?"ok":"az"}">${o.fim?"Finalizada em "+esc(o.fim):"Em andamento"}</span><button class="bt${o.fim?"":" p"}" data-act="obFim" data-id="${o.id}" ${podeAjustar(o)?"":"disabled"}>${o.fim?"Reabrir a obra":"Marcar como finalizada"}</button></div><p class="sm mut" style="margin-top:8px">Obra finalizada sai da lista "Em andamento" e vai para "Finalizadas". Nada é apagado e dá para reabrir.</p></div><div class="card" style="grid-column:1/-1"><b class="bc" style="font-size:20px">Empreiteiros desta obra</b><p class="sm mut" style="margin:4px 0 10px">Quem pegou cada empreita. No portal, o mestre vem da aba Documentos da obra; os outros são preenchidos aqui.</p><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">${EMPS().map(c=>`<label class="f">${esc(c)}<input type="text" value="${esc(quemE(o,c))}" data-act="empN" data-o="${o.id}" data-c="${esc(c)}" placeholder="Nome" ${podeAjustar(o)?"":"disabled"}></label>`).join("")}</div></div></div>`}
 
 /* ---------- APONTAMENTOS ---------- */
 function vApCard(o,a,curto){
@@ -1227,6 +1263,16 @@ document.addEventListener("click",async ev=>{
  case"desfazer":{const[u,id]=el.dataset.k.split("|");if(o.lanc.some(x=>(x.st==="ok"||x.st==="mc")&&feitosL(o,x).some(y=>y.k===u&&y.d.id===id)))return toast("A medição deste item já foi validada. Peça para voltar a validação antes.");
   delete o.feitos[el.dataset.k];o.lanc=o.lanc.filter(x=>!(x.st==="rec"&&(x.item===id||x.item==="*"&&depsL(linhaL(o,x)).some(d=>d.id===id))&&(x.u===u||u==="L")));sinc(o);return go()}
  case"fxM":VIEW.fxM=el.dataset.m;return render();
+  case"pdM":VIEW.pdM=el.dataset.m;return render();
+  case"pdMais":if(!pdAdd(o,el.dataset.c))toast("Esse item já está no pedido");return render();
+  case"pdTira":pdD().itens.splice(+el.dataset.i,1);return render();
+  case"pdLimpa":VIEW.pdD=null;VIEW.pdX=null;VIEW.pdQ="";return render();
+  case"pdOutro":{const X=VIEW.pdX||{},n=(X.n||"").trim();if(!n)return toast("Escreva o nome do item");if(!(+X.q>0))return toast("Informe a quantidade");pdD().itens.push({c:"x"+uid(),n,u:(X.u||"").trim(),q:+X.q,fora:true});VIEW.pdX=null;return render()}
+  case"pdReg":{const d=pdD(),its=d.itens.filter(i=>+i.q>0);if(!its.length)return toast("Coloque a quantidade de pelo menos um item");const ac=its.some(i=>pdAcima(o,i));if(ac&&!d.motivo.trim())return toast("Tem item acima do saldo ou fora do orçamento: escreva o motivo");
+   (o.sols=o.sols||[]).push({id:uid(),em:hoje(),por:eu(),pp:d.pp,obs:d.obs.trim(),ate:d.ate,motivo:ac?d.motivo.trim():"",acima:ac,st:"registrado",itens:its.map(i=>({c:i.c,n:i.n,u:i.u,q:+i.q,fora:!!i.fora}))});VIEW.pdD=null;VIEW.pdX=null;VIEW.pdQ="";VIEW.pdM="feitos";toast("Pedido registrado (teste: nada foi ao Mais Controle)");return go()}
+  case"pdCanc":{const s=(o.sols||[]).find(x=>x.id===el.dataset.id);if(!s||!(s.por===eu()||podeAjustar(o)))return;if(VIEW.pdDel!==s.id){VIEW.pdDel=s.id;el.textContent="Clique de novo para cancelar";return}VIEW.pdDel=null;o.sols=o.sols.filter(x=>x!==s);toast("Pedido cancelado");return go()}
+  case"obF":VIEW.obF=el.dataset.m;return render();
+  case"obFim":{const ob=S.obras.find(x=>x.id===el.dataset.id);if(!ob||!podeAjustar(ob))return;if(ob.fim)delete ob.fim;else ob.fim=hoje().slice(0,10);toast(ob.fim?"Obra marcada como finalizada":"Obra reaberta");return go()}
  case"calN":{const[y,m]=(VIEW.calM||hojeISO().slice(0,7)).split("-").map(Number);VIEW.calM=isoD(new Date(y,m-1+ +el.dataset.d,1,12)).slice(0,7);return render()}
  case"calH":VIEW.calM=null;VIEW.calD=null;return render();
  case"calD":VIEW.calD=el.dataset.d===VIEW.calD?null:el.dataset.d||null;return render();
@@ -1361,7 +1407,17 @@ document.addEventListener("change",async ev=>{
  if(a==="uP"){S.usuarios[el.dataset.u][el.dataset.k]=el.checked;salvar();return}
  if(a==="uOb"){S.usuarios[el.dataset.u].obras=el.value;salvar();return}
 });
+document.addEventListener("change",ev=>{const el=ev.target,a=(el.dataset||{}).act,o=obra();if(!o)return;
+ if(a==="pdQt")return render();   /* ao sair do campo, refaz os avisos de saldo */
+ if(a==="pdPP"){const d=pdD(),p=((S.catPed||{}).pedidos||[]).find(x=>x.cod===el.value);d.pp=el.value;d.itens=d.itens.filter(i=>i.fora&&String(i.c)[0]==="x");
+  if(p){p.itens.forEach(([c,q])=>{const s=pdSaldo(o,c);if(!s)return;pdAdd(o,c,q==="saldo"?s.saldo:Math.min(s.saldo,Math.round(s.orc*q)/100))});if(!d.itens.length)toast("Nenhum item deste pedido está no orçamento desta obra")}
+  return render()}});
 document.addEventListener("input",ev=>{const el=ev.target,ds=el.dataset||{};
+ if(ds.act==="obQ"){VIEW.obQ=el.value;return obFiltra()}
+ if(ds.act==="pdQ"){VIEW.pdQ=el.value;const r=$("#pdRes"),o=obra();if(r&&o)r.innerHTML=pdAchados(o);return}
+ if(ds.act==="pdQt"){const i=pdD().itens[+ds.i];if(i)i.q=el.value;return}
+ if(ds.act==="pdTx"){pdD()[ds.k]=el.value;return}
+ if(ds.act==="pdX"){(VIEW.pdX=VIEW.pdX||{})[ds.k]=el.value;return}
  if(VIEW.ed&&ds.ed){VIEW.ed[ds.ed]=el.type==="checkbox"?el.checked:el.value;if(ds.ed==="ativo")$("#edAt").textContent=el.checked?"Ativo":"Inativo";return}
  if(VIEW.ed&&ds.eb){const b=VIEW.ed.blocos[+ds.i];b[ds.eb]=el.isContentEditable?el.innerHTML:el.value;if(ds.eb==="tipoLink"){b.ref="";reEditor()}return}
  if(VIEW.ed&&ds.ebf){VIEW.ed.blocos[+ds.i].fotos[+ds.j][ds.ebf]=el.value;return}
