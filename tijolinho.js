@@ -16,13 +16,16 @@
  *     dentro; e a voz natural vem do servidor (Azure), no lugar de Dora e Alex, que eram lentas e robóticas.
  *   - v10 (26/12/26): mais_controle_ao_vivo lê os custos de uma obra na hora, pelo robô do servidor (chave tijolinhoMc).
  *   - v12 (26/12/26): comprovante_pagamento mostra o comprovante num cartão, pelo robô do servidor (chave tijolinhoComprovante).
+ *   - v13 (28/12/26, dono: "que ele escute melhor, fale melhor, entenda, pesquise melhor" e "relatório em PDF"): ouvido da
+ *     Microsoft com a lista de nomes da Morais (tijolinho-ouvido.js), relatório em PDF montado aqui com os dados das bases
+ *     (tijolinho-relatorio.js), pesquisa em todas as bases, nome parecido quando a escrita não bate, e datas faladas certo.
  *   - Só aparece para quem o servidor liberar (chave "tijolinho": teste = ADM e MASTER).
  * ============================================================================================ */
 (function () {
   "use strict";
   if (window.__tijolinho) return; window.__tijolinho = true;
   var NOME = "Tijolinho", K_CONV = "morais_tj_conversa_v1", K_LIG = "morais_tj_ligado_v1", K_VOZ = "morais_tj_voz_v1", K_ABERTO = "morais_tj_aberto_v1";
-  var MAX_VOLTAS = 8, MAX_RES = 14000;
+  var MAX_VOLTAS = 14, MAX_RES = 14000;
   var API = [], VISTA = [], INICIO = 0, ocupado = false, falando = null, RAIZ = (function () {
     var s = document.currentScript && document.currentScript.src; return s ? s.replace(/[^/]*$/, "") : "";
   })();
@@ -99,6 +102,22 @@
   }
   var GENERICAS = { LOTE: 1, LT: 1, QUADRA: 1, QD: 1, CASA: 1, RUA: 1, R: 1, AV: 1, AVENIDA: 1, DA: 1, DE: 1, DO: 1, DOS: 1, DAS: 1, O: 1, A: 1, NO: 1, NA: 1, SETOR: 1, OBRA: 1, REF: 1, N: 1 };
 
+  /* ------------------------------ nomes parecidos ------------------------------
+     28/12/2026: "Saneágo", "Ben Hur" e "Benur", "Lykeios" e "Liqueios". som() reduz a palavra ao jeito que ela SOA em
+     português; parecida() aceita uma ou duas letras de diferença. */
+  function som(t) {
+    return norm(String(t == null ? "" : t).replace(/ç/gi, "ss")).split(" ").map(som1).join("").replace(/([A-Z])\1+/g, "$1");
+  }
+  function som1(p) {
+    return p.replace(/PH/g, "F").replace(/[CS]H/g, "X").replace(/LH/g, "LI").replace(/NH/g, "NI").replace(/QU(?=[EI])/g, "K").replace(/GU(?=[EI])/g, "G2").replace(/G(?=[EI])/g, "J").replace(/G2/g, "G")
+      .replace(/SC(?=[EI])/g, "S").replace(/C(?=[EIY])/g, "S").replace(/[CQ]/g, "K").replace(/Z/g, "S").replace(/Y/g, "I").replace(/W/g, "V").replace(/H/g, "").replace(/L(?=[^AEIOU]|$)/g, "U").replace(/M(?=[^AEIOU]|$)/g, "N").replace(/([A-Z])\1+/g, "$1");
+  }
+  function maisParecidos(t, lista, n) {
+    var a = norm(t), sa = som(t), o = []; if (a.length < 4 || /^\d+$/.test(a)) return o;
+    lista.forEach(function (w) { var b = norm(w); if (b === a) return; var p = som(w) === sa ? 3 : b.split(" ").some(function (x) { return x.length > 3 && som(x) === sa; }) ? 2 : b.split(" ").some(function (x) { return x.length > 3 && x[0] === a[0] && parecida(x, a); }) ? 1 : 0; if (p) o.push([p, w]); });
+    return o.sort(function (x, y) { return y[0] - x[0]; }).slice(0, n || 6).map(function (x) { return x[1]; });
+  }
+
   /* ------------------------------ ferramentas ------------------------------ */
   var F = {};
   F.buscar_lote = async function (p) {
@@ -108,7 +127,12 @@
     try { fontes.push(["vendas", await lerVendas()]); } catch (x) { avisos.push("vendas: " + x.message); }
     try { fontes.push(["documentos", (await lerDocs()).lista]); } catch (x) { avisos.push("documentos: " + x.message); }
     if (!fontes.length) return { erro: avisos.every(function (a) { return /SEM_PERMISSAO/.test(a); }) ? "SEM_PERMISSAO" : avisos.join("; ") };
-    var achados = [];
+    var achados = [], vistas = {}, trocou = [];
+    var CAMPOS = ["REF", "REF.", "ENDEREÇO", "CASA", "SETOR", "CIDADE", "OBRA-AUTO", "CASA-AUTO", "SETOR-AUTO"];
+    fontes.forEach(function (f) { f[1].forEach(function (r) { norm(CAMPOS.map(function (n) { return val(r.c, n); }).join(" ")).split(" ").forEach(function (w) { if (w.length > 3) vistas[w] = 1; }); }); });
+    termos = termos.map(function (t) {   /* palavra que não existe em lugar nenhum: usa a que soa igual, e conta que trocou */
+      if (t.length < 4 || /\d/.test(t) || vistas[t]) return t; var pr = maisParecidos(t, Object.keys(vistas), 1)[0]; if (pr) { trocou.push(t + " → " + pr); return pr; } return t;
+    });
     fontes.forEach(function (f) {
       f[1].forEach(function (r) {
         var alvo = " " + norm(["REF", "REF.", "ENDEREÇO", "CASA", "SETOR", "CIDADE", "OBRA-AUTO", "CASA-AUTO", "SETOR-AUTO", "TIPO DE CASA"].map(function (n) { return val(r.c, n); }).join(" ")) + " ";
@@ -119,7 +143,7 @@
     achados.sort(function (a, b) { return b.pontos - a.pontos; });
     var melhor = achados.length ? achados[0].pontos : 0;
     var lista = achados.filter(function (a) { return a.pontos === melhor; }).slice(0, 10).map(function (a) { return { planilha: a.planilha, id: a.id, titulo: a.titulo, situacao: a.situacao }; });
-    return { achados: lista, bateu_tudo: melhor === termos.length, total_parecidos: achados.length, aviso: avisos.join("; ") || undefined };
+    return { achados: lista, bateu_tudo: melhor === termos.length, total_parecidos: achados.length, entendi_como: trocou.length ? trocou.join("; ") : undefined, aviso: avisos.join("; ") || undefined };
   };
   F.ver_lote = async function (p) {
     var lista = p.planilha === "vendas" ? await lerVendas() : (await lerDocs()).lista;
@@ -284,7 +308,7 @@
   function nomesDe(l) { return (Array.isArray(l) ? l : []).map(function (u) { return typeof u === "string" ? u : (u && (u.nome || u.name)) || ""; }).filter(Boolean); }
   function lerAtv(acao) { return guardado("a_" + acao, async function () { var r = await chamar({ action: acao }, 60000); if (!r || r.ok !== true) throw new Error((r && r.erro) || "SEM_RESPOSTA"); return r; }); }
   var FIM_ATV = "FINALIZADO";
-  F.listar_atividades = async function (p) {
+  F.listar_atividades = async function (p, rel) {
     if (p.escopo === "ligacoes") await exige(["LIGAÇÕES"]);
     var esc = p.escopo || "minhas", sit = p.situacao || "atrasadas", hoje = hojeIso(), bruto = [];
     if (esc === "equipe") bruto = ((await lerAtv("atvEquipe")).atividades || []).map(function (a) { return { titulo: a.titulo, tipo: a.tipo, status: a.status, prazo: a.fim, inicio: a.ini, concl: a.concl, resp: nomesDe(a.resp), origem: "Atividades" }; });
@@ -306,8 +330,8 @@
     l.forEach(function (a) { (a.resp.length ? a.resp : ["(sem responsável)"]).forEach(function (n) { porResp[n] = (porResp[n] || 0) + 1; }); var t = a.tipo || a.origem || "(sem tipo)"; porTipo[t] = (porTipo[t] || 0) + 1; });
     l.sort(function (a, b) { return String(a.prazo || "9999").localeCompare(String(b.prazo || "9999")); });
     return { escopo: esc, situacao: sit, hoje: hoje, totais_do_escopo: tot, achadas: l.length, por_responsavel: porResp, por_tipo: porTipo,
-      lista: l.slice(0, 60).map(function (a) { var pz = String(a.prazo || "").slice(0, 10); return { titulo: a.titulo, tipo: a.tipo || undefined, origem: a.origem, responsaveis: a.resp.join(", ") || undefined, prazo: pz || undefined, dias_de_atraso: pz && pz < hoje && aberta(a) ? dias(pz, hoje) : undefined, situacao: a.status || undefined }; }),
-      cortado: l.length > 60 ? "Há mais " + (l.length - 60) + "; os números de cima contam todas." : undefined };
+      lista: l.slice(0, rel ? MAX_REL : 60).map(function (a) { var pz = String(a.prazo || "").slice(0, 10); return { titulo: a.titulo, tipo: a.tipo || undefined, origem: a.origem, responsaveis: a.resp.join(", ") || undefined, prazo: pz || undefined, dias_de_atraso: pz && pz < hoje && aberta(a) ? dias(pz, hoje) : undefined, situacao: a.status || undefined }; }),
+      cortado: l.length > 60 && !rel ? "Há mais " + (l.length - 60) + "; os números de cima contam todas." : undefined };
   };
   /* ---- 25/12/2026 (dono: "o tijolinho tem que responder sobre as vendas, sobre os leads, sobre tudo que tem no portal").
      Cada fonte diz o ACESSO que ela pede, como ler e o que serve de título. Nome, telefone, e-mail, CPF e renda de
@@ -320,6 +344,20 @@
     c["EM ATRASO?"] = m.length ? "SIM" : "NÃO"; if (m.length) c["MOTIVO DO ATRASO"] = m.join("; ");
     return c;
   }
+  /* 28/12/2026 (dono: "todas as contas de água em atraso"): a mesma regra da aba Controle de contas vencidas (UC preenchida,
+     casa ligada e VENCIMENTO passado), mais a situação da conta que o robô de água e energia publicou. */
+  function isoDe(v) { var m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v)); if (m) return m[1]; m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(v)); return m ? m[3] + "-" + m[2] + "-" + m[1] : ""; }
+  var ST_CONTA = { ok: "EM DIA", alerta: "ALERTA", aguardando: "AGUARDANDO FATURA" };
+  function lerContasRobo() { return guardado("agcontas", async function () { try { var r = await fetch(RAIZ + "dist/agua_contas.json?v=" + Math.floor(Date.now() / 600000), { cache: "no-cache" }); return r.ok ? (await r.json()).contas || {} : {}; } catch (x) { return {}; } }); }
+  function contaLig(c, robo) {
+    var conc = String(val(c, "CONCESSIONÁRIA")), hoje = hojeIso(), venc = isoDe(val(c, "VENCIMENTO")), st = norm(val(c, "STATUS"));
+    if (conc) c["SERVIÇO"] = /EQUATORIAL|ENEL|CELG|ENERGIA/i.test(conc) ? "ENERGIA" : /SANE|[AÁ]GUA|DEMAE|SAAE/i.test(conc) ? "ÁGUA" : "OUTRO";
+    var vale = st !== "NAO LIGADO" && st !== "TRANSFERIDO" && val(c, "UC PREENCHIDA") !== "NÃO" && String(val(c, "UC")) !== "", vc = vale && venc && venc < hoje;
+    c["CONTA VENCIDA?"] = sn(vc); if (vc) c["DIAS VENCIDA"] = dias(venc, hoje);
+    var x = robo[String(val(c, "UC")).replace(/\D/g, "").replace(/^0+/, "")];
+    if (x) { c["SITUAÇÃO DA CONTA"] = ST_CONTA[x.st] || x.st; if (x.ref) c["ÚLTIMA REFERÊNCIA"] = x.ref; var h = (x.hist || [])[0]; if (h) c["ÚLTIMO REGISTRO DO ROBÔ"] = dataBr(h.q) + ": " + h.t; }
+    return c;
+  }
   function lerObrasArq() { return guardado("obrasarq", async function () { var r = await fetch(RAIZ + "dist/obras.json?v=" + Math.floor(Date.now() / 600000), { cache: "no-cache" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); }
   function lerCamp() { return guardado("camp", function () { return acao({ action: "mkCampanhas" }); }); }
   function lerPos() { return guardado("pos", function () { return acao({ action: "posObraBoot" }); }); }
@@ -328,8 +366,8 @@
   var FONTES = {
     vendas: { acesso: ["VENDAS"], ler: async function () { return (await lerVendas()).map(function (r) { return { id: r.id, c: r.c, t: titulo("vendas", r.c) }; }); } },
     documentos: { acesso: ["DOCUMENTOS"], ler: async function () { return (await lerDocs()).lista.map(function (r) { return { id: r.id, c: r.c, t: titulo("documentos", r.c) }; }); } },
-    ligacoes: { acesso: ["LIGAÇÕES"], obs: "EM ATRASO? e MOTIVO DO ATRASO são calculados pelos alertas da aba Ligações (água e energia).", ler: async function () {
-      return (await acao({ action: "ligacoes" }, "ligacoes")).map(function (x) { var c = atrasoLig(Object.assign({}, x.valores || {})); return { c: c, t: ["Vínculo Obra", "OBRA", "REF", "ENDEREÇO", "CONCESSIONÁRIA", "UC"].map(function (n) { return val(c, n); }).filter(Boolean).slice(0, 3).join(" · ") }; }); } },
+    ligacoes: { acesso: ["LIGAÇÕES"], obs: "EM ATRASO? e MOTIVO DO ATRASO: ligação ou solicitação atrasada (alertas da aba Ligações). CONTA VENCIDA? e DIAS VENCIDA: conta com VENCIMENTO passado, pela regra da aba Controle de contas. SITUAÇÃO DA CONTA, ÚLTIMA REFERÊNCIA e ÚLTIMO REGISTRO DO ROBÔ: o que o robô de água e energia viu. SERVIÇO: ÁGUA ou ENERGIA.", ler: async function () {
+      var robo = await lerContasRobo(); return (await acao({ action: "ligacoes" }, "ligacoes")).map(function (x) { var c = contaLig(atrasoLig(Object.assign({}, x.valores || {})), robo); return { c: c, t: ["Vínculo Obra", "OBRA", "REF", "ENDEREÇO", "CONCESSIONÁRIA", "UC"].map(function (n) { return val(c, n); }).filter(Boolean).slice(0, 3).join(" · ") }; }); } },
     obras: { acesso: ["OBRAS"], ler: async function () { return linhasDe((await lerObrasArq()).obras, { "OBRA": "titulo", "SETOR": "setor", "CIDADE": "cidade", "RESPONSÁVEL": "resp", "RESPONSÁVEL TÉCNICO": "rt", "STATUS": "status", "LIBERADA": "liberar", "DATA DA LIBERAÇÃO": "data_liberacao", "PROJETO FINALIZADO": "projeto_finalizado", "ORÇAMENTO FINALIZADO": "orcamento_finalizado", "PROJETO APROVADO": "projeto_aprovado", "DATA INICIAL": "data_inicial", "DATA PREVISTA": "data_prevista", "DATA CONCLUSÃO": "data_conclusao", "CONTROLE DE PRAZO": "controle_prazo", "EM ATRASO?": function (x) { return sn(/EM ATRASO/i.test(x.controle_prazo || "")); }, "Nº DE CASAS": "n_casas", "COTA": "cota", "ÁREA DO LOTE": "area_lote", "NO MAIS CONTROLE": function (x) { return sn(x.em_mc); } }, function (x) { return x.titulo; }); } },
     atividades_obras: { acesso: ["OBRAS"], ler: async function () { var j = await lerObrasArq(), n = {}; (j.obras || []).forEach(function (o) { n[o.id] = o.titulo; }); var h = hojeIso(); return linhasDe(j.atividades, { "ATIVIDADE": "titulo", "TIPO": "tipo", "STATUS": "status", "RESPONSÁVEL": function (x) { return (x.resp || []).join(", "); }, "INÍCIO": "data_inicio", "PRAZO": "data_final", "CONCLUSÃO": "data_conclusao", "OBRA": function (x) { return n[x.obra_id]; }, "EM ATRASO?": function (x) { return sn(!x.data_conclusao && norm(x.status) !== FIM_ATV && x.data_final && String(x.data_final).slice(0, 10) < h); } }, function (x) { return (n[x.obra_id] ? n[x.obra_id] + " · " : "") + x.titulo; }); } },
     pos_obra: { acesso: ["PÓS OBRA"], ler: async function () { return linhasDe((await lerPos()).obras, { "ENDEREÇO": "endereco", "CASA": "casa", "CIDADE": "cidade", "SETOR": "setor", "SERVIÇOS": "servicos", "SERVIÇOS ABERTOS": "servicosAbertos", "SERVIÇOS INCOMPLETOS": "servicosIncompletos", "STATUS": "status", "DATA DA ASSINATURA": "dataAssinatura" }, function (x) { return x.endereco || x.titulo; }); } },
@@ -352,7 +390,7 @@
   };
   function numero(v) { if (typeof v === "number") return isFinite(v) ? v : null; var s = String(v == null ? "" : v).replace(/R\$|\s|%/g, ""); if (!s || !/^-?[\d.,]+$/.test(s)) return null; if (/,\d{1,4}$/.test(s)) s = s.replace(/\./g, "").replace(",", "."); else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ""); var n = Number(s); return isFinite(n) ? n : null; }
   function r2(n) { return Math.round(n * 100) / 100; }
-  F.consultar_planilha = async function (p) {
+  F.consultar_planilha = async function (p, rel) {
     var pl = p.planilha, fonte = Object.prototype.hasOwnProperty.call(FONTES, pl) ? FONTES[pl] : null;
     if (!fonte) return { erro: "Fonte desconhecida.", fontes: Object.keys(FONTES) };
     await exige(fonte.acesso);
@@ -360,13 +398,14 @@
     var nomesCol = {}; lista.forEach(function (r) { Object.keys(r.c).forEach(function (k) { if (!COL_FORA.test(k)) nomesCol[k.trim()] = 1; }); });
     var todas = Object.keys(nomesCol), hoje = hojeIso(), filtros = Array.isArray(p.filtros) ? p.filtros.slice(0, 8) : [], somar = (Array.isArray(p.somar) ? p.somar : p.somar ? [p.somar] : []).slice(0, 4);
     var acha = function (n) { var a = norm(n); return todas.filter(function (k) { return norm(k) === a; })[0] || null; };
-    if (!filtros.length && !p.agrupar_por && !(p.colunas || []).length && !somar.length && !p.ordenar_por) {
+    if (!rel && !filtros.length && !p.agrupar_por && !(p.colunas || []).length && !somar.length && !p.ordenar_por) {
       var ex = {}; todas.slice(0, 160).forEach(function (k) { var u = {}, n = 0; for (var i = 0; i < lista.length && n < 13; i++) { var v = val(lista[i].c, k); if (v !== "" && !u[v]) { u[v] = 1; n++; } } if (n && n < 13 && Object.keys(u).join("").length < 160) ex[k] = Object.keys(u); });
       return { planilha: pl, o_que_e: fonte.obs, linhas_no_total: lista.length, colunas_que_existem: todas.slice(0, 160), valores_que_aparecem: ex, dica: "Chame de novo com filtros, agrupar_por e/ou somar usando estes nomes de coluna." };
     }
     var ruins = [];
     filtros.forEach(function (f) { if (!acha(f.coluna)) ruins.push(f.coluna); });
     somar.concat([p.agrupar_por, p.ordenar_por]).forEach(function (n) { if (n && !acha(n)) ruins.push(n); });
+    if (rel) (p.colunas || []).forEach(function (n) { if (norm(n) !== "REGISTRO" && !acha(n)) ruins.push(n); });
     if (ruins.length) return { erro: "Coluna que não existe: " + ruins.join(", "), colunas_que_existem: todas.slice(0, 160) };
     var passa = function (r) {
       return filtros.every(function (f) {
@@ -376,24 +415,29 @@
         if (c === "preenchido") return s !== "";
         if (c === "sim") return s === "SIM";
         if (c === "nao") return s === "NÃO" || s === "";
-        if (c === "igual") return norm(s) === norm(alvo);
+        if (c === "igual") return alvo.split("|").some(function (x) { return norm(s) === norm(x); });
         if (c === "diferente") return norm(s) !== norm(alvo);
         if (c === "antes_de") return s !== "" && s.slice(0, 10) < alvo;
         if (c === "depois_de") return s !== "" && s.slice(0, 10) > alvo;
         if (c === "maior_que" || c === "menor_que") { var a = numero(v), b = numero(alvo); return a !== null && b !== null && (c === "maior_que" ? a > b : a < b); }
-        return norm(s).indexOf(norm(alvo)) >= 0;
+        return alvo.split("|").some(function (x, i, t) { return (norm(x) || t.length < 2) && norm(s).indexOf(norm(x)) >= 0; });
       });
     };
     var conta = function (l) { var o = {}; somar.forEach(function (n) { var k = acha(n), ns = l.map(function (r) { return numero(val(r.c, k)); }).filter(function (x) { return x !== null; }), t = ns.reduce(function (a, b) { return a + b; }, 0); o[k] = { soma: r2(t), media: ns.length ? r2(t / ns.length) : null, menor: ns.length ? r2(ns.reduce(function (a, b) { return Math.min(a, b); })) : null, maior: ns.length ? r2(ns.reduce(function (a, b) { return Math.max(a, b); })) : null, linhas_com_valor: ns.length }; }); return o; };
     var l = lista.filter(passa), out = { planilha: pl, o_que_e: fonte.obs, hoje: hoje, linhas_no_total: lista.length, achadas: l.length };
     if (somar.length) out.contas = conta(l);
+    if (!l.length) {   /* nada achado: pode ser só a escrita (ou o microfone). Mostra o que existe de parecido */
+      filtros.forEach(function (f) { if ((f.condicao || "contem") !== "contem" && f.condicao !== "igual") return; var k = acha(f.coluna), u = {}; lista.forEach(function (r) { var v = String(val(r.c, k)); if (v && v.length < 90) u[v] = 1; }); var vs = Object.keys(u).slice(0, 4000), pr = [];
+        String(f.valor || "").split(/[|\s]+/).forEach(function (w) { maisParecidos(w, vs, 5).forEach(function (x) { if (pr.indexOf(x) < 0) pr.push(x); }); }); if (pr.length) (out.parecidos || (out.parecidos = {}))[k] = pr.slice(0, 8); });
+    }
     if (p.agrupar_por) {
       var g = {}, cg = acha(p.agrupar_por); l.forEach(function (r) { var v = String(val(r.c, cg)) || "(vazio)"; if (p.por_mes && /^\d{4}-\d{2}/.test(v)) v = v.slice(0, 7); (g[v] || (g[v] = [])).push(r); });
       var gs = Object.keys(g).map(function (k) { var o = { valor: k.slice(0, 80), quantidade: g[k].length }; if (somar.length) { var ct = conta(g[k]); Object.keys(ct).forEach(function (n) { o["soma " + n] = ct[n].soma; o["média " + n] = ct[n].media; }); } return o; });
       var ch = somar.length ? "soma " + acha(somar[0]) : "quantidade"; gs.sort(p.por_mes ? function (a, b) { return a.valor < b.valor ? -1 : 1; } : function (a, b) { return b[ch] - a[ch]; });
-      out.total_de_grupos = gs.length; out.grupos = p.por_mes ? gs.slice(-36) : gs.slice(0, 40);
+      out.total_de_grupos = gs.length; out.grupos = rel ? gs.slice(0, 500) : p.por_mes ? gs.slice(-36) : gs.slice(0, 40);
     }
     if (p.ordenar_por) { var ko = acha(p.ordenar_por), sg = p.ordem === "crescente" ? 1 : -1; l = l.slice().sort(function (a, b) { var x = val(a.c, ko), y = val(b.c, ko), nx = numero(x), ny = numero(y); if (x === "" || y === "") return x === y ? 0 : x === "" ? 1 : -1; return sg * (nx !== null && ny !== null ? nx - ny : String(x).localeCompare(String(y), "pt-BR", { numeric: true })); }); }
+    if (rel) { out._l = l; out._acha = acha; return out; }
     var cols = (p.colunas || []).map(acha).filter(Boolean).slice(0, 8); filtros.map(function (f) { return f.coluna; }).concat(somar, p.ordenar_por || []).forEach(function (n) { var k = acha(n); if (k && cols.indexOf(k) < 0 && cols.length < 11) cols.push(k); });
     var lim = Math.max(0, Math.min(50, p.limite === 0 ? 0 : parseInt(p.limite, 10) || (p.agrupar_por ? 8 : 30)));
     out.linhas = l.slice(0, lim).map(function (r) { var o = { titulo: r.t, id: r.id }; cols.forEach(function (k) { var v = val(r.c, k); if (v !== "") o[k] = typeof v === "number" ? v : String(v).slice(0, 200); }); return o; });
@@ -401,13 +445,103 @@
     return out;
   };
 
+  /* ---- 28/12/2026 (dono: "pesquise melhor"): uma busca só em todas as bases que a pessoa pode ver ---- */
+  var _ix = {};
+  function comPrazo(p, ms) { return Promise.race([p, new Promise(function (_, er) { setTimeout(function () { er(new Error("DEMOROU")); }, ms); })]); }
+  F.pesquisar_portal = async function (p) {
+    var ts = norm(p.termo).split(" ").filter(function (t) { return t && !(GENERICAS[t] && !/\d/.test(t)); }).slice(0, 6); if (!ts.length) return { erro: "Diga o que procurar." };
+    var ks = []; for (var k of Object.keys(FONTES)) if (await pode(FONTES[k].acesso)) ks.push(k);
+    var fora = [], achou = [], sons = {};
+    await Promise.all(ks.map(async function (k) {
+      try {
+        var l = await comPrazo(guardado("f_" + k, FONTES[k].ler), 40000), ix = _ix[k];
+        if (!ix || ix.l !== l) { var ws = {}; ix = _ix[k] = { l: l, t: l.map(function (r) { var t = norm(r.t + " " + Object.keys(r.c).filter(function (c) { return !COL_FORA.test(c); }).map(function (c) { return String(simples(r.c[c])).slice(0, 300); }).join(" ")); t.split(" ").forEach(function (w) { if (w.length > 3 && !/^\d+$/.test(w)) ws[w] = 1; }); return " " + t + " "; }), w: Object.keys(ws) }; }
+        var usa = ts.map(function (t) { if (/\d/.test(t) || t.length < 4 || ix.t.some(function (x) { return x.indexOf(" " + t) >= 0; })) return [t]; var pr = maisParecidos(t, ix.w, 3); if (pr.length) sons[t] = (sons[t] || []).concat(pr); return pr.length ? pr : [t]; });
+        var pts = []; ix.t.forEach(function (x, i) { var n = usa.filter(function (op) { return op.some(function (t) { return x.indexOf(" " + t + (/^\d+$/.test(t) ? " " : "")) >= 0; }); }).length; if (n) pts.push([n, i]); });
+        if (!pts.length) return; pts.sort(function (a, b) { return b[0] - a[0]; }); var mx = pts[0][0], bons = pts.filter(function (x) { return x[0] === mx; });
+        achou.push({ base: k, palavras_que_bateram: mx + " de " + ts.length, linhas: bons.length, melhores: bons.slice(0, 6).map(function (x) { var r = l[x[1]], o = { titulo: r.t, id: r.id }, n = 0; Object.keys(r.c).forEach(function (c) { if (n >= 5 || COL_FORA.test(c)) return; var v = String(val(r.c, c)), nv = " " + norm(v); if (v && v.length < 200 && usa.some(function (op) { return op.some(function (t) { return nv.indexOf(" " + t) >= 0; }); })) { o[c] = v; n++; } }); return o; }), _n: mx });
+      } catch (x) { fora.push(k + ": " + (x.message || x)); }
+    }));
+    var top = achou.reduce(function (a, x) { return Math.max(a, x._n); }, 0); achou = achou.filter(function (x) { return x._n === top; }).sort(function (a, b) { return a.linhas - b.linhas; }); achou.forEach(function (x) { delete x._n; });
+    Object.keys(sons).forEach(function (t) { sons[t] = sons[t].filter(function (x, i, l) { return l.indexOf(x) === i; }).slice(0, 5); });
+    return { procurei: ts.join(" "), bases_olhadas: ks.length, achados: achou, li_como_parecido: Object.keys(sons).length ? sons : undefined, nao_consegui_ler: fora.length ? fora : undefined };
+  };
+  F.aprender_palavra = async function (p) {
+    var a = String(p.ouvido || "").trim().slice(0, 60), b = String(p.certo || "").trim().slice(0, 60); if (norm(a).length < 4 || !norm(b) || norm(a) === norm(b) && a === b) return { erro: "Preciso da palavra ouvida (4 letras ou mais) e da certa." };
+    var l = aprendidas().filter(function (x) { return norm(x[0]) !== norm(a); }); l.unshift([a, b]); try { localStorage.setItem(K_APR, JSON.stringify(l.slice(0, 80))); } catch (x) { return { erro: "O navegador não deixou guardar." }; }
+    return { ok: true, guardado: a + " → " + b, onde: "neste navegador" };
+  };
+
+  /* ---- 28/12/2026 (dono: "gera um relatório para mim em PDF de todas as contas de água em atraso, ou de como foram os
+     leads da semana"): a IA descreve as seções; as linhas e as somas saem daqui, direto das bases, com o acesso da pessoa.
+     Nada sai do navegador: o PDF fica na memória da aba até a pessoa abrir, baixar ou compartilhar. ---- */
+  var MAX_REL = 3000, PDFS = {}, _rj = null;
+  function carregarJs(nome, teste) { return new Promise(function (ok, er) { if (teste()) { ok(); return; } var sc = document.createElement("script"); sc.src = RAIZ + nome; sc.onload = function () { teste() ? ok() : er(new Error("não carregou " + nome)); }; sc.onerror = function () { sc.remove(); er(new Error("não carregou " + nome)); }; document.head.appendChild(sc); }); }
+  function celRel(v, col, pl) { return typeof v === "number" ? v : pl === "ligacoes" || /\bUC\b|MATR[IÍ]CULA/i.test(col) ? String(v) : limpar(v); }   /* UC tem 11 números e não é CPF */
+  async function secaoConsulta(q, graf) {
+    var r = await F.consultar_planilha(q, true); if (r.erro) return r;
+    var pl = q.planilha, som_ = (Array.isArray(q.somar) ? q.somar : q.somar ? [q.somar] : []).slice(0, 4).map(r._acha), tt = function (k) { return r.contas && r.contas[k] ? r.contas[k].soma : ""; };
+    if (q.agrupar_por) {
+      var cg = r._acha(q.agrupar_por), gs = r.grupos, lim = parseInt(q.limite, 10); if (lim > 0) gs = gs.slice(0, lim);
+      var cs = [q.por_mes ? "MÊS (" + cg + ")" : cg, "QUANTIDADE"]; som_.forEach(function (k) { cs.push("SOMA " + k, "MÉDIA " + k); });
+      var tb = { colunas: cs, linhas: gs.map(function (g) { var l = [celRel(g.valor, cg, pl), g.quantidade]; som_.forEach(function (k) { l.push(g["soma " + k], g["média " + k] == null ? "" : g["média " + k]); }); return l; }), total: ["Total", r.achadas].concat(som_.reduce(function (a, k) { return a.concat([tt(k), ""]); }, [])) };
+      if (r.total_de_grupos > gs.length) tb.nota = "Mostrando " + gs.length + " de " + r.total_de_grupos + " grupos; o total conta todos.";
+      return { tabela: tb, n: r.achadas, grupos: gs.length, contas: r.contas, barras: graf === false ? null : { coluna: som_.length ? som_[0] : "QUANTIDADE", itens: gs.map(function (g) { return { nome: celRel(g.valor, cg, pl), valor: som_.length ? g["soma " + som_[0]] : g.quantidade }; }) } };
+    }
+    var ks = (q.colunas || []).map(function (n) { return norm(n) === "REGISTRO" ? "REGISTRO" : r._acha(n); }).slice(0, 10);
+    if (!ks.length) { ks = ["REGISTRO"]; (q.filtros || []).map(function (f) { return f.coluna; }).concat(som_, q.ordenar_por || []).forEach(function (n) { var k = r._acha(n); if (k && ks.indexOf(k) < 0 && ks.length < 9) ks.push(k); }); }
+    som_.forEach(function (k) { if (ks.indexOf(k) < 0) ks.push(k); });
+    var mx = Math.max(1, Math.min(MAX_REL, parseInt(q.limite, 10) || MAX_REL)), ls = r._l.slice(0, mx);
+    var t2 = { colunas: ks, linhas: ls.map(function (x) { return ks.map(function (k) { return k === "REGISTRO" ? celRel(x.t, k, pl) : celRel(val(x.c, k), k, pl); }); }), nota: (ls.length < r.achadas ? "Mostrando " + ls.length + " de " + r.achadas + " registros" : r.achadas + (r.achadas === 1 ? " registro" : " registros")) + "." };
+    if (som_.length) { t2.total = ks.map(function (k, i) { return som_.indexOf(k) >= 0 ? tt(k) : i === 0 ? "Total" : ""; }); if (ls.length < r.achadas) t2.nota += " O total conta todos."; }
+    return { tabela: t2, n: r.achadas, contas: r.contas };
+  }
+  async function montarRelatorio(p) {
+    var secs = Array.isArray(p.secoes) ? p.secoes.slice(0, 12) : [], feitas = [], volta = [], larga = !!p.paisagem; if (!secs.length) return { erro: "Diga as seções do relatório." };
+    for (var i = 0; i < secs.length; i++) {
+      var q = secs[i] || {}, o = { titulo: limpar(q.titulo || ""), texto: limpar(q.texto || ""), indicadores: (Array.isArray(q.indicadores) ? q.indicadores : []).slice(0, 8).map(function (k) { return { rotulo: limpar(k.rotulo), valor: limpar(k.valor) }; }), tabelas: [] }, v = { secao: o.titulo || i + 1 }, r = null, nome = "Seção " + (i + 1) + (q.titulo ? " (" + q.titulo + ")" : "") + ": ";
+      if (q.consulta) { r = await secaoConsulta(q.consulta, q.grafico); if (r.erro) { r.erro = nome + r.erro; return r; } o.tabelas.push(r.tabela); o.barras = r.barras; v.registros = r.n; if (r.grupos) v.grupos = r.grupos; if (r.contas) v.somas = r.contas; }
+      if (q.custos) {
+        r = await F.custos_obras(q.custos, true); if (r.erro) { r.erro = nome + r.erro; return r; } var nv = r.nivel, ins = nv === "insumo", cb = ["OBRA"].concat(nv === "obra" ? [] : ["ITEM"], nv === "subetapa" || nv === "composicao" ? ["ETAPA"] : [], ins ? ["UN", "QTD ORÇADA", "QTD REALIZADA"] : [], ["ORÇADO", "REALIZADO", "PASSOU", "% DO ORÇADO"]);
+        o.tabelas.push({ colunas: cb, linhas: r.lista.map(function (x) { return cb.map(function (c) { var m = { "OBRA": x.obra, "ITEM": x.item, "ETAPA": x.etapa, "UN": x.un, "QTD ORÇADA": x.qtd_orcada, "QTD REALIZADA": x.qtd_realizada, "ORÇADO": x.orcado, "REALIZADO": x.realizado, "PASSOU": x.passou, "% DO ORÇADO": x.pct == null ? "sem orçamento" : x.pct + "%" }[c]; return m == null ? "" : m; }); }), nota: [r.cortado, "Dados do Mais Controle" + (r.dados_de ? " de " + dataBr(r.dados_de) : "") + ".", r.observacao].filter(Boolean).join(" ") }); v.registros = r.lista.length;
+      }
+      if (q.atividades) {
+        r = await F.listar_atividades(q.atividades, true); if (r.erro) { r.erro = nome + r.erro; return r; }
+        o.tabelas.push({ colunas: ["ATIVIDADE", "TIPO", "RESPONSÁVEL", "PRAZO", "DIAS DE ATRASO", "SITUAÇÃO"], linhas: r.lista.map(function (x) { return [limpar(x.titulo || ""), x.tipo || x.origem || "", x.responsaveis || "", x.prazo || "", x.dias_de_atraso == null ? "" : x.dias_de_atraso, x.situacao || ""]; }), nota: r.achadas + (r.achadas === 1 ? " atividade." : " atividades.") }); v.registros = r.achadas;
+      }
+      if (q.tabela && Array.isArray(q.tabela.colunas)) { o.tabelas.push({ colunas: q.tabela.colunas.slice(0, 10).map(limpar), linhas: (q.tabela.linhas || []).slice(0, 60).map(function (l) { return (Array.isArray(l) ? l : [l]).map(limpar); }) }); v.registros = (q.tabela.linhas || []).length; }
+      if (o.tabelas.some(function (t) { return t.colunas.length > 6; })) larga = true;
+      feitas.push(o); volta.push(v);
+    }
+    if (!_rj) { _rj = carregarJs("tijolinho-relatorio.js?v=1", function () { return !!window.tjRelatorio; }); _rj.catch(function () { _rj = null; }); } await _rj;
+    var s = (typeof sessao === "function" && sessao()) || {}, tit = limpar(p.titulo || "Relatório").slice(0, 140), pdf = await window.tjRelatorio.montar({ titulo: tit, subtitulo: limpar(p.subtitulo || ""), resumo: limpar(p.resumo || ""), autor: String(s.nome || s.usuario || s.user || s.u || ""), paisagem: larga, secoes: feitas });
+    return { pdf: pdf, titulo: tit, volta: volta };
+  }
+  function guardarPdf(r) { var id = "r" + Date.now() + Math.floor(Math.random() * 1000), arq = norm(r.titulo).toLowerCase().replace(/ /g, "-").slice(0, 60) || "relatorio"; PDFS[id] = { blob: r.pdf.blob, url: URL.createObjectURL(r.pdf.blob), nome: arq + "-" + hojeIso() + ".pdf", paginas: r.pdf.paginas }; return id; }
+  F.gerar_relatorio = async function (p) {
+    var r = await montarRelatorio(p); if (r.erro) return r;
+    bolha("relatorio", r.titulo, { id: guardarPdf(r), spec: p });
+    return { ok: true, onde: "O cartão do PDF já está na tela, com Abrir, Baixar e Compartilhar.", paginas: r.pdf.paginas, conferencia: r.volta };
+  };
+  function cartaoRelatorio(d, v) {
+    var o = v.o || {}, x = PDFS[o.id]; d.className = "tj-b tj-cd tj-pdf";
+    d.innerHTML = "<b>📄 " + e(v.x) + "</b><small></small><div class='tj-ca'></div>"; var sm = d.querySelector("small"), ca = d.querySelector(".tj-ca");
+    if (!x) {   /* mudou de tela: o arquivo saiu da memória, mas a receita ficou */
+      sm.textContent = "O arquivo saiu da memória ao trocar de tela."; var b = document.createElement("button"); b.type = "button"; b.className = "tj-bt p"; b.textContent = "Montar de novo com os dados de agora"; ca.appendChild(b);
+      b.addEventListener("click", async function () { b.disabled = true; b.textContent = "Montando…"; try { var r = await montarRelatorio(o.spec || {}); if (r.erro) throw new Error(r.erro); o.id = guardarPdf(r); cartaoRelatorio(d, v); } catch (er) { b.disabled = false; b.textContent = "Montar de novo com os dados de agora"; sm.textContent = "Não consegui montar: " + String(er.message || er).slice(0, 120); } }); return;
+    }
+    sm.textContent = "PDF · " + x.paginas + (x.paginas === 1 ? " página" : " páginas") + " · " + Math.max(1, Math.round(x.blob.size / 1024)) + " KB";
+    ca.innerHTML = '<a class="tj-bt p" target="_blank" rel="noopener">Abrir</a><a class="tj-bt">Baixar</a>'; var as = ca.querySelectorAll("a"); as[0].href = x.url; as[1].href = x.url; as[1].download = x.nome;
+    try { var fl = new File([x.blob], x.nome, { type: "application/pdf" }); if (navigator.canShare && navigator.canShare({ files: [fl] })) { var c = document.createElement("button"); c.type = "button"; c.className = "tj-bt"; c.textContent = "Compartilhar"; c.addEventListener("click", function () { navigator.share({ files: [fl], title: v.x }).catch(function () {}); }); ca.appendChild(c); } } catch (z) {}
+  }
+
   /* ---- 25/12/2026 (dono): "qual é a média de cimento gasto em todas as obras... quais obras estão com tal etapa, ou tal
      insumo, ou tal subetapa estourado, relatório completo". Usa custos-arvore.js, o mesmo da aba Gestão de Custos. ---- */
   async function arvoreCustos() {
     if (!window.custosArvore) await new Promise(function (ok, er) { var sc = document.createElement("script"); sc.src = RAIZ + "custos-arvore.js?v=2"; sc.onload = ok; sc.onerror = function () { er(new Error("não carregou o leitor de custos")); }; document.head.appendChild(sc); });
     await window.custosArvore.carregar(); return window.custosArvore;
   }
-  F.custos_obras = async function (p) {
+  F.custos_obras = async function (p, rel) {
     await exige(["ANÁLISES"]);
     var A = await arvoreCustos(), D = A.dados(), nivel = /^(obra|etapa|subetapa|composicao|insumo)$/.test(p.nivel) ? p.nivel : "obra", so = p.situacao !== "todos";
     /* começo de palavra ("cimento" não é "fibrocimento"); número é o número inteiro, com ou sem zero na frente */
@@ -444,7 +578,7 @@
     }
     out.obras_mais_estouradas = Object.keys(obEst).map(function (k) { var a = obEst[k]; a.passou = r2(a.passou); return a; }).sort(function (a, b) { return b.passou - a.passou; }).slice(0, 30);
     var l = (so ? est : itens).slice(), por = p.ordenar_por; l.sort(function (a, b) { return por === "realizado" ? b.real - a.real : por === "orcado" ? b.orc - a.orc : (b.real - b.orc) - (a.real - a.orc); });
-    var lim = Math.max(1, Math.min(60, parseInt(p.limite, 10) || 25));
+    var lim = Math.max(1, Math.min(rel ? MAX_REL : 60, parseInt(p.limite, 10) || (rel ? 400 : 25)));
     out.lista = l.slice(0, lim).map(function (x) { var o = { obra: x.obra }; if (nivel !== "obra") o.item = x.nome; if (x.etapa) o.etapa = x.etapa; o.orcado = r2(x.orc); o.realizado = r2(x.real); o.passou = r2(x.real - x.orc); if (x.orc > 0) o.pct = Math.round(x.real / x.orc * 100); else o.sem_orcamento = true; if (nivel === "insumo") { o.un = x.un; o.qtd_orcada = r2(x.qo); o.qtd_realizada = r2(x.qr); } return o; });
     if (l.length > lim) out.cortado = "Mostrando " + lim + " de " + l.length + "; os totais valem para todos.";
     if (nivel === "subetapa" || nivel === "composicao") out.observacao = "O Mais Controle só registra o gasto por etapa. O realizado de subetapa e composição é a distribuição do gasto de cada insumo da etapa, na proporção do orçado." + (semArv ? " " + semArv + " obra(s) sem orçamento detalhado ficaram de fora." : "");
@@ -639,8 +773,8 @@
     return lista.map(function (m) { return Array.isArray(m.content) && m.role === "assistant" ? { role: m.role, content: m.content.filter(function (b) { return b.type !== "thinking" && b.type !== "redacted_thinking"; }) } : m; });
   }
   function aparar() {
-    if (API.length <= 40) return;
-    var a = API.slice(-24); while (a.length && (a[0].role !== "user" || typeof a[0].content !== "string")) a.shift();
+    var peso = JSON.stringify(API).length; if (API.length <= 40 && peso < 170000) return;   /* 28/12: consultas grandes também enchem a conversa */
+    var a = API.slice(API.length > 40 ? -24 : 1); while (a.length > 2 && JSON.stringify(a).length > 120000) a.shift(); while (a.length && (a[0].role !== "user" || typeof a[0].content !== "string")) a.shift();
     API = semPensar(a);
   }
   function salvar() {
@@ -663,16 +797,16 @@
   async function pedir() {
     var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 150000); CTLP = ctl;
     try {
-      var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify(Object.assign({ action: "tijolinho", inicio: INICIO }, MCV ? { mc: true } : {}, CPV ? { cp: true } : {}, { mensagens: API })), signal: ctl.signal });
+      var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify(Object.assign({ action: "tijolinho", inicio: INICIO, rel: true }, CONVERSA ? { voz: true } : {}, MCV ? { mc: true } : {}, CPV ? { cp: true } : {}, { mensagens: API })), signal: ctl.signal });
       var j = null; try { j = await r.json(); } catch (x) {}
       if (!j) return { ok: false, erro: "HTTP_" + r.status };
       return j;
     } catch (x) { return { ok: false, erro: x.name === "AbortError" ? "DEMOROU" : "SEM_INTERNET" }; } finally { clearTimeout(t); }
   }
   var ROTULO = { buscar_lote: "procurando o lote", ver_lote: "lendo o histórico", orcado_realizado: "vendo o orçado x realizado", buscar_processo: "procurando nos processos", ler_processo: "lendo o manual", mostrar_trecho: "buscando o trecho", situacao_robos: "conferindo os robôs", propor_baixa: "preparando a baixa", abrir_tela: "preparando o atalho",
-    listar_atividades: "juntando as atividades", consultar_planilha: "varrendo a planilha inteira", custos_obras: "somando os custos das obras", indicadores_obra: "calculando os indicadores da obra", propor_atividade: "montando a atividade", mais_controle_ao_vivo: "lendo o Mais Controle agora", comprovante_pagamento: "procurando o pagamento" };
+    listar_atividades: "juntando as atividades", consultar_planilha: "varrendo a planilha inteira", custos_obras: "somando os custos das obras", indicadores_obra: "calculando os indicadores da obra", propor_atividade: "montando a atividade", mais_controle_ao_vivo: "lendo o Mais Controle agora", comprovante_pagamento: "procurando o pagamento", pesquisar_portal: "procurando em todas as bases", gerar_relatorio: "montando o relatório em PDF", aprender_palavra: "guardando a palavra certa" };
   /* o que o boneco faz enquanto cada ferramenta roda */
-  var GESTO = { propor_baixa: "executando", propor_atividade: "executando", abrir_tela: "executando", mostrar_trecho: "executando" };
+  var GESTO = { propor_baixa: "executando", propor_atividade: "executando", abrir_tela: "executando", mostrar_trecho: "executando", gerar_relatorio: "executando" };
   async function enviar(texto, ditado) {
     texto = String(texto || "").trim(); if (!texto || ocupado) return;
     ocupado = true; PEND = { t: texto, d: ditado || null }; pararFala(); estado("pensando");
@@ -680,7 +814,7 @@
     if (!API.length || !INICIO || Date.now() - INICIO > 12 * 3600e3) { API = []; INICIO = Date.now(); }   /* conversa nova (ou de ontem): começa do zero */
     aparar();
     var ini = API.length, repetiu = false;
-    bolha("eu", texto); API.push({ role: "user", content: inteiro(limpar(texto).slice(0, ditado ? 2600 : 4000)) + (ditado ? limpar(notaDitado(ditado.alt)) + (ditado.antes ? "\n\n(Interrompi a pergunta anterior, que ficou sem resposta: “" + inteiro(limpar(ditado.antes).slice(0, 600)) + "”. Se esta fala corrige ou completa aquela, junte as duas; senão, responda só esta.)" : "") : "") + (CONVERSA ? "\n\n(Estamos em conversa por voz: responda curto, em fala natural, sem listas, tabelas nem símbolos, com valores arredondados. Ofereça detalhar se fizer sentido.)" : "") });
+    bolha("eu", texto); API.push({ role: "user", content: inteiro(limpar(texto).slice(0, ditado ? 2600 : 4000)) + (ditado ? limpar(notaDitado(ditado.alt, texto)) + (ditado.antes ? "\n\n(Interrompi a pergunta anterior, que ficou sem resposta: “" + inteiro(limpar(ditado.antes).slice(0, 600)) + "”. Se esta fala corrige ou completa aquela, junte as duas; senão, responda só esta.)" : "") : "") + (CONVERSA ? "\n\n(Estamos em conversa por voz: responda curto, em fala natural, sem listas, tabelas nem símbolos, com valores arredondados. Ofereça detalhar se fizer sentido.)" : "") });
     var falaFinal = "";
     try {
       for (var volta = 0; volta < MAX_VOLTAS; volta++) {
@@ -700,13 +834,15 @@
         var usos = r.content.filter(function (b) { return b.type === "tool_use"; });
         if (r.stop_reason !== "tool_use" || !usos.length) { if (r.stop_reason === "max_tokens") bolha("erro", "A resposta ficou longa e foi cortada. Peça para continuar."); break; }
         var res = [], t0g = Date.now();
-        for (var u of usos) {
-          estado(GESTO[u.name] || "procurando"); status((ROTULO[u.name] || "trabalhando") + "…");
+        /* 28/12: as consultas de uma mesma rodada saem juntas (antes, uma esperava a outra) */
+        var u0 = usos.filter(function (u) { return u.name === "gerar_relatorio"; })[0] || usos[usos.length - 1]; estado(GESTO[u0.name] || "procurando"); status((ROTULO[u0.name] || "trabalhando") + (usos.length > 1 && u0.name !== "gerar_relatorio" ? " e mais " + (usos.length - 1) : "") + "…");
+        res = await Promise.all(usos.map(async function (u) {
           var o;
           try { o = F[u.name] ? await F[u.name](u.input || {}) : { erro: "ferramenta desconhecida" }; }
           catch (x) { o = { erro: /SEM_PERMISSAO/.test(x.message) ? "SEM_PERMISSAO" : String(x.message || x).slice(0, 200) }; }
-          res.push({ type: "tool_result", tool_use_id: u.id, content: saida(o) });
-        }
+          return { type: "tool_result", tool_use_id: u.id, content: saida(o) };
+        }));
+        var cb = Math.floor(70000 / res.length); res.forEach(function (x) { if (x.content.length > cb) x.content = inteiro(x.content.slice(0, cb)) + " …[cortado]"; });   /* muitas consultas juntas não estouram a conversa */
         var falta = 700 - (Date.now() - t0g); if (falta > 0) await new Promise(function (ok) { setTimeout(ok, falta); });   /* dá tempo de ver o gesto */
         API.push({ role: "user", content: res });
         if (volta === MAX_VOLTAS - 1) bolha("erro", "Parei por aqui para não ficar rodando sem fim. Diga como quer continuar.");
@@ -796,10 +932,15 @@
     return l[0] || null;
   }
   try { if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = function () { VOZ = melhorVoz(); }; } catch (x) {}
+  var MESES = ["", "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
   function textoFalado(t) {
     return String(t).replace(/```[\s\S]*?```/g, " ").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, " ")
       .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "").replace(/[*_#`>|]/g, "")
       .replace(/^\s*[-•–]\s+/gm, "").replace(/R\$\s*/g, "R$ ")
+      .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, function (m, d, s, a) { return MESES[+s] ? (+d === 1 ? "primeiro" : +d) + " de " + MESES[+s] + " de " + a : m; })   /* 28/12: a barra da data virava "ou" */
+      .replace(/(^|[^\d\/])(\d{1,2})\/(\d{1,2})(?![\d\/])/g, function (m, x, d, s) { return MESES[+s] && +d >= 1 && +d <= 31 ? x + (+d === 1 ? "primeiro" : +d) + " de " + MESES[+s] : m; })
+      .replace(/\b(\d{1,2})h(\d{2})\b/g, function (m, h, n) { return +h + (n === "00" ? " horas" : " e " + +n); })
+      .replace(/\bVPL\b/g, "V P L").replace(/\bCS\.?\s*(?=\d)/g, "casa ").replace(/\bREF\.?\s*(?=\d)/g, "referência ").replace(/\bUC\b/g, "U C").replace(/\bPDF\b/g, "P D F")
       .replace(/(R\$ \d{1,3}(?:\.\d{3})+),\d{2}\b/g, "$1")                                   /* 404.154,38 → sem os centavos */
       .replace(/\b[oO]r[çc]ado\s*[x×]\s*[rR]ealizado\b/g, "orçado e realizado").replace(/(\d)\s*[x×]\s*(\d)/g, "$1 por $2")
       .replace(/\bQD\.?\s*(?=\d)/g, "quadra ").replace(/\bLT\.?\s*(?=\d)/g, "lote ").replace(/\bn[ºo°]\s*(?=\d)/gi, "número ")
@@ -933,7 +1074,54 @@
      2. siglas e quadra/lote são arrumadas; 3. trecho repetido (o Android manda a frase crescendo) não entra duas vezes;
      4. a IA fica sabendo que foi ditado e recebe as outras versões, para entender pelo som e pelo assunto. */
   var TERMOS = {}; ("QUADRA LOTE LOTES CASA CASAS OBRA OBRAS TIJOLINHO EQUATORIAL SANEAGO SANESC LIGACAO LIGACOES AGUA ENERGIA ESGOTO ORCADO REALIZADO ORCAMENTO ESTOURADA ESTOURADO ESTOUROU ETAPA SUBETAPA INSUMO COMPOSICAO INFRAESTRUTURA SUPRAESTRUTURA ALVENARIA LAJE CIMENTO CONCRETO REBOCO HABITE ALVARA ESCRITURA ITBI CARTORIO CAIXA FGTS SIMULACAO SIMULACOES PROPOSTA PROPOSTAS VENDA VENDAS LEAD LEADS CORRETOR CORRETORES CAMPANHA CONDOMINIO IPES RESERVA FERROVIARIOS BURITIS IPANEMA APOLO LYKEIOS GOIANIA SENADOR CANEDO ATIVIDADE ATIVIDADES ATRASO ATRASADA ATRASADAS RESPONSAVEL PRAZO ROBO ROBOS BOLETO BOLETOS PAGAMENTO PAGAMENTOS MARGEM LUCRO TIR VPL TERRENO TB RPB RR SV QD LT MURAL PROCESSO PROCESSOS VISTORIA GARANTIA PROJETO PROJETOS").split(" ").forEach(function (w) { TERMOS[w] = 1; });
+  /* ---- 28/12/2026 (dono: "às vezes ele não escuta bem algumas palavras"): os nomes DA MORAIS ----
+     A lista (obras, setores, cidades, pessoas, siglas) vai junto com o som para o reconhecimento da Microsoft e também
+     corrige o texto: palavra que SOA igual a um nome da lista vira o nome; só parecida vai como dica para a IA decidir. */
+  var K_APR = "morais_tj_palavras_v1", K_NOMES = "morais_tj_nomes_v1", NOMES = { l: [], s: {}, w: {} }, OUV = { ok: false, em: 0 };
+  function aprendidas() { try { var l = JSON.parse(localStorage.getItem(K_APR) || "[]"); return Array.isArray(l) ? l.filter(function (x) { return Array.isArray(x) && x[0] && x[1]; }) : []; } catch (x) { return []; } }
+  var NOMES_FIXOS = "Tijolinho|Morais Engenharia|Equatorial|Saneago|Sanesc|Mais Controle|habite-se|alvará|ITBI|ISSQN|FGTS|Caixa Econômica|quadra|lote|casa|obra|setor|condomínio|Reserva dos Ipês|insumo|subetapa|composição|etapa|orçado|realizado|orçado e realizado|supraestrutura|infraestrutura|fundação|radier|alvenaria|reboco|contrapiso|laje|cobertura|esquadrias|louças e metais|cimento|argamassa|vergalhão|concreto usinado|impermeabilização|vistoria|pós-obra|compatibilização|estrutural|hidrossanitário|leads|campanha|corretor|imobiliária|simulação|proposta|entrada|subsídio|financiamento|margem|lucro líquido|TIR|VPL|exposição de caixa|contas a pagar|contas a receber|água|energia|ligação|em atraso|vencida|relatório em PDF|gera um relatório|Goiânia|Senador Canedo|Aparecida de Goiânia|Trindade|TB|RB|RPB|RR|SV|quadra e lote|matrícula|unidade consumidora|concessionária|boleto|comprovante|robô|atividade|dar baixa".split("|");
+  function usarNomes(l) {
+    NOMES = { l: l, s: {}, w: {} }; l.forEach(function (n) { var k = som(n); if (k.length >= 5) NOMES.s[k] = NOMES.s[k] && norm(NOMES.s[k]) !== norm(n) ? "?" : n; norm(n).split(" ").forEach(function (w) { NOMES.w[w] = 1; }); });
+    if (window.tjOuvido) window.tjOuvido.nomes(aprendidas().map(function (x) { return x[1]; }).concat(l));
+  }
+  async function lerNomes() {
+    if (NOMES.l.length > NOMES_FIXOS.length) return; try { var g = JSON.parse(sessionStorage.getItem(K_NOMES) || "null"); if (g && Date.now() - g.em < 3600000 && g.l.length) { usarNomes(g.l); return; } } catch (x) {}
+    var l = NOMES_FIXOS.slice(), v = {}, por = function (n) { n = String(n || "").replace(/\s+/g, " ").trim(); var k = norm(n); if (k.length > 2 && !/^[\d ]+$/.test(k) && n.length <= 60 && !v[k]) { v[k] = 1; l.push(n); } }; l.forEach(function (n) { v[norm(n)] = 1; }); usarNomes(l);
+    try { ((await lerAtv("atvMinhas")).pessoas || []).forEach(function (u) { var n = typeof u === "string" ? u : (u && (u.nome || u.name)) || ""; if (!/@/.test(n)) { por(n); por(n.split(" ")[0]); } }); } catch (x) {}
+    try { if (await pode(["OBRAS"])) ((await lerObrasArq()).obras || []).forEach(function (o) { por(o.setor); por(o.cidade); por(String(o.titulo || "").replace(/\b(QD|QUADRA|LT|LOTE|CS|CASA|REF)\b.*$/i, "").replace(/[\s,.-]+$/, "")); }); } catch (x) {}
+    usarNomes(l.slice(0, 700)); try { sessionStorage.setItem(K_NOMES, JSON.stringify({ em: Date.now(), l: l.slice(0, 700) })); } catch (x) {}
+  }
+  /* troca só o que soa IGUAL a um nome da lista, em até 3 palavras seguidas ("sane ago" → "Saneago") */
+  function porNomes(t) {
+    aprendidas().forEach(function (x) { var p = x[0].trim().split(/\s+/).map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("[\\s-]+"); try { t = t.replace(new RegExp("(^|[^\\p{L}\\d])" + p + "(?![\\p{L}\\d])", "giu"), function (m, a) { return a + x[1]; }); } catch (y) {} });
+    var ps = t.split(/\s+/), out = [];
+    for (var i = 0; i < ps.length;) {
+      var foi = 0; for (var n = Math.min(3, ps.length - i); n > 0 && !foi; n--) {
+        var pc = ps.slice(i, i + n), j = pc.join(" "), nj = norm(j); if (pc.slice(0, -1).some(function (x) { return /[.,;:!?]$/.test(x); }) || /\d/.test(j) || nj.length < 5 || (n > 1 && nj.split(" ").every(function (w) { return NOMES.w[w]; })) || (n === 1 && NOMES.w[nj])) continue;
+        var k = NOMES.s[som(j)]; if (k && k !== "?" && norm(k) !== nj && Math.abs(norm(k).length - nj.length) < 4) { out.push(k + (/[.,;:!?]+$/.exec(j) || [""])[0]); foi = n; }
+      }
+      if (foi) i += foi; else out.push(ps[i++]);
+    }
+    return out.join(" ");
+  }
+  var COMUNS = {}; "QUANTO QUANTOS QUANTAS QUAIS QUANDO ONDE COMO PARA PORQUE AGORA HOJE ONTEM AMANHA SEMANA ESTAVA ESTAO ESTAMOS TODAS TODOS TUDO ALGUMA ALGUM MINHA MINHAS MEUS NOSSO NOSSA GERAR GERAL FAZER QUERO PRECISO PODE MOSTRA MOSTRAR ENTRE SOBRE DEPOIS ANTES AINDA MESMO OUTRA OUTRO FALTA FALTAM PRIMEIRO ULTIMO ULTIMA CONTA CONTAS VALOR TOTAL".split(" ").forEach(function (w) { COMUNS[w] = 1; });
+  function dicasDeNome(t) {
+    var o = [], v = {}; norm(t).split(" ").forEach(function (w) { if (w.length < 5 || /\d/.test(w) || NOMES.w[w] || NOMES.w[w.replace(/S$/, "")] || NOMES.w[w + "S"] || COMUNS[w] || v[w] || o.length > 5) return; v[w] = 1; var p = maisParecidos(w, NOMES.l, 2); if (p.length) o.push("“" + w.toLowerCase() + "” parece " + p.join(" ou ")); }); return o;
+  }
+  /* deixa o ouvido bom preparado (baixa a biblioteca e pega o passe) assim que o painel abre */
+  async function prepararOuvido() {
+    lerNomes(); if (OUV.ok || OUV.indo || Date.now() - OUV.em < 60000 || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; OUV.indo = true; OUV.em = Date.now();
+    try { await carregarJs("tijolinho-ouvido.js?v=1", function () { return !!window.tjOuvido; }); if (NOMES.l.length) usarNomes(NOMES.l); OUV.ok = await window.tjOuvido.pronto(function () { return pedirServidor({ ouvir: true }); }); } catch (x) { OUV.ok = false; }
+    OUV.indo = false; if (OUV.ok && CONVERSA && CV.trilha) cvOuvido();
+  }
+  async function pedirServidor(c) { var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify(Object.assign({ action: "tijolinho" }, c)) }); return r.json(); }
+  /* quem termina em "da", "para", "quadra" ainda vai continuar: espera mais antes de mandar */
+  var CONTINUA = {}; "E DE DO DA DOS DAS PARA PRA COM NO NA NOS NAS O A OS AS UM UMA QUE OU POR EM AO QUADRA LOTE OBRA SETOR ATE ENTRE SOBRE MAIS TIPO".split(" ").forEach(function (w) { CONTINUA[w] = 1; });
+  function incompleta(t) { var w = norm(t).split(" "); return !!CONTINUA[w[w.length - 1]]; }
   function arrumarFala(t) {
+    return porNomes(arrumarSiglas(t));
+  }
+  function arrumarSiglas(t) {
     return String(t || "").replace(/(^|\s)(?:t[eê]\s?b[eê]|t\s?b|tb[eê])\s?(?=\d)/gi, "$1TB ").replace(/(^|\s)(?:erre\s?p[eê]\s?b[eê]|r\s?p\s?b)\s?(?=\d)/gi, "$1RPB ").replace(/(^|\s)(?:esse\s?v[eê]|s\s?v)\s?(?=\d)/gi, "$1SV ")
       .replace(/(^|\s)(?:cuadra|quadro|quadras)\s(?=\d)/gi, "$1quadra ").replace(/(quadra\s\d+\w?,?\s(?:e\s)?)(?:note|bote|lotes|pote|lott|nota|dote)\s(?=\d)/gi, "$1lote ")
       .replace(/(^|\s)(?:habite|abite|hábito)[\s-]?se(?=\s|$|[?.,])/gi, "$1habite-se").replace(/(^|\s)(?:sane\s?ago|sanea\s?go)(?=\s|$|[?.,])/gi, "$1Saneago").replace(/\s{2,}/g, " ").trim();
@@ -983,13 +1171,16 @@
     if (!dito) return t; var w = String(t).split(/\s+/).filter(function (x) { return norm(x); }), c = trechoEco(w.map(norm), dito.split(" "));
     return c >= 2 || c === w.length ? w.slice(c).join(" ") : t;
   }
-  function notaDitado(alt) {
+  function notaDitado(alt, dito) {
     alt = (alt || []).filter(Boolean).slice(0, 6);
-    return "\n\n(Mensagem ditada por voz: o reconhecimento pode ter trocado palavras por outras de som parecido. Entenda pelo som e pelo assunto do portal: quadra, lote, casa, siglas de setor como TB, RPB, RR e SV, etapas de obra, insumos, vendas, leads, água e energia. Se der para entender, responda direto, sem comentar a troca. Se ficar dúvida sobre qual lote, pessoa ou valor, confirme antes." + (alt.length ? " Outras versões do que foi ouvido: " + alt.map(function (x) { return "“" + x.slice(0, 200) + "”"; }).join("; ") + "." : "") + ")";
+    return "\n\n(Mensagem ditada por voz: o reconhecimento pode ter trocado palavras por outras de som parecido. Entenda pelo som e pelo assunto do portal: quadra, lote, casa, siglas de setor como TB, RPB, RR e SV, etapas de obra, insumos, vendas, leads, água e energia. Se der para entender, responda direto, sem comentar a troca. Se ficar dúvida sobre qual lote, pessoa ou valor, confirme antes." + (alt.length ? " Outras versões do que foi ouvido: " + alt.map(function (x) { return "“" + x.slice(0, 200) + "”"; }).join("; ") + "." : "") + (function (d) { return d.length ? " Nomes do portal parecidos com o que foi ouvido: " + d.join("; ") + "." : ""; })(dicasDeNome(dito || "")) + ")";
   }
   function ouvir() {
     var R = window.SpeechRecognition || window.webkitSpeechRecognition, bt = document.getElementById("tj-mic");
     if (CONVERSA) { conversa(false); return; }
+    if (falando && falando.bom) { falando.fim = true; return; }
+    if (!falando && !ocupado && OUV.ok) { ouvirBom(); return; }
+    prepararOuvido();
     if (!R) { bolha("erro", "Este navegador não entende voz. Use o Chrome ou o Edge, ou digite."); return; }
     if (falando) { try { falando.stop(); } catch (x) {} return; }
     var r = new R(); r.lang = "pt-BR"; r.interimResults = true; r.maxAlternatives = 5; r.continuous = !/Android/i.test(navigator.userAgent); falando = r;   /* no computador espera uma pausa de verdade; antes cortava no primeiro respiro */
@@ -1003,6 +1194,32 @@
     r.onerror = function (ev) { if (ev.error === "not-allowed" || ev.error === "service-not-allowed") bolha("erro", "O navegador bloqueou o microfone. Libere o microfone para o portal no cadeado ao lado do endereço."); };
     r.onend = function () { falando = null; bt.classList.remove("on"); if (!ocupado && !CONVERSA) estado("parado"); clearTimeout(pausa); var t = cx.value.trim(); if (t) { cx.value = ""; enviar(t, { alt: alts }); } };
     try { r.start(); } catch (x) { falando = null; bt.classList.remove("on"); estado("parado"); }
+  }
+
+  /* 28/12/2026: um clique, fala, e ele percebe sozinho que a pessoa acabou. No computador o navegador vai mostrando o que
+     ouve; o texto que vale é o da Microsoft. No celular (e no iPhone) só o da Microsoft, porque dois usos do microfone brigam. */
+  async function ouvirBom() {
+    var ctl = falando = { bom: true, fim: false }, bt = document.getElementById("tj-mic"), cx = document.getElementById("tj-tx"), fala0 = cx.placeholder, T = window.tjOuvido, fluxo = null, rec = null, nav = "", alts = [];
+    bt.classList.add("on"); pararFala(); estado("ouvindo"); cx.placeholder = "Ouvindo… pode falar";
+    var fechar = function () { if (rec) { rec.onresult = rec.onerror = rec.onend = null; try { rec.abort(); } catch (x) {} } T.soltar(); if (fluxo) fluxo.getTracks().forEach(function (x) { x.stop(); }); bt.classList.remove("on"); };
+    var acabar = function () { fechar(); cx.placeholder = fala0; if (falando === ctl) falando = null; if (!ocupado && !CONVERSA) estado("parado"); };
+    try { fluxo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
+    catch (x) { acabar(); bolha("erro", x.name === "NotAllowedError" ? "O navegador bloqueou o microfone. Libere o microfone para o portal no cadeado ao lado do endereço." : "Não consegui abrir o microfone. Veja se ele está ligado e se outro programa não está usando.", { efemero: true }); return; }
+    try { await T.ligar(fluxo); } catch (x) { acabar(); OUV.ok = false; OUV.em = Date.now(); ouvir(); return; }
+    var R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (R && !CV.semTrilha && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
+      try {
+        rec = new R(); rec.lang = "pt-BR"; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 3;
+        rec.onresult = function (ev) { var t = ""; alts = []; for (var i = 0; i < ev.results.length; i++) { var o = melhorOuvido(ev.results[i]); t = juntarFala(t, o.t); if (ev.results[i].isFinal) alts = alts.concat(o.alt); } nav = t; cx.value = t; };
+        rec.start(fluxo.getAudioTracks()[0]);
+      } catch (x) { rec = null; }
+    }
+    await new Promise(function (ok) { var q = setInterval(function () { var s = T.estado(); if (!s || ctl.fim || s.aberto > 58 || (s.ini ? s.calado > (incompleta(nav) ? 2.4 : 1.4) : s.aberto > 9 && !nav)) { clearInterval(q); ok(); } }, 100); });
+    var est = T.estado(), pcm = est && est.ini ? T.trecho(est.ini) : null; if (!pcm && nav) pcm = T.trecho(1); fechar();
+    if (!pcm && !nav) { acabar(); if (!ctl.fim) bolha("erro", "Não ouvi nada. Toque no microfone e fale mais perto dele.", { efemero: true }); return; }
+    estado("pensando"); cx.placeholder = "Entendendo…"; var o = await T.transcrever(pcm, 6000), t = o && o.t ? arrumarFala(o.t) : nav; if (o && o.t) alts = (nav && norm(nav) !== norm(t) ? [nav] : []).concat(o.alt);
+    acabar(); cx.value = ""; if (!t.trim()) { bolha("erro", "Não entendi. Toque no microfone e fale de novo, mais perto dele.", { efemero: true }); return; }
+    var oi = document.getElementById("tj-oi"); if (oi) oi.remove(); enviar(t, { alt: alts });
   }
 
   /* ------------------------------ conversa por voz ------------------------------ */
@@ -1039,7 +1256,15 @@
   }
   function cvMandar() {
     if (ocupado && CORTADO !== null) { clearTimeout(CV.t); CV.t = setTimeout(cvMandar, 150); return; }   /* espera largar a pergunta antiga */
+    if (!CV.buf.trim()) CV.ini = 0;
+    /* 28/12: antes de mandar, o mesmo trecho passa pelo ouvido da Microsoft. Falou mais enquanto isso → descarta e refaz com tudo */
+    if (OUV.ok && CV.ini && !CV.pronto && CONVERSA && !ocupado && window.tjOuvido.estado()) {
+      var sq = CV.seq, eco = CV.ecoDe || ""; legenda("“" + CV.buf.trim() + "”");
+      window.tjOuvido.transcrever(window.tjOuvido.trecho(CV.ini), 3000).then(function (o) { if (sq !== CV.seq || !CONVERSA) return; var x = o && o.t ? arrumarFala(eco ? semEco(o.t, eco) : o.t) : ""; CV.pronto = { t: x, alt: o ? o.alt : [] }; cvMandar(); }); return;
+    }
+    var bom = CV.pronto; CV.pronto = null; CV.ini = 0; CV.ecoDe = "";
     var t = CV.buf.trim(), alt = CV.alt; CV.buf = ""; CV.alt = [];
+    if (bom && bom.t && t && !soComando(bom.t)) { alt = (norm(t) !== norm(bom.t) ? [t] : []).concat(bom.alt); t = bom.t; }
     t = t.replace(/^(?:(?:para|pare|pera|espera|espere|chega|calma|tijolinho)[\s,.!]+)+/i, "").trim();   /* "espera, quero saber…" → "quero saber…" */
     if (!t || !CONVERSA || ocupado) return;
     if (TCHAU[norm(t)]) { conversa(false); return; }
@@ -1069,9 +1294,11 @@
         var ref = lista(CV.eco[i]), novas = sobra.filter(function (x) { return x.length >= 3 && !ehNumero(x) && !ref.some(function (y) { return parecida(x, y); }); }).length;
         if (!soComando(t) && !RESPOSTA[sobra[0]] && novas < 2) continue;    /* sobrou só um caco do eco */
       }
-      CV.ultimo = Date.now(); legenda(soComando(t) ? "" : "“" + t + "”");
+      CV.ultimo = Date.now(); legenda(soComando(t) ? "" : "“" + (CV.buf ? CV.buf + " " : "") + t + "”");
+      CV.seq = (CV.seq || 0) + 1; CV.pronto = null; if (!CV.ini && OUV.ok) { var se = window.tjOuvido.estado(); if (se) CV.ini = Math.max(1, se.pos - 35200); } if (CV.eco[i]) CV.ecoDe = CV.eco[i];   /* 2,2 s antes: o começo da fala */
       clearTimeout(CV.t);
-      if (r.isFinal) { if (!soComando(t)) { CV.buf = juntarFala(CV.buf, t); CV.alt = CV.alt.concat(o.alt); } CV.t = setTimeout(cvMandar, 1300); }
+      if (r.isFinal) { if (!soComando(t)) { CV.buf = juntarFala(CV.buf, t); CV.alt = CV.alt.concat(o.alt); } CV.t = setTimeout(cvMandar, incompleta(CV.buf) ? 2300 : OUV.ok && CV.ini ? 950 : 1300); }
+      else if (CV.buf) CV.t = setTimeout(cvMandar, 5000);   /* a versão final pode não chegar */
     }
   }
   /* no computador, o microfone é aberto com o CANCELAMENTO DE ECO do navegador (ele desconta o que sai da caixa de som)
@@ -1084,11 +1311,12 @@
     m.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (s) {
       CV.pedindo = false; var x = s.getAudioTracks()[0];
       if (!CONVERSA || document.hidden) { x.stop(); return; }
-      CV.trilha = x; x.onended = function () { if (CV.trilha === x) CV.trilha = undefined; }; cvLigarRec();
+      CV.trilha = x; cvOuvido(); x.onended = function () { if (CV.trilha === x) CV.trilha = undefined; }; cvLigarRec();
     }, function () { CV.pedindo = false; CV.semTrilha = true; cvLigarRec(); });
     return false;
   }
-  function cvSoltar() { var x = CV.trilha; CV.trilha = undefined; if (x) { try { x.stop(); } catch (y) {} } }
+  function cvOuvido() { if (OUV.ok && CV.trilha) window.tjOuvido.ligar(new MediaStream([CV.trilha])).catch(function () {}); }
+  function cvSoltar() { if (window.tjOuvido && !(falando && falando.bom)) window.tjOuvido.soltar(); CV.ini = 0; CV.pronto = null; var x = CV.trilha; CV.trilha = undefined; if (x) { try { x.stop(); } catch (y) {} } }
   function cvLigarRec() {
     var R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R || !CONVERSA || REC || document.hidden || !cvTrilha()) return;
     var r = new R(), trilha = CV.trilha; CV.eco = {}; CV.visto = {}; r.lang = "pt-BR"; r.interimResults = true; r.continuous = true; r.maxAlternatives = 5; REC = r;
@@ -1114,7 +1342,8 @@
     if (p) p.classList.toggle("cv", CONVERSA);
     if (b) { b.classList.toggle("on", CONVERSA); b.setAttribute("aria-pressed", CONVERSA ? "true" : "false"); }
     if (CONVERSA) {
-      if (falando) { try { falando.stop(); } catch (x) {} }
+      if (falando) { if (falando.bom) falando.fim = true; else try { falando.stop(); } catch (x) {} }
+      prepararOuvido();
       if (!ocupado && !FALA.ativa) estado("ouvindo");
       cvLigarRec();
       CV.vigia = setInterval(function () {
@@ -1145,6 +1374,7 @@
     else if (v.t === "trecho") { d.className = "tj-b tj-tr"; d.innerHTML = '<small>Trecho do processo (só você vê; não fica guardado)</small><pre></pre>'; d.querySelector("pre").textContent = v.x; }
     else if (v.t === "link") { d.className = "tj-b tj-tj"; d.innerHTML = (v.o && v.o.motivo ? e(v.o.motivo) + "<br>" : "") + '<a class="tj-bt" href="' + e(RAIZ + (/^[a-z-]+$/.test(v.x) ? v.x : "index") + ".html") + '">Abrir ' + e(v.x) + "</a>"; }
     else if (v.t === "arquivos") cpvCartao(d, v.o || {});
+    else if (v.t === "relatorio") cartaoRelatorio(d, v);
     else if (v.t === "feito") { d.className = "tj-b tj-ok"; d.textContent = v.x; }
     return d;
   }
@@ -1205,7 +1435,7 @@
       ".tj-tj{align-self:flex-start;background:var(--sup,#fff);border:1px solid var(--border2,#d0e4ec);border-bottom-left-radius:4px}.tj-tj code{background:rgba(127,127,127,.18);padding:0 4px;border-radius:4px}.tj-li{padding-left:14px;position:relative;margin:2px 0}.tj-li:before{content:'•';position:absolute;left:2px}" +
       ".tj-er{align-self:flex-start;background:rgba(192,57,43,.12);border:1px solid rgba(192,57,43,.4)}.tj-ok{align-self:center;font-size:13px;color:var(--text3,#5a8099)}" +
       ".tj-tr{align-self:stretch;max-width:100%;background:rgba(240,180,41,.14);border:1px dashed #c79a1e}.tj-tr pre{margin:6px 0 0;white-space:pre-wrap;font:14px ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:text}.tj-tr small{color:var(--text3,#5a8099)}" +
-      ".tj-cd{align-self:stretch;max-width:100%;background:var(--sup,#fff);border:2px solid #2a9d5c}.tj-cl{display:flex;gap:8px;margin-top:5px;font-size:14px}.tj-cl span{flex:0 0 82px;color:var(--text3,#5a8099);font-size:12.5px;padding-top:1px}.tj-ca{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.tj-x{color:#c0392b}" +
+      ".tj-cd{align-self:stretch;max-width:100%;background:var(--sup,#fff);border:2px solid #2a9d5c}.tj-cl{display:flex;gap:8px;margin-top:5px;font-size:14px}.tj-cl span{flex:0 0 82px;color:var(--text3,#5a8099);font-size:12.5px;padding-top:1px}.tj-ca{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.tj-ca .tj-x{display:inline;color:#c0392b}.tj-pdf{border-color:#295778}.tj-pdf small{display:block;margin-top:3px;color:var(--text3,#5a8099);font-size:12.5px}.tj-pdf .tj-bt{flex:1 1 90px}.tj-pdf .tj-bt.p{background:#295778;border-color:#295778}" +
       ".tj-bt{min-height:44px;padding:9px 16px;border-radius:10px;border:1px solid var(--border,#b8d0da);background:var(--sup,#fff);color:var(--text,#1a3347);font:600 14.5px Inter,system-ui,sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;margin-top:6px}.tj-bt.p{background:#2a9d5c;border-color:#2a9d5c;color:#fff;flex:1}.tj-ca .tj-bt{margin-top:0}" +
       "#tj-st{display:none;padding:4px 14px;font-size:13px;color:var(--text3,#5a8099);background:var(--bg2,#F5F9FA)}" +
       ".tj-sug{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}.tj-sug button{min-height:40px;padding:7px 12px;border-radius:999px;border:1px solid var(--border,#b8d0da);background:var(--sup,#fff);color:var(--text,#1a3347);font:500 13.5px Inter,system-ui,sans-serif;cursor:pointer;text-align:left}" +
@@ -1243,12 +1473,12 @@
     var p = document.getElementById("tj-pn"), f = document.getElementById("tj-fab"); if (!p) return;
     p.classList.toggle("on", on); f.style.display = on ? "none" : "flex";
     try { sessionStorage.setItem(K_ABERTO, on ? "1" : "0"); } catch (x) {}
-    if (on) { verVoz(); var c = document.getElementById("tj-msgs"); c.scrollTop = c.scrollHeight; if (window.innerWidth > 700) document.getElementById("tj-tx").focus(); } else { conversa(false); pararFala(); }
+    if (on) { verVoz(); prepararOuvido(); var c = document.getElementById("tj-msgs"); c.scrollTop = c.scrollHeight; if (window.innerWidth > 700) document.getElementById("tj-tx").focus(); } else { conversa(false); pararFala(); }
   }
   function boasVindas() {
     var c = document.getElementById("tj-msgs"), d = document.createElement("div"); d.className = "tj-b tj-tj"; d.id = "tj-oi";
     d.innerHTML = "Oi! Eu sou o <b>" + NOME + "</b>. Pergunte por texto, pelo microfone, ou toque em 🎧 para <b>conversar por voz</b> sem clicar. Por exemplo:<div class='tj-sug'></div>";
-    ["Qual a situação do lote … ?", "O que está em atraso?", "Quais obras estão com água ou energia em atraso?", "Qual a média de cimento gasto por obra?", "Crie uma atividade para … até …", "Como está o orçado x realizado da obra … ?", "Como faço para … ? (manuais dos Processos)", "Algum robô falhou hoje?"].forEach(function (t) {
+    ["Qual a situação do lote … ?", "O que está em atraso?", "Quais obras estão com água ou energia em atraso?", "Gere um PDF das contas de água vencidas", "Gere um PDF de como foram os leads da semana", "Qual a média de cimento gasto por obra?", "Crie uma atividade para … até …", "Como está o orçado x realizado da obra … ?", "Como faço para … ? (manuais dos Processos)", "Algum robô falhou hoje?"].forEach(function (t) {
       var b = document.createElement("button"); b.type = "button"; b.textContent = t;
       b.addEventListener("click", function () { var x = document.getElementById("tj-tx"); if (/…/.test(t)) { x.value = t.replace(/\s*\(.*\)$/, "").replace(" ?", "?"); x.focus(); var i = x.value.indexOf("…"); x.setSelectionRange(i, i + 1); } else enviar(t); });
       d.querySelector(".tj-sug").appendChild(b);
