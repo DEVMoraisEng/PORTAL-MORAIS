@@ -7,7 +7,8 @@ Roda depois do robo_mc_indice_docs.py (robô "documentos"). Junta o que o depós
   - auditoria/auditoria.json: os pagamentos do Mais Controle (centro de custo, categoria, descrição, data do pagamento);
   - documentos/indice.json: nome, pasta e data dos arquivos de cada obra;
 e compara com as colunas que ainda estão vazias ou em NÃO nas planilhas de Documentos e de Vendas. O que casar vai ao portal
-(/api/servico/base/baixas) como PENDENTE. NUNCA muda planilha nem Mais Controle: quem grava é o "Correto" do responsável.
+(/api/servico/base/baixas) como PENDENTE. Em seguida pede ao portal para marcar SIM nas que não têm dúvida (Felipe, 28/12: "pode dar
+baixa, mesmo sem a validação"); o responsável só confirma ou desfaz no sino. As com ressalva continuam esperando. Não muda o Mais Controle.
 Falta de pagamento não vira NÃO. O log é público: só contagens."""
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ import robo_mc_anexos as A
 import robo_mc_indice_docs as I
 
 MAX_FATOS, MAX_POR_ITEM = 1900, 3
+MAX_AUTO = 100      # por rodada: regra errada não pode marcar a planilha inteira; o resto fica para o dia seguinte
 AVISO_HABITE = "Achei só: %s. Faltam no pagamento: %s. Confira as três taxas antes de confirmar."
 AVISO_INSS = "O pagamento é da regularização da obra no INSS. Confirme só se o CNO e a CND já saíram."
 
@@ -183,6 +185,22 @@ def montar(linhas, pags, arqs) -> tuple:
     return fatos, n
 
 
+def aplicar(portal) -> tuple:
+    """Pede ao portal para marcar SIM, poucas por vez, até acabar. (marcadas, sem data, falhas, ficaram para depois)"""
+    feitas = sem_data = restam = 0
+    falhas: list = []
+    for _ in range(MAX_AUTO):
+        r = portal._pedir("POST", "baixas", {"op": "aplicar", "pular": falhas})
+        novas = [x for x in r.get("falhas") or [] if x not in falhas]
+        falhas += novas
+        feitas += int(r.get("aplicadas") or 0)
+        sem_data += int(r.get("sem_data") or 0)
+        restam = int(r.get("restam") or 0)
+        if not restam or feitas >= MAX_AUTO or not (r.get("aplicadas") or novas):
+            break
+    return feitas, sem_data, len(falhas), restam
+
+
 def main() -> int:
     if not A.SUPABASE_URL or not A.SUPABASE_KEY:
         print("baixas para validar: falta o endereço ou a chave do depósito")
@@ -206,7 +224,11 @@ def main() -> int:
         r = portal._pedir("POST", "baixas", {"op": "receber", "fatos": fatos})
         print("baixas para validar em %s: %s" % (dt.date.today().isoformat(), ", ".join("%s %s" % (k, r.get(k)) for k in ("recebidas", "novas", "retiradas"))))
         print("por tipo: " + ", ".join("%s %d" % x for x in sorted(n.items())))
-        return 0 if r.get("ok") else 1
+        if not r.get("ok"):
+            return 1
+        feitas, sem_data, falhas, restam = aplicar(portal)
+        print("marcadas SIM: %d (sem data %d), falhas %d, ficaram para a próxima %d" % (feitas, sem_data, falhas, restam))
+        return 1 if falhas else 0
     except Exception as e:      # noqa: BLE001 — a mensagem pode ter link ou nome
         extra = " " + str(e)[:60] if type(e).__name__ == "ErroPortal" else ""
         print("baixas para validar: falhou (%s%s)" % (type(e).__name__, extra))

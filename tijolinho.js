@@ -1582,7 +1582,7 @@
     css(); carregar();
     var f = document.createElement("button"); f.id = "tj-fab"; f.type = "button"; f.title = NOME + ": pergunte qualquer coisa do portal"; f.setAttribute("aria-label", "Abrir o " + NOME); f.innerHTML = avatar(46);
     var p = document.createElement("div"); p.id = "tj-pn"; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", NOME);
-    p.innerHTML = '<div class="tj-cab">' + avatar(36) + '<b>' + NOME + '<small>assistente do portal · em teste</small></b>' +
+    p.innerHTML = '<div class="tj-cab">' + avatar(36) + '<b>' + NOME + '<small>assistente do portal</small></b>' +
       '<button type="button" class="tj-ic" id="tj-cv" title="Conversa por voz: fale sem clicar e interrompa quando quiser" aria-label="Conversa por voz" aria-pressed="false">🎧</button>' +
       '<button type="button" class="tj-ic" id="tj-voz" title="Ler as respostas em voz alta" aria-label="Ler as respostas em voz alta">🔊</button>' +
       '<button type="button" class="tj-ic" id="tj-novo" title="Nova conversa" aria-label="Nova conversa">🗑</button>' +

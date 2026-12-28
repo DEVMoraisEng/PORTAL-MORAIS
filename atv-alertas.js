@@ -81,6 +81,7 @@
     const ks=Object.keys(v); if(ks.length>300) ks.sort((a,b)=>v[a]<v[b]?-1:1).slice(0,ks.length-300).forEach(k=>delete v[k]);
     try{ localStorage.setItem(K_ATV,JSON.stringify(v)); }catch(x){} if(dados) pintar(dados); };
   window.AA_mencaoVista=id=>{ const v=vistas(); if(v.indexOf(id)<0){ v.push(id); try{ localStorage.setItem(K_VISTAS,JSON.stringify(v.slice(-200))); }catch(x){} } };
+  /* v11 (28/12, Felipe): o robô já marca SIM (x.feita); aqui a pessoa só confirma ou volta para NÃO. As com ressalva ainda esperam. */
   /* v10: decidir uma baixa. O servidor confere de novo quem é o responsável e se a coluna ainda está vazia. */
   const ERROS={JA_DECIDIDA:"Outra pessoa já decidiu esta.",PLANILHA_JA_PREENCHIDA:"A planilha já foi preenchida.",PLANILHA_MUDOU:"A planilha mudou depois. Acerte por lá.",
     SO_O_RESPONSAVEL:"Só o responsável pode decidir.",MODO_TESTE:"O perfil de teste não grava.",SO_AVISO:"Esta é só um aviso. Dê a baixa na planilha."};
@@ -92,7 +93,7 @@
     const x=achar(id); if(!x||(dec[id]&&dec[id].s==="indo")) return;
     dec[id]={x,s:"indo"}; pintar(dados);
     let r=null; try{ r=await chamar(x.base==="vendas"?"vendaBaixaValidar":"docBaixaValidar",{id:x.id,op}); }catch(err){}
-    if(r&&r.ok){ if(op==="desfazer") delete dec[id]; else dec[id]={x,s:op==="correto"?"feita":"nao",t:r.faltouData?"A data não entrou: preencha na planilha.":""};
+    if(r&&r.ok){ if(op==="desfazer") delete dec[id]; else dec[id]={x,s:op==="correto"?"feita":"nao",t:r.faltouData?"A data não foi acertada: confira na planilha.":""};
       if(op==="desfazer"&&dados&&!(dados.baixas||[]).some(y=>y.id===x.id)&&x.minha) dados.baixas=(dados.baixas||[]).concat(x); }
     else dec[id]={x,s:"erro",t:(r&&ERROS[r.erro])||"Não consegui gravar. Tente de novo."};
     pintar(dados); }
@@ -102,10 +103,10 @@
   function cartao(x){
     const d=dec[x.id], s=d&&d.s, id=e(x.id), onde=e(x.obra)+(x.casa?" · casa "+e(x.casa):"");
     const cab=`<b>${e(x.titulo)}</b><span class="cz">${onde}${x.minha?"":" · responsável: "+e(x.resp)}</span>`;
-    if(s==="feita"||s==="nao") return `<div class="aa-v" role="status">${cab}<p>${s==="feita"?"✓ Baixa feita na planilha.":x.soAviso?"✓ Aviso retirado.":"Não vai dar baixa. A planilha ficou como estava."} ${e(d.t||"")}</p><div class="aa-bs"><button type="button" class="aa-b" data-aa="desfazer" data-id="${id}">Desfazer</button></div></div>`;
+    if(s==="feita"||s==="nao") return `<div class="aa-v" role="status">${cab}<p>${s==="feita"?(x.feita?"✓ Confirmado. Continua SIM na planilha.":"✓ Baixa feita na planilha."):x.soAviso?"✓ Aviso retirado.":x.feita?"✓ A coluna voltou para NÃO.":"Não vai dar baixa. A planilha ficou como estava."} ${e(d.t||"")}</p><div class="aa-bs"><button type="button" class="aa-b" data-aa="desfazer" data-id="${id}">Desfazer</button></div></div>`;
     const dis=s==="indo"?" disabled":"", ano=x.data?x.data.slice(8,10)+"/"+x.data.slice(5,7)+"/"+x.data.slice(0,4):"";
     return `<div class="aa-v">${cab}<p>${e(x.prova)}</p>${x.aviso?`<p class="av">⚠ ${e(x.aviso)}</p>`:""}`+
-      (x.soAviso?"":`<p class="cz">Se estiver correto, a coluna “${e(x.coluna)}” vira SIM${x.gravaData?` e a data entra como ${ano}`:""}.</p>`)+
+      (x.soAviso?"":x.feita?`<p class="cz">Já marquei SIM na coluna “${e(x.coluna)}”${x.gravaData?`, com a data ${ano}`:""}. Se não estiver certo, ela volta para NÃO.</p>`:`<p class="cz">Ainda não marquei. Se estiver correto, a coluna “${e(x.coluna)}” vira SIM${x.gravaData?` e a data entra como ${ano}`:""}.</p>`)+
       (s==="erro"?`<p class="av" role="alert">${e(d.t)}</p>`:"")+
       `<div class="aa-bs">${x.soAviso?"":`<button type="button" class="aa-b ok" data-aa="correto" data-id="${id}"${dis}>${s==="indo"?"Gravando…":"Correto"}</button>`}<button type="button" class="aa-b" data-aa="errado" data-id="${id}"${dis}>${x.soAviso?"Já vi":"Não está certo"}</button><a class="aa-b" href="${e(x.link)}">Abrir planilha</a></div></div>`; }
   function pintar(r){
