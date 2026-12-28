@@ -352,12 +352,14 @@
   function contaLig(c, robo) {
     var conc = String(val(c, "CONCESSIONÁRIA")), hoje = hojeIso(), venc = isoDe(val(c, "VENCIMENTO")), st = norm(val(c, "STATUS"));
     if (conc) c["SERVIÇO"] = /EQUATORIAL|ENEL|CELG|ENERGIA/i.test(conc) ? "ENERGIA" : /SANE|[AÁ]GUA|DEMAE|SAAE/i.test(conc) ? "ÁGUA" : "OUTRO";
-    var vale = st !== "NAO LIGADO" && st !== "TRANSFERIDO" && val(c, "UC PREENCHIDA") !== "NÃO" && String(val(c, "UC")) !== "", vc = vale && venc && venc < hoje;
+    var vale = st !== "NAO LIGADO" && st !== "TRANSFERIDO" && val(c, "UC PREENCHIDA") === "SIM" && String(val(c, "UC")) !== "", vc = vale && venc && venc < hoje;
     c["CONTA VENCIDA?"] = sn(vc); if (vc) c["DIAS VENCIDA"] = dias(venc, hoje);
     var x = robo[String(val(c, "UC")).replace(/\D/g, "").replace(/^0+/, "")];
     if (x) { c["SITUAÇÃO DA CONTA"] = ST_CONTA[x.st] || x.st; if (x.ref) c["ÚLTIMA REFERÊNCIA"] = x.ref; var h = (x.hist || [])[0]; if (h) c["ÚLTIMO REGISTRO DO ROBÔ"] = dataBr(h.q) + ": " + h.t; }
     return c;
   }
+  /* 28/12/2026: a ação "ligacoes" era do Apps Script (desligado em 25/12) e respondia NAO_ENCONTRADO; agora lê do banco, como a aba Ligações */
+  async function lerLigBanco() { var d = await api("/api/base/ligacoes"); if (!d || d.ok !== true) throw new Error((d && d.erro) || "SEM_DADOS"); return ligacoesDoBanco(d).ligacoes.map(function (x) { return { id: x.id, valores: x.v }; }); }
   function lerObrasArq() { return guardado("obrasarq", async function () { var r = await fetch(RAIZ + "dist/obras.json?v=" + Math.floor(Date.now() / 600000), { cache: "no-cache" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); }
   function lerCamp() { return guardado("camp", function () { return acao({ action: "mkCampanhas" }); }); }
   function lerPos() { return guardado("pos", function () { return acao({ action: "posObraBoot" }); }); }
@@ -367,7 +369,7 @@
     vendas: { acesso: ["VENDAS"], ler: async function () { return (await lerVendas()).map(function (r) { return { id: r.id, c: r.c, t: titulo("vendas", r.c) }; }); } },
     documentos: { acesso: ["DOCUMENTOS"], ler: async function () { return (await lerDocs()).lista.map(function (r) { return { id: r.id, c: r.c, t: titulo("documentos", r.c) }; }); } },
     ligacoes: { acesso: ["LIGAÇÕES"], obs: "EM ATRASO? e MOTIVO DO ATRASO: ligação ou solicitação atrasada (alertas da aba Ligações). CONTA VENCIDA? e DIAS VENCIDA: conta com VENCIMENTO passado, pela regra da aba Controle de contas. SITUAÇÃO DA CONTA, ÚLTIMA REFERÊNCIA e ÚLTIMO REGISTRO DO ROBÔ: o que o robô de água e energia viu. SERVIÇO: ÁGUA ou ENERGIA.", ler: async function () {
-      var robo = await lerContasRobo(); return (await acao({ action: "ligacoes" }, "ligacoes")).map(function (x) { var c = contaLig(atrasoLig(Object.assign({}, x.valores || {})), robo); return { c: c, t: ["Vínculo Obra", "OBRA", "REF", "ENDEREÇO", "CONCESSIONÁRIA", "UC"].map(function (n) { return val(c, n); }).filter(Boolean).slice(0, 3).join(" · ") }; }); } },
+      var robo = await lerContasRobo(); return (await lerLigBanco()).map(function (x) { var c = contaLig(atrasoLig(Object.assign({}, x.valores || {})), robo); return { c: c, t: ["OBRA", "REF", "ENDEREÇO", "CONCESSIONÁRIA", "UC"].map(function (n) { return val(c, n); }).filter(Boolean).slice(0, 3).join(" · ") }; }); } },
     obras: { acesso: ["OBRAS"], ler: async function () { return linhasDe((await lerObrasArq()).obras, { "OBRA": "titulo", "SETOR": "setor", "CIDADE": "cidade", "RESPONSÁVEL": "resp", "RESPONSÁVEL TÉCNICO": "rt", "STATUS": "status", "LIBERADA": "liberar", "DATA DA LIBERAÇÃO": "data_liberacao", "PROJETO FINALIZADO": "projeto_finalizado", "ORÇAMENTO FINALIZADO": "orcamento_finalizado", "PROJETO APROVADO": "projeto_aprovado", "DATA INICIAL": "data_inicial", "DATA PREVISTA": "data_prevista", "DATA CONCLUSÃO": "data_conclusao", "CONTROLE DE PRAZO": "controle_prazo", "EM ATRASO?": function (x) { return sn(/EM ATRASO/i.test(x.controle_prazo || "")); }, "Nº DE CASAS": "n_casas", "COTA": "cota", "ÁREA DO LOTE": "area_lote", "NO MAIS CONTROLE": function (x) { return sn(x.em_mc); } }, function (x) { return x.titulo; }); } },
     atividades_obras: { acesso: ["OBRAS"], ler: async function () { var j = await lerObrasArq(), n = {}; (j.obras || []).forEach(function (o) { n[o.id] = o.titulo; }); var h = hojeIso(); return linhasDe(j.atividades, { "ATIVIDADE": "titulo", "TIPO": "tipo", "STATUS": "status", "RESPONSÁVEL": function (x) { return (x.resp || []).join(", "); }, "INÍCIO": "data_inicio", "PRAZO": "data_final", "CONCLUSÃO": "data_conclusao", "OBRA": function (x) { return n[x.obra_id]; }, "EM ATRASO?": function (x) { return sn(!x.data_conclusao && norm(x.status) !== FIM_ATV && x.data_final && String(x.data_final).slice(0, 10) < h); } }, function (x) { return (n[x.obra_id] ? n[x.obra_id] + " · " : "") + x.titulo; }); } },
     pos_obra: { acesso: ["PÓS OBRA"], ler: async function () { return linhasDe((await lerPos()).obras, { "ENDEREÇO": "endereco", "CASA": "casa", "CIDADE": "cidade", "SETOR": "setor", "SERVIÇOS": "servicos", "SERVIÇOS ABERTOS": "servicosAbertos", "SERVIÇOS INCOMPLETOS": "servicosIncompletos", "STATUS": "status", "DATA DA ASSINATURA": "dataAssinatura" }, function (x) { return x.endereco || x.titulo; }); } },
@@ -1111,7 +1113,7 @@
   /* deixa o ouvido bom preparado (baixa a biblioteca e pega o passe) assim que o painel abre */
   async function prepararOuvido() {
     lerNomes(); if (OUV.ok || OUV.indo || Date.now() - OUV.em < 60000 || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; OUV.indo = true; OUV.em = Date.now();
-    try { await carregarJs("tijolinho-ouvido.js?v=1", function () { return !!window.tjOuvido; }); if (NOMES.l.length) usarNomes(NOMES.l); OUV.ok = await window.tjOuvido.pronto(function () { return pedirServidor({ ouvir: true }); }); } catch (x) { OUV.ok = false; }
+    try { await carregarJs("tijolinho-ouvido.js?v=2", function () { return !!window.tjOuvido; }); if (NOMES.l.length) usarNomes(NOMES.l); OUV.ok = await window.tjOuvido.pronto(function () { return pedirServidor({ ouvir: true }); }); } catch (x) { OUV.ok = false; }
     OUV.indo = false; if (OUV.ok && CONVERSA && CV.trilha) cvOuvido();
   }
   async function pedirServidor(c) { var r = await fetch("/api/acao/tijolinho", { method: "POST", headers: { "Content-Type": "application/json", "X-Sessao": tok() }, body: JSON.stringify(Object.assign({ action: "tijolinho" }, c)) }); return r.json(); }

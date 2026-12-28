@@ -29,7 +29,7 @@
   /* liga o ouvido bom: true quando dá para usar. Falhou = tenta de novo só depois de um tempo, sem atrapalhar ninguém */
   async function pronto(fn) {
     passeFn = fn || passeFn; if (!passeFn || Date.now() < fora || !(window.AudioContext || window.webkitAudioContext)) return false;
-    try { await Promise.all([sdk(), pegarPasse()]); return true; } catch (x) { desligar(x.message, /DESLIGADO|INVALIDA/.test(x.message) ? 1800000 : 60000); return false; }
+    try { await Promise.all([sdk(), pegarPasse()]); return true; } catch (x) { desligar(x.message, /DESLIGADO|CHAVE_VOZ/.test(x.message) ? 1800000 : 60000); return false; }
   }
   function desligar(m, ms) { motivo = String(m || ""); fora = Date.now() + ms; passe = null; }
 
