@@ -157,6 +157,14 @@ def argumentos(tipo: str, p: dict, pode_gravar: bool) -> tuple[list, dict] | Non
             return None
         return (["robo_mc_comprovante.py", "--busca", busca] + (["--tp", tp] if tp else []) +
                 (["--parcelas", ",".join(map(str, parcelas))] if parcelas else []) + (["--tudo"] if p.get("tudo") is True else []), {})
+    if tipo == "mc-documento":   # 28/12: o Tijolinho e o assistente buscam um documento da obra (só LÊ o ERP)
+        busca, obra, quer, ids = str(p.get("busca") or ""), str(p.get("obra") or ""), str(p.get("quer") or ""), p.get("ids") or []
+        if (not re.fullmatch(r"[1-9]\d{0,15}", busca) or not re.fullmatch(r"[A-Z0-9][A-Z0-9 ]{1,79}", obra) or not (quer or ids)
+                or (quer and not re.fullmatch(r"[A-Z0-9][A-Z0-9 ]{0,59}", quer)) or not isinstance(ids, list) or len(ids) > 3
+                or not all(re.fullmatch(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", str(x)) for x in ids)):
+            return None
+        return (["robo_mc_documento.py", "--busca", busca, "--obra", obra] + (["--quer", quer] if quer else []) +
+                (["--ids", ",".join(map(str, ids))] if ids else []), {})
     if tipo == "mc-recebimento":   # 05/11: pode_gravar aqui é a trava PRÓPRIA dos recebimentos (Fila.pode_gravar_recebimento)
         pagina = str(p.get("pageId") or "")
         if not RE_ID.match(pagina):
