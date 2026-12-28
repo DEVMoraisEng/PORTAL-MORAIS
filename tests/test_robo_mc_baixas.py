@@ -104,3 +104,50 @@ def test_leitura_pela_metade_nao_mexe(monkeypatch, capsys):
     monkeypatch.setattr(B.A, "SUPABASE_URL", "x"), monkeypatch.setattr(B.A, "SUPABASE_KEY", "x")
     monkeypatch.setattr(B.A, "sb_baixar_json", lambda: {"cols": {"id": [1]}}), monkeypatch.setattr(B.I, "ler_anterior", lambda: {})
     assert B.main() == 1 and ped == [] and "nada mudou" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("nome,item", [
+    ("CONTRATO COMPRA VENDA RB 24 QD 06 LT 26 CS 03.pdf", "contrato_cv"), ("CONTRATO DE COMPRA E VENDA RB 24 QD 06 LT 26 CS 01", "contrato_cv"), ("MINUTA CONTRATO DE COMPRA E VENDA CS 1.pdf", ""),
+    ("CONTRATO RB 24 QD 06 LT 26 CS 03", "contrato_banco"), ("CONTRATO CAIXA CS2.pdf", "contrato_banco"), ("CONTRATO RB 24 QD 06 LT 26", ""),
+    ("CONTRATO INVESTIDOR - FULANO DE TAL - RB 24 QD 06 LT 26", "contrato_investidor"), ("CONTRATO EMPREITA - FULANO DE TAL - RB 24 QD 06 LT 26", "contrato_mestre"),
+    ("CONTRATO FULANO DE TAL - RB 24 QD 06 LT 26", "contrato_mestre"), ("CONTRATO FULANO DE TAL CS 1", ""), ("ADITIVO CONTRATO EMPREITA - FULANO", ""), ("SCPO - RB 24 QD 06 LT 26", "")])
+def test_contrato(nome, item):
+    assert B.item_do_contrato(nome, "RB 24 QD 6 LT 26") == item
+
+
+@pytest.mark.parametrize("nome,item", [
+    ("ARQ - RB 24 QD 06 LT 26", "projeto"), ("PROJETO APROVADO - RB 24", "projeto"), ("PROJETO ARQUITETURA - RB 24", "projeto"), ("ARQ EXECUTIVO - MODELO 2", ""),
+    ("QUANTITATIVO ARQ - RB 24", ""), ("ESTRUTURAL - RB 24", ""), ("SCPO - RB 24 QD 06 LT 26", "scpo"), ("PROTOCOLO SCPO", "")])
+def test_projeto_e_scpo(nome, item):
+    assert B.item_do_arquivo(nome) == item
+
+
+def ind(*arqs, lote="RB 24 QD 06 LT 26"):
+    return B.arquivos({"o": {"nome": lote, "arquivos": [{"f": "f%d" % i, "nome": n, "pasta": "D", "data": d, "visto": ""} for i, (n, d) in enumerate(arqs)]}})
+
+
+def test_escritura_vale_para_duas_colunas_e_obra_errada_fica_fora():
+    assert sorted(x[2] for x in ind(("ESCRITURA - RB 24 QD 06 LT 26", "2026-01-02"))) == ["escritura", "escritura_assinada"]
+    assert ind(("ESCRITURA - RB 24 QD 06 LT 27", "2026-01-02")) == [] and ind(("CONTRATO RB 24 QD 06 LT25 CS 1", "2026-01-02")) == []
+    assert len(ind(("CONTRATO EMPREITA - FULANO - RB 24 QD 06 LT 25 26 27", "2026-01-02"))) == 1
+
+
+def test_contrato_da_venda_de_agora():
+    v = dict(venda(1, 1, ("contrato_cv", "contrato_banco")), venda="2026-03-10")
+    cv, bc = ("CONTRATO COMPRA VENDA CS 01", "2026-03-12"), ("CONTRATO RB 24 QD 06 LT 26 CS 01", "2026-04-20")
+    f, _ = B.montar([v], [], ind(cv, bc))
+    assert {x["item"]: (x["so_aviso"], x["aviso"]) for x in f} == {"contrato_cv": (False, ""), "contrato_banco": (False, B.AVISO_BANCO)}
+    f, _ = B.montar([v], [], ind(("CONTRATO COMPRA VENDA CS 01", "2025-11-02")))      # comprador anterior
+    assert f[0]["so_aviso"] is True
+    for nome, dia, so in (("DISTRATO RB 24 CS 01", "2026-05-01", True), ("DISTRATO RB 24", "", True), ("DISTRATO RB 24 CS 01", "2026-01-05", False), ("DISTRATO RB 24 CS 02", "2026-05-01", False)):
+        f, _ = B.montar([v], [], ind(cv, (nome, dia)))
+        assert [x["so_aviso"] for x in f] == [so], nome
+    f, n = B.montar([dict(v, venda=None)], [], ind(cv))
+    assert f == [] and n["contrato_sem_venda"] == 1
+
+
+def test_contrato_do_mestre_confere_o_nome():
+    d = dict(DOC, abertos=["contrato_mestre"], mestre="MATEUS")
+    um = lambda nome: [(x["so_aviso"], x["aviso"]) for x in B.montar([d], [], ind((nome, "2026-01-02")))[0]]
+    assert um("CONTRATO MATHEUS FULANO - RB 24 QD 06 LT 26") == [(False, "")] and um("CONTRATO EMPREITA - OUTRO - RB 24") == [(False, "")]
+    assert um("CONTRATO FULANO DE TAL - RB 24 QD 06 LT 26") == [(False, B.AVISO_MESTRE)]
