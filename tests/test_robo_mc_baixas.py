@@ -78,6 +78,24 @@ def test_le_a_auditoria_e_o_indice():
     assert a == [("RB 24 QD 6 LT 26", "1", "rcpm", "au", "2026-01-02", "D", "RCPM CS1.pdf")]
 
 
+class PortalFalso:
+    def __init__(self, respostas):
+        self.r, self.pedidos = list(respostas), []
+
+    def _pedir(self, metodo, rota, corpo):
+        self.pedidos.append(dict(corpo, pular=list(corpo["pular"])))
+        return self.r.pop(0) if self.r else {"aplicadas": 3, "restam": 9, "falhas": []}
+
+
+def test_aplicar_ate_acabar_e_pula_a_que_falhou():
+    p = PortalFalso([{"aplicadas": 2, "restam": 3, "falhas": [8]}, {"aplicadas": 2, "sem_data": 1, "restam": 0, "falhas": []}])
+    assert B.aplicar(p) == (4, 1, 1, 0) and [x["pular"] for x in p.pedidos] == [[], [8]]
+    assert B.aplicar(PortalFalso([{"desligada": True, "aplicadas": 0, "restam": 0}])) == (0, 0, 0, 0)
+    assert B.aplicar(PortalFalso([{"aplicadas": 0, "restam": 5, "falhas": []}])) == (0, 0, 0, 5)      # não anda: para
+    feitas, _, _, restam = B.aplicar(PortalFalso([]))
+    assert B.MAX_AUTO <= feitas < B.MAX_AUTO + 3 and restam == 9
+
+
 def test_leitura_pela_metade_nao_mexe(monkeypatch, capsys):
     import types
     ped = []
