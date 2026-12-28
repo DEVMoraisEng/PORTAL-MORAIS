@@ -12,6 +12,8 @@
  *   em que você é responsável/solicitante + @menções, ainda não abertas
  *   (servidor: r.mensagens, "lida" = abriu a atividade). Para o ADM, as
  *   criações do Pós Obra esperando validação (r.validacoes).
+ * v10 (28/12): aba VALIDAÇÕES, separada dos atrasos: baixas que o robô achou no Mais
+ *   Controle (r.baixas) e que só entram na planilha quando o responsável toca em "Correto".
  */
 (function(){
   if(typeof document==="undefined") return;
@@ -31,10 +33,27 @@
   .aa-i span{font-size:11.5px;color:var(--text3,#5a8099)}
   .aa-i .atr{color:#c0392b;font-weight:800}
   .aa-vazio{padding:12px 14px;color:var(--text4,#8aacbb);font-size:13px}
-  html[data-tema="escuro"] .aa-h{color:var(--teal)}`;
+  html[data-tema="escuro"] .aa-h{color:var(--teal)}
+  .aa-sino.so-val{background:#2f7d5b;animation:none}
+  .aa-abas{position:sticky;top:0;z-index:1;display:flex;background:var(--sup,#fff);border-bottom:1px solid var(--border2,#d0e4ec)}
+  .aa-aba{flex:1;min-height:44px;border:0;border-bottom:3px solid transparent;background:none;color:var(--text3,#5a8099);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+  .aa-aba.on{color:var(--azul-esc,#1e3f58);border-bottom-color:#2f7d5b}
+  html[data-tema="escuro"] .aa-aba.on{color:var(--teal)}
+  .aa-v{padding:11px 14px;border-top:1px solid var(--border2,#d0e4ec);font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+  .aa-v b{display:block;font-size:13.5px}
+  .aa-v p{margin:4px 0 0}
+  .aa-v .cz{color:var(--text3,#5a8099);font-size:12px}
+  .aa-v .av{color:#b45f06;font-size:12px;font-weight:700}
+  html[data-tema="escuro"] .aa-v .av{color:#f0b35e}
+  .aa-bs{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+  .aa-b{min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--border2,#d0e4ec);background:none;color:inherit;font:inherit;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}
+  .aa-b.ok{background:#2f7d5b;border-color:#2f7d5b;color:#fff}
+  .aa-b:disabled{opacity:.55;cursor:default}
+  .aa-aba:focus-visible,.aa-b:focus-visible{outline:2px solid #2f7d5b;outline-offset:-2px}`;
   const e=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const br=iso=>iso?iso.slice(8,10)+"/"+iso.slice(5,7):"";
-  let dados=null, bt=null, cx=null;
+  let dados=null, bt=null, cx=null, aba="", deTodos=null;
+  const dec={};   // id -> {x, s:"indo"|"feita"|"nao"|"erro", t}: o que a pessoa decidiu nesta página
 
   function montar(){
     if(bt) return;
@@ -44,6 +63,8 @@
     bt.title="Atividades atrasadas e de hoje, mensagens novas e o que espera validação";
     alvo.insertBefore(bt, alvo.firstChild);
     cx=document.createElement("div"); cx.className="aa-caixa"; document.body.appendChild(cx);
+    cx.addEventListener("click",ev=>{ ev.stopPropagation(); const b=ev.target.closest&&ev.target.closest("[data-aa]"); if(!b) return;
+      const k=b.getAttribute("data-aa"); if(k==="aba"){ aba=b.getAttribute("data-v"); pintar(dados); cx.scrollTop=0; } else if(k==="todos") verTodos(); else decidir(b.getAttribute("data-id"),k); });
     bt.addEventListener("click",ev=>{ ev.stopPropagation(); const r=bt.getBoundingClientRect();
       cx.style.top=(r.bottom+8)+"px"; cx.style.right=Math.max(8,innerWidth-r.right)+"px"; cx.classList.toggle("on"); });
     document.addEventListener("click",ev=>{ if(cx&&!cx.contains(ev.target)) cx.classList.remove("on"); });
@@ -60,6 +81,33 @@
     const ks=Object.keys(v); if(ks.length>300) ks.sort((a,b)=>v[a]<v[b]?-1:1).slice(0,ks.length-300).forEach(k=>delete v[k]);
     try{ localStorage.setItem(K_ATV,JSON.stringify(v)); }catch(x){} if(dados) pintar(dados); };
   window.AA_mencaoVista=id=>{ const v=vistas(); if(v.indexOf(id)<0){ v.push(id); try{ localStorage.setItem(K_VISTAS,JSON.stringify(v.slice(-200))); }catch(x){} } };
+  /* v10: decidir uma baixa. O servidor confere de novo quem é o responsável e se a coluna ainda está vazia. */
+  const ERROS={JA_DECIDIDA:"Outra pessoa já decidiu esta.",PLANILHA_JA_PREENCHIDA:"A planilha já foi preenchida.",PLANILHA_MUDOU:"A planilha mudou depois. Acerte por lá.",
+    SO_O_RESPONSAVEL:"Só o responsável pode decidir.",MODO_TESTE:"O perfil de teste não grava.",SO_AVISO:"Esta é só um aviso. Dê a baixa na planilha."};
+  async function chamar(nome,corpo){
+    const r=await fetch("/api/acao/"+nome,{method:"POST",headers:{"Content-Type":"application/json","X-Sessao":sessao().token},body:JSON.stringify(Object.assign({action:nome},corpo))});
+    return r.json(); }
+  const achar=id=>(dec[id]&&dec[id].x)||[].concat((dados&&dados.baixas)||[],deTodos||[]).find(x=>String(x.id)===String(id));
+  async function decidir(id,op){
+    const x=achar(id); if(!x||(dec[id]&&dec[id].s==="indo")) return;
+    dec[id]={x,s:"indo"}; pintar(dados);
+    let r=null; try{ r=await chamar(x.base==="vendas"?"vendaBaixaValidar":"docBaixaValidar",{id:x.id,op}); }catch(err){}
+    if(r&&r.ok){ if(op==="desfazer") delete dec[id]; else dec[id]={x,s:op==="correto"?"feita":"nao",t:r.faltouData?"A data não entrou: preencha na planilha.":""};
+      if(op==="desfazer"&&dados&&!(dados.baixas||[]).some(y=>y.id===x.id)&&x.minha) dados.baixas=(dados.baixas||[]).concat(x); }
+    else dec[id]={x,s:"erro",t:(r&&ERROS[r.erro])||"Não consegui gravar. Tente de novo."};
+    pintar(dados); }
+  async function verTodos(){
+    if(deTodos){ deTodos=null; return pintar(dados); }
+    try{ const r=await chamar("baixasLista",{todas:true}); if(r&&r.ok) deTodos=r.baixas.filter(x=>!x.minha); }catch(err){} pintar(dados); }
+  function cartao(x){
+    const d=dec[x.id], s=d&&d.s, id=e(x.id), onde=e(x.obra)+(x.casa?" · casa "+e(x.casa):"");
+    const cab=`<b>${e(x.titulo)}</b><span class="cz">${onde}${x.minha?"":" · responsável: "+e(x.resp)}</span>`;
+    if(s==="feita"||s==="nao") return `<div class="aa-v" role="status">${cab}<p>${s==="feita"?"✓ Baixa feita na planilha.":x.soAviso?"✓ Aviso retirado.":"Não vai dar baixa. A planilha ficou como estava."} ${e(d.t||"")}</p><div class="aa-bs"><button type="button" class="aa-b" data-aa="desfazer" data-id="${id}">Desfazer</button></div></div>`;
+    const dis=s==="indo"?" disabled":"", ano=x.data?x.data.slice(8,10)+"/"+x.data.slice(5,7)+"/"+x.data.slice(0,4):"";
+    return `<div class="aa-v">${cab}<p>${e(x.prova)}</p>${x.aviso?`<p class="av">⚠ ${e(x.aviso)}</p>`:""}`+
+      (x.soAviso?"":`<p class="cz">Se estiver correto, a coluna “${e(x.coluna)}” vira SIM${x.gravaData?` e a data entra como ${ano}`:""}.</p>`)+
+      (s==="erro"?`<p class="av" role="alert">${e(d.t)}</p>`:"")+
+      `<div class="aa-bs">${x.soAviso?"":`<button type="button" class="aa-b ok" data-aa="correto" data-id="${id}"${dis}>${s==="indo"?"Gravando…":"Correto"}</button>`}<button type="button" class="aa-b" data-aa="errado" data-id="${id}"${dis}>${x.soAviso?"Já vi":"Não está certo"}</button><a class="aa-b" href="${e(x.link)}">Abrir planilha</a></div></div>`; }
   function pintar(r){
     if(!r||!r.ok) return; dados=r; montar(); if(!bt) return;
     const a=r.atrasadas||[], h=r.hoje||[], vs=vistas(), av=atvVistas();
@@ -68,21 +116,32 @@
     const msgs=novoSrv?r.mensagens.filter(x=>!(av[x.atv]&&new Date(x.em)<=new Date(av[x.atv]))&&vs.indexOf(x.id)<0):[];
     const m=novoSrv?[]:(r.mencoes||[]), mn=m.filter(x=>vs.indexOf(x.id)<0);
     const val=r.validacoes||[];
-    if(!a.length&&!h.length&&!mn.length&&!msgs.length&&!val.length){ bt.style.display="none"; cx.classList.remove("on"); return; }
+    const bx=(r.baixas||[]).filter(x=>!(dec[x.id]&&(dec[x.id].s==="feita"||dec[x.id].s==="nao"))), prontas=Object.keys(dec).map(k=>dec[k]).filter(d=>d.s==="feita"||d.s==="nao").map(d=>d.x);
+    const adm=typeof sessao==="function"&&String((sessao()||{}).tipo||"").toUpperCase()==="ADM", nv=val.length+bx.length, na=a.length+h.length+mn.length+msgs.length;
+    if(!na&&!nv&&!prontas.length){ bt.style.display="none"; cx.classList.remove("on"); return; }
     bt.style.display="";
     bt.classList.toggle("so-hoje",!a.length);
     bt.innerHTML=(a.length?`⚠ ${a.length} atrasada${a.length>1?"s":""}${h.length?` · ${h.length} hoje`:""}`:h.length?`⏰ ${h.length} vence${h.length>1?"m":""} hoje`:"")+
       (mn.length?`${a.length||h.length?" · ":""}💬 ${mn.length}`:"")+
       (msgs.length?`${a.length||h.length?" · ":""}💬 ${msgs.length}`:"")+
-      (val.length?`${a.length||h.length||mn.length||msgs.length?" · ":""}🛠 ${val.length}`:"");
-    if(!a.length&&(msgs.length||val.length)) bt.classList.add("so-hoje");
+      (nv||!na?`${na?" · ":""}☑ ${nv} para validar`:"");
+    if(!a.length&&msgs.length) bt.classList.add("so-hoje");
+    bt.classList.toggle("so-val",!na);
     /* 16/10: atividade de Obras/Vendas/Documentos abre na aba Atividades (dá para dar baixa sem ter acesso à aba de origem) */
     const lk=x=>(x.origem&&x.origem!=="Atividades"&&x.id)?"atividades.html#outra="+String(x.id).replace(/-/g,""):x.link;
     const item=(x,atr)=>`<a class="aa-i" href="${e(lk(x))}"><b>${e(x.titulo)}</b><span>${e(x.origem)} · ${atr?`<span class="atr">venceu ${br(x.fim)}</span>`:"vence hoje"}</span></a>`;
     const itemM=x=>`<a class="aa-i" href="${e(x.link)}" onclick="AA_mencaoVista('${e(x.id)}')"><b>${vs.indexOf(x.id)<0?"🔵 ":""}${e(x.autor)} te mencionou · ${e(x.titulo)}</b><span>${e(x.texto)} · ${br(String(x.em||"").slice(0,10))}</span></a>`;
     const itemMsg=x=>`<a class="aa-i" href="${e(x.link)}" onclick="AA_atvVista('${e(x.atv)}')"><b>🔵 ${e(x.autor)}${x.mencao?" te mencionou":""} · ${e(x.titulo)}</b><span>${e(x.texto)} · ${br(String(x.em||"").slice(0,10))} ${e(String(x.em||"").slice(11,16))}</span></a>`;
     const itemVal=x=>`<a class="aa-i" href="pos-obra.html#validar"><b>${x.tipo==="obra"?"🏠 Obra":(x.tipo==="responsavel"?"👤 Responsável":"🔧 Serviço")}: ${e(x.nome)}</b><span>criado por ${e(x.por||"?")} · ${br(String(x.em||"").slice(0,10))} · aguardando validação</span></a>`;
-    cx.innerHTML=(val.length?`<div class="aa-h">🛠 Pós Obra — para validar (${val.length})</div>`+val.slice(0,8).map(itemVal).join(""):"")+
+    const qual=aba||(na?"atrasos":"validar"), rol=cx.scrollTop;
+    const abas=`<div class="aa-abas" role="tablist">`+[["atrasos","Atrasos e avisos",na],["validar","Validações",nv]].map(([k,n,q])=>`<button type="button" role="tab" class="aa-aba${qual===k?" on":""}" aria-selected="${qual===k}" data-aa="aba" data-v="${k}">${n} (${q})</button>`).join("")+`</div>`;
+    if(qual==="validar"){
+      cx.innerHTML=abas+(bx.length||prontas.length?`<div class="aa-h">Baixas para conferir (${bx.length})</div>`+prontas.concat(bx).map(cartao).join(""):"")+
+        (val.length?`<div class="aa-h">🛠 Pós Obra — para validar (${val.length})</div>`+val.slice(0,8).map(itemVal).join(""):"")+
+        (!nv&&!prontas.length?`<div class="aa-vazio">Nada para validar agora.</div>`:"")+
+        (adm&&Array.isArray(r.baixas)?`<div class="aa-v"><button type="button" class="aa-b" data-aa="todos">${deTodos?"Esconder as dos outros":"Ver as dos outros responsáveis"}</button>${deTodos&&!deTodos.length?`<p class="cz">Nenhuma pendente com os outros.</p>`:""}</div>`+(deTodos||[]).filter(x=>!prontas.some(y=>y.id===x.id)).map(cartao).join(""):"");
+      cx.scrollTop=rol; return; }
+    cx.innerHTML=abas+(!na?`<div class="aa-vazio">Nenhum atraso ou aviso novo.</div>`:"")+
       (msgs.length?`<div class="aa-h">💬 Mensagens novas (${msgs.length})</div>`+msgs.slice(0,12).map(itemMsg).join(""):"")+
       (m.length?`<div class="aa-h">💬 Mencionaram você (${mn.length} nova${mn.length===1?"":"s"})</div>`+m.slice(0,8).map(itemM).join(""):"")+
       (a.length?`<div class="aa-h">Atrasadas (${a.length})</div>`+a.map(x=>item(x,true)).join(""):"")+
