@@ -22,10 +22,13 @@ import robo_mc_anexos as A
 import robo_mc_indice_docs as I
 
 MAX_FATOS, MAX_POR_ITEM = 1900, 3
+RESSALVA_LEVE = ("escritura", "contrato_banco")      # o portal marca estas mesmo com aviso (baixas.js): aqui, dúvida = só aviso
 MAX_AUTO = 100      # por rodada: regra errada não pode marcar a planilha inteira; o resto fica para o dia seguinte
 AVISO_HABITE = "Achei só: %s. Faltam no pagamento: %s. Confira as três taxas antes de confirmar."
 AVISO_BANCO = "Falta preencher a data de assinatura do contrato na venda."
 AVISO_MESTRE = "O contrato não diz que é de empreita e o nome não bate com o mestre da obra. Confira de quem é."
+AVISO_RUA = "O nome do arquivo diz outra rua. Confira se é mesmo desta obra."
+AVISO_CERTIDAO = "Achei só a certidão da casa %s. Confira se já saíram as das outras casas."
 FOLGA_VENDA = 5      # dias que o contrato pode ser mais antigo que a DATA DA VENDA
 AVISO_INSS = "O pagamento é da regularização da obra no INSS. Confirme só se o CNO e a CND já saíram."
 
@@ -42,7 +45,7 @@ def chave(nome) -> tuple:
 
 
 def casa_no_texto(t) -> str:
-    achou = set(re.findall(r"\b(?:CS|CASA) ?0*(\d+)\b", limpo(t)))
+    achou = set(re.findall(r"\b(?:(?:CS|CASA) ?|C)0*(\d+)\b", limpo(t)))      # 29/12: "... LT 35 C1.pdf" também diz a casa
     return achou.pop() if len(achou) == 1 else ""
 
 
@@ -115,6 +118,13 @@ def de_outro_lote(nome, lote) -> bool:
     return False
 
 
+def outra_rua(nome, lote) -> bool:
+    """29/12: "RCPM CS2 - TB 21 QD 49 LT 30" na obra TB 18 QD 49 LT 30. Mesma quadra e lote: pode ser só erro de digitação, então avisa."""
+    rua = re.compile(r"\b([A-Z]{2,3}) ?0*(\d+) QD\b")
+    a, b = rua.search(limpo(nome)), rua.match(lote)
+    return bool(a and b and a.groups() != b.groups())
+
+
 #: palavras do nome do contrato que não são nome de gente
 DO_ENDERECO = {"RUA", "AV", "AVENIDA", "ESQ", "ESQUINA", "SETOR", "RES", "RESIDENCIAL", "DE", "DA", "DO", "DOS", "DAS", "E"}
 
@@ -124,7 +134,7 @@ def item_do_contrato(nome, lote) -> str:
     "CONTRATO DE COMPRA E VENDA ... CS 1", "CONTRATO TB 14 QD 43 LT 48 CS 01" (o do banco: só o endereço e a casa),
     "CONTRATO INVESTIDOR - ...", "CONTRATO EMPREITA - ..." e "CONTRATO FULANO - ..." (o do mestre)."""
     n = limpo(re.sub(r"\.[A-Za-z0-9]{1,5}$", "", str(nome)))
-    if re.search(NAO_PRONTO, n) or "ADITIVO" in n or not re.search(r"\bCONTRATO\b", n):
+    if re.search(NAO_PRONTO, n) or "ADITIVO" in n or "CONTRATO SOCIAL" in n or not re.search(r"\bCONTRATO\b", n):
         return ""
     if re.search(r"\bCOMPRA (?:E )?VENDA\b", n):
         return "contrato_cv"
@@ -207,6 +217,10 @@ def montar(linhas, pags, arqs) -> tuple:
     for x in linhas:
         (docs if x["b"] == "documentos" else vendas)[chave(x["nome"])[0]].append(x)
     por = collections.OrderedDict()
+    com_certidao = collections.defaultdict(set)
+    for x in arqs:
+        if x[2] == "certidoes":
+            com_certidao[x[0]].add(x[1])
     taxas = collections.defaultdict(set)
     for origem, lista in (("arquivo", arqs), ("pagamento", pags)):
         for lote, casa, item, ref, dia, grupo, texto in lista:
@@ -268,6 +282,10 @@ def montar(linhas, pags, arqs) -> tuple:
                 aviso = "Confira se estão os dois: CNO e CND."
             elif item == "escritura":
                 aviso = "Confira se é a escritura já registrada."
+            elif item == "certidoes" and casa and "" not in com_certidao[lote] and len(com_certidao[lote]) < max(2, len(vendas.get(lote) or [])):
+                aviso = AVISO_CERTIDAO % " e ".join(sorted(com_certidao[lote]))
+            if origem == "arquivo" and not so_aviso and outra_rua(texto, lote):
+                aviso, so_aviso = AVISO_RUA, item in RESSALVA_LEVE
             quando = br(dia)
             prova = ("Pagamento de \"%s\" (%s) em %s, no Mais Controle." % (texto[:120] or "sem descrição", grupo[:70], quando) if origem == "pagamento"
                      else "Arquivo \"%s\" na pasta %s%s, no Mais Controle." % (texto[:140], grupo[:60] or "Arquivos", ", de " + quando if quando else ""))
