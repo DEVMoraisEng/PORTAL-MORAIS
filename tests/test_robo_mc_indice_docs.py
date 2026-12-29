@@ -69,5 +69,31 @@ def test_main_sem_nome_no_log(monkeypatch, capsys):
     assert I.main() == 1 and len(guardou) == 1, "nada lido não apaga a lista boa"
 
 
-def test_roda_junto_do_robo_documentos():
-    assert F.ROBOS["documentos"] == ["robo_mc_documentos.py", "robo_mc_indice_docs.py"]
+def test_roda_no_robo_das_baixas():
+    assert F.ROBOS["baixas"] == ["robo_mc_indice_docs.py", "robo_mc_baixas.py"]
+
+
+class ErpVazia(Erp):
+    """Como o Mais Controle: a pasta vazia vem sem arquivos e abrir a pasta dá erro."""
+    def __init__(self, arquivos, total, codigo=500):
+        super().__init__(arquivos)
+        self.total, self.codigo = total, codigo
+
+    def pedir(self, metodo, caminho, corpo=None, params=None):
+        if caminho == "/folder/count-files":
+            return self.total
+        if caminho == "/folder/vazia":
+            raise RuntimeError("GET /folder -> HTTP %d: Fulano" % self.codigo)
+        r = super().pedir(metodo, caminho, corpo, params)
+        return r if caminho == "/managements" else r + [{"id": "vazia", "name": "MANUAL DE USO", "files": []}]
+
+
+def test_pasta_vazia_nao_derruba_a_obra(capsys):
+    for total in (1, "1", {"count": 1}):
+        dep, n, _ = I.rodada(A.LeitorMC(ErpVazia({1: [ALV]}, total)), {}, "2026-12-29")
+        assert (n["lidas"], n["falhas"]) == (1, 0) and len(dep[u(1)]["arquivos"]) == 1
+    for total in (2, None, {"a": 1, "b": 1}, True):      # falta arquivo ou não deu para conferir: continua falhando
+        _, n, _ = I.rodada(A.LeitorMC(ErpVazia({1: [ALV]}, total)), {}, "2026-12-29")
+        assert (n["lidas"], n["falhas"]) == (0, 1), total
+    s = capsys.readouterr().out
+    assert "/folder/{id} HTTP 500 = 1 obra(s)" in s and "Fulano" not in s
