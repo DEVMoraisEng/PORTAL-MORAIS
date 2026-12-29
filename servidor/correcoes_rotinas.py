@@ -113,7 +113,7 @@ CATALOGO = {
     },
     "indicar_fachadas_cortes": {"quando": "Planta baixa (ou cobertura) sem a indicação da localização e do sentido das FACHADAS e/ou das linhas de CORTE (C-PB-6; ex.: \"identificar a localização e o sentido de visualização das fachadas representadas\", \"indicar as vistas das fachadas e os cortes na planta\"): mostra na planta as marcas das fachadas e cortes da prancha. Se o despacho fala só da planta baixa, so_planta_baixa=true.", "params": {"so_planta_baixa": "true/false"}},
     "largura_calcada_situacao": {"quando": "Planta de SITUAÇÃO sem a cota da largura da calçada (C-SIT-3; ex.: \"indicar, por cota dimensional, a largura da calçada\"); se pedir também a caixa de rua / largura da rua, caixa_rua=true.", "params": {"caixa_rua": "true/false"}},
-    "numero_prancha": {"quando": "Numeração da prancha/folha no carimbo (C-CAR-3; ex.: \"informar a numeração da prancha\", \"indicar a página do projeto\", \"folha 01/01\").", "params": {}},
+    "numero_prancha": {"quando": "Numeração da prancha/folha no carimbo (C-CAR-3; ex.: \"informar a numeração da prancha\", \"indicar a página do projeto\"). Projeto de uma folha só vira FOLHA ÚNICA; com várias, NN/TT.", "params": {}},
     "volume_fachada_frontal": {
         "quando": "FACHADA FRONTAL incompatível/diferente da planta baixa (ex.: \"fachada frontal: revisar a "
                   "representação, incompatível com a planta baixa\"), ou volume representado na FACHADA FRONTAL que "
@@ -3572,20 +3572,31 @@ fim()
 """
 
 PRANCHA = r"""
-# 29/12 (LT 14): "informar a numeração da prancha, indicando a respectiva página do projeto" (C-CAR-3: '01/01').
+# 29/12 (LT 14): "informar a numeração da prancha, indicando a respectiva página do projeto" (C-CAR-3).
+# Regra do Morais (29/12, LT 16): projeto de UMA folha só -> "ÚNICA" (FOLHA ÚNICA no carimbo); várias -> NN/TT.
 def fazer():
     p = FOLHA.get_Parameter(BuiltInParameter.SHEET_NUMBER)
     antes = (p.AsString() or u"").strip()
+    # o modelo tem outras folhas (executivo, bancadas, madeiramento...): conta só as do MESMO conjunto (mesmo nome)
+    total = 0
+    for f in FilteredElementCollector(doc).OfClass(ViewSheet):
+        try:
+            if (not f.IsPlaceholder) and N(f.Name) == N(FOLHA.Name):
+                total += 1
+        except Exception:
+            pass
     m = re.match(r"^\s*0*(\d+)\s*/\s*0*(\d+)\s*$", antes)
-    if m and int(m.group(1)) <= int(m.group(2)):
-        novo = u"%02d/%02d" % (int(m.group(1)), int(m.group(2)))
-    elif N(antes) in (u"UNICA",):
+    if N(antes) == u"UNICA":
         novo = antes
+    elif m and int(m.group(2)) > 1 and int(m.group(1)) <= int(m.group(2)):
+        novo = u"%02d/%02d" % (int(m.group(1)), int(m.group(2)))
+    elif (m and int(m.group(2)) == 1) or total <= 1:
+        novo = u"ÚNICA"
     else:
-        novo = u"01/01"
+        novo = u"01/%02d" % total
     if novo == antes:
         RES["feito"].append(u"o carimbo já mostra a folha %s" % antes)
-        RES["avisos"].append(u"o carimbo já mostra FOLHA %s — se a prefeitura quer outra coisa (ex.: 'PRANCHA 01/01' escrito), ajustar à mão" % antes)
+        RES["avisos"].append(u"o carimbo já mostra FOLHA %s — conferir se é o que a prefeitura pediu" % antes)
         return
     try:
         p.Set(novo)
