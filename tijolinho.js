@@ -279,6 +279,27 @@
     var L = window.robosProblemas(D, srv, Date.now());
     return { servidor_atualizado_em: D.gerado, com_falha: L.length, falhas: L.map(function (x) { return { robo: x.robo, quando: x.quando, o_que: x.oque, motivo: x.motivo, fazer: x.fazer }; }) };
   };
+  /* 29/12/2026 (Júlio: "marcou SIM no habite-se e não preencheu a data"): coluna SIM/NÃO que tem uma data só dela.
+     O cartão traz as duas juntas. Só entram pares sem dúvida; coluna sem data própria continua como antes. */
+  var DATA_DA = {
+    documentos: { "AGENDOU HABITE-SE?": "DATA HABITE-SE", "APROVOU HABITE-SE?": "DATA DE APROVAÇÃO DO HABITE-SE", "USO DO SOLO SOLICITADO": "DATA DE SOLICITAÇÃO USO DO SOLO",
+      "USO DO SOLO EMITIDO E ARMAZENADO": "DATA DE EMISSÃO DO USO DO SOLO", "TAXAS ENTRADA ALVARÁ EMITIDAS E PAGAS?": "DATA DE ENTRADA DE ALVARA", "PROJETO APROVADO E ALVARA EMITIDO E ARMAZENADO?": "DATA DE APROVAÇÃO DO PROJETO",
+      "RET ARMAZENADO": "DATA DE FINALIZAÇÃO DO RET", "FOI DATA A ENTRADA NO RET? (OBRAS CNPJ)": "DATA DE ENTRADA DO RET", "INCORPORAÇÃO FINALIZOU (OBRAS CNPJ)?": "DATA DE FINALIZAÇÃO DA INCORPORAÇÃO",
+      "FOI DADO ENTRADA NA INCORPORAÇÃO? (OBRAS CNPJ)": "DATA DE ENTRADA NA INCORPORAÇÃO", "SAIRAM AS CERTIDOES DE MATRICULA?": "DATA DE EMISSÃO DAS CERTIDÕES", "OBRA INCIADA": "DATA DE INÍCIO DA OBRA", "OBRA FINALIZADA?": "DATA DE TÉRMINO DE OBRA" },
+    vendas: { "PAGOU GCAP?": "DATA PAGOU GCAP", "GEROU E ARMAZENOU GCAP?": "DATA GEROU GCAP", "AGENDOU PRE VISTORIA?": "DATA DA PRÉ-VISTORIA", "TEM PROTOCOLO DE TRANS. ÁGUA": "DATA PROTOCOLO DE TRANS. ÁGUA",
+      "TEM PROTOCOLO DE TRANS. ENERGIA": "DATA PROTOCOLO DE TRANS. ENERGIA", "ENTREGOU A CASA E PEGOU TERMO DE ENTREGA?": "DATA DA ENTREGA", "CONFERIU NA SEMANA (TRANSFERÊNCIA)": "DATA DA CONFERÊNCIA (TRANSFERÊNCIA)" }
+  };
+  /* devolve AAAA-MM-DD, "" (vazio) ou null (não é uma data que exista) */
+  function diaIso(x) {
+    var s = String(x == null ? "" : x).trim(); if (!s) return "";
+    var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s); if (m) s = m[3] + "-" + m[2] + "-" + m[1];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+    var d = new Date(s + "T12:00:00Z"); return !isNaN(d) && d.toISOString().slice(0, 10) === s ? s : null;
+  }
+  function colunaDaData(planilha, esq, col) {
+    var m = DATA_DA[planilha] || {}, k = achaCol(m, col), c = k ? achaCol(esq, m[k]) : null;
+    return c && (esq[c] || {}).tipo === "date" ? c : null;
+  }
   F.propor_baixa = async function (p) {
     var s = sessao(); if (String((s && s.tipo) || "").toUpperCase() === "TESTES") return { erro: "Perfil TESTES só consulta." };
     var esq, reg;
@@ -295,8 +316,15 @@
     else if (tipo === "rich_text" || tipo === "url" || tipo === "phone_number" || tipo === "email") valor = bruto;
     else return { erro: "Esse tipo de coluna (" + tipo + ") o Tijolinho ainda não altera. Abra a planilha para editar." };
     var atual = simples(reg.c[achaCol(reg.c, col) || col]);
-    cartaoBaixa({ planilha: p.planilha, id: reg.id, titulo: titulo(p.planilha, reg.c), coluna: col, tipo: tipo, valor: valor, mostra: tipo === "checkbox" ? (valor ? "SIM" : "NÃO") : String(valor), atual: atual === "" ? "(vazio)" : String(atual) });
-    return { cartao_na_tela: true, aviso: "Nada foi gravado. A pessoa precisa clicar em Confirmar no cartão." };
+    var cData = norm(tipo === "checkbox" ? (valor ? "SIM" : "") : valor) === "SIM" ? colunaDaData(p.planilha, esq, col) : null, dt = null;
+    if (cData) {
+      var dita = diaIso(p.data); if (dita === null) return { erro: "A data precisa ser um dia que exista, no formato AAAA-MM-DD." };
+      var tem = diaIso(String(val(reg.c, cData)).slice(0, 10)) || "";
+      dt = { coluna: cData, valor: dita || tem, atual: tem };
+    }
+    cartaoBaixa({ planilha: p.planilha, id: reg.id, titulo: titulo(p.planilha, reg.c), coluna: col, tipo: tipo, valor: valor, mostra: tipo === "checkbox" ? (valor ? "SIM" : "NÃO") : String(valor), atual: atual === "" ? "(vazio)" : String(atual), data: dt });
+    return { cartao_na_tela: true, aviso: "Nada foi gravado. A pessoa precisa clicar em Confirmar no cartão.",
+      data_junto: !dt ? undefined : dt.valor ? "O mesmo cartão grava " + dt.coluna + " = " + dt.valor + ". Não faça outro cartão para a data." : "FALTA A DATA: o cartão tem o campo " + dt.coluna + " vazio. Pergunte a data à pessoa, ou diga para preencher no cartão antes de confirmar." };
   };
   F.abrir_tela = async function (p) { bolha("link", p.tela, { motivo: p.motivo || "" }); return { botao_na_tela: true }; };
 
@@ -1479,17 +1507,27 @@
     var c = document.getElementById("tj-msgs"); if (!c) return;
     var d = document.createElement("div"); d.className = "tj-b tj-cd";
     d.innerHTML = "<b>Confirmar alteração?</b><div class='tj-cl'><span>Planilha</span>" + e(b.planilha === "vendas" ? "Vendas" : "Documentos") + "</div><div class='tj-cl'><span>Lote</span>" + e(b.titulo) + "</div><div class='tj-cl'><span>Coluna</span>" + e(b.coluna) +
-      "</div><div class='tj-cl'><span>Hoje está</span>" + e(b.atual) + "</div><div class='tj-cl'><span>Vai ficar</span><b>" + e(b.mostra === "" ? "(vazio)" : b.mostra) + "</b></div><div class='tj-ca'><button type='button' class='tj-bt p'>Confirmar</button><button type='button' class='tj-bt'>Cancelar</button></div>";
-    var bs = d.querySelectorAll("button"), feito = false;
-    bs[1].addEventListener("click", function () { if (feito) return; feito = true; d.querySelector(".tj-ca").innerHTML = "<i>Cancelado. Nada foi alterado.</i>"; });
+      "</div><div class='tj-cl'><span>Hoje está</span>" + e(b.atual) + "</div><div class='tj-cl'><span>Vai ficar</span><b>" + e(b.mostra === "" ? "(vazio)" : b.mostra) + "</b></div>" +
+      (b.data ? "<label class='tj-cl tj-dt'><span>" + e(b.data.coluna) + "</span><input type='date' min='2000-01-01' max='2100-12-31' value='" + e(b.data.valor) + "'></label><div class='tj-fd' role='alert'></div>" : "") + "<div class='tj-ca'><button type='button' class='tj-bt p'>Confirmar</button><button type='button' class='tj-bt'>Cancelar</button></div>";
+    var bs = d.querySelectorAll("button"), feito = false, cDt = d.querySelector(".tj-dt input"), semData = false;
+    function gravar(prop, tipo, valor) {
+      var pl = { action: b.planilha === "vendas" ? "updateVenda" : "docUpdate", pageId: b.id, prop: prop, tipo: tipo, valor: valor };
+      return typeof escrever === "function" ? escrever(pl, "Tijolinho: " + prop) : chamar(pl, 60000);
+    }
+    bs[1].addEventListener("click", function () { if (feito) return; feito = true; if (cDt) cDt.disabled = true; d.querySelector(".tj-ca").innerHTML = "<i>Cancelado. Nada foi alterado.</i>"; });
     bs[0].addEventListener("click", async function () {
-      if (feito) return; feito = true; d.querySelector(".tj-ca").innerHTML = "<i>Gravando…</i>";
+      if (feito) return;
+      var dia = cDt ? diaIso(cDt.value) || "" : "", foiData = false;
+      if (cDt && !dia && !semData) { semData = true; d.querySelector(".tj-fd").textContent = "Falta a data. Preencha acima, ou toque em Confirmar de novo para gravar sem ela."; cDt.focus(); return; }
+      feito = true; if (cDt) { cDt.disabled = true; d.querySelector(".tj-fd").textContent = ""; } d.querySelector(".tj-ca").innerHTML = "<i>Gravando…</i>";
+      /* a data vai primeiro: se ela falhar, o SIM não entra sozinho */
       var r; try {
-        var pl = { action: b.planilha === "vendas" ? "updateVenda" : "docUpdate", pageId: b.id, prop: b.coluna, tipo: b.tipo, valor: b.valor };
-        r = typeof escrever === "function" ? await escrever(pl, "Tijolinho: " + b.coluna) : await chamar(pl, 60000);
+        r = { ok: true };
+        if (dia && dia !== b.data.atual) { r = await gravar(b.data.coluna, "date", dia); foiData = !!(r && r.ok); }
+        if (r && r.ok) r = await gravar(b.coluna, b.tipo, b.valor);
       } catch (x) { r = { ok: false, erro: String(x.message || x) }; }
-      if (r && r.ok) { d.querySelector(".tj-ca").innerHTML = "<i>✓ Gravado" + (r.pendente || r.offline ? " (vai subir quando a internet voltar)" : "") + ".</i>"; delete _c.v; delete _c.d; VISTA.push({ t: "feito", x: "✓ " + b.coluna + " = " + b.mostra + " em " + b.titulo }); salvar(); festa(); }
-      else d.querySelector(".tj-ca").innerHTML = "<i class='tj-x'>Não gravou: " + e(String((r && r.erro) || "erro").slice(0, 120)) + "</i>";
+      if (r && r.ok) { d.querySelector(".tj-ca").innerHTML = "<i>✓ Gravado" + (r.pendente || r.offline ? " (vai subir quando a internet voltar)" : "") + ".</i>"; delete _c.v; delete _c.d; VISTA.push({ t: "feito", x: "✓ " + b.coluna + " = " + b.mostra + (dia ? " e " + b.data.coluna + " = " + dataBr(dia) : "") + " em " + b.titulo }); salvar(); festa(); }
+      else d.querySelector(".tj-ca").innerHTML = "<i class='tj-x'>" + (foiData ? "A data foi gravada, mas a coluna " + e(b.coluna) + " não: " : "Não gravou: ") + e(String((r && r.erro) || "erro").slice(0, 120)) + "</i>";
     });
     c.appendChild(d); c.scrollTop = c.scrollHeight;
   }
@@ -1527,7 +1565,7 @@
       ".tj-tj{align-self:flex-start;background:var(--sup,#fff);border:1px solid var(--border2,#d0e4ec);border-bottom-left-radius:4px}.tj-tj code{background:rgba(127,127,127,.18);padding:0 4px;border-radius:4px}.tj-li{padding-left:14px;position:relative;margin:2px 0}.tj-li:before{content:'•';position:absolute;left:2px}" +
       ".tj-er{align-self:flex-start;background:rgba(192,57,43,.12);border:1px solid rgba(192,57,43,.4)}.tj-ok{align-self:center;font-size:13px;color:var(--text3,#5a8099)}" +
       ".tj-tr{align-self:stretch;max-width:100%;background:rgba(240,180,41,.14);border:1px dashed #c79a1e}.tj-tr pre{margin:6px 0 0;white-space:pre-wrap;font:14px ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:text}.tj-tr small{color:var(--text3,#5a8099)}" +
-      ".tj-cd{align-self:stretch;max-width:100%;background:var(--sup,#fff);border:2px solid #2a9d5c}.tj-cl{display:flex;gap:8px;margin-top:5px;font-size:14px}.tj-cl span{flex:0 0 82px;color:var(--text3,#5a8099);font-size:12.5px;padding-top:1px}.tj-ca{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.tj-ca .tj-x{display:inline;color:#c0392b}.tj-pdf{border-color:#295778}.tj-pdf small{display:block;margin-top:3px;color:var(--text3,#5a8099);font-size:12.5px}.tj-pdf .tj-bt{flex:1 1 90px}.tj-pdf .tj-bt.p{background:#295778;border-color:#295778}" +
+      ".tj-cd{align-self:stretch;max-width:100%;background:var(--sup,#fff);border:2px solid #2a9d5c}.tj-cl{display:flex;gap:8px;margin-top:5px;font-size:14px}.tj-cl span{flex:0 0 82px;color:var(--text3,#5a8099);font-size:12.5px;padding-top:1px}.tj-ca{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.tj-ca .tj-x{display:inline;color:#c0392b}.tj-dt{align-items:center}.tj-dt input{flex:1;min-width:0;min-height:44px;font:16px Inter,system-ui,sans-serif;padding:6px 10px;border:1px solid var(--border,#b8d0da);border-radius:9px;background:var(--sup,#fff);color:var(--text,#1a3347)}html[data-tema=\"escuro\"] .tj-dt input{color-scheme:dark}.tj-fd{color:#c0392b;font-size:13px;font-weight:600;margin-top:5px}html[data-tema=\"escuro\"] .tj-fd{color:#f3a29a}.tj-pdf{border-color:#295778}.tj-pdf small{display:block;margin-top:3px;color:var(--text3,#5a8099);font-size:12.5px}.tj-pdf .tj-bt{flex:1 1 90px}.tj-pdf .tj-bt.p{background:#295778;border-color:#295778}" +
       ".tj-bt{min-height:44px;padding:9px 16px;border-radius:10px;border:1px solid var(--border,#b8d0da);background:var(--sup,#fff);color:var(--text,#1a3347);font:600 14.5px Inter,system-ui,sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;margin-top:6px}.tj-bt.p{background:#2a9d5c;border-color:#2a9d5c;color:#fff;flex:1}.tj-ca .tj-bt{margin-top:0}" +
       "#tj-st{display:none;padding:4px 14px;font-size:13px;color:var(--text3,#5a8099);background:var(--bg2,#F5F9FA)}" +
       ".tj-sug{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}.tj-sug button{min-height:40px;padding:7px 12px;border-radius:999px;border:1px solid var(--border,#b8d0da);background:var(--sup,#fff);color:var(--text,#1a3347);font:500 13.5px Inter,system-ui,sans-serif;cursor:pointer;text-align:left}" +
