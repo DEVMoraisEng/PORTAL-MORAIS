@@ -1507,7 +1507,7 @@ function desenharPessoas(){
   const C=ST.C, alvo=$("#conteudo");
   alvo.innerHTML=secao("k4","gente","Pessoas","No campo do login vai o usuário que a pessoa digita para entrar no portal (sem a senha). É assim que cada um abre a própria página e vê só o que é seu. <b>Valida</b> marca quem aprova replanejamento (a Paula).",'<button class="btn pri" data-cad="pessoa">+ Nova pessoa</button>',
       '<div class="itens">'+C.responsaveis.map(r=>'<div class="pp'+(r.status==="Inativo"?' inat':'')+'" data-id="'+esc(r.id)+'"><div class="nm"><b>'+esc(r.nome)+'</b><small>'+esc([r.cargo,r.area,r.status==="Inativo"?"inativa":""].filter(Boolean).join(" · ")||"—")+'</small></div>'+
-        '<input type="text" class="lg" placeholder="usuário de entrar no portal" value="'+esc(r.login||"")+'" aria-label="Login de '+esc(r.nome)+'" autocapitalize="none" spellcheck="false"><label class="ck"><input type="checkbox" class="vd"'+(r.valida?' checked':'')+'> Valida</label><button class="btn sv">Salvar</button><button class="btn" data-cad="pessoa" data-id="'+esc(r.id)+'">Editar</button></div>').join("")+'</div>'+(C.responsaveis.length?'':'<div class="vazio">Nenhuma pessoa ainda.</div>'))+
+        '<input type="text" class="lg" placeholder="usuário de entrar no portal" value="'+esc(r.login||"")+'" aria-label="Login de '+esc(r.nome)+'" autocapitalize="none" spellcheck="false"><label class="ck"><input type="checkbox" class="vd"'+(r.valida?' checked':'')+'> Valida</label><button class="btn sv" title="Grava as mudanças no portal">Salvar</button><button class="btn" data-cad="pessoa" data-id="'+esc(r.id)+'">Editar</button></div>').join("")+'</div>'+(C.responsaveis.length?'':'<div class="vazio">Nenhuma pessoa ainda.</div>'))+
     secao("k0","lista","Áreas","",'<button class="btn pri" data-cad="area">+ Nova área</button>',C.areas.length?'<div class="pessoas">'+C.areas.map(a=>'<div class="item '+corArea(a.area)+'" style="border-left-color:var(--cor)'+(a.status==="Inativo"?';opacity:.6':'')+'"><div class="tx"><b>'+esc(a.area)+'</b><small>'+plural(C.metas.filter(m=>m.area===a.area).length,"meta","metas")+(a.status==="Inativo"?' · inativa':'')+'</small></div><button class="btn" data-cad="area" data-id="'+esc(a.id)+'">Editar</button></div>').join("")+'</div>':'<div class="vazio">Nenhuma área ainda.</div>');
   alvo.querySelectorAll(".pp").forEach(row=>{ row.querySelector(".sv").onclick=async ev=>{
     const bt=ev.currentTarget, login=row.querySelector(".lg").value.trim(), valida=row.querySelector(".vd").checked; bt.disabled=true; bt.textContent="Salvando…";
@@ -1663,11 +1663,12 @@ function resumoProjetoImportado(res0, file, buf, falha){   // v7
 }
 
 /* ===================== JANELA ===================== */
+const DICA_BT={ Salvar:"Grava as mudanças no portal", Criar:"Grava no portal" };   // sem isto, o app.js põe a dica dele, que fala em Notion
 function janela(titulo, corpo, botoes, larga){
   fecharJanela();
   const f=document.createElement("div"); f.className="fundo";
   f.innerHTML='<div class="jan'+(larga?' larga':'')+'" role="dialog" aria-modal="true" aria-labelledby="jt"><div class="jcab"><span class="cond" id="jt">'+titulo+'</span><button class="fechar" aria-label="Fechar">×</button></div><div class="jcorpo">'+corpo+'</div>'+
-    '<div class="jrod"><button class="btn" data-b="cancelar">Cancelar</button>'+(botoes||[]).map((b,i)=>'<button class="btn '+(b.cls===undefined?'pri':b.cls)+'" data-b="'+i+'"'+(b.dica?' title="'+b.dica+'"':"")+'>'+b.txt+'</button>').join("")+'</div></div>';
+    '<div class="jrod"><button class="btn" data-b="cancelar">Cancelar</button>'+(botoes||[]).map((b,i)=>'<button class="btn '+(b.cls===undefined?'pri':b.cls)+'" data-b="'+i+'"'+(b.dica||DICA_BT[b.txt]?' title="'+(b.dica||DICA_BT[b.txt])+'"':"")+'>'+b.txt+'</button>').join("")+'</div></div>';
   document.body.appendChild(f); document.addEventListener("keydown", _escFecha);
   f.querySelector(".fechar").onclick=fecharJanela; f.querySelector('[data-b="cancelar"]').onclick=fecharJanela;
   f.onmousedown=e=>{ f._fora=e.target===f; }; f.onclick=e=>{ if(e.target===f&&f._fora&&!larga) fecharJanela(); };   // formulário grande só fecha pelo botão
