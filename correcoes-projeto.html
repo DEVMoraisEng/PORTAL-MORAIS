@@ -170,7 +170,7 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
     <span class="logo"><img src="img/logo.png" alt="Morais" onerror="this.parentNode.style.display='none'"></span>
     <div style="min-width:0">
       <div class="htitle">Correções de Projeto</div>
-      <div class="hsub">Morais Engenharia · o robô corrige no Revit depois das 22h</div>
+      <div class="hsub">Morais Engenharia · o robô corrige no Revit logo depois do pedido</div>
     </div>
     <div class="hspace"></div>
     <a class="hbtn" href="index.html" title="Voltar para o portal">← Portal</a>
@@ -230,7 +230,7 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
     <button class="btn" id="enviar" type="button" disabled>Enviar para a fila</button>
     <div id="msg" aria-live="polite"></div>
     <ol class="passos">
-      <li>O pedido fica <b>na fila</b> até as 22h (o robô passa de 15 em 15 min até as 6h).</li>
+      <li>O robô pega o pedido <b>na hora</b> (em até 1 min). Se ele estiver no meio de outro pedido, este espera a vez.</li>
       <li>O servidor guarda uma versão do .rvt antes de mexer, corrige só os itens de projeto e confere cada um.</li>
       <li>O PDF de aprovação e o relatório voltam aqui e por e-mail, mesmo que algum item não tenha dado certo.</li>
     </ol>
@@ -253,7 +253,7 @@ th{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--tex
 "use strict";
 /* ===== CORREÇÕES DE PROJETO (30/11/26) =======================================
  * A equipe pede aqui a correção que a prefeitura devolveu; o robô do SERVIDOR
- * (servidor/robo_correcoes.py) faz no Revit depois das 22h e devolve o PDF de
+ * (servidor/robo_correcoes.py) faz no Revit logo depois do pedido (c35, 29/12/26; antes só depois das 22h) e devolve o PDF de
  * aprovação e o relatório, aqui e por e-mail. Esta página só pede e mostra:
  * quem grava é o Apps Script (apps-script/CorrecoesProjeto.gs) no Supabase.
  * Obras: dist/obras.json (a mesma lista da aba Obras, base (EMP) Projeto 2.0).
@@ -440,7 +440,7 @@ async function lerDespacho(){
   let imgs=[], texto="";
   try{
     for (const a of desp){ const r=await paginasDoArquivo(a.file, 6); imgs=imgs.concat(r.imgs); texto+=r.texto+"\n"; if(imgs.length>=24) break; }
-  }catch(e){ if(vez!==leituraVez) return; $("leit").innerHTML=`<h3>Não consegui abrir o despacho</h3><p class="dica">O robô lê de novo à noite. Se a correção pedir CPF, área ou medidas do lote, anexe a escritura.</p>`; return; }
+  }catch(e){ if(vez!==leituraVez) return; $("leit").innerHTML=`<h3>Não consegui abrir o despacho</h3><p class="dica">O robô lê de novo quando rodar. Se a correção pedir CPF, área ou medidas do lote, anexe a escritura.</p>`; return; }
   if (vez!==leituraVez) return;
   const m=texto.match(RE_ESC);
   if (m){ S.leitura={precisa_escritura:true, motivo:`O despacho fala em "${m[0]}".`, itens:[]}; pintarPedeEsc(); }
@@ -457,7 +457,7 @@ async function lerDespacho(){
       : `<h3>Despacho lido</h3><p class="dica">Não achei itens de correção nas páginas.</p>`;
   }catch(e){
     if (vez!==leituraVez) return;
-    $("leit").innerHTML=`<h3>Leitura automática indisponível agora</h3><p class="dica">O robô lê o despacho à noite do mesmo jeito.${m?"":" Se a correção pedir CPF, área ou medidas do lote, anexe a escritura."}</p>`;
+    $("leit").innerHTML=`<h3>Leitura automática indisponível agora</h3><p class="dica">O robô lê o despacho do mesmo jeito quando rodar.${m?"":" Se a correção pedir CPF, área ou medidas do lote, anexe a escritura."}</p>`;
   }
   pintarPedeEsc();
 }
@@ -506,7 +506,7 @@ $("enviar").onclick=async ()=>{
       j=await chamar({action:"corrEnviar", ...pedido, arquivos}, 180000);
     }
     if (!j||!j.ok){ if(j&&(j.erro==="SESSAO_INVALIDA"||j.erro==="NAO_AUTORIZADO")) sair(); aviso(texto(j&&j.erro)); return; }
-    aviso(`Pedido de ${S.obra.titulo} na fila. O robô roda das 22h às 6h; o PDF e o relatório chegam aqui e por e-mail.`,"ok");
+    aviso(`Pedido de ${S.obra.titulo} na fila. O robô começa em até 1 min; o PDF e o relatório chegam aqui e por e-mail.`,"ok");
     S.arqs=[]; pintarArqs(); leituraVez++; S.leitura=null; $("leit").classList.add("hide"); pintarPedeEsc(); $("obs").value=""; $("pasta").value=""; $("obraLimpar").click();
     carregar();
   }catch(e){ aviso("Sem resposta do servidor ("+(e&&e.message||"rede")+"). Confira na lista se o pedido entrou antes de mandar de novo."); }
@@ -539,8 +539,8 @@ function pintarLista(){
         <span class="pill ${esc(p.prefeitura)}">${p.prefeitura==="SC"?"Senador Canedo":"Goiânia"}</span>
         <span class="pill ${cls}">${esc(rot)}</span></div>
       <div class="corpo">
-        ${r.resumo?`<p>${esc(r.resumo)}</p>`:p.situacao==="NA FILA"?`<p class="dica">Esperando o robô (das 22h às 6h, de 15 em 15 min).</p>`:""}
-        ${parado?`<div class="msg erro">Sem sinal do robô há ${esc(parado)}. Se ele caiu no meio, este pedido volta sozinho para a fila na próxima rodada (das 22h às 6h).</div>`:""}
+        ${r.resumo?`<p>${esc(r.resumo)}</p>`:p.situacao==="NA FILA"?`<p class="dica">Esperando o robô (começa em até 1 min; se estiver em outro pedido, espera a vez).</p>`:""}
+        ${parado?`<div class="msg erro">Sem sinal do robô há ${esc(parado)}. Se ele caiu no meio, este pedido volta sozinho para a fila na próxima rodada.</div>`:""}
         ${(r.avisos||[]).length?`<div class="msg at">${r.avisos.map(esc).join("<br>")}</div>`:""}
         ${pdfs.length||outros.length?`<div class="links">${pdfs.map(a=>linkArq(a,"pdf")).join("")}${outros.map(a=>linkArq(a)).join("")}</div>`:""}
         ${imgs.length?`<div class="vistas">${imgs.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.nome)}"><img src="${esc(a.url)}" alt="${esc(a.nome)}" loading="lazy"></a>`).join("")}</div>`:""}

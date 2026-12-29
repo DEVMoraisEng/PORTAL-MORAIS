@@ -907,3 +907,20 @@ def test_reprogramar_monta_argv_e_recusa_lixo():
     com_corte = R.argumentos("mc-venda", dict(ok, c="2026-12-22"), True)[0]
     assert com_corte[-3:] == ["--corte", "2026-12-22", "--aplicar"]
     assert R.argumentos("mc-venda", dict(ok, c="22/12/2026"), True) is None
+
+
+def test_correcoes_na_hora_conta_todo_pedido_na_fila(monkeypatch):
+    """29/12/2026 (c35): com "na_hora" (padrão) a fila solta o robô por qualquer pedido NA FILA, não só "pediu de novo"."""
+    import sys as _s, pathlib as _pl
+    _s.path.insert(0, str(_pl.Path(R.__file__).resolve().parent))
+    import robo_correcoes as C
+    linhas = [{"id": "a", "historico": [{"acao": "pediu", "em": "2026-12-29T15:00:00Z"}]}, {"id": "b", "historico": []}]
+
+    class S:
+        def __init__(self, *a): pass
+        def rest(self, *a, **k): return linhas
+    monkeypatch.setattr(C, "Supa", S)
+    monkeypatch.setattr(C, "ler_config", lambda: dict(C.PADRAO, _supa_url="u", _supa_key="k"))
+    assert R.correcoes_para_agora() == 2
+    monkeypatch.setattr(C, "ler_config", lambda: dict(C.PADRAO, _supa_url="u", _supa_key="k", na_hora=False))
+    assert R.correcoes_para_agora() == 0

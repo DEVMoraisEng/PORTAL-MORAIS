@@ -59,7 +59,7 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 
-VERSAO = "c34"   # c34 (29/12/26): volume da fachada frontal já oculto numa rodada anterior sai "já estava oculto" (FEITO), sem pedir conferência. c33 (29/12/26): numeração da prancha — projeto de uma folha só vira FOLHA ÚNICA (regra do Morais); várias folhas, NN/TT. c32 (29/12/26): planejador compara pelo sentido (na dúvida, rotina); rotinas novas indicar_fachadas_cortes, largura_calcada_situacao, numero_prancha; volume_fachada_frontal pega "fachada incompatível com a planta"; recuo pedido na fachada vai na planta e sai CONFERIR. c31 (21/12/26): rodar de novo não estraga o que já foi feito — o texto da telha com a inclinação fica, e a cota do recuo posta por fora do muro é reconhecida (não duplica). c30 (21/12/26): rotina volume_fachada_frontal (oculta na fachada frontal o volume por cima da garagem, ao lado do volume alto, e fecha o canto com linha de detalhe). c29 (20/12/26): rotina medidas_terreno_certidao (área e cotas do lote na situação pela certidão anexada; sem certidão, pede); cota do recuo sem o texto RECUO e sem tapar texto. c28 (20/12/26): CALHA e RUFO nos cortes só onde o corte pega a peça do modelo, com seta; resumo/e-mail contam o item que mexeu no modelo e saiu CONFERIR. c27 (20/12/26): rotinas novas — elementos de cobertura nos cortes (telha + inclinação, calha, rufo, laje), cota da altura total nos cortes, cota do recuo frontal na planta; LAJE só na laje cortada (não na da casa vista ao fundo). c26 (15/12/26): IA limitada ao Opus (claude-opus-5-5, esforço high); o Fable saiu do padrão e qualquer outro modelo na config é trocado. c25 (15/12/26): carimbo edita a linha do sócio errado (não escreve por cima); cortes trocam também o MATERIAL da anotação CALHAS; duas pastas com o nome da obra (PROJETO em dois lugares do OneDrive) → usa a única que tem o .rvt. c24 (15/12/26): conferência de sobreposição antes/depois de cada rotina (vista, texto, cota; a vista mexida vai para lugar livre), rotina nova da projeção da vaga, cortes com o tipo de telha no telhado e LAJE na laje (nunca "TELHA + LAJE"), representante pelo nome do proprietário quando a obra não está ligada ao cadastro. c23 (11/12/26): c23 (11/12/26): rotinas novas — representante no carimbo, piso tátil, fachada lateral, texto dos cortes. c22 (11/12/26): OneDrive parado na leitura (OSError 22) também reinicia. c21: baixa da nuvem só o que vai editar.
+VERSAO = "c35"   # c35 (29/12/26): pedido novo roda NA HORA, a qualquer hora (a fila solta o robô em até 1 min depois do anexo); a janela das 22h às 6h só vale com "na_hora": false. c34 (29/12/26): volume da fachada frontal já oculto numa rodada anterior sai "já estava oculto" (FEITO), sem pedir conferência. c33 (29/12/26): numeração da prancha — projeto de uma folha só vira FOLHA ÚNICA (regra do Morais); várias folhas, NN/TT. c32 (29/12/26): planejador compara pelo sentido (na dúvida, rotina); rotinas novas indicar_fachadas_cortes, largura_calcada_situacao, numero_prancha; volume_fachada_frontal pega "fachada incompatível com a planta"; recuo pedido na fachada vai na planta e sai CONFERIR. c31 (21/12/26): rodar de novo não estraga o que já foi feito — o texto da telha com a inclinação fica, e a cota do recuo posta por fora do muro é reconhecida (não duplica). c30 (21/12/26): rotina volume_fachada_frontal (oculta na fachada frontal o volume por cima da garagem, ao lado do volume alto, e fecha o canto com linha de detalhe). c29 (20/12/26): rotina medidas_terreno_certidao (área e cotas do lote na situação pela certidão anexada; sem certidão, pede); cota do recuo sem o texto RECUO e sem tapar texto. c28 (20/12/26): CALHA e RUFO nos cortes só onde o corte pega a peça do modelo, com seta; resumo/e-mail contam o item que mexeu no modelo e saiu CONFERIR. c27 (20/12/26): rotinas novas — elementos de cobertura nos cortes (telha + inclinação, calha, rufo, laje), cota da altura total nos cortes, cota do recuo frontal na planta; LAJE só na laje cortada (não na da casa vista ao fundo). c26 (15/12/26): IA limitada ao Opus (claude-opus-5-5, esforço high); o Fable saiu do padrão e qualquer outro modelo na config é trocado. c25 (15/12/26): carimbo edita a linha do sócio errado (não escreve por cima); cortes trocam também o MATERIAL da anotação CALHAS; duas pastas com o nome da obra (PROJETO em dois lugares do OneDrive) → usa a única que tem o .rvt. c24 (15/12/26): conferência de sobreposição antes/depois de cada rotina (vista, texto, cota; a vista mexida vai para lugar livre), rotina nova da projeção da vaga, cortes com o tipo de telha no telhado e LAJE na laje (nunca "TELHA + LAJE"), representante pelo nome do proprietário quando a obra não está ligada ao cadastro. c23 (11/12/26): c23 (11/12/26): rotinas novas — representante no carimbo, piso tátil, fachada lateral, texto dos cortes. c22 (11/12/26): OneDrive parado na leitura (OSError 22) também reinicia. c21: baixa da nuvem só o que vai editar.
 # c20 (10/12/26): fase 4 do Agente de Projetos — regras aprovadas no plano e registro em agente_tarefa
 AQUI = pathlib.Path(__file__).resolve().parent
 CENTRAL = pathlib.Path(os.environ.get("MC_CENTRAL") or r"C:\AUTOMAÇÕES MAIS CONTROLE\_central")
@@ -124,7 +124,15 @@ PADRAO = {   # 30/11: o robô se configura sozinho; o bloco "correcoes" do robos
     # 03/12 (c11): motor LIGADO por padrão. No modo "rotinas" quem mexe no modelo são as rotinas prontas e testadas;
     # item sem rotina não é tocado (vira CONFERIR). Para desligar: "motor_ligado": false no bloco "correcoes".
     "inicio": "22:00", "fim": "06:00", "motor_ligado": True,
+    # 29/12/26 (c35, pedido do Morais): o servidor aguenta — pedido novo roda NA HORA, de dia também (a fila solta o
+    # robô em até 1 min). A janela inicio/fim só volta a valer com "na_hora": false no bloco "correcoes".
+    "na_hora": True,
 }
+
+
+def a_qualquer_hora(cfg: dict) -> bool:
+    """c35: True = atende pedido novo na hora, sem esperar a janela da noite."""
+    return bool((cfg or {}).get("na_hora", True))
 
 
 def achar_raiz_projeto(env=None, casa=None) -> list[str]:
@@ -807,6 +815,8 @@ def rodar(args) -> int:
         except OSError:
             pass
     janela = (cfg.get("inicio", "22:00"), cfg.get("fim", "06:00"))
+    if a_qualquer_hora(cfg):
+        args.agora, so_do_portal = True, False      # c35: na hora, todos os pedidos da fila
     if not args.agora and not dentro_da_janela(dt.datetime.now(), *janela):
         log("correções: fora do horário (%s–%s); nada a fazer" % janela)
         return 0
