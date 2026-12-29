@@ -632,3 +632,10 @@ def test_prancha_unica_c33():
     assert u'novo = u"ÚNICA"' in cod and "IsPlaceholder" in cod
     assert "FOLHA ÚNICA" in R.CATALOGO["numero_prancha"]["quando"]
     compile(R.montar("numero_prancha", {"folha": 1}), "x", "exec")
+
+
+def test_volume_ja_oculto_c34():
+    """29/12 (LT 16, 2ª rodada): o volume já oculto saía 'não achei volume — conferir'."""
+    cod = R.CODIGO["volume_fachada_frontal"]
+    assert "já estava oculto" in cod and "ja_ocultas.append(w)" in cod
+    compile(R.montar("volume_fachada_frontal", {"folha": 1}), "x", "exec")
