@@ -1218,12 +1218,12 @@ function chipAnexos(ats){ const n=ats.reduce((s,a)=>s+anexosDe(a).length,0); ret
 function botaoAnexos(a){
   const n=anexosDe(a).length, pode=podeMexerAtiv(a); if(!temAnexos()||(!n&&!pode)) return "";
   const lembra=!n&&pode&&ST.lembraAnexo[chaveDe(a)]&&a.real_fim;
-  return '<button class="anx'+(lembra?' lembra':n?' tem':'')+'" data-anexos="'+esc(chaveDe(a))+'">'+ico("clipe")+'<span>'+(lembra?'Quer anexar o documento?':n?'Anexos ('+n+')':'Anexar')+'</span></button>';
+  return '<button class="anx'+(lembra?' lembra':n?' tem':'')+'" data-anexos="'+esc(chaveDe(a))+'" title="'+(n?"Abre os documentos desta atividade":"Guarda um documento ou link nesta atividade")+'">'+ico("clipe")+'<span>'+(lembra?'Quer anexar o documento?':n?'Anexos ('+n+')':'Anexar')+'</span></button>';
 }
 function itemAnexo(x, comAtiv){
   const link=x.tipo==="link", dia=x.em?new Date(x.em).toLocaleDateString("pt-BR",{ timeZone:"America/Sao_Paulo" }):"";
   return '<div class="aitem" data-ax="'+x.id+'"><div class="tx">'+esc(x.nome)+'<small>'+(comAtiv&&x.atividade?esc(x.atividade)+' · ':'')+(link?'link':tamanhoTxt(x.tamanho))+(x.quem?' · '+esc(x.quem):'')+(dia?' · '+dia:'')+'</small></div>'+
-    '<div class="bts"><button class="btn" data-ax-abre="'+x.id+'">'+(link?'Abrir':'Baixar')+'</button>'+(x.exclui?'<button class="btn perigo" data-ax-sai="'+x.id+'" aria-label="Excluir '+esc(x.nome)+'">Excluir</button>':'')+'</div></div>';
+    '<div class="bts"><button class="btn" data-ax-abre="'+x.id+'">'+(link?'Abrir':'Baixar')+'</button>'+(x.exclui?'<button class="btn perigo" data-ax-sai="'+x.id+'" title="Apaga o anexo de vez. Não dá para desfazer" aria-label="Excluir '+esc(x.nome)+'">Excluir</button>':'')+'</div></div>';
 }
 async function abrirAnexo(id, bt){
   const x=(ST.C.anexos||[]).find(q=>q.id===id); if(!x) return;
@@ -1433,7 +1433,7 @@ function janelaAtivEdita(cod, a){
     '<div><h3 class="subt">Responsáveis</h3>'+listaPessoas(comCod)+'</div>'+
     campo("ae-o","Outro nome (opcional)",solto,"text",'placeholder="ex.: CADA ÁREA"')+(solto&&a?'<p class="dica">'+esc(solto)+' ainda não está ligado a uma pessoa. Apague se for trocar pelas marcadas.</p>':'')+
     (a?'<p class="dica">As datas mudam na lista de atividades.</p>':'<div class="fgrid">'+campo("ae-i","Início previsto (pode ficar vazio)","","date")+campo("ae-f","Término previsto (pode ficar vazio)","","date")+'</div>'),
-    (a?[{ txt:"Excluir", cls:"perigo", fn:async()=>{ if(!confirm('Excluir a atividade "'+a.atividade+'"? Não dá para desfazer.'+(anexosDe(a).length?' Os anexos dela continuam guardados no projeto.':''))) return false; const r=await api({ action:"mpAtivSalvar", ano:ST.ano, projeto:cod, id:a.id, excluir:true }); if(!r.ok){ toast(msgErro(r.erro), true); return false; } fecharJanela(); toast("Atividade excluída."); recarregar(); return true; } }]:[]).concat([{ txt:a?"Salvar":"Incluir atividade", fn:async()=>{
+    (a?[{ txt:"Excluir", cls:"perigo", dica:"Apaga a atividade de vez. Não dá para desfazer", fn:async()=>{ if(!confirm('Excluir a atividade "'+a.atividade+'"? Não dá para desfazer.'+(anexosDe(a).length?' Os anexos dela continuam guardados no projeto.':''))) return false; const r=await api({ action:"mpAtivSalvar", ano:ST.ano, projeto:cod, id:a.id, excluir:true }); if(!r.ok){ toast(msgErro(r.erro), true); return false; } fecharJanela(); toast("Atividade excluída."); recarregar(); return true; } }]:[]).concat([{ txt:a?"Salvar":"Incluir atividade", fn:async()=>{
       const dados={ atividade:$("#ae-t").value, entrega:$("#ae-e").value }, pes=[...f.querySelectorAll(".ckl input:checked")].map(i=>i.value), outros=$("#ae-o").value.trim();
       if(!a||outros!==solto||String(pes)!==String(C.responsaveis.map(r=>r.id).filter(x=>comCod.indexOf(x)>=0))){ dados.pessoas=pes; dados.outros=outros; }
       if(!a){ dados.plano_inicio=$("#ae-i").value||null; dados.plano_fim=$("#ae-f").value||null; }
@@ -1667,7 +1667,7 @@ function janela(titulo, corpo, botoes, larga){
   fecharJanela();
   const f=document.createElement("div"); f.className="fundo";
   f.innerHTML='<div class="jan'+(larga?' larga':'')+'" role="dialog" aria-modal="true" aria-labelledby="jt"><div class="jcab"><span class="cond" id="jt">'+titulo+'</span><button class="fechar" aria-label="Fechar">×</button></div><div class="jcorpo">'+corpo+'</div>'+
-    '<div class="jrod"><button class="btn" data-b="cancelar">Cancelar</button>'+(botoes||[]).map((b,i)=>'<button class="btn '+(b.cls===undefined?'pri':b.cls)+'" data-b="'+i+'">'+b.txt+'</button>').join("")+'</div></div>';
+    '<div class="jrod"><button class="btn" data-b="cancelar">Cancelar</button>'+(botoes||[]).map((b,i)=>'<button class="btn '+(b.cls===undefined?'pri':b.cls)+'" data-b="'+i+'"'+(b.dica?' title="'+b.dica+'"':"")+'>'+b.txt+'</button>').join("")+'</div></div>';
   document.body.appendChild(f); document.addEventListener("keydown", _escFecha);
   f.querySelector(".fechar").onclick=fecharJanela; f.querySelector('[data-b="cancelar"]').onclick=fecharJanela;
   f.onmousedown=e=>{ f._fora=e.target===f; }; f.onclick=e=>{ if(e.target===f&&f._fora&&!larga) fecharJanela(); };   // formulário grande só fecha pelo botão
