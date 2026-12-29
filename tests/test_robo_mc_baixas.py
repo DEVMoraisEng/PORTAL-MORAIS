@@ -151,3 +151,21 @@ def test_contrato_do_mestre_confere_o_nome():
     um = lambda nome: [(x["so_aviso"], x["aviso"]) for x in B.montar([d], [], ind((nome, "2026-01-02")))[0]]
     assert um("CONTRATO MATHEUS FULANO - RB 24 QD 06 LT 26") == [(False, "")] and um("CONTRATO EMPREITA - OUTRO - RB 24") == [(False, "")]
     assert um("CONTRATO FULANO DE TAL - RB 24 QD 06 LT 26") == [(False, B.AVISO_MESTRE)]
+
+
+
+def test_29_12_o_que_a_primeira_rodada_mostrou():
+    assert B.item_do_contrato("CONTRATO SOCIAL SCP - RB 24 QD 06 LT 26.pdf", "RB 24 QD 6 LT 26") == ""
+    assert B.casa_no_texto("TERMO DE ENTREGA RUA X QD 01 LT 35 C1.pdf") == "1" and B.casa_no_texto("RB 24 QD 06 LT 26.pdf") == ""
+    assert B.outra_rua("RCPM CS2 - RB 21 QD 06 LT 26.pdf", "RB 24 QD 6 LT 26") and not B.outra_rua("RCPM - RB 24 QD 06 LT 26.pdf", "RB 24 QD 6 LT 26")
+    assert not B.outra_rua("RCPM CS2.pdf", "RB 24 QD 6 LT 26") and not B.outra_rua("RCPM - RB 24 QD 1.pdf", "RUA X QD 1 LT 2")
+    lote = "RB 24 QD 6 LT 26"
+    linhas = [{"b": "documentos", "id": "d" * 32, "nome": "RB 24 QD 06 LT 26", "abertos": ["certidoes"]}] + [
+        {"b": "vendas", "id": str(i) * 32, "nome": "RB 24 QD 06 LT 26", "casa": i, "abertos": ["rcpm"]} for i in (1, 2)]
+    arq = lambda casa, item, ref, nome: (lote, casa, item, ref, "2026-12-01", "DOCUMENTOS", nome)
+    uma = [arq("1", "certidoes", "a1", "CERTIDÃO CS1 - RB 24 QD 06 LT 26.pdf")]
+    duas = uma + [arq("2", "certidoes", "a2", "CERTIDÃO CS2 - RB 24 QD 06 LT 26.pdf")]
+    assert "casa 1" in B.montar(linhas, [], uma)[0][0]["aviso"]
+    assert not any(f["aviso"] for f in B.montar(linhas, [], duas)[0])
+    f = B.montar(linhas, [], [arq("2", "rcpm", "a3", "RCPM CS2 - RB 21 QD 06 LT 26.pdf")])[0]
+    assert len(f) == 1 and "outra rua" in f[0]["aviso"]
