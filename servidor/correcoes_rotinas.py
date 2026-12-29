@@ -71,7 +71,8 @@ CATALOGO = {
         "params": {},
     },
     "cota_recuo_frontal": {
-        "quando": "Apresentar/indicar a cota do RECUO FRONTAL na planta baixa (da divisa da frente até a casa).",
+        "quando": "Apresentar/indicar a cota do RECUO FRONTAL (da divisa/limite da frente do terreno até a casa), "
+                  "pedida na planta baixa, na implantação ou na fachada frontal — a cota vai na planta baixa.",
         "params": {},
     },
     "corte_area_descoberta": {
@@ -110,10 +111,16 @@ CATALOGO = {
                   "garagem com 2,50x5,00\", \"casa 01 continua com 4,80\"): acerta o retângulo tracejado da vaga na planta.",
         "params": {"largura": "largura da vaga em m (padrão 2,50)", "comprimento": "comprimento em m (padrão 5,00)"},
     },
+    "indicar_fachadas_cortes": {"quando": "Planta baixa (ou cobertura) sem a indicação da localização e do sentido das FACHADAS e/ou das linhas de CORTE (C-PB-6; ex.: \"identificar a localização e o sentido de visualização das fachadas representadas\", \"indicar as vistas das fachadas e os cortes na planta\"): mostra na planta as marcas das fachadas e cortes da prancha. Se o despacho fala só da planta baixa, so_planta_baixa=true.", "params": {"so_planta_baixa": "true/false"}},
+    "largura_calcada_situacao": {"quando": "Planta de SITUAÇÃO sem a cota da largura da calçada (C-SIT-3; ex.: \"indicar, por cota dimensional, a largura da calçada\"); se pedir também a caixa de rua / largura da rua, caixa_rua=true.", "params": {"caixa_rua": "true/false"}},
+    "numero_prancha": {"quando": "Numeração da prancha/folha no carimbo (C-CAR-3; ex.: \"informar a numeração da prancha\", \"indicar a página do projeto\", \"folha 01/01\").", "params": {}},
     "volume_fachada_frontal": {
-        "quando": "Volume representado na FACHADA FRONTAL que não aparece nas plantas (ex.: \"verificar volume "
+        "quando": "FACHADA FRONTAL incompatível/diferente da planta baixa (ex.: \"fachada frontal: revisar a "
+                  "representação, incompatível com a planta baixa\"), ou volume representado na FACHADA FRONTAL que "
+                  "não aparece nas plantas (ex.: \"verificar volume "
                   "representado na fachada frontal que não foi demonstrado nas plantas (volume na lateral do recuo)\"): "
-                  "oculta na fachada frontal a parede por cima da garagem, ao lado do volume mais alto da casa.",
+                  "regra do Morais: é SEMPRE a parede alta por cima da garagem — oculta na fachada frontal essa parede, ao "
+                  "lado do volume mais alto da casa.",
         "params": {},
     },
     "medidas_terreno_certidao": {
@@ -169,6 +176,8 @@ def limpar_params(rotina: str, params: dict | None) -> dict:
                     trocas.append({"de": de, "para": para})
             if trocas:
                 out[k] = trocas
+        elif k in ("so_planta_baixa", "caixa_rua"):
+            out[k] = v if isinstance(v, bool) else str(v).strip().lower() in ("true", "sim", "1", "yes")
         elif k == "inclinacao":
             x = num(v)
             if x is not None and 0 < x <= 10:
@@ -3361,7 +3370,241 @@ except Falha as e:
 fim()
 """
 
-CODIGO = {"volume_fachada_frontal": VOLUME, "medidas_terreno_certidao": SITUACAO, "caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "trocar_texto": TEXTO, "data_prancha": DATA, "seta_inclinacao_calcada": SETA,
+VISTAS = r"""
+# 29/12 (LT 14): "identificar na planta baixa a localização e o sentido das fachadas" (C-PB-6, também cortes).
+# As marcas já existem no modelo, só estavam ocultas na planta: mostra a marca e a seta de cada fachada e corte da prancha.
+def pecas(a, viewers, marcadores):
+    ids = []
+    cand = [w for w in viewers if w.Name == a.Name]
+    if cand:
+        ids.append(min(cand, key=lambda w: abs(eid(a) - eid(w))).Id)
+    if a.ViewType == ViewType.Elevation:
+        for m in marcadores:
+            for i in range(m.MaximumViewCount):
+                if m.GetViewId(i) == a.Id:
+                    ids.append(m.Id)
+    return ids
+def fazer():
+    vs = vistas_na_folha()
+    planos = [v for v in vs if v.ViewType == ViewType.FloorPlan and not any(k in N(v.Name) for k in (u"IMPLANT", u"SITUA", u"LOCA"))]
+    so = PARAMS.get("so_planta_baixa")
+    if so:
+        planos = [v for v in planos if u"COBERT" not in N(v.Name)] or planos
+    alvos = [v for v in vs if v.ViewType in (ViewType.Elevation, ViewType.Section)]
+    if not planos:
+        raise Falha(u"não achei a planta baixa na prancha")
+    if not alvos:
+        raise Falha(u"a prancha não tem fachada nem corte para indicar na planta")
+    viewers = list(FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Viewers).WhereElementIsNotElementType().ToElements())
+    marcadores = list(FilteredElementCollector(doc).OfClass(ElevationMarker).ToElements())
+    for pl in planos:
+        for bic in (BuiltInCategory.OST_Viewers, BuiltInCategory.OST_Elev, BuiltInCategory.OST_Sections):
+            cat = Category.GetCategory(doc, bic)
+            if cat is not None and pl.GetCategoryHidden(cat.Id):
+                if pl.ViewTemplateId != ElementId.InvalidElementId:
+                    RES["avisos"].append(u"%s: o modelo de vista esconde %s — liberar à mão" % (pl.Name, cat.Name))
+                else:
+                    pl.SetCategoryHidden(cat.Id, False)
+        mostrou = []
+        for a in alvos:
+            esc = [i for i in pecas(a, viewers, marcadores) if doc.GetElement(i).IsHidden(pl)]
+            if esc:
+                pl.UnhideElements(List[ElementId](esc))
+                mostrou.append(a.Name)
+        doc.Regenerate()
+        vis = set(eid(e) for e in FilteredElementCollector(doc, pl.Id).OfCategory(BuiltInCategory.OST_Viewers).ToElements())
+        fora = [a.Name for a in alvos if pecas(a, viewers, marcadores) and iv(pecas(a, viewers, marcadores)[0]) not in vis]
+        if mostrou:
+            RES["feito"].append(u"%s: mostrei a indicação de %s" % (pl.Name, u", ".join(mostrou)))
+            RES["mudou"] = True
+        ja = [a.Name for a in alvos if a.Name not in mostrou and a.Name not in fora]
+        if ja:
+            RES["feito"].append(u"%s: %s já estava(m) indicada(s)" % (pl.Name, u", ".join(ja)))
+        if fora:
+            RES["avisos"].append(u"%s: a marca de %s fica fora do recorte da planta — trazer para dentro à mão" % (pl.Name, u", ".join(fora)))
+        RES["vistas"].append(eid(pl))
+try:
+    transacao(u"Correção prefeitura - indicar fachadas e cortes na planta", fazer)
+    RES["status"] = "CONFERIR" if RES["avisos"] or not RES["mudou"] else "FEITO"
+    if RES["avisos"]:
+        RES["motivo"] = u" · ".join(RES["avisos"])
+    elif not RES["mudou"]:
+        RES["motivo"] = u"as fachadas e cortes já apareciam na planta — conferir o que a prefeitura quer"
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+"""
+
+CALCADA = r"""
+# 29/12 (LT 14): "indicar, por cota dimensional, a largura da calçada" na planta de SITUAÇÃO (C-SIT-3). A situação é
+# desenho de linhas (retas ou arcos concêntricos): a frente do lote é a linha longa mais perto do texto do lote que tem,
+# para fora, outra paralela/concêntrica a 1–8 m (o meio-fio). Cota entre as duas, no trecho livre em frente ao lote.
+import re as _re
+LOTE = u"%s" % (PARAMS.get("lote") or u"")
+RUA = bool(PARAMS.get("caixa_rua"))
+def pe(c, p):
+    r = c.Project(p)
+    return (r.XYZPoint, r.Distance) if r is not None else (None, 1e9)
+def familia(a, b):
+    ga, gb = a.GeometryCurve, b.GeometryCurve
+    if isinstance(ga, Line) and isinstance(gb, Line):
+        if abs(ga.Direction.CrossProduct(gb.Direction).Z) > 0.01:
+            return None
+        q = gb.GetEndPoint(0); o = ga.GetEndPoint(0); d = ga.Direction
+        w = q - o
+        return abs(w.X * d.Y - w.Y * d.X)
+    if isinstance(ga, Arc) and isinstance(gb, Arc):
+        if ga.Center.DistanceTo(gb.Center) > 0.3 * M:
+            return None
+        return abs(ga.Radius - gb.Radius)
+    return None
+def fazer():
+    sit = [v for v in vistas_na_folha() if u"SITUA" in N(v.Name)]
+    if not sit:
+        raise Falha(u"não achei a planta de SITUAÇÃO na prancha")
+    v = sit[0]
+    alvo = None
+    for t in FilteredElementCollector(doc, v.Id).OfClass(TextNote).ToElements():
+        if LOTE and _re.search(u"\\bLT\\.?\\s*0*%s\\b" % _re.escape(LOTE), N(t.Text)):
+            alvo = t
+    if alvo is None:
+        raise Falha(u"não achei o texto do LT %s na situação" % LOTE)
+    c = alvo.Coord
+    cs = [e for e in FilteredElementCollector(doc, v.Id).OfClass(CurveElement).ToElements()
+          if isinstance(e.GeometryCurve, (Line, Arc)) and e.GeometryCurve.Length > 15 * M]
+    melhor = None
+    for a in cs:
+        pa, da = pe(a.GeometryCurve, c)
+        if pa is None or not (1.0 * M < da < 40 * M):
+            continue
+        for b in cs:
+            if b.Id == a.Id:
+                continue
+            off = familia(a, b)
+            if off is None or not (1.0 * M <= off <= 8.0 * M):
+                continue
+            pb, db = pe(b.GeometryCurve, c)
+            if db < da + 0.5 * M:
+                continue                                  # do lado de dentro do lote
+            if melhor is None or (da, off) < (melhor[1], melhor[3]):
+                melhor = (a, da, b, off)
+    if melhor is None:
+        raise Falha(u"não reconheci na situação a linha da frente do lote e a do meio-fio — cotar a calçada à mão")
+    a, da, b, off = melhor
+    rua = None
+    if RUA:
+        for x in cs:
+            o2 = familia(b, x)
+            if o2 is not None and 4 * M <= o2 <= 25 * M and pe(x.GeometryCurve, c)[1] > pe(b.GeometryCurve, c)[1] + 0.5 * M:
+                if rua is None or o2 < rua[1]:
+                    rua = (x, o2)
+    pa0, _ = pe(a.GeometryCurve, c)
+    nrm = (pa0 - c).Normalize()
+    tg = XYZ(-nrm.Y, nrm.X, 0)
+    dims = list(FilteredElementCollector(doc, v.Id).OfClass(Dimension).ToElements())
+    tipo = None
+    for d in dims:
+        tipo = tipo or d.DimensionType
+    def ja_tem(valor, perto):
+        for d in dims:
+            for sg in (list(d.Segments) if d.NumberOfSegments > 1 else [d]):
+                if sg.Value is not None and abs(sg.Value - valor) < 0.02 * M and sg.Origin.DistanceTo(perto) < 15 * M:
+                    return True
+        return False
+    def cotar(c1, c2, valor, nome):
+        if ja_tem(valor, pa0 + nrm * valor / 2):
+            RES["feito"].append(u"a cota da %s (%s m) já estava na situação" % (nome, (u"%.2f" % (valor * FT)).replace(u".", u",")))
+            return
+        feito = None
+        for s in (0.0, 3.0, -3.0, 6.0, -6.0):
+            p0 = c1.GeometryCurve.Project(pa0 + tg * (s * M)).XYZPoint
+            p1 = c2.GeometryCurve.Project(p0 + nrm * valor).XYZPoint
+            ra = ReferenceArray()
+            extras = []
+            for ce, pt in ((c1, p0), (c2, p1)):
+                if isinstance(ce.GeometryCurve, Line):
+                    ra.Append(ce.GeometryCurve.Reference)
+                else:
+                    # arco: a cota linear entre arcos sai em lugar errado; uma reta curta tangente, por cima do arco,
+                    # serve de referência e não aparece (coincide com o desenho)
+                    mini = doc.Create.NewDetailCurve(v, Line.CreateBound(pt - tg * (0.5 * M), pt + tg * (0.5 * M)))
+                    try:
+                        mini.LineStyle = ce.LineStyle
+                    except Exception:
+                        pass
+                    extras.append(mini.Id)
+                    ra.Append(mini.GeometryCurve.Reference)
+            try:
+                d = doc.Create.NewDimension(v, Line.CreateBound(p0, p1), ra) if tipo is None else doc.Create.NewDimension(v, Line.CreateBound(p0, p1), ra, tipo)
+            except Exception as e:
+                RES["diag"].append(u"%s" % e)
+                for x in extras:
+                    doc.Delete(x)
+                continue
+            doc.Regenerate()
+            if colisoes(v, caixa(d, v), [eid(d), eid(alvo)] + [iv(x) for x in extras]) and s != 6.0 and s != -6.0:
+                doc.Delete(d.Id)
+                for x in extras:
+                    doc.Delete(x)
+                continue
+            feito = d
+            break
+        if feito is None:
+            RES["avisos"].append(u"não consegui pôr a cota da %s na situação — cotar à mão (%s m)" % (nome, (u"%.2f" % (valor * FT)).replace(u".", u",")))
+            return
+        RES["feito"].append(u"cota da %s na situação: %s m" % (nome, (u"%.2f" % (valor * FT)).replace(u".", u",")))
+        RES["mudou"] = True
+    cotar(a, b, off, u"largura da calçada")
+    if RUA:
+        if rua is None:
+            RES["avisos"].append(u"não achei o outro meio-fio da rua para cotar a caixa de rua")
+        else:
+            cotar(b, rua[0], rua[1], u"caixa de rua")
+    RES["vistas"].append(eid(v))
+try:
+    transacao(u"Correção prefeitura - largura da calçada na situação", fazer)
+    RES["status"] = "CONFERIR" if RES["avisos"] else "FEITO"
+    if RES["avisos"]:
+        RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+"""
+
+PRANCHA = r"""
+# 29/12 (LT 14): "informar a numeração da prancha, indicando a respectiva página do projeto" (C-CAR-3: '01/01').
+def fazer():
+    p = FOLHA.get_Parameter(BuiltInParameter.SHEET_NUMBER)
+    antes = (p.AsString() or u"").strip()
+    m = re.match(r"^\s*0*(\d+)\s*/\s*0*(\d+)\s*$", antes)
+    if m and int(m.group(1)) <= int(m.group(2)):
+        novo = u"%02d/%02d" % (int(m.group(1)), int(m.group(2)))
+    elif N(antes) in (u"UNICA",):
+        novo = antes
+    else:
+        novo = u"01/01"
+    if novo == antes:
+        RES["feito"].append(u"o carimbo já mostra a folha %s" % antes)
+        RES["avisos"].append(u"o carimbo já mostra FOLHA %s — se a prefeitura quer outra coisa (ex.: 'PRANCHA 01/01' escrito), ajustar à mão" % antes)
+        return
+    try:
+        p.Set(novo)
+    except Exception as e:
+        raise Falha(u"não consegui trocar o número da folha '%s' para '%s' (%s) — talvez outra folha já use esse número" % (antes, novo, e))
+    RES["feito"].append(u"número da folha: '%s' -> '%s'" % (antes, novo))
+    RES["mudou"] = True
+try:
+    transacao(u"Correção prefeitura - numeração da prancha", fazer)
+    RES["status"] = "CONFERIR" if RES["avisos"] else "FEITO"
+    if RES["avisos"]:
+        RES["motivo"] = u" · ".join(RES["avisos"])
+except Falha as e:
+    RES["motivo"] = u"%s" % e
+fim()
+"""
+
+
+CODIGO = {"indicar_fachadas_cortes": VISTAS, "largura_calcada_situacao": CALCADA, "numero_prancha": PRANCHA, "volume_fachada_frontal": VOLUME, "medidas_terreno_certidao": SITUACAO, "caixa_recarga_volume": CAIXA, "quarto_empregada": QUARTO, "trocar_texto": TEXTO, "data_prancha": DATA, "seta_inclinacao_calcada": SETA,
           "corte_area_descoberta": CORTE, "area_privativa_fracao": AREA, "representante_legal_carimbo": CARIMBO,
           "piso_tatil_centro": PISO, "fachada_lateral_aprovacao": FACHADA,
           "texto_corte_cobertura": COBERTURA, "vaga_projecao": VAGA, "_conferir_folha": CONFERE,
@@ -3386,6 +3629,11 @@ def ler_res(resposta: dict) -> dict:
     erro = str(resposta.get("erro") or "").strip().splitlines()
     return {"status": "FALHOU", "feito": [], "avisos": [], "vistas": [], "mudou": False,
             "motivo": "a rotina parou sem resultado (%s)" % (erro[0][:200] if erro else "sem detalhe")}
+
+
+def _sem_acento_up(t: str) -> str:
+    import unicodedata
+    return unicodedata.normalize("NFD", str(t or "")).encode("ascii", "ignore").decode("ascii").upper()
 
 
 def rodar(revit, rotina: str, params: dict, folha: int, pedido: str = "", saida: pathlib.Path | None = None,
@@ -3427,6 +3675,9 @@ def rodar(revit, rotina: str, params: dict, folha: int, pedido: str = "", saida:
         p = {"valores": {k: fmt(k, p[k]) for k in ("area", "frente", "fundos", "direito", "esquerdo") if p.get(k)}}
         m = re.search(r"\bLT\.?\s*0*(\d+)", str((ped or {}).get("obra") or ""), re.I)
         p["lote"] = m.group(1) if m else ""
+    if rotina == "largura_calcada_situacao":
+        m = re.search(r"\bLT\.?\s*0*(\d+)", str((ped or {}).get("obra") or ""), re.I)
+        p["lote"] = m.group(1) if m else ""
     if rotina == "trocar_texto" and not p.get("trocas"):
         return {"pedido": pedido, "rotina": rotina, "status": "CONFERIR", "mudou": False, "imagens": [],
                 "motivo": "o despacho não diz qual é o texto errado — trocar à mão"}
@@ -3450,6 +3701,12 @@ def rodar(revit, rotina: str, params: dict, folha: int, pedido: str = "", saida:
             res["avisos"] = (res.get("avisos") or []) + (dep.get("avisos") or [])
         if res["avisos"] and res.get("status") == "FEITO":
             res["status"] = "CONFERIR"
+    if rotina == "cota_recuo_frontal" and "FACHADA" in _sem_acento_up(pedido) and res.get("status") in ("FEITO", "CONFERIR"):
+        # 29/12 (LT 14): a prefeitura pediu o recuo "na fachada frontal" — na fachada de frente não se mede a
+        # profundidade; a cota fica na planta baixa e o item sai para a equipe conferir
+        res.setdefault("avisos", []).append("a prefeitura pediu o recuo na fachada frontal; na vista de frente não dá para "
+                                            "medir a profundidade, então a cota ficou na planta baixa — conferir se basta")
+        res["status"] = "CONFERIR"
     item = {"pedido": pedido, "rotina": rotina, "status": res.get("status") or "FALHOU",
             "feito": "; ".join(res.get("feito") or [])[:1500], "motivo": str(res.get("motivo") or "")[:600],
             "avisos": res.get("avisos") or [], "mudou": bool(res.get("mudou")), "imagens": [],
@@ -3629,7 +3886,11 @@ def instrucoes_plano(obra: str, prefeitura: str) -> str:
     return ("Você é o robô de correções de projeto da Morais Engenharia. Obra %s, prefeitura de %s.\n"
             "Leia o despacho/parecer (imagens) e as observações da equipe e devolva, com a ferramenta plano, cada item "
             "do despacho na ordem:\n"
-            "- acao ROTINA + rotina + params, quando o item é exatamente um destes casos:\n%s\n"
+            "- acao ROTINA + rotina + params, quando o item é um destes casos. Compare pelo SENTIDO do pedido, não pelas "
+            "palavras: cada prefeitura escreve do seu jeito (\"apresentar\", \"indicar\", \"informar\", \"rever\", "
+            "\"compatibilizar\", \"incompatível com a planta\" são o mesmo pedido). Na dúvida entre ROTINA e SEM_ROTINA, "
+            "escolha ROTINA: a rotina confere o modelo antes de mexer e devolve CONFERIR quando não couber. Um item que pede "
+            "duas coisas com rotinas diferentes vira duas linhas, uma por rotina:\n%s\n"
             "- acao NAO_E_PROJETO para item de documento (ART/RRT, taxa, assinatura, procuração, certidão, "
             "requerimento, observação sobre assinatura no carimbo) — mas indicar NOME e CPF do responsável/"
             "representante legal no carimbo é projeto: rotina representante_legal_carimbo;\n"

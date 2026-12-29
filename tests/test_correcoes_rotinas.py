@@ -601,3 +601,26 @@ def test_rodar_de_novo_nao_estraga():
     """21/12 (LT 15): na 2ª rodada a inclinação da telha foi cortada e a cota do recuo saiu em dobro."""
     assert "N(novo) in N(velho)" in R.CODIGO["elementos_cobertura_cortes"]
     assert "min(faixas, key=dist)" in R.CODIGO["cota_recuo_frontal"]
+
+
+def test_rotinas_padrao_c32():
+    """29/12 (LT 14): itens comuns de Senador Canedo que caíam sem rotina."""
+    for r in ("indicar_fachadas_cortes", "largura_calcada_situacao", "numero_prancha"):
+        assert r in R.CATALOGO and r in R.CODIGO
+        compile(R.montar(r, {"folha": 1}), "x", "exec")
+    assert "UnhideElements" in R.CODIGO["indicar_fachadas_cortes"]
+    assert "NewDimension" in R.CODIGO["largura_calcada_situacao"]
+    assert R.limpar_params("largura_calcada_situacao", {"caixa_rua": "false"}) == {"caixa_rua": False}
+    assert "incompatível" in R.CATALOGO["volume_fachada_frontal"]["quando"]
+    inst = R.instrucoes_plano("TB 19 QD 50 LT 14", "Senador Canedo")
+    assert "SENTIDO" in inst and "Na dúvida entre ROTINA e SEM_ROTINA" in inst and "exatamente" not in inst
+
+
+def test_recuo_pedido_na_fachada_sai_conferir():
+    class Rv:
+        def chamar(self, rota, dados=None, tempo=900):
+            if "_conferir" in str(dados) or "CONFERE" in str(dados)[:0]:
+                return {"saida": ""}
+            return {"saida": '##RES##{"status": "FEITO", "feito": ["cota do recuo"], "avisos": [], "vistas": [], "mudou": false}'}
+    it = R.rodar(Rv(), "cota_recuo_frontal", {}, 1, pedido="Fachada frontal - indicar o recuo frontal por cota")
+    assert it["status"] == "CONFERIR" and "fachada frontal" in it["motivo"]
