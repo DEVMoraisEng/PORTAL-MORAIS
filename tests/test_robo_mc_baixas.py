@@ -55,7 +55,7 @@ def test_so_coluna_aberta_e_linha_certa():
 
 def test_taxas_do_habite_se_e_inss_avisam():
     f, _ = B.montar([DOC], [pag("habite_taxas", texto="Habite-se"), pag("cnd", "p2")], [])
-    assert "número oficial" in f[0]["aviso"] and f[1]["aviso"] == B.AVISO_INSS
+    assert "número oficial" in f[0]["aviso"] and f[1]["aviso"] == B.AVISO_CND % "CNO, CND, memorial de cálculo"
     f, _ = B.montar([DOC], [pag("habite_taxas", "p1", texto="Habite-se"), pag("habite_taxas", "p2", texto="Número oficial"), pag("habite_taxas", "p3", texto="Habite-se (vistoria)")], [])
     assert all(x["aviso"] == "" for x in f)
 
@@ -169,3 +169,55 @@ def test_29_12_o_que_a_primeira_rodada_mostrou():
     assert not any(f["aviso"] for f in B.montar(linhas, [], duas)[0])
     f = B.montar(linhas, [], [arq("2", "rcpm", "a3", "RCPM CS2 - RB 21 QD 06 LT 26.pdf")])[0]
     assert len(f) == 1 and "outra rua" in f[0]["aviso"]
+
+
+def _arq(lote, item, ref, nome, casa=""):
+    return (lote, casa, item, ref, "2026-12-01", "DOCUMENTOS", nome)
+
+
+def _doc(*abertos, **mais):
+    return dict({"b": "documentos", "id": "d" * 32, "nome": "RB 24 QD 06 LT 26", "abertos": list(abertos)}, **mais)
+
+
+LOTE = "RB 24 QD 6 LT 26"
+
+
+@pytest.mark.parametrize("nome,item", [
+    ("ART - RB 24 QD 06 LT 26.pdf", "art"), ("ART DE ACRESCIMO - RB 24.pdf", "art_acrescimo"), ("ART DE ACRECSIMO - RB 24.pdf", "art_acrescimo"),
+    ("DECLARACAO ART CS1 - RB 24.pdf", ""), ("ART DE DESMEMBRAMENTO - RB 24.pdf", ""), ("BOLETO ART.pdf", ""),
+    ("CNO - RB 24.pdf", "cnd"), ("MEMORIAL DE CALC. RECEITA - RB 24.pdf", "cnd"), ("MEMORIAL CS1 - RB 24.pdf", ""), ("CND MUNICIPAL.pdf", "")])
+def test_nomes_da_art_e_do_cnd(nome, item):
+    assert B.item_do_arquivo(nome) == item
+
+
+def test_art_so_com_pagamento_e_arquivo():
+    p = [(LOTE, "", "art", "p1", "2026-12-16", "ART / Taxas CREA de Obra", "ART")]
+    a = [_arq(LOTE, "art", "a1", "ART - RB 24 QD 06 LT 26.pdf")]
+    assert [f["aviso"] for f in B.montar([_doc("art")], p, [])[0]] == [B.AVISO_ART_SEM_ARQUIVO]
+    assert [f["aviso"] for f in B.montar([_doc("art")], p, [], set())[0]] == [B.AVISO_NAO_LI]
+    assert [f["aviso"] for f in B.montar([_doc("art")], [], a)[0]] == [B.AVISO_ART_SEM_PAGAMENTO]
+    assert [f["aviso"] for f in B.montar([_doc("art")], p, a)[0]] == ["", ""]
+
+
+def test_cnd_so_com_os_tres_arquivos():
+    um = [_arq(LOTE, "cnd", "a1", "CND - RB 24 QD 06 LT 26.pdf")]
+    tres = um + [_arq(LOTE, "cnd", "a2", "CNO - RB 24 QD 06 LT 26.pdf"), _arq(LOTE, "cnd", "a3", "MEMORIAL DE CALC. RECEITA - RB 24 QD 06 LT 26.pdf")]
+    assert B.montar([_doc("cnd")], [], um)[0][0]["aviso"] == B.AVISO_CND % "CNO, memorial de cálculo"
+    assert not any(f["aviso"] for f in B.montar([_doc("cnd")], [], tres)[0])
+
+
+def test_pagamento_de_um_lote_so():
+    dois = "RPB 24 QD 26A LT 1 2"
+    assert B.so_um_lote(dois, ["USO DO SOLO - LT 02"]) == B.AVISO_LOTE % ("2", "1")
+    assert B.so_um_lote(dois, ["USO DO SOLO - LT 02", "USO DO SOLO - LT 01"]) == "" and B.so_um_lote(dois, ["USO DO SOLO"]) == ""
+    assert B.so_um_lote("RUA X QD 18 LT 8 11 B1", ["ITBI LT 08-11"]) == "" and B.so_um_lote(LOTE, ["ITBI LT 26"]) == ""
+
+
+def test_rever_so_o_que_o_robo_marcou_e_esta_em_duvida():
+    p = [(LOTE, "", "art", "p1", "2026-12-16", "ART / Taxas CREA de Obra", "ART")]
+    a = [_arq(LOTE, "art", "a1", "ART - RB 24 QD 06 LT 26.pdf")]
+    feita = [_doc(feitas=["art"])]
+    ver = lambda arqs, lidas=None: B.a_rever(feita, B.montar(feita, p, arqs, lidas)[0])
+    assert ver([]) == [{"pagina": "d" * 32, "item": "art", "aviso": B.AVISO_ART_SEM_ARQUIVO}]
+    assert ver(a) == [] and ver([], set()) == [] and B.a_rever(feita, []) == []
+    assert B.a_rever([_doc("art")], B.montar([_doc("art")], p, [])[0]) == []      # em aberto: não há o que voltar
