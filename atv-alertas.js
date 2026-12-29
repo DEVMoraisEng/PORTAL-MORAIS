@@ -49,7 +49,11 @@
   .aa-b{min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--border2,#d0e4ec);background:none;color:inherit;font:inherit;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}
   .aa-b.ok{background:#2f7d5b;border-color:#2f7d5b;color:#fff}
   .aa-b:disabled{opacity:.55;cursor:default}
-  .aa-aba:focus-visible,.aa-b:focus-visible{outline:2px solid #2f7d5b;outline-offset:-2px}`;
+  .aa-aba:focus-visible,.aa-b:focus-visible{outline:2px solid #2f7d5b;outline-offset:-2px}
+  /* v12 (29/12): com "para validar" o botão cresceu e o topo quebrava, jogando tudo para a esquerda */
+  @media(min-width:681px){header .user{margin-left:auto}header .aa-sino{white-space:nowrap}}
+  @media(min-width:681px) and (max-width:1500px){header .hupd{display:none}}
+  @media(max-width:680px){header .user{flex-wrap:wrap;justify-content:flex-end;row-gap:6px;min-width:0;max-width:100%}}`;
   const e=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const br=iso=>iso?iso.slice(8,10)+"/"+iso.slice(5,7):"";
   let dados=null, bt=null, cx=null, aba="", deTodos=null;
