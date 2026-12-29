@@ -1614,12 +1614,15 @@ def pedido_de_agora(historico: list, agora: dt.datetime | None = None) -> bool:
 
 
 def correcoes_para_agora() -> int:
-    """Quantos pedidos NA FILA pediram para rodar agora (uma consulta curta ao Supabase)."""
+    """Quantos pedidos NA FILA rodam agora (uma consulta curta ao Supabase). 29/12/26 (c35): com "na_hora" (padrão)
+    é todo pedido NA FILA — o robô sai em até 1 min depois do anexo, de dia também; sem ele, só o "Rodar de novo agora"."""
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
     import robo_correcoes as C
     cfg = C.ler_config()
     linhas = C.Supa(cfg["_supa_url"], cfg["_supa_key"]).rest(
         "GET", "correcoes_projeto?select=id,historico&situacao=eq.NA%20FILA") or []
+    if C.a_qualquer_hora(cfg):
+        return len(linhas)
     return sum(1 for l in linhas if pedido_de_agora(l.get("historico")))
 
 
@@ -1635,7 +1638,7 @@ def cuidar_correcoes(rodar=subprocess.run, soltar=None, para_agora=None) -> str 
                 log("[correcoes] não consegui ver a fila no Supabase: %s" % str(e)[:150], tela=False)
             if n:
                 CORRECOES_AGORA.write_text("Rodar de novo agora (portal)", encoding="utf-8")
-                log("[correcoes] %d pedido(s) com \"Rodar de novo agora\" no portal" % n, tela=False)
+                log("[correcoes] %d pedido(s) para rodar agora" % n, tela=False)
         estado = garantir_tarefa_correcoes(rodar)
         if CORRECOES_AGORA.exists() and estado != "falhou":
             ok, msg = (soltar or rodar_tarefa)(TAREFA_CORRECOES)

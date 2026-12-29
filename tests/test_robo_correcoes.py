@@ -260,7 +260,8 @@ def test_rodar_agora_do_dono_vale_fora_da_janela_e_uma_vez(tmp_path, monkeypatch
     monkeypatch.setattr(C, "SAUDE", tmp_path / "saude.json")
     monkeypatch.setattr(C, "LOGS", tmp_path / "logs")
     monkeypatch.setattr(C, "RODANDO", tmp_path / "rodando")
-    monkeypatch.setattr(C, "ler_config", lambda: {"_supa_url": "u", "_supa_key": "k", "inicio": "22:00", "fim": "06:00"})
+    monkeypatch.setattr(C, "ler_config", lambda: {"_supa_url": "u", "_supa_key": "k", "inicio": "22:00", "fim": "06:00",
+                                                    "na_hora": False})
     s = SupaFila([{"id": "p1", "situacao": "NA FILA", "tentativas": 0, "obra": "X"}])
     monkeypatch.setattr(C, "Supa", lambda url, chave: s)
     atendidos = []
@@ -435,3 +436,24 @@ def test_resumo_conta_item_que_mexeu_no_modelo_e_saiu_conferir(tmp_path):
     C._entregar(S(), {}, {"id": "x", "obra": "TB 19 QD 50 LT 15", "prefeitura": "SC"}, res, "PARCIAL", tmp_path, pdf)
     assert "1 item(ns) corrigido(s) no Revit para você conferir" in res["resumo"]
     assert "PDF novo anexado" in res["resumo"] and "rotina pronta" not in res["resumo"]
+
+
+# ---- 29/12/2026 (c35): pedido novo roda NA HORA, de dia também (pedido do Morais)
+def test_na_hora_atende_de_dia_sem_pedido_do_dono(tmp_path, monkeypatch):
+    for nome, arq in (("TRAVA", "correcoes.trava"), ("AGORA", "CORRECOES_AGORA.txt"), ("SAUDE", "saude.json"),
+                      ("LOGS", "logs"), ("RODANDO", "rodando")):
+        monkeypatch.setattr(C, nome, tmp_path / arq)
+    monkeypatch.setattr(C, "ler_config", lambda: dict(C.PADRAO, _supa_url="u", _supa_key="k"))
+    s = SupaFila([{"id": "p1", "situacao": "NA FILA", "tentativas": 0, "obra": "X",
+                   "historico": [{"acao": "pediu", "em": "2026-12-29T15:00:00Z"}]}])
+    monkeypatch.setattr(C, "Supa", lambda url, chave: s)
+    atendidos = []
+    monkeypatch.setattr(C, "atender", lambda supa, cfg, ped: atendidos.append(ped["id"]) or "FEITO")
+    monkeypatch.setattr(C, "dentro_da_janela", lambda *a: False)       # meio-dia
+    import argparse
+    assert C.rodar(argparse.Namespace(agora=False, id=None, motor=False)) == 0 and atendidos == ["p1"]
+
+
+def test_na_hora_e_o_padrao_e_pode_desligar():
+    assert C.a_qualquer_hora(C.PADRAO) is True and C.a_qualquer_hora({}) is True
+    assert C.a_qualquer_hora({"na_hora": False}) is False
