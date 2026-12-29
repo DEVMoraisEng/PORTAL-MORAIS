@@ -239,6 +239,7 @@ tr.inat td{opacity:.55}
 .m12 .ms{font-size:12px;font-weight:800;letter-spacing:.4px}
 .m12 .mt{font-size:10.5px;color:var(--text3);overflow-wrap:anywhere;line-height:1.2;min-height:13px}
 .m12 input{text-align:center;padding:0 2px;font-weight:700;background:var(--sup)}
+.m12 input,.m12 .fixo b{margin-top:auto}   /* mês com e sem meta: campos na mesma linha */
 .m12 .fixo b{min-height:44px;display:flex;align-items:center;justify-content:center;font-size:14px}
 .m12 .agora{background:var(--ok-bg)}.m12 .agora .ms{color:var(--ok)}
 .m12 .falta input{border-color:#e0a400;background:var(--at-bg)}
@@ -580,7 +581,7 @@ function montar(C, ano, hoje){
     const alvo = m.so_minhas ? at.filter(a=>(a.pessoas||[]).indexOf(idDe[m.responsavel])>=0) : at;
     const s = MC.serieMetaProjeto(m, alvo, ano, hoje);
     vals[m.id] = { plano:s.plano, real:s.real };
-    projMeta[m.id] = { det:s.det, codigo:m.projeto, n:alvo.length, prim:alvo.map(a=>a.plano_fim).filter(Boolean).sort()[0]||null };
+    projMeta[m.id] = { det:s.det, codigo:m.projeto, n:alvo.length, feitas:alvo.filter(a=>MC.statusAtividade(a,hoje)==="CONCLUIDA").length, prim:alvo.map(a=>a.plano_fim).filter(Boolean).sort()[0]||null };
   });
   Object.keys(C.auto||{}).forEach(id=>{ const o=vals[id]||(vals[id]={ plano:Array(12).fill(null), real:null }); o.real=C.auto[id].real; });
   (C.pedidos||[]).forEach(p=>{ if(p.situacao==="aguardando"){ const k=p.projeto+"|"+p.atividade_id+"|"+p.tipo; if(!pedAberto[k]) pedAberto[k]=p; } });
@@ -841,7 +842,7 @@ function desenharGeral(pessoas){
 }
 
 /* ---------- calendário (visão geral, pessoa e projeto) ---------- */
-/* Cada atividade é uma barra do início ao término previstos. Para não embolar: até 4 barras por semana, primeiro as atrasadas
+/* Cada atividade é uma barra do início ao término previstos. Mostra todas quando o mês tem até 40 itens (ou no botão "Mostrar todas"). No resumido, até 4 barras por semana, primeiro as atrasadas
  * e as que começam ou terminam nela; as outras viram "+ n" no dia, e o dia aberto mostra todas na lista ao lado. */
 const FAIXAS=4;
 /* metas que alguém digita todo mês (sem projeto e sem puxar do portal) e o que falta em cada mês */
@@ -866,13 +867,15 @@ function calendario(ativs, tarefas, lembretes, K){
   (lembretes||[]).forEach(x=>its.push(x));
   const dsem=(new Date(Date.UTC(ano,m-1,1)).getUTCDay()+6)%7, noDia=d=>its.filter(e=>e.i<=d&&e.f>=d);
   let h='<div class="cal"><div class="sem cab">'+["seg","ter","qua","qui","sex","sáb","dom"].map(d=>'<span class="dsem">'+d+'</span>').join("")+'</div>';
+  const daTela=K===ST.cal, tudo=daTela&&(ST.calTudo===undefined?its.length<=40:ST.calTudo), LIM=tudo?999:FAIXAS; let excede=false;
   for(let seg=1-dsem; seg<=n; seg+=7){
     const d1=Math.max(1,seg), d2=Math.min(n,seg+6), a=ymdDe(d1), b=ymdDe(d2), faixas=[], sobra={}; let barras="";
     const peso=e=>e.lembrete?-1:(e.cor==="div"?0:e.i>=a||e.f<=b?2:4)+(e.cor==="at"?0:e.cor==="ok"?1.5:1);
     its.filter(e=>e.i<=b&&e.f>=a).sort((x,y)=>peso(x)-peso(y)||(x.i<y.i?-1:x.i>y.i?1:0)||(x.f>y.f?-1:1)).forEach(e=>{
       const p=e.i<a?d1:+e.i.slice(8), q=e.f>b?d2:+e.f.slice(8); let l=0;
-      while(l<FAIXAS && (faixas[l]||[]).some(r=>r[0]<=q&&r[1]>=p)) l++;
-      if(l===FAIXAS){ for(let d=p;d<=q;d++) sobra[d]=(sobra[d]||0)+1; return; }
+      while(l<LIM && (faixas[l]||[]).some(r=>r[0]<=q&&r[1]>=p)) l++;
+      if(l>=FAIXAS) excede=true;
+      if(l===LIM){ for(let d=p;d<=q;d++) sobra[d]=(sobra[d]||0)+1; return; }
       (faixas[l]=faixas[l]||[]).push([p,q]);
       barras+='<span class="ev '+e.cor+(e.a?' cp '+corProj(e.a.projeto):'')+(e.i<a?' vem':'')+(e.f>b?' vai':'')+'" style="grid-column:'+(p-seg+1)+' / '+(q-seg+2)+';grid-row:'+(l+2)+'"'+(e.a?' data-ativ="'+esc(chaveDe(e.a))+'"':e.rota?' data-rota=\''+esc(JSON.stringify(e.rota))+'\'':' data-dia="'+ymdDe(p)+'"')+
         ' title="'+esc(e.txt+" · "+dCurta(e.i)+(e.f>e.i?" a "+dCurta(e.f):"")+" · "+e.st)+'">'+(varios&&e.a?'<i class="pcod">'+esc(e.a.projeto)+'</i> ':'')+esc(e.txt)+'</span>';
@@ -888,7 +891,7 @@ function calendario(ativs, tarefas, lembretes, K){
   h+='</div>';
   const dia=K.dia && K.dia.slice(0,7)===mes?K.dia:null, lista=(dia?noDia(dia):its.slice()).sort((x,y)=>(x.cor==="div"?0:1)-(y.cor==="div"?0:1)||(x.f<y.f?-1:x.f>y.f?1:0)||(x.i<y.i?-1:1));
   return '<div class="calw"><div class="calbox"><div>'+
-    '<div class="calnav"><button class="btn" data-cal="-1" aria-label="Mês anterior">‹</button><h3>'+MESES_NOME[m-1]+' '+ano+'</h3><button class="btn" data-cal="1" aria-label="Próximo mês">›</button><button class="btn txt" data-cal="0">Hoje</button></div>'+h+
+    '<div class="calnav"><button class="btn" data-cal="-1" aria-label="Mês anterior">‹</button><h3>'+MESES_NOME[m-1]+' '+ano+'</h3><button class="btn" data-cal="1" aria-label="Próximo mês">›</button><button class="btn txt" data-cal="0">Hoje</button>'+(daTela&&excede?'<button class="btn txt" data-cal="tudo" aria-pressed="'+tudo+'">'+(tudo?"Resumir":"Mostrar todas")+'</button>':'')+'</div>'+h+
     '<div class="legenda"><span><i></i>A iniciar</span><span><i class="at"></i>Em andamento ou já devia ter começado</span><span><i class="div"></i>Atrasada</span><span><i class="ok"></i>Concluída</span><span>A barra vai do início ao término previstos. Toque no dia para ver tudo dele.</span></div>'+
     (varios?'<div class="legenda lproj">'+[...new Set(its.filter(e=>e.a).map(e=>e.a.projeto))].sort().map(p=>'<span class="cp '+corProj(p)+'"><i class="pcod">'+esc(p)+'</i>'+esc(projetoNome(p))+'</span>').join("")+'</div>':'')+'</div>'+
     '<div class="agenda"><h3>'+(dia?'Dia '+dataBr(dia):'No mês')+' <span class="chip">'+lista.length+'</span></h3>'+(dia?'<p class="cont"><a href="#" data-cal="mes">ver o mês todo</a></p>':'')+
@@ -913,7 +916,14 @@ function avancoDoAno(l){
   const teto=/^Menor/.test(m.polaridade), ok=at>=1;
   return { at, cor:ok?"ok":teto?"div":"in", txt:teto?(ok?"Dentro do limite do ano":"Acima do limite do ano"):(ok?"No alvo do ano":"Em andamento") };
 }
+/* meta de projeto antes de o ano começar: mostra o que já foi concluído. Só a barra; a conta do Book (no prazo, mês a mês) não muda. */
+function avancoAntes(l){
+  const pm=l.meta.projeto&&ST.projMeta[l.meta.id]; if(!pm||!pm.n||!pm.feitas||l.realAcum!==null) return "";
+  const p=pm.feitas/pm.n, s=SIT[sitTela(l)];
+  return '<span class="av"><span class="l1"><span class="barra"><i style="width:'+(p*100).toFixed(1)+'%"></i></span><b>'+MC.pct(p)+'</b></span><span class="l2"><span class="chip '+s[0]+'">'+s[1]+'</span><span>'+pm.feitas+' de '+plural(pm.n,"atividade já concluída","atividades já concluídas")+'</span></span></span>';
+}
 function celulaAvanco(l){
+  const antes=avancoAntes(l); if(antes) return antes;
   const a=avancoDoAno(l), m=l.meta;
   if(a) return '<span class="av"><span class="l1"><span class="barra"><i class="'+(a.cor==="div"?'abaixo':'')+'" style="width:'+(Math.max(0,Math.min(1,a.at))*100).toFixed(1)+'%"></i></span><b>'+MC.pct(a.at)+'</b></span>'+
     '<span class="l2"><span class="chip '+a.cor+'">'+a.txt+'</span><span>'+esc(MC.fmt(l.realAcum,m.unidade))+' · meta do ano: '+esc(MC.fmt(m.meta_anual,m.unidade))+'</span></span></span>';
@@ -971,7 +981,7 @@ function textoMetaProjeto(m){
   if(!pm) return 'Meta ligada ao projeto '+esc(m.projeto)+'. Ela vai andar sozinha assim que o '+esc(m.projeto)+' estiver no portal.';
   const d=pm.det[ST.mes-1];
   return 'Calculada pelo cronograma do '+esc(m.projeto)+(m.so_minhas?' (só as atividades desta pessoa: '+pm.n+')':' (projeto inteiro: '+pm.n+' atividades)')+'. '+
-    (d.noPrazo===null?MESES_NOME[ST.mes-1]+' ainda não chegou.':d.previstas?'Até '+MESES_NOME[ST.mes-1]+': '+d.noPrazo+' de '+d.previstas+' atividades previstas concluídas no prazo.':'Nenhuma atividade prevista até '+MESES_NOME[ST.mes-1]+'.');
+    (d.noPrazo===null?(pm.feitas?plural(pm.feitas,'já concluída','já concluídas')+'. ':'')+'O resultado de cada mês começa a contar em '+MESES_NOME[ST.mes-1]+'.':d.previstas?'Até '+MESES_NOME[ST.mes-1]+': '+d.noPrazo+' de '+d.previstas+' atividades previstas concluídas no prazo.':'Nenhuma atividade prevista até '+MESES_NOME[ST.mes-1]+'.');
 }
 
 /* ---------- por pessoa ---------- */
@@ -1468,7 +1478,7 @@ function janelaMeta(id, resp){
     '<div id="mt-cp"><label class="ck"><input type="checkbox" id="mt-so"'+(m.so_minhas?' checked':'')+'> Contar só as atividades desta pessoa no projeto</label><p class="dica">Meta ligada a projeto anda sozinha pelo cronograma; não tem meta mensal para digitar.</p></div>'+
     '<div id="mt-fo"><h3 class="subt">De onde vem o realizado</h3><div class="fgrid">'+selecao("mt-fonte","Realizado",(m.fonte||{}).tipo||"",Object.keys(C.fontes).map(k=>[k,"Do portal: "+C.fontes[k]]),"A pessoa digita todo mês").replace('class="campo"','class="campo cheio"')+
       '<label class="campo mt-lim"><span>Casas de rua: contar até</span><input type="text" inputmode="numeric" id="mt-lr" placeholder="sem limite" value="'+esc(paraTela((m.fonte||{}).rua,""))+'"></label><label class="campo mt-lim"><span>Reserva dos Ipês: contar até</span><input type="text" inputmode="numeric" id="mt-li" placeholder="sem limite" value="'+esc(paraTela((m.fonte||{}).ipes,""))+'"></label></div><p class="dica" id="mt-fd"></p></div>'+
-    '<div id="mt-mm"><h3 class="subt">Meta de cada mês <span class="dica" id="mt-u"></span></h3><div class="mg">'+MC.MESES.map((x,i)=>'<label class="campo"><span>'+x+'</span><input type="text" inputmode="decimal" class="pm" value="'+esc(paraTela(plano[i],u))+'"></label>').join("")+'</div><button class="btn" type="button" id="mt-rep" style="margin-top:8px">Repetir janeiro nos 12 meses</button> <button class="btn" type="button" id="mt-div" style="margin-top:8px">Dividir a meta do ano nos 12 meses</button></div>',
+    '<div id="mt-mm"><h3 class="subt">Meta de cada mês <span class="dica" id="mt-u"></span></h3><div class="mg">'+MC.MESES.map((x,i)=>'<label class="campo"><span>'+x+'</span><input type="text" inputmode="decimal" class="pm" value="'+esc(paraTela(plano[i],u))+'"></label>').join("")+'</div><button class="btn" type="button" id="mt-rep" style="margin-top:8px">Repetir janeiro nos 12 meses</button> <button class="btn" type="button" id="mt-div" style="margin-top:8px">Ratear a meta do ano nos 12 meses</button><p class="dica" id="mt-dd" style="margin-top:6px"></p></div>',
     [{ txt:id?"Salvar":"Criar meta", fn:async()=>{
       const un=$("#mt-un").value, pj=$("#mt-pj").value.trim().toUpperCase(), an=daTela($("#mt-an").value,un), pe=daTela($("#mt-pe").value,"%"), pl=[...document.querySelectorAll(".pm")].map(i=>daTela(i.value,un));
       if([an,pe].concat(pj?[]:pl).some(Number.isNaN)){ toast("Tem número inválido.", true); return false; }
@@ -1481,11 +1491,13 @@ function janelaMeta(id, resp){
       const r=await api(p); if(!r.ok){ toast(msgErro(r.erro), true); return false; } fecharJanela(); toast(id?"Meta salva.":"Meta "+r.id+" criada."); recarregar(); return true;
     } }], true);
   const troca=()=>{ const pj=!!$("#mt-pj").value.trim(); $("#mt-cp").classList.toggle("hide",!pj); $("#mt-mm").classList.toggle("hide",pj); $("#mt-fo").classList.toggle("hide",pj);
-    const ft=$("#mt-fonte").value; document.querySelectorAll(".mt-lim").forEach(x=>x.classList.toggle("hide",ft!=="vendas_total")); $("#mt-div").classList.toggle("hide",$("#mt-ac").value!=="Soma");
+    const ft=$("#mt-fonte").value; document.querySelectorAll(".mt-lim").forEach(x=>x.classList.toggle("hide",ft!=="vendas_total"));
+    const ac=$("#mt-ac").value; $("#mt-dd").textContent="Ratear: "+(ac==="Soma"?"cada mês recebe 1/12 da meta do ano.":ac==="Média"?"como a meta é uma média, cada mês recebe o valor do ano inteiro.":"como vale o total até o mês, a meta sobe 1/12 por mês e chega ao valor do ano em dezembro.");
     $("#mt-fd").textContent=!ft?"":$("#mt-un").value!=="Quantidade"?"Para puxar do portal, a unidade precisa ser Quantidade.":(ft.indexOf("obras")===0?"Conta as casas pela data de início da obra em Documentos.":(ft==="vendas_ipes"?"Conta pela data da venda, só com contrato enviado ou assinado.":"Conta pela data da venda.")+" Distrato sai da conta.")+" O que já foi digitado fica guardado, mas não conta."; $("#mt-u").textContent=ehPct($("#mt-un").value)?"digite em %, ex.: 85":""; };
   $("#mt-pj").oninput=troca; ["mt-un","mt-fonte","mt-ac"].forEach(x=>{ $("#"+x).onchange=troca; }); troca();
   $("#mt-div").onclick=()=>{ const un=$("#mt-un").value, an=daTela($("#mt-an").value,un), i=[...document.querySelectorAll(".pm")]; if(an===null||Number.isNaN(an)){ toast("Preencha antes a meta do ano.", true); return; }
-    const k=un==="Quantidade"&&Number.isInteger(an)?1:ehPct(un)?1e4:100, tot=Math.round(an*k); i.forEach((x,n)=>{ x.value=paraTela((Math.round(tot*(n+1)/12)-Math.round(tot*n/12))/k,un); }); };
+    const k=un==="Quantidade"&&Number.isInteger(an)?1:ehPct(un)?1e4:100, tot=Math.round(an*k), ac=$("#mt-ac").value, ate=n=>Math.round(tot*n/12);
+    i.forEach((x,n)=>{ x.value=paraTela((ac==="Soma"?ate(n+1)-ate(n):ac==="Média"?tot:ate(n+1))/k,un); }); };
   $("#mt-rep").onclick=()=>{ const i=[...document.querySelectorAll(".pm")]; i.forEach(x=>{ x.value=i[0].value; }); };
   $("#mt-resp").onchange=()=>{ const r=C.responsaveis.find(x=>x.nome===$("#mt-resp").value), a=$("#mt-area"); if(r&&r.area&&!a.value) a.value=r.area; };
 }
@@ -1798,7 +1810,8 @@ document.addEventListener("click", e=>{
   if(d.ir==="anos") return ir({});
   if(d.cal!==undefined){
     e.preventDefault();
-    if(d.cal==="0") ST.cal.mes=ST.hoje.slice(0,7);
+    if(d.cal==="tudo") ST.calTudo=t.getAttribute("aria-pressed")!=="true";
+    else if(d.cal==="0") ST.cal.mes=ST.hoje.slice(0,7);
     else if(d.cal!=="mes"){ const x=new Date(ST.cal.mes+"-01T00:00:00Z"); x.setUTCMonth(x.getUTCMonth()+(+d.cal)); ST.cal.mes=x.toISOString().slice(0,7); }
     ST.cal.dia=null; desenhar(); const f=d.cal==="mes"?null:APP.querySelector('[data-cal="'+d.cal+'"]'); if(f) f.focus({ preventScroll:true }); return;
   }
