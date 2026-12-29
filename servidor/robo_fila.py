@@ -1329,6 +1329,7 @@ def main(argv=None) -> int:
         publicar_escritorio()
         cuidar_correcoes()
         garantir_tarefa_baixas()
+        garantir_tarefa_documentos()
         cuidar_agente()
         cuidar_usuarios_mc()
         escutar(toque, inicio)
@@ -1424,55 +1425,71 @@ def garantir_tarefa_correcoes(rodar=subprocess.run, agora=time.time) -> str | No
 TAREFA_BAIXAS = "MoraisEng - Baixas automaticas"
 MARCA_TAREFA_BAIXAS = CENTRAL / "baixas-tarefa-ok.txt"
 MARCA_TAREFA_BAIXAS_FALHOU = CENTRAL / "baixas-tarefa-falhou.txt"
+#: 29/12 (Felipe: "faz todas as correções"): o "documentos" (dossiê do imóvel) também nunca foi agendado. 04:30, com o MC
+#: livre; a primeira rodada é a do horário, para não segurar a vez dos boletos e das medições durante o dia.
+TAREFA_DOCUMENTOS = "MoraisEng - Documentos do Orçamento"
+MARCA_TAREFA_DOCUMENTOS = CENTRAL / "documentos-tarefa-ok.txt"
+MARCA_TAREFA_DOCUMENTOS_FALHOU = CENTRAL / "documentos-tarefa-falhou.txt"
 
 
-def script_tarefa_baixas(python_exe: str, raiz: pathlib.Path) -> str:
+def script_tarefa_robo(python_exe: str, raiz: pathlib.Path, robo: str, tarefa: str, hora: str) -> str:
     pyw = pathlib.Path(python_exe)
     if pyw.name.lower() == "python.exe" and (pyw.parent / "pythonw.exe").exists():
         pyw = pyw.parent / "pythonw.exe"
     return "\n".join([
         "$ErrorActionPreference = 'Stop'",
-        "$g = New-ScheduledTaskTrigger -Daily -At 05:50",
+        "$g = New-ScheduledTaskTrigger -Daily -At %s" % hora,
         "$a = New-ScheduledTaskAction -Execute %s -Argument %s -WorkingDirectory %s" % (
-            _ps_texto(pyw), _ps_texto('"%s" --robo baixas' % (raiz / "servidor" / "robo_fila.py")), _ps_texto(raiz)),
+            _ps_texto(pyw), _ps_texto('"%s" --robo %s' % (raiz / "servidor" / "robo_fila.py", robo)), _ps_texto(raiz)),
         "$p = New-ScheduledTaskPrincipal -UserId \"$env:USERDOMAIN\\$env:USERNAME\" -LogonType Interactive",
         "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable "
         "-MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)",
         "Register-ScheduledTask -TaskName %s -Action $a -Trigger $g -Principal $p -Settings $s | Out-Null"
-        % _ps_texto(TAREFA_BAIXAS),
+        % _ps_texto(tarefa),
     ])
 
 
-def garantir_tarefa_baixas(rodar=subprocess.run, soltar=None, agora=time.time) -> str | None:
-    """Cria a tarefa das baixas se ela não existe (confere no máximo a cada CONFERIR_TAREFA_H horas; falhou, 1 h)."""
+def garantir_tarefa_robo(robo, tarefa, hora, marca_ok, marca_falhou, na_hora, rodar, soltar, agora) -> str | None:
+    """Cria a tarefa do robô se ela não existe (confere no máximo a cada CONFERIR_TAREFA_H horas; falhou, 1 h)."""
     if os.name != "nt":
         return None
     try:
-        for marca, prazo in ((MARCA_TAREFA_BAIXAS, CONFERIR_TAREFA_H * 3600), (MARCA_TAREFA_BAIXAS_FALHOU, 3600)):
+        for marca, prazo in ((marca_ok, CONFERIR_TAREFA_H * 3600), (marca_falhou, 3600)):
             if marca.exists() and agora() - marca.stat().st_mtime < prazo:
                 return None
-        hora = dt.datetime.now().isoformat(timespec="seconds")
-        q = rodar(["schtasks", "/Query", "/TN", TAREFA_BAIXAS], capture_output=True, text=True, errors="replace",
+        quando = dt.datetime.now().isoformat(timespec="seconds")
+        q = rodar(["schtasks", "/Query", "/TN", tarefa], capture_output=True, text=True, errors="replace",
                   timeout=60, creationflags=SEM_JANELA)
         if q.returncode == 0:
-            MARCA_TAREFA_BAIXAS.write_text(hora, encoding="utf-8")
+            marca_ok.write_text(quando, encoding="utf-8")
             return "existe"
         import base64
-        cod = base64.b64encode(script_tarefa_baixas(sys.executable, RAIZ).encode("utf-16-le")).decode("ascii")
+        cod = base64.b64encode(script_tarefa_robo(sys.executable, RAIZ, robo, tarefa, hora).encode("utf-16-le")).decode("ascii")
         r = rodar(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", cod], capture_output=True,
                   text=True, errors="replace", timeout=120, creationflags=SEM_JANELA)
         if r.returncode:
             msg = " ".join((r.stderr or r.stdout or "").split())[:300]
-            log("[baixas] FALHOU ao criar a tarefa: %s" % msg, tela=False)
-            MARCA_TAREFA_BAIXAS_FALHOU.write_text(msg, encoding="utf-8")
+            log("[%s] FALHOU ao criar a tarefa: %s" % (robo, msg), tela=False)
+            marca_falhou.write_text(msg, encoding="utf-8")
             return "falhou"
-        MARCA_TAREFA_BAIXAS.write_text(hora, encoding="utf-8")
-        ok, msg = (soltar or rodar_tarefa)(TAREFA_BAIXAS)
-        log("[baixas] tarefa criada (todo dia 05:50); primeira rodada: %s" % ("solta agora" if ok else "FALHOU " + msg), tela=False)
+        marca_ok.write_text(quando, encoding="utf-8")
+        fim = ""
+        if na_hora:
+            ok, msg = (soltar or rodar_tarefa)(tarefa)
+            fim = "; primeira rodada: %s" % ("solta agora" if ok else "FALHOU " + msg)
+        log("[%s] tarefa criada (todo dia %s)%s" % (robo, hora, fim), tela=False)
         return "criada"
     except Exception as e:
-        log("[baixas] FALHOU %s: %s" % (type(e).__name__, str(e)[:150]), tela=False)
+        log("[%s] FALHOU %s: %s" % (robo, type(e).__name__, str(e)[:150]), tela=False)
         return "falhou"
+
+
+def garantir_tarefa_baixas(rodar=subprocess.run, soltar=None, agora=time.time) -> str | None:
+    return garantir_tarefa_robo("baixas", TAREFA_BAIXAS, "05:50", MARCA_TAREFA_BAIXAS, MARCA_TAREFA_BAIXAS_FALHOU, True, rodar, soltar, agora)
+
+
+def garantir_tarefa_documentos(rodar=subprocess.run, soltar=None, agora=time.time) -> str | None:
+    return garantir_tarefa_robo("documentos", TAREFA_DOCUMENTOS, "04:30", MARCA_TAREFA_DOCUMENTOS, MARCA_TAREFA_DOCUMENTOS_FALHOU, False, rodar, soltar, agora)
 
 
 #: 03/12: a memória do Analista de Projetos aprende com cada pedido de correção assim que ele chega
