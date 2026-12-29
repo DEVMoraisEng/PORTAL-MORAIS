@@ -9,7 +9,9 @@ Roda depois do robo_mc_indice_docs.py (robô "documentos"). Junta o que o depós
 e compara com as colunas que ainda estão vazias ou em NÃO nas planilhas de Documentos e de Vendas. O que casar vai ao portal
 (/api/servico/base/baixas) como PENDENTE. Em seguida pede ao portal para marcar SIM nas que não têm dúvida (Felipe, 28/12: "pode dar
 baixa, mesmo sem a validação"); o responsável só confirma ou desfaz no sino. As com ressalva continuam esperando. Não muda o Mais Controle.
-Falta de pagamento não vira NÃO. O log é público: só contagens."""
+Falta de pagamento não vira NÃO. O log é público: só contagens.
+29/12 (Felipe): ART só com pagamento E arquivo anexado; CNO/CND só com os três arquivos (CNO, CND e memorial de cálculo). A baixa que o
+robô já marcou e que não passa na regra de hoje volta a esperar o responsável, se ele ainda não confirmou (rever)."""
 from __future__ import annotations
 
 import collections
@@ -23,6 +25,7 @@ import robo_mc_indice_docs as I
 
 MAX_FATOS, MAX_POR_ITEM = 1900, 3
 RESSALVA_LEVE = ("escritura", "contrato_banco")      # o portal marca estas mesmo com aviso (baixas.js): aqui, dúvida = só aviso
+MAX_REVER = 40
 MAX_AUTO = 100      # por rodada: regra errada não pode marcar a planilha inteira; o resto fica para o dia seguinte
 AVISO_HABITE = "Achei só: %s. Faltam no pagamento: %s. Confira as três taxas antes de confirmar."
 AVISO_BANCO = "Falta preencher a data de assinatura do contrato na venda."
@@ -30,7 +33,12 @@ AVISO_MESTRE = "O contrato não diz que é de empreita e o nome não bate com o 
 AVISO_RUA = "O nome do arquivo diz outra rua. Confira se é mesmo desta obra."
 AVISO_CERTIDAO = "Achei só a certidão da casa %s. Confira se já saíram as das outras casas."
 FOLGA_VENDA = 5      # dias que o contrato pode ser mais antigo que a DATA DA VENDA
-AVISO_INSS = "O pagamento é da regularização da obra no INSS. Confirme só se o CNO e a CND já saíram."
+AVISO_ART_SEM_ARQUIVO = "Está paga, mas não achei a ART anexada na obra. Anexe no Mais Controle ou confira onde está."
+AVISO_ART_SEM_PAGAMENTO = "Está anexada, mas não achei o pagamento. Confira se foi paga."
+AVISO_NAO_LI = "O pagamento existe, mas não consegui ler os arquivos desta obra. Confira se o documento está anexado."
+AVISO_CND = "Falta anexar na obra: %s."
+AVISO_LOTE = "O pagamento ou arquivo cita só o lote %s. Falta o lote %s."
+DO_CND = collections.OrderedDict((("cno", "CNO"), ("cnd", "CND"), ("memorial", "memorial de cálculo")))
 
 
 def limpo(s) -> str:
@@ -49,6 +57,18 @@ def casa_no_texto(t) -> str:
     return achou.pop() if len(achou) == 1 else ""
 
 
+#: aceita os erros de digitação que existem lá ("ART DE ACRECSIMO")
+ACRESCIMO = r"\bACR[A-Z]*M[OA]\b"
+
+
+def partes_do_cnd(nome) -> set:
+    """Quais dos três papéis este arquivo traz: "CNO E CND - ..." traz dois. O "MEMORIAL CS1" é o descritivo da Caixa, não conta."""
+    n = limpo(re.sub(r"\.[A-Za-z0-9]{1,5}$", "", str(nome)))
+    if re.search(NAO_PRONTO, n) or re.search(r"\b(?:MUNICIPAL|ESTADUAL|FEDERAL|TRABALHISTA|IPTU|ISS(?:QN)?)\b", n):
+        return set()
+    return ({"memorial"} if re.search(r"\bMEMORIAL\b.*\b(?:CALC[A-Z]*|RECEITA)\b", n) else set()) | {x for x in ("cno", "cnd") if re.search(r"\b%s\b" % x.upper(), n)}
+
+
 def item_do_pagamento(cat, desc) -> str:
     c, d = limpo(cat), limpo(desc)
     tudo = c + " " + d
@@ -63,7 +83,7 @@ def item_do_pagamento(cat, desc) -> str:
     if c.startswith("ART "):
         if re.search(r"MEMBRAMENTO|SUBSTITUI|DEMOLI", d):
             return ""
-        return "art_acrescimo" if "ACRESC" in d else "art"
+        return "art_acrescimo" if re.search(ACRESCIMO, d) else "art"
     if c == "ITBI":
         return "itbi" if re.search(r"\bITBI\b|\bISTI\b", d) else ""
     if c.startswith("REGISTRO DE LOTE"):
@@ -89,11 +109,15 @@ def item_do_arquivo(nome) -> str:
     n = limpo(re.sub(r"\.[A-Za-z0-9]{1,5}$", "", str(nome)))
     if re.search(NAO_PRONTO, n):
         return ""
+    if re.search(r"^(?:ART|RRT)\b", n):      # "DECLARACAO ART CS1" é outro papel (é da Caixa) e não começa por ART
+        return "" if re.search(r"MEMBRAMENTO|SUBSTITUI|DEMOLI", n) else "art_acrescimo" if re.search(ACRESCIMO, n) else "art"
+    if partes_do_cnd(nome):
+        return "cnd"
     for item, padrao in (
             ("rcpm", r"\bRCPM\b"), ("entrega", r"\bTERMO DE ENTREGA\b"), ("contrato_cv", r"\bCONTRATO DE COMPRA E VENDA\b"),
             ("contrato_banco", r"\bCONTRATO\b.*\b(?:CAIXA|BANCO|ITAU|FINANCIAMENTO)\b"), ("uso_solo_emitido", r"\bUSO DO SOLO\b"),
             ("habite", r"\bHABITE ?SE\b"), ("alvara", r"\bALVARA\b"), ("issqn", r"\bISS(?:QN)?\b"), ("scpo", r"\bSCPO\b"), ("escritura", r"^ESCRITURA\b"), ("certidao_lote", r"\bCERTIDAO (?:DO |DE )?LOTE\b"),
-            ("certidoes", r"\bCERTID(?:AO|OES)\b.*\b(?:MATRICULAS?|CS ?\d+|CASA ?\d+)\b|\bMATRICULAS? INDIVIDUA"), ("cnd", r"\bCN[DO]\b"), ("ret", r"\bRET\b")):
+            ("certidoes", r"\bCERTID(?:AO|OES)\b.*\b(?:MATRICULAS?|CS ?\d+|CASA ?\d+)\b|\bMATRICULAS? INDIVIDUA"), ("ret", r"\bRET\b")):
         if re.search(padrao, n):
             return item
     # 28/12 (Felipe: "se projeto anexado então está feito"): o arquitetônico da obra; o executivo costuma ser o modelo padrão da casa
@@ -106,6 +130,12 @@ def numeros(t, marca) -> set:
     """Números da quadra ou do lote escritos no nome: "QD 01 LT 33 34 CS 2", LT -> {33, 34}; "LT40" -> {40}."""
     m = re.search(r"\b%s ?(\d.*?)(?=\b(?:QD|LT|CS|CASA)|$)" % marca, t)
     return {int(x) for x in re.findall(r"\d+", m.group(1))} if m else set()
+
+
+def lotes(t) -> set:
+    """Só números soltos: em "LT 08-11 B1" são o 8 e o 11."""
+    m = re.search(r"\bLT ?(\d.*?)(?=\b(?:QD|LT|CS|CASA)|$)", limpo(t))
+    return {int(x) for x in re.findall(r"\b(\d+)[A-C]?\b", m.group(1))} if m else set()
 
 
 def de_outro_lote(nome, lote) -> bool:
@@ -207,7 +237,18 @@ def aviso_do_contrato(pag, casa, dia, distratos) -> str:
     return ""
 
 
-def montar(linhas, pags, arqs) -> tuple:
+def so_um_lote(lote, textos) -> str:
+    """29/12: obra de dois lotes (RPB 24 QD 26A LT 01/2) e só o LT 02 pago. Texto que não cita lote vale para a obra toda."""
+    todos, citados = lotes(lote), [lotes(t) for t in textos]
+    if len(todos) < 2 or not all(citados):
+        return ""
+    tem = set().union(*citados) & todos
+    junta = lambda x: " e ".join(str(n) for n in sorted(x))
+    return AVISO_LOTE % (junta(tem), junta(todos - tem)) if tem and tem != todos else ""
+
+
+def montar(linhas, pags, arqs, lidas=None) -> tuple:
+    """lidas = lotes com os arquivos lidos (None = todos)."""
     distratos = collections.defaultdict(list)
     for x in arqs:
         if x[2] == "distrato":
@@ -221,6 +262,10 @@ def montar(linhas, pags, arqs) -> tuple:
     for x in arqs:
         if x[2] == "certidoes":
             com_certidao[x[0]].add(x[1])
+    partes = collections.defaultdict(set)
+    for x in arqs:
+        if x[2] == "cnd":
+            partes[x[0]] |= partes_do_cnd(x[6])
     taxas = collections.defaultdict(set)
     for origem, lista in (("arquivo", arqs), ("pagamento", pags)):
         for lote, casa, item, ref, dia, grupo, texto in lista:
@@ -240,7 +285,9 @@ def montar(linhas, pags, arqs) -> tuple:
         if not de_venda and len(paginas) > 1:       # o mesmo endereço em duas linhas: não dá para saber qual
             n["endereco_repetido"] += 1
             continue
-        abertas = [p for p in paginas if item in p["abertos"]]
+        abertas = [p for p in paginas if item in p["abertos"] or item in (p.get("feitas") or [])]      # feitas = o robô marcou e ninguém confirmou
+        falta_lote = "" if de_venda else so_um_lote(lote, [x[5] for x in provas])
+        origens = {x[0] for x in provas}
         cont = collections.Counter()
         soltas = 0
         for origem, casa, ref, dia, grupo, texto in provas:
@@ -276,14 +323,20 @@ def montar(linhas, pags, arqs) -> tuple:
                 tem = taxas[lote]
                 falta = [x for x in ("número oficial", "habite-se", "vistoria") if x not in tem]
                 aviso = AVISO_HABITE % (", ".join(sorted(tem)) or "uma taxa", ", ".join(falta)) if falta else ""
-            elif item == "cnd" and origem == "pagamento":
-                aviso = AVISO_INSS
             elif item == "cnd":
-                aviso = "Confira se estão os dois: CNO e CND."
+                falta = [v for k, v in DO_CND.items() if k not in partes[lote]]
+                nao_li = lidas is not None and lote not in lidas
+                aviso = AVISO_NAO_LI if nao_li else AVISO_CND % ", ".join(falta) if falta else ""
+            elif item in ("art", "art_acrescimo") and "arquivo" not in origens:
+                aviso = AVISO_ART_SEM_ARQUIVO if lidas is None or lote in lidas else AVISO_NAO_LI
+            elif item in ("art", "art_acrescimo") and "pagamento" not in origens:
+                aviso = AVISO_ART_SEM_PAGAMENTO
             elif item == "escritura":
                 aviso = "Confira se é a escritura já registrada."
             elif item == "certidoes" and casa and "" not in com_certidao[lote] and len(com_certidao[lote]) < max(2, len(vendas.get(lote) or [])):
                 aviso = AVISO_CERTIDAO % " e ".join(sorted(com_certidao[lote]))
+            if falta_lote and (not aviso or item in RESSALVA_LEVE):
+                aviso, so_aviso = falta_lote, item in RESSALVA_LEVE
             if origem == "arquivo" and not so_aviso and outra_rua(texto, lote):
                 aviso, so_aviso = AVISO_RUA, item in RESSALVA_LEVE
             quando = br(dia)
@@ -292,6 +345,28 @@ def montar(linhas, pags, arqs) -> tuple:
             fatos.append({"pagina": pag["id"], "item": item, "ref": ref, "origem": origem, "data": dia or None, "prova": prova, "aviso": aviso, "so_aviso": so_aviso})
             n[item] += 1
     return fatos, n
+
+
+def a_rever(linhas, fatos) -> list:
+    """O que o robô marcou SIM e hoje só tem prova com dúvida. Sem prova nenhuma não mexe (a leitura pode ter falhado)."""
+    feitas = {(p["id"], i) for p in linhas for i in p.get("feitas") or []}
+    por = collections.defaultdict(list)
+    for f in fatos:
+        if (f["pagina"], f["item"]) in feitas:
+            por[(f["pagina"], f["item"])].append(f)
+    limpa = lambda f: not f["so_aviso"] and (not f["aviso"] or f["item"] in RESSALVA_LEVE)
+    return [{"pagina": k[0], "item": k[1], "aviso": v[0]["aviso"]} for k, v in por.items()
+            if not any(limpa(f) for f in v) and not any(f["aviso"] == AVISO_NAO_LI for f in v)]
+
+
+def rever(portal, lista) -> tuple:
+    """(voltaram a esperar, falhas). Poucas por vez, como no aplicar."""
+    voltaram = falhas = 0
+    for i in range(0, len(lista), 3):
+        r = portal._pedir("POST", "baixas", {"op": "rever", "lista": lista[i:i + 3]})
+        voltaram += int(r.get("voltaram") or 0)
+        falhas += int(r.get("falhas") or 0)
+    return voltaram, falhas
 
 
 def aplicar(portal) -> tuple:
@@ -326,7 +401,7 @@ def main() -> int:
         if len(linhas) < 100:
             print("baixas para validar: o portal devolveu poucas linhas (%d); nada mudou" % len(linhas))
             return 1
-        fatos, n = montar(linhas, pagamentos(aud), arquivos(indice))
+        fatos, n = montar(linhas, pagamentos(aud), arquivos(indice), {chave(o.get("nome"))[0] for o in indice.values()})
         if len(fatos) > MAX_FATOS:
             print("baixas para validar: %d é demais, alguma regra está errada; nada mudou" % len(fatos))
             return 1
@@ -335,9 +410,15 @@ def main() -> int:
         print("por tipo: " + ", ".join("%s %d" % x for x in sorted(n.items())))
         if not r.get("ok"):
             return 1
+        lista = a_rever(linhas, fatos)
+        if len(lista) > MAX_REVER:      # tanta coisa de uma vez é regra ou leitura errada, não dúvida
+            print("rever: %d é demais; nada voltou" % len(lista))
+            return 1
+        voltaram, erros = rever(portal, lista)
+        print("voltaram a esperar o responsável: %d, falhas %d" % (voltaram, erros))
         feitas, sem_data, falhas, restam = aplicar(portal)
         print("marcadas SIM: %d (sem data %d), falhas %d, ficaram para a próxima %d" % (feitas, sem_data, falhas, restam))
-        return 1 if falhas else 0
+        return 1 if falhas or erros else 0
     except Exception as e:      # noqa: BLE001 — a mensagem pode ter link ou nome
         extra = " " + str(e)[:60] if type(e).__name__ == "ErroPortal" else ""
         print("baixas para validar: falhou (%s%s)" % (type(e).__name__, extra))
