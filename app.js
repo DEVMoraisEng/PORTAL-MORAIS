@@ -2838,7 +2838,7 @@ if("serviceWorker" in navigator){
   try{
     if(window.__tjCarga) return; window.__tjCarga=1;
     var eu=document.currentScript&&document.currentScript.src, base=eu?eu.replace(/[^\/]*$/,""):"";
-    var s=document.createElement("script"); s.src=base+"tijolinho.js?v=17"; s.defer=true;
+    var s=document.createElement("script"); s.src=base+"tijolinho.js?v=18"; s.defer=true;
     (document.head||document.documentElement).appendChild(s);
   }catch(e){}
 })();
