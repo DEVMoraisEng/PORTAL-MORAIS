@@ -787,6 +787,34 @@ def test_tarefa_das_correcoes_criada_uma_vez(tmp_path, monkeypatch):
     assert R.garantir_tarefa_correcoes(rodar) is None and len(chamadas) == 2       # marca recente: não confere de novo
 
 
+def test_29_12_tarefa_das_baixas_e_criada_e_solta_uma_vez(tmp_path, monkeypatch):
+    import pathlib as _p
+    import subprocess as sp
+    assert R.ROBOS["baixas"] == ["robo_mc_indice_docs.py", "robo_mc_baixas.py"] and R.ROBOS["documentos"] == ["robo_mc_documentos.py"]
+    s = R.script_tarefa_baixas(r"C:\Py\python.exe", _p.PureWindowsPath(r"C:\AUTOMAÇÕES MAIS CONTROLE\_portal"))
+    assert "-Daily -At 05:50" in s and "IgnoreNew" in s and "-Force" not in s and "'MoraisEng - Baixas automaticas'" in s
+    assert r'"C:\AUTOMAÇÕES MAIS CONTROLE\_portal\servidor\robo_fila.py" --robo baixas' in s
+    monkeypatch.setattr(R, "MARCA_TAREFA_BAIXAS", tmp_path / "ok.txt")
+    monkeypatch.setattr(R, "MARCA_TAREFA_BAIXAS_FALHOU", tmp_path / "falhou.txt")
+    monkeypatch.setattr(R, "log", lambda *a, **k: None)
+    monkeypatch.setattr(R.os, "name", "nt")
+    chamadas, soltas, cod = [], [], {"schtasks": 1, "powershell": 1}
+    soltar = lambda nome: (soltas.append(nome) or True, "")
+
+    def rodar(argv, **kw):
+        chamadas.append(argv[0])
+        return sp.CompletedProcess(argv, cod[argv[0]], "", "")
+    assert R.garantir_tarefa_baixas(rodar, soltar) == "falhou" and not soltas
+    assert R.garantir_tarefa_baixas(rodar, soltar) is None and len(chamadas) == 2      # falhou: só tenta de novo em 1 h
+    R.MARCA_TAREFA_BAIXAS_FALHOU.unlink()
+    cod["powershell"] = 0
+    assert R.garantir_tarefa_baixas(rodar, soltar) == "criada" and soltas == ["MoraisEng - Baixas automaticas"]
+    assert R.garantir_tarefa_baixas(rodar, soltar) is None and len(soltas) == 1
+    R.MARCA_TAREFA_BAIXAS.unlink()
+    cod["schtasks"] = 0
+    assert R.garantir_tarefa_baixas(rodar, soltar) == "existe" and len(soltas) == 1     # já existe: não solta de novo
+
+
 def test_13_12_resultado_vai_ao_log_antes_e_marcar_recusado_nao_derruba(tmp_path, monkeypatch):
     """Caso real do sinal (13/12): o portal recusou a marcação final (422) e a última linha do robô se perdia."""
     monkeypatch.setattr(R, "LOGS", tmp_path / "logs")
