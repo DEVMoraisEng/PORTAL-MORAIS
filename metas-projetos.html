@@ -299,6 +299,22 @@ tr.inat td{opacity:.55}
 .at-l .resp{display:flex;width:fit-content}.jan .campo:has(>#tr-o){flex:none}
 .heroi .resp{color:#fff;font-size:13px;margin:0;min-height:24px}
 @media(max-width:768px),(pointer:coarse){.resp,.heroi .resp{min-height:44px}}
+/* anexos */
+.sob{display:flex;flex-wrap:wrap;align-items:center;gap:2px 16px}
+.anx{font:inherit;font-size:12.5px;font-weight:600;color:var(--in);background:none;border:0;padding:2px 0;margin-top:3px;min-height:28px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;text-align:left}
+.anx svg{width:15px;height:15px;display:block;flex:0 0 auto}.anx:hover{color:var(--text);text-decoration:underline}
+@media(max-width:768px),(pointer:coarse){.anx{min-height:44px}}
+.anx.tem{color:var(--ok)}
+.anx.lembra{background:var(--at-bg);color:var(--at);border:1px solid #e0a400;border-radius:8px;padding:2px 10px}
+.ecab .chip.cx svg{width:13px;height:13px;vertical-align:-2px;margin-right:4px}
+.alista{display:flex;flex-direction:column;gap:8px}
+.aitem{display:flex;gap:8px 10px;align-items:center;flex-wrap:wrap;border:1px solid var(--border2);border-left:5px solid var(--verde);border-radius:10px;padding:8px 12px;background:var(--sup)}
+.aitem .tx{flex:1 1 200px;min-width:0;font-size:13.5px;font-weight:600;overflow-wrap:anywhere}.aitem .tx small{display:block;color:var(--text3);font-size:12px;font-weight:500}
+.aitem .bts{display:flex;gap:6px;flex:0 0 auto}.aitem .btn{padding:0 12px;font-size:12.5px}
+.aitem.indo{border-left-color:var(--c-azul)}.aitem.ruim{border-left-color:var(--c-verm)}.aitem.ruim .tx small{color:var(--div)}
+.solta .linhab{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.solta label.btn{display:inline-flex;align-items:center;justify-content:center}
+.so-toque{display:none!important}@media(pointer:coarse){.solta label.btn.so-toque{display:inline-flex!important}.so-mouse{display:none}}
+.lk{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}.lk .btn{flex:0 0 auto}
 .at-l .dt .rt{display:none}
 .at-l .dt b{font-weight:600}
 .at-l input[type=date],.at-l select{font-size:13.5px;padding:0 7px}
@@ -384,7 +400,7 @@ footer{max-width:1760px;margin:0 auto;padding:0 24px 24px;color:var(--text4);fon
 <main id="app"><div class="carregando">Abrindo as metas…</div></main>
 <footer id="rodape"></footer>
 
-<script src="app.js?v=734"></script>
+<script src="app.js?v=754"></script>
 <script src="metas-calc.js?v=3"></script>
 <script>
 (function(){   // isolado: nada daqui se mistura com os nomes do app.js
@@ -403,10 +419,11 @@ footer{max-width:1760px;margin:0 auto;padding:0 24px 24px;color:var(--text4);fon
  * inícios de obra do portal: o servidor conta e a pessoa não digita), e baixar os modelos de Excel em branco.
  * v5 (22/12/26): calendário com barra do início ao término; botão Voltar; projeto com a lista à esquerda e o
  * calendário com as informações à direita; checklist e diário na lateral da página da pessoa.
+ * v9 (29/12/26): anexos nas atividades (arquivo ou link), com botão na linha, contagem na etapa e lembrete ao terminar.
  * As contas estão no metas-calc.js (iguais às fórmulas do Excel). Quem decide o que cada
  * um vê é o servidor (PORTAL-API, worker/src/metas.js).
  * ============================================================================ */
-const PAGINA_VERSAO = "v8";
+const PAGINA_VERSAO = "v9";
 const SESS = exigirSessao();
 const MC = window.MetasCalc;
 const $ = s => document.querySelector(s);
@@ -429,6 +446,7 @@ const ICO = {
   lista:'<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
   ok:'<path d="M4 12l6 6L20 6"/>',
   alerta:'<path d="M12 3 2 20h20zM12 10v4M12 17h.01"/>',
+  clipe:'<path d="M21 11.5 12.4 20a5.6 5.6 0 0 1-8-8L13 3.5a3.7 3.7 0 0 1 5.3 5.3l-8.5 8.5a1.9 1.9 0 0 1-2.7-2.7L15 6.7"/>',
   lapis:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
   barras:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   livro:'<path d="M4 4h7a2 2 0 0 1 2 2v15a2 2 0 0 0-2-2H4zM20 4h-5a2 2 0 0 0-2 2v15a2 2 0 0 1 2-2h5z"/>'
@@ -491,6 +509,10 @@ const ERROS = {
   FALTA_TITULO: "Escreva a atividade.",
   FALTA_TEXTO: "Escreva a anotação.",
   NOTA_NAO_ENCONTRADA: "Essa anotação não existe mais.",
+  TIPO_NAO_ACEITO: "Esse tipo de arquivo não é aceito. Use PDF, Word, Excel, PowerPoint, imagem ou .zip.",
+  ARQUIVO_VAZIO: "O arquivo está vazio.",
+  LINK_INVALIDO: "Cole o endereço completo, começando com https://",
+  ANEXO_NAO_ENCONTRADO: "Esse anexo não existe mais.",
   DADOS_INCOMPLETOS: "Faltou informação."
 };
 function msgErro(c){ const b=String(c||"").split(":")[0].trim(); return ERROS[b] || (typeof erroTexto==="function"?erroTexto(c):c) || "erro desconhecido"; }
@@ -516,7 +538,7 @@ const ST = {
   vals:{}, lanc:{}, projMeta:{}, pedAberto:{},
   cal:{ mes:null, dia:null, pessoa:"" },
   fArea:"", fResp:"", fBusca:"", fSit:"", aberta:null, fCad:"",
-  soMinhas:{}, etapas:{}, calDe:{}, abertos:{}, imp:null, notas:{},
+  soMinhas:{}, etapas:{}, calDe:{}, abertos:{}, imp:null, notas:{}, lembraAnexo:{},
   salvando:0, sujo:false
 };
 function lerRota(){
@@ -1118,6 +1140,7 @@ function telaProjeto(){
   if(!p){ APP.innerHTML=trilha(volta)+'<div class="aviso at">Este projeto não está no portal, ou você não participa dele.</div>'; return; }
   const todas=C.atividades.filter(a=>a.projeto===cod), r=MC.resumoProjeto(todas,ST.hoje), A=contarAtivs(todas), nomes=C.nomes[cod]||[], falta=nomes.filter(n=>n.como==="falta").length;
   const alvo=pid?[pid]:(eu.pessoas||[]), minhas=todas.filter(a=>(a.pessoas||[]).some(x=>alvo.indexOf(x)>=0)), so=!!ST.soMinhas[cod]&&minhas.length>0, vis=so?minhas:todas;
+  const orfaos=temAnexos()?C.anexos.filter(x=>x.projeto===cod&&(x.atividade_id===null||!todas.some(a=>a.id===x.atividade_id))):[];
   const gente=eu.veTudo?C.responsaveis.map(r=>r.id).filter(id=>alvo.indexOf(id)>=0||todas.some(a=>(a.pessoas||[]).indexOf(id)>=0)):alvo.slice();
   gente.sort((x,y)=>ehMinhaPessoa(y)-ehMinhaPessoa(x)); const de=gente.indexOf(ST.calDe[cod])>=0?ST.calDe[cod]:"";
   const calSel=gente.length?'<select id="pj-cal" aria-label="O que mostrar no calendário"><option value="">Só o '+esc(cod)+'</option>'+gente.map(id=>'<option value="'+esc(id)+'"'+(id===de?' selected':'')+'>'+(ehMinhaPessoa(id)?'Todos os meus projetos':'Todos os projetos de '+esc(nomeDe(id)))+'</option>').join("")+'</select>':'';
@@ -1135,9 +1158,11 @@ function telaProjeto(){
     '</div><div class="col">'+secao("k0","cal","Calendário do projeto","",calSel,calendario(de?minhasAtivs(de):vis,[]))+
     (metas.length?secao("k6","alvo","Metas ligadas ao projeto",plural(metas.length,"meta anda","metas andam")+" sozinhas por este cronograma.".replace("sozinhas",metas.length===1?"sozinha":"sozinhas"),"",linhas.length?'<div class="lista" id="pj-metas">'+linhas.map(l=>linhaMeta(l,true)).join("")+'</div>':'<div class="vazio">Nenhuma meta ativa.</div>'):'')+
     (info.length?secao("k2","livro","Sobre o projeto","","",'<div class="grade2">'+info.map(x=>'<div><h3 class="subt">'+x[0]+'</h3><div class="crit">'+esc(x[1])+'</div></div>').join("")+'</div>'):'')+
+    (orfaos.length?secao("k5","clipe","Anexos guardados","Documentos de atividades que saíram do cronograma.","",'<div class="alista" id="pj-orfaos">'+orfaos.map(x=>itemAnexo(x,true)).join("")+'</div>'):'')+
     (nomes.length&&eu.veTudo?secao("k4","gente","Quem é quem","Os apelidos do cronograma e as pessoas que respondem por eles. É isso que leva a atividade para a página de cada um.","",
       nomes.map((n,i)=>'<div class="nome-l"><b>'+esc(n.texto)+'</b><span class="ps">'+(n.pessoas.length?n.pessoas.map(id=>'<span class="chip ok">'+esc(nomeDe(id))+'</span>').join(""):'<span class="chip '+(n.como==="falta"?'at':'')+'">'+(n.como==="falta"?(n.candidatos&&n.candidatos.length>1?'mais de uma pessoa possível, escolha':'falta ligar'):'ninguém')+'</span>')+
         '<span class="chip">'+(n.como==="auto"?'pelo nome':n.como==="manual"?'ligado à mão'+(n.onde==="*"?', em todos os projetos':''):'não achei no Book')+'</span><span class="dica">'+plural(n.atividades,"atividade","atividades")+'</span></span>'+(ST.edita?'<button class="btn" data-nome="'+i+'">Ligar</button>':'')+'</div>').join("")):'')+'</div></div>';
+  const lo=$("#pj-orfaos"); if(lo) lo.onclick=e=>cliqueAnexo(e, desenhar);
   const liga=(id,fn)=>{ const e=$(id); if(e) e.onclick=fn; };
   liga("#pj-resp",()=>janelaRespProjeto(cod)); liga("#pj-exp",async()=>{ const b=$("#pj-exp"); b.disabled=true; b.textContent="Preparando…"; await exportar([cod]); b.disabled=false; b.textContent="Exportar Excel"; }); liga("#pj-edita",()=>janelaProjeto(cod,false)); liga("#pj-reimp",()=>abrirImportar(null,"projeto",cod)); liga("#pj-nova",()=>janelaAtivEdita(cod,null));
   const sc=$("#pj-cal"); if(sc) sc.onchange=()=>{ ST.calDe[cod]=sc.value; ST.cal.dia=null; sc.blur(); desenhar(); };
@@ -1153,7 +1178,7 @@ function listaAtividades(ativs){            // as etapas vêm fechadas; ST.etapa
   const todas=grupos.every(g=>ST.etapas[g.k]);
   return '<div class="ativs">'+(grupos.length>1?'<div class="etop"><button class="btn" data-etapas="1">'+(todas?'Fechar todas as etapas':'Abrir todas as etapas')+'</button></div>':'')+grupos.map((g,i)=>{
     const A=contarAtivs(g.at), ab=!!ST.etapas[g.k], di=g.at.map(a=>a.plano_inicio).filter(Boolean).sort()[0], df=g.at.map(a=>a.plano_fim).filter(Boolean).sort().pop();
-    return '<div class="ent k'+(i%8)+'"><button class="ecab" data-etapa="'+esc(g.k)+'" aria-expanded="'+ab+'"><span class="seti" aria-hidden="true"></span><b>'+esc(g.nome)+(di&&df?'<small>'+dCurta(di)+' a '+dCurta(df)+'</small>':'')+'</b>'+(A.atrasadas?'<span class="chip div">'+plural(A.atrasadas,"atrasada","atrasadas")+'</span>':'')+(A.semData?'<span class="chip at">'+A.semData+' sem data</span>':'')+'<span class="chip ok">'+A.ok+' de '+A.total+' concluídas</span></button>'+
+    return '<div class="ent k'+(i%8)+'"><button class="ecab" data-etapa="'+esc(g.k)+'" aria-expanded="'+ab+'"><span class="seti" aria-hidden="true"></span><b>'+esc(g.nome)+(di&&df?'<small>'+dCurta(di)+' a '+dCurta(df)+'</small>':'')+'</b>'+(A.atrasadas?'<span class="chip div">'+plural(A.atrasadas,"atrasada","atrasadas")+'</span>':'')+(A.semData?'<span class="chip at">'+A.semData+' sem data</span>':'')+chipAnexos(g.at)+'<span class="chip ok">'+A.ok+' de '+A.total+' concluídas</span></button>'+
       '<div class="ebody"'+(ab?'':' hidden')+'><div class="at-cab"><span>Atividade</span><span>Início previsto</span><span>Término previsto</span><span>Começou em</span><span>Terminou em</span><span>Situação</span><span></span></div>'+g.at.map(a=>linhaAtiv(a)).join("")+'</div></div>'; }).join("")+'</div>';
 }
 function abrirEtapas(cabs, ab){
@@ -1169,9 +1194,101 @@ function sitAtiv(a){
 function linhaAtiv(a){
   const mexe=podeMexerAtiv(a), prim=podePrimeiraData(a), k=esc(chaveDe(a));
   const cel=(c,rot,v,ed,vazia)=>'<div class="dt'+(ed&&vazia?' vazia':'')+'"><span class="rt">'+rot+'</span>'+(ed?'<input type="date" data-c="'+c+'" value="'+esc(v||"")+'" min="2020-01-01" max="2100-12-31" aria-label="'+rot+' de '+esc(a.atividade)+'">':'<b>'+(v?dataBr(v):'—')+'</b>')+'</div>';
-  return '<div class="at-l" data-k="'+k+'"><div class="nm">'+esc(a.atividade)+(ST.edita?'<button class="resp" data-troca="'+k+'" title="Trocar o responsável">'+esc(respTexto(a.resp_texto))+'<span aria-hidden="true">'+ico("lapis")+'</span></button>':'')+'<small>'+(ST.edita?'':esc(respTexto(a.resp_texto)))+(a.plano_fim&&a.plano_fim.slice(0,4)>String(ST.ano)?(ST.edita?'':' · ')+'passa do ano':'')+'</small></div>'+
+  return '<div class="at-l" data-k="'+k+'"><div class="nm">'+esc(a.atividade)+'<small>'+(ST.edita?'':esc(respTexto(a.resp_texto)))+(a.plano_fim&&a.plano_fim.slice(0,4)>String(ST.ano)?(ST.edita?'':' · ')+'passa do ano':'')+'</small>'+
+    '<div class="sob">'+(ST.edita?'<button class="resp" data-troca="'+k+'" title="Trocar o responsável">'+esc(respTexto(a.resp_texto))+'<span aria-hidden="true">'+ico("lapis")+'</span></button>':'')+botaoAnexos(a)+'</div></div>'+
     cel("pi","Início previsto",a.plano_inicio,prim,!a.plano_inicio)+cel("pf","Término previsto",a.plano_fim,prim,!a.plano_fim)+cel("ri","Começou em",a.real_inicio,mexe)+cel("rf","Terminou em",a.real_fim,mexe)+
     '<div class="sit">'+sitAtiv(a)+'</div><div class="acoes">'+(mexe&&a.plano_inicio&&a.plano_fim&&statusDe(a)!=="CONCLUIDA"?'<button class="btn" data-replan="'+k+'">Replanejar</button>':prim?'<button class="btn" data-ativ="'+k+'" title="Colocar as datas vendo a agenda de quem faz">Ver agenda</button>':'')+(ST.edita?'<button class="btn" data-edita="'+k+'">Editar</button>':'')+'</div></div>';
+}
+/* ---------- anexos da atividade: arquivo (vai para o servidor) ou link ---------- */
+const ANEXO_EXT=["pdf","doc","docx","xls","xlsx","xlsm","csv","ppt","pptx","png","jpg","jpeg","webp","gif","heic","heif","zip"], ANEXO_MAX=20*1024*1024;
+const temAnexos = () => Array.isArray(ST.C.anexos);          // null = o servidor ainda não guarda anexos
+const anexosDe = a => temAnexos()?ST.C.anexos.filter(x=>x.projeto===a.projeto&&x.atividade_id===a.id):[];
+function tamanhoTxt(n){ n=Number(n)||0; return n>=1048576?(n/1048576).toFixed(1).replace(".",",")+" MB":Math.max(1,Math.round(n/1024))+" KB"; }
+function chipAnexos(ats){ const n=ats.reduce((s,a)=>s+anexosDe(a).length,0); return n?'<span class="chip cx" title="Documentos anexados nesta etapa">'+ico("clipe")+plural(n,"anexo","anexos")+'</span>':''; }
+function botaoAnexos(a){
+  const n=anexosDe(a).length, pode=podeMexerAtiv(a); if(!temAnexos()||(!n&&!pode)) return "";
+  const lembra=!n&&pode&&ST.lembraAnexo[chaveDe(a)]&&a.real_fim;
+  return '<button class="anx'+(lembra?' lembra':n?' tem':'')+'" data-anexos="'+esc(chaveDe(a))+'">'+ico("clipe")+'<span>'+(lembra?'Quer anexar o documento?':n?'Anexos ('+n+')':'Anexar')+'</span></button>';
+}
+function itemAnexo(x, comAtiv){
+  const link=x.tipo==="link", dia=x.em?new Date(x.em).toLocaleDateString("pt-BR",{ timeZone:"America/Sao_Paulo" }):"";
+  return '<div class="aitem" data-ax="'+x.id+'"><div class="tx">'+esc(x.nome)+'<small>'+(comAtiv&&x.atividade?esc(x.atividade)+' · ':'')+(link?'link':tamanhoTxt(x.tamanho))+(x.quem?' · '+esc(x.quem):'')+(dia?' · '+dia:'')+'</small></div>'+
+    '<div class="bts"><button class="btn" data-ax-abre="'+x.id+'">'+(link?'Abrir':'Baixar')+'</button>'+(x.exclui?'<button class="btn perigo" data-ax-sai="'+x.id+'" aria-label="Excluir '+esc(x.nome)+'">Excluir</button>':'')+'</div></div>';
+}
+async function abrirAnexo(id, bt){
+  const x=(ST.C.anexos||[]).find(q=>q.id===id); if(!x) return;
+  if(x.tipo==="link"){ if(/^https?:\/\//i.test(x.url||"")) window.open(x.url,"_blank","noopener,noreferrer"); else toast(ERROS.LINK_INVALIDO, true); return; }
+  const era=bt.textContent; bt.disabled=true; bt.textContent="Abrindo…";
+  const r=await api({ action:"mpAnexoAbrir", ano:ST.ano, anexo:id }); bt.disabled=false; bt.textContent=era;
+  if(!r.ok){ toast(msgErro(r.erro), true); return; }
+  const a=document.createElement("a"); a.href=r.url; a.download=r.nome; a.rel="noopener"; document.body.appendChild(a); a.click(); a.remove(); toast("Baixando: "+r.nome);
+}
+async function excluirAnexo(id, bt){
+  const x=(ST.C.anexos||[]).find(q=>q.id===id); if(!x||!confirm('Excluir "'+x.nome+'"? Não dá para desfazer.')) return false;
+  bt.disabled=true; const r=await api({ action:"mpAnexoExcluir", ano:ST.ano, anexo:id });
+  if(!r.ok&&r.erro!=="ANEXO_NAO_ENCONTRADO"){ bt.disabled=false; toast(msgErro(r.erro), true); return false; }
+  ST.C.anexos=ST.C.anexos.filter(q=>q.id!==id); ST.sujo=true; toast("Anexo excluído."); return true;
+}
+function cliqueAnexo(e, depois){
+  const ab=e.target.closest("[data-ax-abre]"), sai=e.target.closest("[data-ax-sai]");
+  if(ab) abrirAnexo(+ab.dataset.axAbre, ab); else if(sai) excluirAnexo(+sai.dataset.axSai, sai).then(ok=>{ if(ok) depois(); });
+}
+/* sorteado aqui: se a internet cair e o envio repetir, o servidor reconhece e não duplica */
+function chaveNova(){ return [...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,"0")).join(""); }
+function janelaAnexos(a){
+  if(!a||!temAnexos()) return;
+  const pode=podeMexerAtiv(a), fila=[], ano=ST.ano; let rodando=false;
+  const f=janela("Anexos", '<div><b>'+esc(a.atividade)+'</b><p class="dica">'+esc(a.projeto)+(a.entrega?' · '+esc(a.entrega):'')+'</p></div><div class="alista" id="ax-l"></div>'+
+    (pode?'<div class="solta" id="ax-solta"><span class="so-mouse">Arraste os arquivos aqui ou</span><div class="linhab"><label class="btn pri" tabindex="0">Escolher arquivos<input type="file" id="ax-arq" class="hide" multiple accept="'+ANEXO_EXT.map(x=>"."+x).join(",")+',image/*"></label>'+
+      '<label class="btn so-toque" tabindex="0">Tirar foto<input type="file" id="ax-foto" class="hide" accept="image/*" capture="environment"></label></div><span>PDF, Word, Excel, PowerPoint, imagem ou .zip, até 20 MB cada</span></div>'+
+      '<div><h3 class="subt">Ou cole um link</h3><div class="lk">'+campo("ax-u","Endereço","","text",'placeholder="https://" inputmode="url"')+campo("ax-n","Nome (opcional)","","text",'placeholder="ex.: Inventário de obras"')+'<button class="btn" id="ax-lk">Incluir link</button></div></div>'
+    :'<p class="dica">Só quem responde pela atividade anexa documentos.</p>'), []);
+  f.querySelector('[data-b="cancelar"]').textContent="Fechar"; if(document.activeElement) document.activeElement.blur();
+  const lista=f.querySelector("#ax-l");
+  const pinta=()=>{ const l=anexosDe(a);
+    lista.innerHTML=l.map(x=>itemAnexo(x)).join("")+fila.map((x,i)=>'<div class="aitem '+(x.erro?'ruim':'indo')+'"><div class="tx">'+esc(x.nome)+'<small>'+(x.erro?'Não foi enviado. '+esc(x.erro):x.vai?'Enviando… '+tamanhoTxt(x.file.size):'Na fila')+'</small></div>'+(x.erro?'<div class="bts">'+(x.repete?'<button class="btn" data-ax-de="'+i+'">Tentar de novo</button>':'')+'<button class="btn" data-ax-tira="'+i+'">Tirar</button></div>':'')+'</div>').join("")+
+      (l.length||fila.length?'':'<div class="vazio">Nenhum documento ainda.</div>'); };
+  const entrou=x=>{ if(ST.ano!==ano||!temAnexos()) return; if(!ST.C.anexos.some(q=>q.id===x.id)) ST.C.anexos.push(x); delete ST.lembraAnexo[chaveDe(a)]; ST.sujo=true; };
+  /* um de cada vez, fora da fila das datas: um arquivo grande não segura o resto. Fechar a janela não interrompe. */
+  const roda=async()=>{
+    if(rodando) return; rodando=true; ST.salvando++; let foi=0, x;
+    while((x=fila.find(q=>!q.erro))){
+      x.vai=true; pinta(); let r;
+      try{ r=await api({ action:"mpAnexar", ano, projeto:a.projeto, id:a.id, chave:x.chave, nome:x.nome, arquivo_b64:b64DeBuffer(await x.file.arrayBuffer()) }, 180000); }
+      catch(e){ r={ ok:false, erro:"Não consegui ler o arquivo." }; }
+      x.vai=false;
+      if(r.ok){ fila.splice(fila.indexOf(x),1); entrou(r.anexo); foi++; }
+      else { x.erro=msgErro(r.erro); x.repete=!ERROS[String(r.erro||"").split(":")[0].trim()]; if(!f.isConnected) toast(x.nome+": não foi enviado. "+x.erro, true); }
+      pinta();
+    }
+    rodando=false; ST.salvando--; if(foi) toast(plural(foi,"documento anexado.","documentos anexados.")); talvezRedesenhar();
+  };
+  const mais=files=>{ [...files].forEach(file=>{
+      const ext=file.name.indexOf(".")>0?file.name.split(".").pop().toLowerCase():"";
+      const erro=ANEXO_EXT.indexOf(ext)<0?ERROS.TIPO_NAO_ACEITO:!file.size?ERROS.ARQUIVO_VAZIO:file.size>ANEXO_MAX?"Passou de 20 MB. Coloque no Drive e cole o link.":"";
+      fila.push({ file, nome:file.name, chave:chaveNova(), erro });
+    }); pinta(); roda(); };
+  lista.onclick=e=>{
+    const de=e.target.closest("[data-ax-de]"), tira=e.target.closest("[data-ax-tira]");
+    if(de){ fila[+de.dataset.axDe].erro=""; pinta(); return roda(); }
+    if(tira){ fila.splice(+tira.dataset.axTira,1); return pinta(); }
+    cliqueAnexo(e, pinta);
+  };
+  if(pode){
+    const solta=f.querySelector("#ax-solta");
+    f.querySelectorAll('#ax-solta input[type=file]').forEach(i=>{ i.onchange=()=>{ if(i.files.length) mais(i.files); i.value=""; }; i.closest("label").onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); i.click(); } }; });
+    solta.ondragover=e=>{ e.preventDefault(); solta.classList.add("sobre"); }; solta.ondragleave=()=>solta.classList.remove("sobre");
+    solta.ondrop=e=>{ e.preventDefault(); solta.classList.remove("sobre"); if(e.dataTransfer.files.length) mais(e.dataTransfer.files); };
+    const u=f.querySelector("#ax-u"), n=f.querySelector("#ax-n"), b=f.querySelector("#ax-lk"); let chLink=chaveNova();
+    const incluir=async()=>{
+      const link=u.value.trim(); if(!/^https?:\/\/[^\s]+$/i.test(link)){ toast(ERROS.LINK_INVALIDO, true); u.focus(); return; } if(b.disabled) return;
+      b.disabled=true; const r=await api({ action:"mpAnexar", ano, projeto:a.projeto, id:a.id, chave:chLink, link, nome:n.value.trim() }); b.disabled=false;
+      if(!r.ok){ toast(msgErro(r.erro), true); return; } entrou(r.anexo); chLink=chaveNova(); u.value=n.value=""; pinta(); toast("Link incluído.");
+    };
+    b.onclick=incluir; [u,n].forEach(i=>i.onkeydown=e=>{ if(e.key==="Enter") incluir(); });
+  }
+  f.ondragover=f.ondrop=e=>e.preventDefault();                 // soltou fora do quadro: o navegador não troca de página
+  pinta();
 }
 /* refaz a linha célula por célula, sem tocar onde está o cursor nem no que ainda não foi gravado */
 function trocarCelulas(l, a){
@@ -1205,8 +1322,10 @@ function mandarAtiv(row, a, tipo, dados){
   naFila(async()=>{
     const r=await api({ action:"mpAtividade", ano:ST.ano, projeto:a.projeto, id:a.id, tipo, dados }); row._indo=null;
     if(!r.ok){ toast(msgErro(r.erro), true); return; }
+    const terminou=tipo==="avanco"&&!a.real_fim&&!!(r.dados||{}).real_fim;
     Object.assign(a, r.dados||{}); if(ST.pedAberto[chaveDe(a)+"|"+tipo]) ST.C.pedidos.forEach(p=>{ if(p.situacao==="aguardando"&&p.projeto===a.projeto&&p.atividade_id===a.id&&p.tipo===tipo) p.situacao="devolvido", p.obs="substituído por alteração direta"; });
-    recalcular(); ST.sujo=true; toast("Data salva.".replace("Data",dados.pct!==undefined?"Avanço":"Data").replace("Avanço salva","Avanço salvo"));
+    const lembra=terminou&&temAnexos()&&!anexosDe(a).length; if(lembra) ST.lembraAnexo[chaveDe(a)]=true;
+    recalcular(); ST.sujo=true; toast(lembra?"Data salva. Se a atividade gerou um documento, anexe na linha dela.":"Data salva.".replace("Data",dados.pct!==undefined?"Avanço":"Data").replace("Avanço salva","Avanço salvo"));
     document.querySelectorAll('.at-l[data-k="'+CSS.escape(chaveDe(a))+'"]').forEach(l=>{ l.classList.add("salvo"); trocarCelulas(l, a); });
   });
 }
@@ -1216,7 +1335,15 @@ function despachar(alvo){ clearTimeout(pendentes.get(alvo)); pendentes.delete(al
 function agendar(alvo, ms){ clearTimeout(pendentes.get(alvo)); pendentes.set(alvo, setTimeout(()=>despachar(alvo), ms)); }
 document.addEventListener("change", e=>{ const t=e.target, row=t.closest&&t.closest(".at-l"); if(row&&t.dataset.c) agendar(row, t.type==="date"?1000:0); });
 document.addEventListener("input", e=>{ const t=e.target; if(t.dataset&&t.dataset.mes&&t.closest(".mcard")) agendar(t, 1500); });
-document.addEventListener("focusout", e=>{ const t=e.target; if(!t.dataset) return; if(t.dataset.c&&t.closest(".at-l")){ const row=t.closest(".at-l"); if(pendentes.has(row)) despachar(row); } else if(t.dataset.mes&&t.closest(".mcard")) despachar(t); });
+/* ao sair do campo: data pela metade, ou prevista apagada, volta ao que está gravado (a tela nunca mostra uma coisa e o portal outra) */
+const CAMPO_DATA={ pi:"plano_inicio", pf:"plano_fim", ri:"real_inicio", rf:"real_fim" };
+function voltarData(row, t){
+  const a=ativDe(row.dataset.k), era=a&&a[CAMPO_DATA[t.dataset.c]]||"", meia=!!(t.validity&&t.validity.badInput);
+  if(!a||!(meia||(!t.value&&era&&/^p/.test(t.dataset.c)))) return;
+  t.value=era; toast(meia?"Data incompleta: não gravei.":"A data prevista não fica vazia. Digite a nova.", true);
+}
+document.addEventListener("keyup", e=>{ const t=e.target, row=t.dataset&&t.dataset.c&&t.type==="date"&&t.closest(".at-l"); if(!row||t.value||(t.validity&&t.validity.badInput)) return; const a=ativDe(row.dataset.k); if(a&&/^r/.test(t.dataset.c)&&a[CAMPO_DATA[t.dataset.c]]) agendar(row, 1000); });
+document.addEventListener("focusout", e=>{ const t=e.target; if(!t.dataset) return; if(t.dataset.c&&t.closest(".at-l")){ const row=t.closest(".at-l"); if(t.type==="date") voltarData(row, t); if(t.type==="date"||pendentes.has(row)) despachar(row); } else if(t.dataset.mes&&t.closest(".mcard")) despachar(t); });
 document.addEventListener("keydown", e=>{ if(e.key==="Enter"&&e.target.dataset&&e.target.dataset.mes&&e.target.closest(".mcard")) e.target.blur(); });
 
 /* a agenda de quem faz a atividade, em todos os projetos, dentro da janela onde se põe a data */
@@ -1296,7 +1423,7 @@ function janelaAtivEdita(cod, a){
     '<div><h3 class="subt">Responsáveis</h3>'+listaPessoas(comCod)+'</div>'+
     campo("ae-o","Outro nome (opcional)",solto,"text",'placeholder="ex.: CADA ÁREA"')+(solto&&a?'<p class="dica">'+esc(solto)+' ainda não está ligado a uma pessoa. Apague se for trocar pelas marcadas.</p>':'')+
     (a?'<p class="dica">As datas mudam na lista de atividades.</p>':'<div class="fgrid">'+campo("ae-i","Início previsto (pode ficar vazio)","","date")+campo("ae-f","Término previsto (pode ficar vazio)","","date")+'</div>'),
-    (a?[{ txt:"Excluir", cls:"perigo", fn:async()=>{ if(!confirm('Excluir a atividade "'+a.atividade+'"? Não dá para desfazer.')) return false; const r=await api({ action:"mpAtivSalvar", ano:ST.ano, projeto:cod, id:a.id, excluir:true }); if(!r.ok){ toast(msgErro(r.erro), true); return false; } fecharJanela(); toast("Atividade excluída."); recarregar(); return true; } }]:[]).concat([{ txt:a?"Salvar":"Incluir atividade", fn:async()=>{
+    (a?[{ txt:"Excluir", cls:"perigo", fn:async()=>{ if(!confirm('Excluir a atividade "'+a.atividade+'"? Não dá para desfazer.'+(anexosDe(a).length?' Os anexos dela continuam guardados no projeto.':''))) return false; const r=await api({ action:"mpAtivSalvar", ano:ST.ano, projeto:cod, id:a.id, excluir:true }); if(!r.ok){ toast(msgErro(r.erro), true); return false; } fecharJanela(); toast("Atividade excluída."); recarregar(); return true; } }]:[]).concat([{ txt:a?"Salvar":"Incluir atividade", fn:async()=>{
       const dados={ atividade:$("#ae-t").value, entrega:$("#ae-e").value }, pes=[...f.querySelectorAll(".ckl input:checked")].map(i=>i.value), outros=$("#ae-o").value.trim();
       if(!a||outros!==solto||String(pes)!==String(C.responsaveis.map(r=>r.id).filter(x=>comCod.indexOf(x)>=0))){ dados.pessoas=pes; dados.outros=outros; }
       if(!a){ dados.plano_inicio=$("#ae-i").value||null; dados.plano_fim=$("#ae-f").value||null; }
@@ -1661,8 +1788,9 @@ function desenharValidar(){
 
 /* ===================== CLIQUES GERAIS, RODAPÉ E INÍCIO ===================== */
 document.addEventListener("click", e=>{
-  const t=e.target.closest&&e.target.closest("[data-etapa],[data-etapas],[data-troca],[data-rota],[data-ir],[data-cal],[data-dia],[data-ativ],[data-replan],[data-edita],[data-meta],[data-cad],[data-falta]"); if(!t) return;
+  const t=e.target.closest&&e.target.closest("[data-anexos],[data-etapa],[data-etapas],[data-troca],[data-rota],[data-ir],[data-cal],[data-dia],[data-ativ],[data-replan],[data-edita],[data-meta],[data-cad],[data-falta]"); if(!t) return;
   const d=t.dataset;
+  if(d.anexos) return janelaAnexos(ativDe(d.anexos));
   if(d.troca) return janelaResp(ativDe(d.troca));
   if(d.etapa) return abrirEtapas([t], !ST.etapas[d.etapa]);
   if(d.etapas){ const cs=[...t.closest(".ativs").querySelectorAll(".ecab")]; return abrirEtapas(cs, !cs.every(c=>ST.etapas[c.dataset.etapa])); }
