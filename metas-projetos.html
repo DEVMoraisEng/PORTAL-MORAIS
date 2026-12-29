@@ -597,9 +597,20 @@ function pessoasDe(C, vals, mes){
     return { cad, i, metas, res: MC.resumoPessoa(metas, vals, mes) };
   }).filter(p=>p.metas.length || (p.cad.id && p.cad.status!=="Inativo"));
 }
-function concluidas(pessoas){   // metas atingidas no acumulado ÷ metas ativas
-  const l=pessoas.flatMap(p=>p.res.linhas), ok=l.filter(x=>x.situacao==="ATINGIDA").length;
-  return { ok, total:l.length, pct:l.length?ok/l.length:null };
+/* Quanto da META DO ANO já foi feito (só tela; as contas do Book seguem comparando com o previsto até o mês).
+   Meta de projeto: atividades concluídas ÷ total. Digitada ou automática: realizado ÷ meta do ano, quando "maior é melhor".
+   null = não se aplica (média, "menor é melhor", sem meta do ano, sem alvo no mês ou sem resultado). */
+function noAno(l, projMeta){
+  const m=l.meta, pm=m.projeto&&(projMeta||ST.projMeta)[m.id];
+  if(l.realAcum===null||l.metaAcum===null) return null;
+  if(pm&&pm.n) return { at:pm.feitas/pm.n, pm };
+  if(!/^Maior/.test(m.polaridade||"")||m.acumulacao==="Média"||!(m.meta_anual>0)) return null;
+  return { at:l.realAcum/m.meta_anual };
+}
+const fechouAno = (l, projMeta) => { const n=noAno(l, projMeta); return l.situacao==="ATINGIDA"&&(!n||n.at>=1-1e-9); };
+function concluidas(pessoas, projMeta){   // concluída = chegou na meta do ano; em dia = chegou no previsto até o mês
+  const l=pessoas.flatMap(p=>p.res.linhas), ok=l.filter(x=>fechouAno(x, projMeta)).length;
+  return { ok, dia:l.filter(x=>x.situacao==="ATINGIDA").length, total:l.length, pct:l.length?ok/l.length:null };
 }
 const pessoasDoCiclo = () => pessoasDe(ST.C, ST.vals, ST.mes);
 function arrumar(r){ ["atividades","pedidos","projetos","metas","areas","responsaveis","valores"].forEach(k=>{ r[k]=r[k]||[]; }); r.nomes=r.nomes||{}; r.auto=r.auto||{}; r.fontes=r.fontes||{}; r.eu=r.eu||{}; return r; }
@@ -701,7 +712,7 @@ async function abrirAnos(){
     const x=await api({ action:"mpCiclo", ano:c.ano });
     if(!x.ok) continue;
     arrumar(x); const hoje=x.hoje||hojeLocal(), K=montar(x, c.ano, hoje);
-    ST.pctAno[c.ano]=Object.assign(concluidas(pessoasDe(x, K.vals, mesDoAno(c.ano, hoje))), { suas:!x.eu.veTudo });
+    ST.pctAno[c.ano]=Object.assign(concluidas(pessoasDe(x, K.vals, mesDoAno(c.ano, hoje)), K.projMeta), { suas:!x.eu.veTudo });
     if(ST.R.ano) return;
     const el=APP.querySelector('.ano[data-ano="'+c.ano+'"]'); if(el){ el.querySelector(".pa").innerHTML=anel(ST.pctAno[c.ano].pct,"metas concluídas"); el.querySelector(".pt").innerHTML=textoPctAno(c.ano); }
   }
@@ -821,7 +832,7 @@ function telaAno(){
         '<dl><dt>Criado em</dt><dd>'+dataBr(c.data_criacao)+' · atualizado em '+dataBr(c.data_atualizacao)+'</dd><dt>Elaborado por</dt><dd>'+esc(c.elaborado_por||"—")+'</dd>'+
         '<dt>Resp. interno</dt><dd>'+esc(c.responsavel_interno||"—")+'</dd><dt>Status</dt><dd>'+esc(c.status_ciclo||"—")+'</dd></dl>'+
         (ST.edita?'<div class="acts"><button class="hbtn" id="bt-book">Editar dados do Book</button><button class="hbtn" id="bt-reimp">Atualizar pelo Excel</button><button class="hbtn" id="bt-exp">Exportar Excel</button></div>':'')+'</div>'+
-      '<div class="nums">'+num(K.ok+'<em> / '+K.total+'</em>','metas atingidas até '+MESES_NOME[ST.mes-1],"k6")+num(MC.pct(media),'atingimento médio'+(eu.veTudo?' das pessoas':''),"k2")+
+      '<div class="nums">'+num(K.dia+'<em> / '+K.total+'</em>','metas em dia até '+MESES_NOME[ST.mes-1],"k6")+num(MC.pct(media),'atingimento médio'+(eu.veTudo?' das pessoas':''),"k2")+
         num(A.atrasadas,'atividades atrasadas',"k7")+num(A.semData,'atividades ainda sem data',"k5")+'</div></section>'+
     navegacao(abas.map(a=>[a[0],a[1],a[2],a[3],a[4],a[5]||{ ano:ST.ano, aba:a[0]==="geral"?undefined:a[0] },a[0]===aba]))+
     '<div id="conteudo" style="display:flex;flex-direction:column;gap:20px;min-width:0"></div>';
@@ -901,9 +912,9 @@ function calendario(ativs, tarefas, lembretes, K){
 }
 
 /* ---------- avanço ---------- */
-const SIT={ ATINGIDA:['ok','Atingida'], ABAIXO:['div','Abaixo da meta'], PENDENTE:['at','Falta preencher'], AGUARDA:['na','Nada a preencher'], SEM_PLANO:['na','Sem meta mensal'] };
+const SIT={ ATINGIDA:['ok','Atingida'], EMDIA:['in','Em dia'], ABAIXO:['div','Abaixo da meta'], PENDENTE:['at','Falta preencher'], AGUARDA:['na','Nada a preencher'], SEM_PLANO:['na','Sem meta mensal'] };
 /* "Falta preencher" só quando alguém tem mesmo de digitar: meta de projeto e meta do portal andam sozinhas, e ano que não começou não deve nada */
-function sitTela(l){ return l.situacao==="PENDENTE"&&(l.meta.projeto||autoDe(l.meta)||ST.ano>+ST.hoje.slice(0,4))?"AGUARDA":l.situacao; }
+function sitTela(l){ return l.situacao==="PENDENTE"&&(l.meta.projeto||autoDe(l.meta)||ST.ano>+ST.hoje.slice(0,4))?"AGUARDA":l.situacao==="ATINGIDA"&&!fechouAno(l)?"EMDIA":l.situacao; }
 function textoAguarda(m){
   const pm=ST.projMeta[m.id];
   if(m.projeto) return 'Anda sozinha pelo '+esc(m.projeto)+(pm&&pm.prim?' · primeiro prazo em '+dCurta(pm.prim):'');
@@ -927,7 +938,12 @@ function celulaAvanco(l){
   const a=avancoDoAno(l), m=l.meta;
   if(a) return '<span class="av"><span class="l1"><span class="barra"><i class="'+(a.cor==="div"?'abaixo':'')+'" style="width:'+(Math.max(0,Math.min(1,a.at))*100).toFixed(1)+'%"></i></span><b>'+MC.pct(a.at)+'</b></span>'+
     '<span class="l2"><span class="chip '+a.cor+'">'+a.txt+'</span><span>'+esc(MC.fmt(l.realAcum,m.unidade))+' · meta do ano: '+esc(MC.fmt(m.meta_anual,m.unidade))+'</span></span></span>';
-  const st=sitTela(l), s=SIT[st], w=l.atAcum===null?0:Math.max(0,Math.min(1,l.atAcum))*100;
+  const st=sitTela(l), s=SIT[st], n=noAno(l), ate=MESES_NOME[ST.mes-1];
+  if(n&&(n.pm||Math.abs(l.metaAcum-m.meta_anual)>1e-9))   // o previsto do mês ainda não é a meta inteira: a barra mede o ano
+    return '<span class="av"><span class="l1"><span class="barra"><i class="'+(st==="ABAIXO"?'abaixo':'')+'" style="width:'+(Math.max(0,Math.min(1,n.at))*100).toFixed(1)+'%"></i></span><b>'+MC.pct(n.at)+'</b></span>'+
+      '<span class="l2"><span class="chip '+s[0]+'">'+s[1]+'</span><span>'+(n.pm?n.pm.feitas+' de '+plural(n.pm.n,"atividade concluída","atividades concluídas")+' · no prazo até '+ate+': '+esc(MC.fmt(l.realAcum,m.unidade))
+        :esc(MC.fmt(l.realAcum,m.unidade))+' de '+esc(MC.fmt(m.meta_anual,m.unidade))+' no ano · previsto até '+ate+': '+esc(MC.fmt(l.metaAcum,m.unidade)))+'</span></span></span>';
+  const w=l.atAcum===null?0:Math.max(0,Math.min(1,l.atAcum))*100;
   const l2=st==="AGUARDA"?textoAguarda(m):l.situacao==="SEM_PLANO"?'meta do ano: '+esc(MC.fmt(m.meta_anual,m.unidade)):esc(MC.fmt(l.realAcum,m.unidade))+' de '+esc(MC.fmt(l.metaAcum,m.unidade))+' no acumulado';
   return '<span class="av"><span class="l1"><span class="barra"><i class="'+(l.situacao==="ABAIXO"?'abaixo':'')+'" style="width:'+w.toFixed(1)+'%"></i></span><b>'+MC.pct(l.atAcum)+'</b></span>'+
     '<span class="l2"><span class="chip '+s[0]+'">'+s[1]+'</span><span>'+l2+'</span></span></span>';
@@ -1006,7 +1022,7 @@ function telaPessoa(){
   APP.innerHTML =
     trilha([["Anos",{}],[String(ST.ano),{ ano:ST.ano }]].concat(eu.veTudo?[["Por pessoa",{ ano:ST.ano, aba:"pessoa" }]]:[],[[cad.nome,null]]))+
     '<section class="heroi">'+anel(K.pct,"metas concluídas")+'<div><h1>'+esc(cad.nome)+'</h1><p class="sub">'+esc([cad.cargo,cad.area].filter(Boolean).join(" · "))+'</p>'+(dono?'':'<p class="sub">Você está vendo a página desta pessoa.</p>')+'</div>'+
-      '<div class="nums">'+num(K.ok+'<em> / '+K.total+'</em>','metas atingidas até '+MESES_NOME[ST.mes-1],"k6")+num(MC.pct(p.res.atAcum),'resultado ponderado',"k2")+num(A.atrasadas,'atividades atrasadas',"k7")+num(A.ok+'<em> / '+A.total+'</em>','atividades concluídas',"k3")+'</div></section>'+
+      '<div class="nums">'+num(K.dia+'<em> / '+K.total+'</em>','metas em dia até '+MESES_NOME[ST.mes-1],"k6")+num(MC.pct(p.res.atAcum),'resultado ponderado',"k2")+num(A.atrasadas,'atividades atrasadas',"k7")+num(A.ok+'<em> / '+A.total+'</em>','atividades concluídas',"k3")+'</div></section>'+
     navegacao([["resumo","Resumo","cal","k0",0,rota(),sub==="resumo"],["metas",dono?"Preencher metas":"Metas mês a mês","lapis","k6",0,rota("metas"),sub==="metas"],["projetos",dono?"Meus projetos":"Projetos","pasta","k3",A.atrasadas,rota("projetos"),sub==="projetos"]])+
     '<div id="conteudo" style="display:flex;flex-direction:column;gap:20px;min-width:0"></div>';
   const alvo=$("#conteudo"), tarefas=(ST.notas[pid]||[]).filter(n=>n.tipo==="tarefa");
