@@ -206,6 +206,17 @@ def listar_cliente(leitor, cadastros: list) -> list:
     return out
 
 
+def total_da_tela(leitor, obra_id: str):
+    """Quantos arquivos o Mais Controle diz que a obra tem (o número ao lado da aba Arquivos). None = não deu para saber."""
+    try:
+        r = leitor._get("/folder/count-files", {"id": obra_id, "origin": "PLANNING"})
+    except Exception:       # noqa: BLE001
+        return None
+    nums = [r] if not isinstance(r, dict) else list(r.values())
+    nums = [int(x) for x in nums if not isinstance(x, bool) and re.fullmatch(r"\d{1,6}", str(x))]
+    return nums[0] if len(nums) == 1 else None
+
+
 def listar(leitor, obra_id: str) -> list:
     vistos, out = set(), []
     try:
@@ -216,8 +227,10 @@ def listar(leitor, obra_id: str) -> list:
                     out.append((str((p or {}).get("name") or ""), a))
     except RuntimeError as e:
         raise ErroLeitura("PORTEIRO_FORA" if "não está logado" in str(e) else "MC_FALHOU") from None
-    if leitor.erros_rota:                       # lista pela metade: não pode dizer "não tem"
-        raise ErroLeitura("MC_FALHOU")
+    # 29/12: 17 obras nunca eram lidas. Abrir uma pasta VAZIA (ex.: MANUAL DE USO) dá erro, e a obra inteira caía. Se só falhou abrir
+    # pasta e o total bate com o da tela, a lista está completa.
+    if leitor.erros_rota and not (all(r == "/folder/{id}" for r, _ in leitor.erros_rota) and total_da_tela(leitor, obra_id) == len(out)):
+        raise ErroLeitura("MC_FALHOU")          # lista pela metade: não pode dizer "não tem"
     return out
 
 

@@ -12,8 +12,10 @@ Obra que falhou fica como estava na última leitura. O log é público: só cont
 from __future__ import annotations
 
 import datetime as dt
+import collections
 import json
 import os
+import re
 import sys
 import time
 
@@ -38,11 +40,17 @@ def ler_anterior(http=None) -> dict:
     return (r.json() or {}).get("obras") or {}
 
 
+def motivo(rota, erro) -> str:
+    """Só a rota e o código: o texto do erro pode trazer nome."""
+    m = re.search(r"HTTP (\d{3})", str(erro))
+    return "%s %s" % (rota, "HTTP " + m.group(1) if m else str(erro).split(":")[0][:40])
+
+
 def rodada(leitor, antes: dict, hoje: str, relogio=time.monotonic) -> tuple:
     """(obras, contagem). A ordem começa pelas obras nunca lidas e pelas lidas há mais tempo."""
     inicio, lista = relogio(), D.obras(leitor.erp)
     saida, n = {}, {"obras": len(lista), "lidas": 0, "falhas": 0, "arquivos": 0, "novos": 0, "sem_tempo": 0}
-    campos = set()
+    campos, motivos = set(), collections.Counter()
     for o in sorted(lista, key=lambda x: (antes.get(x["id"]) or {}).get("lida") or ""):
         velho = antes.get(o["id"])
         if relogio() - inicio > MAX_MIN * 60:
@@ -57,6 +65,7 @@ def rodada(leitor, antes: dict, hoje: str, relogio=time.monotonic) -> tuple:
             if e.codigo == "PORTEIRO_FORA":
                 raise
             n["falhas"] += 1
+            motivos.update({motivo(*x) for x in leitor.erros_rota} or {e.codigo})
             if velho:
                 saida[o["id"]] = velho
             continue
@@ -72,6 +81,8 @@ def rodada(leitor, antes: dict, hoje: str, relogio=time.monotonic) -> tuple:
         n["arquivos"] += len(linhas)
         saida[o["id"]] = {"nome": o["nome"], "lida": hoje, "arquivos": linhas}
     n["com_data"] = sum(1 for o in saida.values() for a in o["arquivos"] if a["data"])
+    if motivos:
+        print("falhas por motivo: " + "; ".join("%s = %d obra(s)" % x for x in motivos.most_common(6)))
     return saida, n, sorted(campos)
 
 

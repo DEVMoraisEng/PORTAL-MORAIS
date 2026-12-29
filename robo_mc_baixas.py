@@ -23,7 +23,7 @@ import sys
 import robo_mc_anexos as A
 import robo_mc_indice_docs as I
 
-MAX_FATOS, MAX_POR_ITEM = 1900, 3
+MAX_FATOS, MAX_POR_ITEM = 1900, 12      # 29/12: com 3, o pagamento novo de uma baixa negada podia nem ser mandado
 RESSALVA_LEVE = ("escritura", "contrato_banco")      # o portal marca estas mesmo com aviso (baixas.js): aqui, dúvida = só aviso
 MAX_REVER = 40
 MAX_AUTO = 100      # por rodada: regra errada não pode marcar a planilha inteira; o resto fica para o dia seguinte
