@@ -11,6 +11,14 @@ Peças:
 - `supabase/correcoes_projeto.sql` — tabela `correcoes_projeto` e bucket privado `correcoes-projeto`.
 - `servidor/robo_correcoes.py` — o robô da noite. `servidor/correcoes_motor.py` (fase 2) — IA + Revit.
 
+## c35 (29/12/2026) — roda NA HORA (vale mais que as seções antigas abaixo)
+
+- Pedido novo **não espera mais as 22h**: a fila do servidor (`robo_fila.py`, de minuto em minuto) vê qualquer pedido
+  NA FILA e solta a tarefa do robô — em até 1 min depois do anexo, de dia também. Se o robô estiver no meio de outro
+  pedido, o novo espera a vez (trava do robô) e sai na rodada seguinte.
+- Para voltar à janela da noite: `"na_hora": false` no bloco "correcoes" do `robos-portal.json` (aí vale de novo
+  `inicio`/`fim` e o "Rodar de novo agora" de dia).
+
 ## c13 (03/12/2026) — "Rodar de novo agora" e parede fechada no corte
 
 - Botão **Rodar de novo agora** no portal (era "Pedir de novo"): o pedido volta para a fila e, em até 1 min, a fila do
