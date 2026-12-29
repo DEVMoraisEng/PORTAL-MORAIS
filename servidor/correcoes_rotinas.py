@@ -3295,15 +3295,17 @@ def fazer():
         us, ps = sorted([u_(b.Min), u_(b.Max)]), sorted([pr(b.Min), pr(b.Max)])
         return us[0], us[1], ps[0], ps[1], b.Min.Z, b.Max.Z
     paredes = []
-    for w in FilteredElementCollector(doc, v.Id).OfClass(Wall).ToElements():
-        if u"MURO" in N(w.Name) or w.IsHidden(v):
+    na_vista = set(x.IntegerValue for x in FilteredElementCollector(doc, v.Id).OfClass(Wall).ToElementIds())
+    for w in FilteredElementCollector(doc).OfClass(Wall).ToElements():
+        # c34 (29/12, LT 16): a parede já oculta (rodada anterior) também entra, para reconhecer o que já foi feito
+        if u"MURO" in N(w.Name) or not (w.Id.IntegerValue in na_vista or w.IsHidden(v)):
             continue
         c = getattr(w.Location, "Curve", None)
         cx = caixa(w)
         if cx is None or not isinstance(c, Line):
             continue
         paredes.append((w, cx, abs(c.Direction.X * D.X + c.Direction.Y * D.Y) < 0.1))
-    ocultar, linhas = [], []
+    ocultar, linhas, ja_ocultas = [], [], []
     for w, (a, b_, p0, p1, z0, z1), de_frente in paredes:
         if not de_frente or z0 < 2.4 * M or b_ - a < 0.8 * M:
             continue                                            # só parede de cima, virada para a rua
@@ -3322,6 +3324,9 @@ def fazer():
                 bordas.append((-1, xb))
         if not bordas:
             continue
+        if w.IsHidden(v):
+            ja_ocultas.append(w)                                # já oculto numa rodada anterior
+            continue
         ocultar.append(w)
         for lado in (1, -1):
             us_ = [x[1] for x in bordas if x[0] == lado]
@@ -3338,6 +3343,10 @@ def fazer():
             if cx[0] >= a - 0.2 * M and cx[1] <= b_ + 0.2 * M and cx[4] >= z0 - 0.1 * M and \
                cx[2] < p0 + 0.6 * M and cx[3] > p0 - 1.0 * M and cx[3] - cx[2] < 3.0 * M:
                 ocultar.append(e)                               # borda / telhado em cima do volume
+    if not ocultar and ja_ocultas:
+        RES["feito"].append(u"fachada frontal: o volume por cima da garagem já estava oculto (%d)" % len(ja_ocultas))
+        RES["vistas"].append(eid(v))
+        return True
     if not ocultar:
         raise Falha(u"não achei, na fachada frontal, volume por cima da garagem ao lado do volume mais alto — conferir à mão")
     ids = List[ElementId]()
