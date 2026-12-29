@@ -920,8 +920,10 @@ ROBOS = {
     "medidores": ["robo_mc_medidores.py"],
     # 05/11: documentos do Orçamento (matrícula, certidão mãe, alvará, habite-se) -> dossiê do imóvel das casas de rua
     # com venda. Só lê o ERP; grava no Notion só com ROBOS_APLICAR.txt. Precisa de "vars": {"DB_VENDAS": ...}.
-    # 28/12: junto, a lista dos arquivos de cada obra (só nome, pasta e data) para o portal sugerir baixas; só lê.
-    "documentos": ["robo_mc_documentos.py", "robo_mc_indice_docs.py", "robo_mc_baixas.py"],
+    "documentos": ["robo_mc_documentos.py"],
+    # 28/12: a lista dos arquivos de cada obra (só nome, pasta e data; só lê o ERP) e as baixas das planilhas no portal.
+    # 29/12: tarefa própria (garantir_tarefa_baixas) — iam junto do "documentos", que nunca foi agendado no servidor.
+    "baixas": ["robo_mc_indice_docs.py", "robo_mc_baixas.py"],
     # 06/11: boletos do mês do Reserva dos Ipês pela Cobrança Fácil (venda/mc/boletos.py).
     # Dias úteis 10:00; já emite, mas só com _central\BOLETOS_APLICAR.txt (o dono cria). Sem ele, só a lista.
     "boletos": [["robo_mc_boletos.py", "--emitir"]],
@@ -1326,6 +1328,7 @@ def main(argv=None) -> int:
         atualizar_codigo()
         publicar_escritorio()
         cuidar_correcoes()
+        garantir_tarefa_baixas()
         cuidar_agente()
         cuidar_usuarios_mc()
         escutar(toque, inicio)
@@ -1412,6 +1415,63 @@ def garantir_tarefa_correcoes(rodar=subprocess.run, agora=time.time) -> str | No
         return "criada"
     except Exception as e:
         log("[correcoes] FALHOU %s: %s" % (type(e).__name__, str(e)[:150]))
+        return "falhou"
+
+
+#: 29/12/2026: as BAIXAS AUTOMÁTICAS não rodaram na primeira manhã porque a tarefa era um passo manual que ninguém fez.
+#: A fila cria a tarefa (todo dia 05:50) e solta a primeira rodada na hora. Tarefa que existe, mesmo desligada pelo
+#: dono, não é mexida.
+TAREFA_BAIXAS = "MoraisEng - Baixas automaticas"
+MARCA_TAREFA_BAIXAS = CENTRAL / "baixas-tarefa-ok.txt"
+MARCA_TAREFA_BAIXAS_FALHOU = CENTRAL / "baixas-tarefa-falhou.txt"
+
+
+def script_tarefa_baixas(python_exe: str, raiz: pathlib.Path) -> str:
+    pyw = pathlib.Path(python_exe)
+    if pyw.name.lower() == "python.exe" and (pyw.parent / "pythonw.exe").exists():
+        pyw = pyw.parent / "pythonw.exe"
+    return "\n".join([
+        "$ErrorActionPreference = 'Stop'",
+        "$g = New-ScheduledTaskTrigger -Daily -At 05:50",
+        "$a = New-ScheduledTaskAction -Execute %s -Argument %s -WorkingDirectory %s" % (
+            _ps_texto(pyw), _ps_texto('"%s" --robo baixas' % (raiz / "servidor" / "robo_fila.py")), _ps_texto(raiz)),
+        "$p = New-ScheduledTaskPrincipal -UserId \"$env:USERDOMAIN\\$env:USERNAME\" -LogonType Interactive",
+        "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable "
+        "-MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)",
+        "Register-ScheduledTask -TaskName %s -Action $a -Trigger $g -Principal $p -Settings $s | Out-Null"
+        % _ps_texto(TAREFA_BAIXAS),
+    ])
+
+
+def garantir_tarefa_baixas(rodar=subprocess.run, soltar=None, agora=time.time) -> str | None:
+    """Cria a tarefa das baixas se ela não existe (confere no máximo a cada CONFERIR_TAREFA_H horas; falhou, 1 h)."""
+    if os.name != "nt":
+        return None
+    try:
+        for marca, prazo in ((MARCA_TAREFA_BAIXAS, CONFERIR_TAREFA_H * 3600), (MARCA_TAREFA_BAIXAS_FALHOU, 3600)):
+            if marca.exists() and agora() - marca.stat().st_mtime < prazo:
+                return None
+        hora = dt.datetime.now().isoformat(timespec="seconds")
+        q = rodar(["schtasks", "/Query", "/TN", TAREFA_BAIXAS], capture_output=True, text=True, errors="replace",
+                  timeout=60, creationflags=SEM_JANELA)
+        if q.returncode == 0:
+            MARCA_TAREFA_BAIXAS.write_text(hora, encoding="utf-8")
+            return "existe"
+        import base64
+        cod = base64.b64encode(script_tarefa_baixas(sys.executable, RAIZ).encode("utf-16-le")).decode("ascii")
+        r = rodar(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", cod], capture_output=True,
+                  text=True, errors="replace", timeout=120, creationflags=SEM_JANELA)
+        if r.returncode:
+            msg = " ".join((r.stderr or r.stdout or "").split())[:300]
+            log("[baixas] FALHOU ao criar a tarefa: %s" % msg, tela=False)
+            MARCA_TAREFA_BAIXAS_FALHOU.write_text(msg, encoding="utf-8")
+            return "falhou"
+        MARCA_TAREFA_BAIXAS.write_text(hora, encoding="utf-8")
+        ok, msg = (soltar or rodar_tarefa)(TAREFA_BAIXAS)
+        log("[baixas] tarefa criada (todo dia 05:50); primeira rodada: %s" % ("solta agora" if ok else "FALHOU " + msg), tela=False)
+        return "criada"
+    except Exception as e:
+        log("[baixas] FALHOU %s: %s" % (type(e).__name__, str(e)[:150]), tela=False)
         return "falhou"
 
 
