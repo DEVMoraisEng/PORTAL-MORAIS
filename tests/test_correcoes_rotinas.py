@@ -624,3 +624,11 @@ def test_recuo_pedido_na_fachada_sai_conferir():
             return {"saida": '##RES##{"status": "FEITO", "feito": ["cota do recuo"], "avisos": [], "vistas": [], "mudou": false}'}
     it = R.rodar(Rv(), "cota_recuo_frontal", {}, 1, pedido="Fachada frontal - indicar o recuo frontal por cota")
     assert it["status"] == "CONFERIR" and "fachada frontal" in it["motivo"]
+
+
+def test_prancha_unica_c33():
+    """29/12 (LT 16): projeto de uma folha só — a numeração vira FOLHA ÚNICA (regra do Morais)."""
+    cod = R.CODIGO["numero_prancha"]
+    assert u'novo = u"ÚNICA"' in cod and "IsPlaceholder" in cod
+    assert "FOLHA ÚNICA" in R.CATALOGO["numero_prancha"]["quando"]
+    compile(R.montar("numero_prancha", {"folha": 1}), "x", "exec")
