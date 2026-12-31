@@ -1196,7 +1196,7 @@ function oQueFazer(r) {
 }
 /* 04/11: só os robôs que entram pelo porteiro podem ser disparados pelo portal (o de água e energia ainda pode
    logar sozinho no ERP e derrubar a sessão de todo mundo) */
-const ROBOS_PELO_PORTEIRO = ["contas", "bases", "medicoes", "indices", "retratos", "anexos", "medidores", "ocs"];
+const ROBOS_PELO_PORTEIRO = ["contas", "bases", "medicoes", "indices", "retratos", "anexos", "medidores", "ocs", "documentos"];
 function tarefaParaRodar(r) {
   if (!ROBOS_PELO_PORTEIRO.includes(r.chave)) return null;
   return r.tarefas.find(t => t.estado !== "desligada" && /^MoraisEng - /.test(t.nome) && !/porteiro|\(fila\)/i.test(t.nome)) || null;
