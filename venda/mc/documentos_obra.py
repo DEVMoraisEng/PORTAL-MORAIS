@@ -39,6 +39,10 @@ from . import regras as R
 
 API = "https://api.notion.com/v1"
 VERSAO = "2022-06-28"
+#: 31/12 (Felipe: "a planilha de vendas é a da aba de vendas, a de casas de rua"): sem DB_VENDAS no servidor, vale esta
+DB_VENDAS_PADRAO = "33cc5ab532d38047ae3aee8b87ac1f4d"
+#: 31/12: primeiro só o ENSAIO (conta o que anexaria e não grava nada, mesmo com ROBOS_APLICAR.txt). True só com o OK do dono.
+GRAVAR_LIBERADO = False
 
 # espaço do dossiê do imóvel -> coluna de arquivos da VENDAS (os mesmos do RegrasVenda.ESPACOS_IMOVEL)
 ESPACOS = {
@@ -483,7 +487,7 @@ def rodar(notion, erp, http, db_id: str, aplicar: bool, hoje: str, imprimir=prin
         sem_coluna.update(r.get("sem_coluna") or [])
         if r.get("ambiguos"):
             pend.append("%s %d arquivo(s) com nome ambíguo — conferir no Orçamento" % (pid, r["ambiguos"]))
-    modo = "" if aplicar else " (SIMULAÇÃO: sem ROBOS_APLICAR.txt nada foi gravado)"
+    modo = "" if aplicar else " (SIMULAÇÃO: nada foi gravado)"
     imprimir("casas de rua com venda aberta: %d · obra achada no MC: %d" % (tot["casas"], tot["obras"]))
     imprimir("arquivos %s: %d · já estavam no dossiê: %d · nome ambíguo (pendente): %d · formato/tamanho fora: %d · "
              "falhas: %d" % ("anexados" if aplicar else "a anexar", tot["anexados"], tot["ja_tinha"], tot["ambiguos"],
@@ -496,8 +500,13 @@ def rodar(notion, erp, http, db_id: str, aplicar: bool, hoje: str, imprimir=prin
     if len(pend) > 60:
         imprimir("pendência: … mais %d" % (len(pend) - 60))
     falhou = tot["falhas"] > 0
-    imprimir("%s: documentos do orçamento — %d anexado(s), %d pendência(s)%s"
-             % ("FALHOU" if falhou else "OK", tot["anexados"], len(pend), modo))
+    if aplicar:
+        fim = "%d anexado(s), %d pendência(s)" % (tot["anexados"], len(pend))
+    else:                                          # o log do servidor só guarda a última linha (200 letras)
+        fim = "%d casas, %d no MC, %d a anexar, %d já tinham, %d vendedor, %d dúvida, %d pendências, %d falhas" % (
+            tot["casas"], tot["obras"], tot["anexados"], tot["ja_tinha"], tot["vendedor_mc"], tot["ambiguos"], len(pend),
+            tot["falhas"])
+    imprimir("%s: documentos do orçamento — %s%s" % ("FALHOU" if falhou else "OK", fim, modo))
     return 1 if falhou else 0
 
 
@@ -515,11 +524,12 @@ def main(argv=None) -> int:
     if not E.pelo_porteiro():
         print("FALHOU: SO_PELO_PORTEIRO — este robô só fala com o Mais Controle pelo Chrome do porteiro (MC_VIA=porteiro)")
         return 2
-    db_id, tok = os.environ.get("DB_VENDAS", "").strip(), os.environ.get("NOTION_TOKEN", "").strip()
-    if not db_id or not tok:
-        print("FALHOU: falta %s em robos-portal.json (\"robos\" › \"vars\")" % ("DB_VENDAS" if not db_id else "NOTION_TOKEN"))
+    db_id = os.environ.get("DB_VENDAS", "").strip() or DB_VENDAS_PADRAO
+    tok = os.environ.get("NOTION_TOKEN", "").strip()
+    if not tok:
+        print("FALHOU: falta NOTION_TOKEN em robos-portal.json (\"robos\" › \"vars\")")
         return 2
-    aplicar = os.environ.get("APLICAR", "").strip() == "1"
+    aplicar = GRAVAR_LIBERADO and os.environ.get("APLICAR", "").strip() == "1"
     hoje = dt.date.today().strftime("%d/%m")
     erp = E.do_ambiente()
     try:
