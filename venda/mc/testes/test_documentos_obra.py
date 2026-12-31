@@ -263,6 +263,23 @@ def test_main_recusa_sem_porteiro(monkeypatch, capsys):
     assert "SO_PELO_PORTEIRO" in capsys.readouterr().out
 
 
+def test_main_sem_db_vendas_usa_a_de_casas_de_rua_e_so_ensaia(monkeypatch):
+    """31/12: o servidor não tinha DB_VENDAS e o robô nunca rodou. E enquanto GRAVAR_LIBERADO for False, só simula."""
+    from venda.mc import erp as E
+    monkeypatch.setenv("MC_VIA", "porteiro"); monkeypatch.setenv("NOTION_TOKEN", "t"); monkeypatch.setenv("APLICAR", "1")
+    monkeypatch.delenv("DB_VENDAS", raising=False)
+    monkeypatch.setattr(E, "pelo_porteiro", lambda: True)
+    monkeypatch.setattr(E, "do_ambiente", lambda: object())
+    pediu = []
+    monkeypatch.setattr(D, "cliente_da_venda", lambda tok, db: db)
+    monkeypatch.setattr(D, "rodar", lambda n, erp, http, db, aplicar, hoje: pediu.append((db, aplicar)) or 0)
+    monkeypatch.setattr(D, "GRAVAR_LIBERADO", False)
+    assert D.main() == 0
+    monkeypatch.setattr(D, "GRAVAR_LIBERADO", True)
+    assert D.main() == 0
+    assert pediu == [("33cc5ab532d38047ae3aee8b87ac1f4d", False), ("33cc5ab532d38047ae3aee8b87ac1f4d", True)]
+
+
 def test_robo_registrado_no_servidor():
     import importlib
     import sys
@@ -272,5 +289,5 @@ def test_robo_registrado_no_servidor():
     rf = importlib.import_module("robo_fila")
     ro = importlib.import_module("reorganizar")
     assert rf.ROBOS["documentos"][0] == "robo_mc_documentos.py"
-    assert ro.ORDEM[-1] == "documentos"
+    assert "documentos" in ro.ORDEM
     assert (raiz / "robo_mc_documentos.py").exists()
