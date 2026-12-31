@@ -1640,8 +1640,8 @@ const RESUMO=["CLIENTES","CPF","Nº Whatsapp","Email","DATA DA VENDA","VALOR DE 
 /* responsavel: um nome | responsaveis: vários — filtram as atividades do setor
    pelo campo RESPONSÁVEL da atividade. null = todas. */
 const SETORES_AREA=[
-  {nome:"Secretaria de Vendas", d:"Atividades, alertas e planilha", ativo:true, banner:"img/gestores-vendas.jpg", responsavel:"Construtora Morais"},
-  {nome:"Gestor de Vendas", d:"Vendas, estoque e planilha", ativo:true, banner:"img/gestores-vendas.jpg", responsavel:null},
+  {nome:"Secretaria de Vendas", d:"Atividades, alertas e planilha", ativo:true, responsavel:"Construtora Morais"},
+  {nome:"Gestor de Vendas", d:"Vendas, estoque e planilha", ativo:true, responsavel:null},
   {nome:"Departamento de Projetos", d:"Atividades, alertas e planilha", ativo:true, responsaveis:["José Arthur","felipe berçan"]},
   {nome:"Júlio César", d:"Atividades e alertas", ativo:true, responsavel:"Júlio César Gomes de Morais Filho"}
 ];
@@ -5322,12 +5322,12 @@ function campoCadastro(nome){
 function garantirCadastroCorretores(){
   if(_cadCorretoresPromise) return _cadCorretoresPromise;
   _cadCorretoresPromise=ler({action:"corretoresLista"},"corretoresLista").then(r=>{
-    if(!r||!r.ok||!Array.isArray(r.corretores)) return;
+    if(!r||!r.ok||!Array.isArray(r.corretores)){ _cadCorretoresPromise=null; return; }   // falhou: a próxima tela pede de novo
     CAD_CORRETORES=r;
     if(!document.querySelector("select[data-cad-pendente]")) return;
     if(OBRA_ABERTA) abrirObra(OBRA_ABERTA);
     else if(typeof renderAlertas==="function" && SETOR_ATUAL){ try{ renderAlertas(); }catch(e){} }
-  }).catch(()=>{});
+  }).catch(()=>{ _cadCorretoresPromise=null; });
   return _cadCorretoresPromise;
 }
 function selectDoCadastro(c,valor,pageId){
